@@ -85,7 +85,7 @@ async function mockMend(page: Page, { refuse = '', older }: { refuse?: string; o
       const limit = Number(url.searchParams.get('limit') ?? 20);
       if (offset > 0 && older) await older;
       const next = offset + limit < entries.length ? offset + limit : null;
-      return route.fulfill({ json: { workspace: 'default', device: 'northrend', total: entries.length, offset,
+      return route.fulfill({ json: { workspace: 'default', device: 'northgate', total: entries.length, offset,
         entries: entries.slice(offset, offset + limit), next } });
     }
     if (parts[0] === 'needs-you' && parts.length === 1) return route.fulfill({ json: { workspace: 'default', rows: needs } });
@@ -154,7 +154,7 @@ for (const width of [1280, 390]) {
     const { asked } = await mockMend(page, { older: new Promise<void>(done => { release = done; }) });
     await page.goto('/agents/#mend');
     await expect(agentsTab(page, 'Mend')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByText('on northrend · 25 entries')).toBeVisible();
+    await expect(page.getByText('on northgate · 25 entries')).toBeVisible();
     const items = page.getByRole('list', { name: 'Mend log' }).locator(':scope > li');
     await expect(items).toHaveCount(20);
     await expect(items.first()).toContainText('Repair refused');
@@ -209,7 +209,7 @@ for (const width of [1280, 390]) {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect.poll(() => asked.filter(a => a.path === '/api/tasks/mend-log' && a.query.get('offset') === '0').length)
       .toBeGreaterThan(before);
-    await expect(page.getByText('on northrend · 26 entries')).toBeVisible();
+    await expect(page.getByText('on northgate · 26 entries')).toBeVisible();
     await expect(items).toHaveCount(26);
     await expect(items.first()).toContainText('Fresh ask after both pages loaded');
     await expect(page.locator(`[data-mend="m19"]`)).toHaveCount(1);

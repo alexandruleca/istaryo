@@ -1340,6 +1340,23 @@ class BlockerBaseTests(RemoteCase):
         _, calls = self.git_calls(lambda: self.assertEqual(git.default_branch(path, 'origin', network=False), 'dev'))
         self.assertEqual([args[0] for args, _ in calls], ['symbolic-ref'])
 
+    def test_a_refresh_that_fails_does_not_reuse_the_cached_default(self):
+        git._defaults.clear()
+        self.addCleanup(git._defaults.clear)
+        path = str(self.repo)
+        self.assertEqual(git.default_branch(path, 'origin'), 'dev')
+        real = git.result
+
+        def failed(path, *args, **given):
+            if args[:2] == ('ls-remote', '--symref') and args[-1:] == ('HEAD',):
+                return 128, '', 'fatal: Could not read from remote repository.'
+            return real(path, *args, **given)
+
+        with patch.object(git, 'result', side_effect=failed):
+            self.assertIsNone(git.default_branch(path, 'origin', refresh=True))
+        self.assertEqual(git._defaults.get((path, 'origin')), 'dev')
+        self.assertEqual(git.default_branch(path, 'origin', network=False), 'dev')
+
     def test_done_commit_waits_for_the_remote_base(self):
         _git(self.repo, 'checkout', '-qb', 'prerequisite')
         (self.repo / 'prerequisite.txt').write_text('work')

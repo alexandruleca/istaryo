@@ -237,7 +237,7 @@ class ListTests(ConnectionCase):
             self.assertEqual(connections.public(found)['key_from_env'], 'ANTHROPIC_API_KEY')
 
     def test_an_unencrypted_address_outside_the_persons_networks_is_marked(self):
-        for host, exposed in (('10.8.0.1', False), ('192.168.1.9', False), ('100.101.102.103', False), ('localhost', False), ('bedrock', False),
+        for host, exposed in (('10.8.0.1', False), ('192.168.1.9', False), ('100.101.102.103', False), ('localhost', False), ('buildbox', False),
                               ('nas.local', False), ('[::1]', False), ('8.8.8.8', True), ('models.example.com', True)):
             with self.subTest(host):
                 found = connections.Connection('a', 'x', 'server', f'http://{host}:8000/v1', 'm')

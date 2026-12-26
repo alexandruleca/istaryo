@@ -16,11 +16,11 @@ description: Setup installs ONNX Runtime's build for a GPU it finds; the Privacy
 
 ## Context
 
-`redact.privacy_filter` (ADR 0060) runs OpenAI Privacy Filter, a mixture-of-experts token classifier, with ONNX Runtime's CPU build. Every write redacts its content, and every memory a device receives through sync is redacted again on arrival (`vectorstore._redacted_received`). On bedrock (Ubuntu x64, RTX 5070 Ti, driver 595.99) a received memory averaged 581 tokens and took about 0.85 s, so the first paired sync of a 58,563-memory workspace spent about 16 hours storing. ADR 0120 stopped such stores from failing the sync; this record makes them shorter. Earlier measurements on the same machine found that the q4 export instead of q4f16, `ORT_ENABLE_ALL` and batching each changed CPU time by less than 10%.
+`redact.privacy_filter` (ADR 0060) runs OpenAI Privacy Filter, a mixture-of-experts token classifier, with ONNX Runtime's CPU build. Every write redacts its content, and every memory a device receives through sync is redacted again on arrival (`vectorstore._redacted_received`). On the Linux server (Ubuntu x64, RTX 5070 Ti, driver 595.99) a received memory averaged 581 tokens and took about 0.85 s, so the first paired sync of a 58,563-memory workspace spent about 16 hours storing. ADR 0120 stopped such stores from failing the sync; this record makes them shorter. Earlier measurements on the same machine found that the q4 export instead of q4f16, `ORT_ENABLE_ALL` and batching each changed CPU time by less than 10%.
 
 The owner asked for the filter to use any GPU it can, and for the device that filters fastest to do the work during sync.
 
-Facts that shaped the decision, measured on bedrock with ONNX Runtime 1.31.0 (`onnxruntime-gpu[cuda,cudnn]`):
+Facts that shaped the decision, measured on the Linux server with ONNX Runtime 1.31.0 (`onnxruntime-gpu[cuda,cudnn]`):
 
 - **The q4f16 export is wrong on CUDA here.** Its eight `QMoE` nodes (the expert layers) run on CUDA, with `moe_gemm_profiler: No valid GEMM config found for (N;K)=(1280;640)` warnings, in about 0.014 s for three probe texts, and label background where the CPU labels a secret with a margin of 5 to 8 logits: 10 of 64, 139 of 580 and 388 of 1,100 tokens differ. ONNX Runtime 1.30.0 and 1.31.1, every graph optimization level and the CUDA provider's `ORT_DISABLE_MOE_GEMV`, `ORT_FPA_INTB_GEMM` and `ORT_CUDA_GEMM_AUTO_TUNE` switches gave the same. An earlier report of "identical labels at 0.01 s per memory" compared texts without secrets, where both label everything background.
 - **The q4 export is right on CUDA.** Its expert layers have float32 activations, for which ONNX Runtime has no CUDA `QMoE` kernel, so they run on the CPU and the other 288 of 307 nodes on CUDA. With TF32 off (`use_tf32=0`), CPU and CUDA give identical labels on the probe texts and identical decoded paths on 43 texts of 26,502 tokens; with TF32 on, one near-tie token (margin 0.03) differed. A 581-token text takes 0.18 s on CUDA against 0.36 s on the CPU.
@@ -76,7 +76,7 @@ This changes ADR 0060's rule that a receiver redacts every import with its own s
 
 ## Consequences
 
-- **Measured on bedrock** (load average 4–7 from other work during the runs), with 200 memories of 2,300 characters (406–848 tokens, mean 546; docs and source of this repository, 10 with a GitHub token and 10 with a passphrase in prose):
+- **Measured on the Linux server** (load average 4–7 from other work during the runs), with 200 memories of 2,300 characters (406–848 tokens, mean 546; docs and source of this repository, 10 with a GitHub token and 10 with a passphrase in prose):
 
   | Step | Seconds for 200 | Per memory |
   | --- | --- | --- |
@@ -112,5 +112,5 @@ This changes ADR 0060's rule that a receiver redacts every import with its own s
 - `tests/test_onnx_runtime.py`: the build plan for NVIDIA, Windows DirectML adapters, ROCm with and without a GPU agent or a pinned release, an AMD GPU without ROCm, the `cpu` profile, macOS and arm64; the ROCm version file; the check; what each build keeps and removes.
 - `tests/test_sync_filter_mark.py`: a receiver skips the model only for its own identity, still applies the rules (relabel and re-embed), still adopts a stricter version and stores no mark; a sender marks only with the filter on and a GPU, sends a changed record unmarked with its stored ID, and the receiver relabels and re-embeds it; source prefixes; paired-sync chunks; a full sync streams batches.
 - Go: `TestInstallCoreRuntimeGPUBuilds` (fresh venv, CPU venv, a failing CUDA check falling back with NVIDIA libraries removed, ROCm's pinned wheel) and `TestPlanOrtBuildsWithoutUvIsTheCPUBuild`, with the existing setup tests.
-- On bedrock: `python -m imprint.onnx_runtime check cuda` passes in a venv installed from the locks with `--excludes onnxruntime`; the probe accepted CUDA for q4 (3.11 s on the CPU against 1.39 s) and rejected it for q4f16 (labels differ); the measurements above.
-- Not verified on hardware: CUDA on Windows x64, DirectML, AMD MIGraphX with ROCm (bedrock has no ROCm, and its Ryzen 5700G's integrated GPU is not supported by ROCm and was disabled), Core ML on Apple silicon, and machines without an NVIDIA GPU running setup's `auto` plan end to end.
+- On the Linux server: `python -m imprint.onnx_runtime check cuda` passes in a venv installed from the locks with `--excludes onnxruntime`; the probe accepted CUDA for q4 (3.11 s on the CPU against 1.39 s) and rejected it for q4f16 (labels differ); the measurements above.
+- Not verified on hardware: CUDA on Windows x64, DirectML, AMD MIGraphX with ROCm (the Linux server has no ROCm, and its Ryzen 5700G's integrated GPU is not supported by ROCm and was disabled), Core ML on Apple silicon, and machines without an NVIDIA GPU running setup's `auto` plan end to end.

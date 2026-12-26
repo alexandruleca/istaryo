@@ -9,7 +9,7 @@ description: A report the dashboard shows fetches each result from SQLite in one
 
 ## Context
 
-On Alex's Windows PC the dashboard showed "Local service is unavailable" now and then, and Live, Board, Features and Needs you took from 10 seconds to over 90.
+On the owner's Windows PC the dashboard showed "Local service is unavailable" now and then, and Live, Board, Features and Needs you took from 10 seconds to over 90.
 The same reports over the same data took 0.2 to 3.4 seconds in a process of their own.
 
 The difference is Python's lock, which one thread holds while it runs.
@@ -46,7 +46,7 @@ Three smaller changes belong to it:
 
 ## Consequences
 
-- Measured on a copy of Alex's data on that PC (900 Tasks, 1,230 session records), in seconds, before and after:
+- Measured on a copy of the owner's data on that PC (900 Tasks, 1,230 session records), in seconds, before and after:
 
 | Page | Alone | Beside one busy thread | Beside three |
 | --- | --- | --- | --- |
@@ -74,4 +74,4 @@ Three smaller changes belong to it:
 - `tests/test_board_reading.py` runs a thread that never waits beside a Board of 900 Tasks, counts the reads of the Board, the settings and the connections, and checks that a change made inside or through the API is seen.
 - The table's figures come from the installed release and this change, each in a process of its own on Windows 11 with Python 3.13, over the same copy of the data.
 - `test_board_reading.py`, `test_agent_activity.py`, `test_tasks.py`, `test_tasks_api.py`, `test_tasks_sync.py`, `test_needs_you.py` and `test_agents_live.py` also pass on native Windows with the installed runtime (283 tests).
-- Not verified yet: the pages in Alex's own dashboard server, which runs the change only after an update, and macOS.
+- Not verified yet: the pages in the owner's own dashboard server, which runs the change only after an update, and macOS.

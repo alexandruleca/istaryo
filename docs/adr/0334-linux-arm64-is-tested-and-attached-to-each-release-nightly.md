@@ -11,10 +11,10 @@ description: CI and the release build no longer run Linux arm64 under qemu; each
 
 ## Context
 
-Linux arm64 runs under qemu-user on bedrock ([ADR 0112](0112-ci-runs-on-the-owners-machines.md)), several times slower than native, on the same host and CPU as the Ubuntu and Windows jobs.
+Linux arm64 runs under qemu-user on the Linux server ([ADR 0112](0112-ci-runs-on-the-owners-machines.md)), several times slower than native, on the same host and CPU as the Ubuntu and Windows jobs.
 CI's arm64 job took 59 to 80 minutes on 2026-11-29 and had a 150-minute limit; a release waited for the arm64 smoke of its archive (up to 90 minutes) before it could publish.
 The arm64 archive itself is cross-built on x64 in minutes; only its tests and smoke need arm64.
-On 2026-12-02 Alex asked for arm64 to run nightly instead, for each release that has no arm64 build yet, attaching its package to that release.
+On 2026-12-02 the owner asked for arm64 to run nightly instead, for each release that has no arm64 build yet, attaching its package to that release.
 
 ## Decision
 
@@ -26,8 +26,8 @@ On 2026-12-02 Alex asked for arm64 to run nightly instead, for each release that
 
 ## Rejected alternatives
 
-- **Keep arm64 in CI and the release, made faster by the parallel suite.** Workers under qemu still share bedrock's CPU with the Ubuntu and Windows jobs of the same run, and the release would still wait for the arm64 smoke.
-- **Keep publishing the cross-built arm64 archive in the release and only test it nightly.** Releases would carry an archive no test had passed on arm64; Alex chose to attach it only once it has been built and checked.
+- **Keep arm64 in CI and the release, made faster by the parallel suite.** Workers under qemu still share the Linux server's CPU with the Ubuntu and Windows jobs of the same run, and the release would still wait for the arm64 smoke.
+- **Keep publishing the cross-built arm64 archive in the release and only test it nightly.** Releases would carry an archive no test had passed on arm64; the owner chose to attach it only once it has been built and checked.
 
 ## Consequences
 

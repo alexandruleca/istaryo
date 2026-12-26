@@ -419,29 +419,29 @@ class PermissionTests(PromptCase):
         answers that request too, without telling the agent again."""
         session = self.start('stubborn')
         first = self.waiting(session)
-        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.assertTrue(session.cancel(remote_device='buildbox'))
         wait_until(lambda: [p for p in session.view()['prompts'] if p['id'] != first['id']], what='the second request')
         self.assertTrue(session.turn)
-        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.assertTrue(session.cancel(remote_device='buildbox'))
         self.wait_state(session, 'waiting')
         self.assertEqual(self.answers_sent(), [{'outcome': 'cancelled'}] * 2)
         self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
-        texts = [e['text'] for e in self.entries(session) if 'bedrock' in (e.get('text') or '')]
-        self.assertEqual(texts, ['You stopped the turn from bedrock'] + ['Not answered: you stopped the turn from bedrock'] * 2)
+        texts = [e['text'] for e in self.entries(session) if 'buildbox' in (e.get('text') or '')]
+        self.assertEqual(texts, ['You stopped the turn from buildbox'] + ['Not answered: you stopped the turn from buildbox'] * 2)
 
     def test_a_turn_stopped_from_elsewhere_says_from_where_once_and_answers_its_request_cancelled(self):
         """A paired device's or a controller's cancel (ADR 0530)."""
         session = self.start('run: echo again')
         self.waiting(session)
-        self.assertTrue(session.cancel(remote_device='bedrock'))
-        self.assertTrue(session.cancel(remote_device='bedrock'))  # again before the turn ended: asked once
+        self.assertTrue(session.cancel(remote_device='buildbox'))
+        self.assertTrue(session.cancel(remote_device='buildbox'))  # again before the turn ended: asked once
         self.wait_state(session, 'waiting')
-        self.assertFalse(session.cancel(remote_device='bedrock'))  # no turn runs
+        self.assertFalse(session.cancel(remote_device='buildbox'))  # no turn runs
         self.assertEqual(self.answers_sent()[-1], {'outcome': 'cancelled'})
         self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
         entries = self.entries(session)
-        self.assertEqual([e['text'] for e in entries if 'bedrock' in (e.get('text') or '')],
-                         ['You stopped the turn from bedrock', 'Not answered: you stopped the turn from bedrock'])
+        self.assertEqual([e['text'] for e in entries if 'buildbox' in (e.get('text') or '')],
+                         ['You stopped the turn from buildbox', 'Not answered: you stopped the turn from buildbox'])
         self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled'])
 
 

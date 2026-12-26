@@ -68,7 +68,7 @@ With Play App Signing on the existing key, APK and Play installations can update
 - Every release, dev or stable, carries an APK the phone can install and update to.
 - Losing the key means no update can install over the app, and every phone must reinstall. For a satellite that is bearable, because its data comes back by sync. Scheme v3 allows rotating the key later.
 - A dev build number above 98 does not fit the version code; such a version needs this record amended.
-- An emulator smoke in CI that installs the APK and pairs it with a local backend and relay, as the extension's smoke does, comes later. It needs KVM on the runner, which is to be checked on bedrock.
+- An emulator smoke in CI that installs the APK and pairs it with a local backend and relay, as the extension's smoke does, comes later. It needs KVM on the runner, which is to be checked on the Linux server.
 
 ## Invalidation conditions
 

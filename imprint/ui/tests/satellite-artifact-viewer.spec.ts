@@ -182,7 +182,7 @@ test.describe('on a tablet in portrait', () => {
   });
 });
 
-// A finger, unlike CDP's exact taps, drifts a few pixels: Alex could not pick a
+// A finger, unlike CDP's exact taps, drifts a few pixels: the owner could not pick a
 // screen on the tablet (T-djsrd). The Lenovo Tab P11 Plus's CSS sizes.
 for (const [held, size] of [['landscape', { width: 1333, height: 800 }], ['portrait', { width: 800, height: 1333 }]] as const) {
   test.describe(`by touch on a tablet in ${held}`, () => {

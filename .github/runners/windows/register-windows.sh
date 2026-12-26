@@ -19,6 +19,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+HOST="$(hostname -s)"
 REPO="${IMPRINT_RUNNER_REPO:-alexandruleca/istaryo}"
 [ -f "$HERE/.env" ] && . "$HERE/.env"
 : "${IMPRINT_WINDOWS_PASSWORD:?set it in $HERE/.env}"
@@ -33,22 +34,22 @@ for name in "$@"; do
     fi
     token=$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
     printf '%s' "https://github.com/$REPO" > "$shared/runner-url"
-    printf '%s' "bedrock-$name" > "$shared/runner-name"
+    printf '%s' "$HOST-$name" > "$shared/runner-name"
     printf '%s' runner > "$shared/runner-user"
     (umask 077; printf '%s' "$IMPRINT_WINDOWS_PASSWORD" > "$shared/runner-password"
      printf '%s' "$token" > "$shared/runner.token")
-    echo "Token for bedrock-$name is in $shared; waiting for the VM to take it."
+    echo "Token for $HOST-$name is in $shared; waiting for the VM to take it."
 done
 
 for name in "$@"; do
     deadline=$(( $(date +%s) + 3600 ))
     while [ -e "$HERE/shared/$name/runner.token" ]; do
         if [ "$(date +%s)" -ge "$deadline" ]; then
-            echo "bedrock-$name did not take its token within the hour it is valid; run this again" >&2
+            echo "$HOST-$name did not take its token within the hour it is valid; run this again" >&2
             exit 1
         fi
         sleep 15
     done
     docker exec "imprint-$name" sh -c 'touch /storage/windows.boot && rm -f /storage/*.iso'
-    echo "bedrock-$name took its token; marked installed, installation media deleted."
+    echo "$HOST-$name took its token; marked installed, installation media deleted."
 done

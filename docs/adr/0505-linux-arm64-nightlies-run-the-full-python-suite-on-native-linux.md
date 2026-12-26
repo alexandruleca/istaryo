@@ -55,4 +55,4 @@ On Linux x64 in WSL, the full suites completed without failures for `v0.79.0` (5
 Under local arm64 emulation with the release's Python base image, `v0.79.0` passed all 116 selected tests in 8.2 minutes.
 The prerelease finished in 11.9 minutes with one skip, the installer test, which passed separately after adding `rsync` to the disposable environment.
 The fallback for tags without the parallel runner passed 74 selected tests on `v0.67.0` using x64 Python.
-The changed workflow has not run on bedrock or native Linux arm64 and no release assets were uploaded during local validation.
+The changed workflow has not run on the Linux server or native Linux arm64 and no release assets were uploaded during local validation.

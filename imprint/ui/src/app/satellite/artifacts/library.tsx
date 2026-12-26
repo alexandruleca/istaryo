@@ -1,4 +1,4 @@
-// Ranyar's Artifacts library (T-kmp10), after the mix Alex chose from the
+// Ranyar's Artifacts library (T-kmp10), after the mix the owner chose from the
 // T-crd1q prototypes (Artifact A-zkqe5): the desktop's own cards in a grid
 // (layout A), C's compact rows grouped by when they changed as the list
 // option, and on a landscape tablet B's list pane on the left of the open

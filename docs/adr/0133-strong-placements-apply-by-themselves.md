@@ -18,7 +18,7 @@ Organize's deterministic evidence is the project-analysis matcher (ADR 0099): a 
 - 130 sources with no deterministic match;
 - 233 with a match: some name one project at least twice and no other, the rest name one project once or several projects.
 
-A random sample of 14 from the first group was checked by hand. Conversations opening with a transaction-gateway pull request link, and memory notes about engine-3d or editor-2d, were right. One was wrong: a ChatGPT export file, `cloud-ai-convos/openai/conversations-014.json`, holding many conversations. It opens with Prague's January temperatures and names engine-3d twice, about 200,000 characters in. Three more such export files were in the group.
+A random sample of 14 from the first group was checked by hand. Conversations opening with a checkout-service pull request link, and memory notes about render-3d or sketch-2d, were right. One was wrong: a ChatGPT export file, `chat-convos/openai/conversations-014.json`, holding many conversations. It opens with Prague's January temperatures and names render-3d twice, about 200,000 characters in. Three more such export files were in the group.
 
 Size does not separate the export files from single sources: single conversations in the group reach 3.4 million characters, while the export files are 530,000–1,600,000. Where the first mention falls does. Every single conversation or note in the group first named its project within 40,000 characters of what the source says (a conversation's messages), and every export file only after 197,000.
 
@@ -39,7 +39,7 @@ Core memory proposals always wait for the user (ADR 0129). They become instructi
 
 - **Auto-applying every deterministic match.** In the dry run that includes sources naming several projects, and sources naming one project once, as in a passing reference.
 - **A size limit instead of the opening rule.** Measured above: single conversations reached 3.4 million characters, while export files started at 530,000.
-- **Excluding projects named `*-convos`.** The bundles sat in a folder called `cloud-ai-convos` that someone ingested. Imprint's own desktop-export learner stores one source per conversation in `*-convos` projects, and those can be placed.
+- **Excluding projects named `*-convos`.** The bundles sat in a folder called `chat-convos` that someone ingested. Imprint's own desktop-export learner stores one source per conversation in `*-convos` projects, and those can be placed.
 - **Auto-applying the model's placements.** ADR 0099 and ADR 0130 rejected acting on model confidence. A quote shows the model read the source, not that the source belongs to one project.
 - **Auto-approving core memories.** They steer every session; text an attacker planted in an ingested page could otherwise become a standing instruction.
 

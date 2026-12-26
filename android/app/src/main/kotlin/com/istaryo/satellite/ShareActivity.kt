@@ -2,62 +2,95 @@ package com.istaryo.satellite
 
 import android.app.Activity
 import android.content.Intent
-import android.hardware.biometrics.BiometricPrompt
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.os.CancellationSignal
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 
 /** The Share target for a URL or text (ACTION_SEND text/plain). Any app may
- * start it, so each share needs the person's biometric or screen lock before
- * it is kept. It then goes to the home device's ingest, or waits on the phone
- * until one is online (ADR 0512). */
+ * start it, so the person reads each share and taps Send before it is kept, also
+ * where the last PIN still counts, beside an open Ranyar (ADR 0623). It then goes to the home
+ * device's ingest, or waits on the phone until one is online (ADR 0512). */
 class ShareActivity : Activity() {
-    private var signal: CancellationSignal? = null
+    private lateinit var door: PinDoor
+    // The share its PIN is asked for.
+    private var asked: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val text = Shared.text(intent.action, intent.type, intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
             ?: return done("Share a link or some text with Istaryo.")
-        val status = TextView(this).apply {
-            setPadding(48, 48, 48, 48)
-            setText(R.string.share_confirm)
+        door = PinDoor(this)
+        ask(text)
+    }
+
+    private fun label(size: Float, text: CharSequence) = TextView(this).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        this.text = text
+    }
+
+    private fun button(text: Int, tap: () -> Unit) = Button(this, null, android.R.attr.buttonBarButtonStyle).apply {
+        setText(text)
+        setOnClickListener { tap() }
+    }
+
+    private fun page(vararg views: View) = setContentView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val side = Math.round(24 * resources.displayMetrics.density)
+        setPadding(side, side, side, side / 2)
+        for (view in views) addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = side / 2 })
+    })
+
+    private fun ask(text: String) {
+        val send = button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }
+        // An app that opens this under a finger already on its way down, or lies over it, gets no tap out of it.
+        send.filterTouchesWhenObscured = true
+        send.isEnabled = false
+        send.postDelayed({ send.isEnabled = true }, 700)
+        page(label(20f, getString(R.string.share_confirm)), label(15f, Shared.preview(text)), LinearLayout(this).apply {
+            gravity = Gravity.END
+            addView(button(android.R.string.cancel, ::finish))
+            addView(send)
+        })
+    }
+
+    /** The lock screen over the whole window; the right PIN sends what the person just tapped Send for. */
+    private fun enterPin(text: String) {
+        asked = text
+        window.setBackgroundDrawable(ColorDrawable(SystemBars.background(SystemBars.night(resources.configuration.uiMode))))
+        window.setLayout(MATCH_PARENT, MATCH_PARENT)
+        setContentView(door.lock)
+        door.ask(getString(R.string.share_confirm), cancel = true) { passed ->
+            door.leave()  // It was for this share: Ranyar opened while it is on its way asks for itself.
+            if (passed) send(text) else finish()
         }
-        setContentView(status)
-        val attempt = CancellationSignal()
-        val proof = Proof.SHARE
-        signal = attempt
-        BiometricPrompt.Builder(this)
-            .setTitle("Send to Istaryo?")
-            .setDescription(Shared.preview(text))
-            .setAllowedAuthenticators(proof.authenticators(this))
-            .setConfirmationRequired(proof.confirm)
-            .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (signal !== attempt) return
-                    signal = null
-                    status.setText(R.string.share_sending)
-                    send(text)
-                }
-                override fun onAuthenticationError(code: Int, message: CharSequence) {
-                    if (signal !== attempt) return
-                    signal = null
-                    done(message.toString())
-                }
-            })
+    }
+
+    /** Leaving ends this activity, but it outlives the screen going off, which stops the question: ask again. */
+    override fun onStart() {
+        super.onStart()
+        asked?.let(::enterPin)
     }
 
     override fun onStop() {
-        signal?.cancel()
-        signal = null
+        if (::door.isInitialized) door.stop()
         super.onStop()
     }
 
     /** Off the shared executor: sync may need up to 20 s to reach the laptop. */
     private fun send(text: String) {
+        asked = null
+        page(label(15f, getString(R.string.share_sending)))
         val app = applicationContext
         Thread({
             val message = try {

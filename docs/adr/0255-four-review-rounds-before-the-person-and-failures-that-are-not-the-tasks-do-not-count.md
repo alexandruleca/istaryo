@@ -16,7 +16,7 @@ description: A Task goes to the person after four returned reviews instead of tw
 
 ## Context
 
-`imprint/dispatch/guards.py` hands a Task to the person after `REVIEW_ROUNDS = 2` returned reviews, or after `TASK_FAILURES = 2` failed sessions. On Northrend on 2026-11-29:
+`imprint/dispatch/guards.py` hands a Task to the person after `REVIEW_ROUNDS = 2` returned reviews, or after `TASK_FAILURES = 2` failed sessions. On the Windows PC on 2026-11-29:
 
 - 12 reviews returned their Task and 3 passed.
 - T-xrrmd, T-942kz, T-2jctz and T-e5zyz were each handed to the person after two rounds, although every round found different, real defects (two races in T-xrrmd, three transcript matching bugs in T-942kz, bulk-dismiss limits in T-2jctz, a P1 and then only ADR numbering in T-e5zyz). The rounds were converging.

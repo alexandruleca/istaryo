@@ -1002,23 +1002,23 @@ class BoardProjectStepTests(Store):
 
     def test_a_folder_project_takes_its_name_once_as_imprint_without_reaching_the_store(self):
         from imprint import tasks
-        task = self.folder_task('/home/alex/code/gdpr-web-compliance')
-        named = tasks.create('Already named', project='gdpr-web-compliance', workspace='default')['id']
+        task = self.folder_task('/home/alex/code/example-app')
+        named = tasks.create('Already named', project='example-app', workspace='default')['id']
         self.assertEqual(upkeep.due(fresh=True), [('default', 'board-projects')])
         with patch.object(vs, '_get_client', side_effect=AssertionError('store reached')):
             code, out = self.run_upkeep()
         self.assertEqual(code, 0, out)
-        self.assertEqual(tasks.get(task, workspace='default')['project'], 'gdpr-web-compliance')
+        self.assertEqual(tasks.get(task, workspace='default')['project'], 'example-app')
         self.assertEqual(tasks.history(task, workspace='default')[-1]['actor'], 'system')
         self.assertEqual(len(tasks.history(named, workspace='default')), 1)
         self.assertEqual(upkeep.due(fresh=True), [])
 
     def test_a_dry_run_names_the_project_and_changes_nothing(self):
         from imprint import tasks
-        task = self.folder_task('/home/alex/code/gdpr-web-compliance')
+        task = self.folder_task('/home/alex/code/example-app')
         code, out = self.run_upkeep(dry_run=True)
-        self.assertIn(f"would name {task}'s project gdpr-web-compliance", out)
-        self.assertEqual(tasks.get(task, workspace='default')['project'], '/home/alex/code/gdpr-web-compliance')
+        self.assertIn(f"would name {task}'s project example-app", out)
+        self.assertEqual(tasks.get(task, workspace='default')['project'], '/home/alex/code/example-app')
 
     def test_a_folder_this_device_cannot_name_waits_a_week_or_until_the_project_changes(self):
         from imprint import tasks

@@ -10,7 +10,7 @@ description: A home op `summary` sends a satellite the shared workspace's memory
 
 ## Context
 
-Alex asked on 2026-12-21 for Ranyar's pages on a tablet to "feel like the desktop" (Feature T-2mgej) and chose the recommended mix of Artifact A-dbdje.
+The owner asked on 2026-12-21 for Ranyar's pages on a tablet to "feel like the desktop" (Feature T-2mgej) and chose the recommended mix of Artifact A-dbdje.
 The mix gives Home the desktop's right column: the Memories hero, the stat tiles, Recently added and the "Updated 4 min ago" line.
 On the desktop these read `GET /api/dashboard`, the snapshot [`dashboard_summary`](../../imprint/dashboard_summary.py) keeps per workspace ([ADR 0152](0152-dashboard-summaries-are-served-stale-while-they-refresh.md)).
 

@@ -10,7 +10,7 @@
 # The trusted x64 runners stay the Docker Swarm stack `imprint-runner`.
 #
 # Slots: IMPRINT_PR_SLOTS (default 1) x64 PR runners, IMPRINT_ARM64_SLOTS
-# (default 1) arm64 runners: one runner per lane on bedrock (ADR 0341). Ask the
+# (default 1) arm64 runners: one runner per lane on the Linux server (ADR 0341). Ask the
 # owner before adding slots.
 set -euo pipefail
 

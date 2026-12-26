@@ -18,9 +18,9 @@ description: A fifth Dispatcher role, Shepherd, off by default, merges Tasks who
 
 ## Context
 
-On 2026-11-30 the owner asked for "a new row with a skill that checks that PRs are reviewed and that they get merged to dev or main depending on repository pattern". Asked whether it may merge into main in repositories without a dev branch, he answered: "no, never to main just flag them as issues for me with links". Asked whether it should check GitHub pull requests, he answered yes.
+On 2026-11-30 the owner asked for "a new row with a skill that checks that PRs are reviewed and that they get merged to dev or main depending on repository pattern". Asked whether it may merge into main in repositories without a dev branch, they answered: "no, never to main just flag them as issues for me with links". Asked whether it should check GitHub pull requests, they answered yes.
 
-Deploy ([ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md)) already merges Done Tasks whose Dispatched review passed into their base, and refuses the remote's default branch unless `dispatch.deploy_branches` lists it. It does not look at pull requests, so work reviewed on GitHub stays unmerged. A refusal is one comment to the person on a Done Task, and since [ADR 0265](0265-what-waits-for-the-person-ends-with-its-task-and-a-dismissal-holds-until-its-reason-starts-again.md) nothing of a Done Task waits, so that comment no longer reaches Needs you. The live Board held three such comments ("cannot deploy it: its base branch tracks no remote") on Done gdpr-web-compliance Tasks.
+Deploy ([ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md)) already merges Done Tasks whose Dispatched review passed into their base, and refuses the remote's default branch unless `dispatch.deploy_branches` lists it. It does not look at pull requests, so work reviewed on GitHub stays unmerged. A refusal is one comment to the person on a Done Task, and since [ADR 0265](0265-what-waits-for-the-person-ends-with-its-task-and-a-dismissal-holds-until-its-reason-starts-again.md) nothing of a Done Task waits, so that comment no longer reaches Needs you. The live Board held three such comments ("cannot deploy it: its base branch tracks no remote") on Done example-app Tasks.
 
 ## Decision
 

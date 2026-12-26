@@ -19,8 +19,8 @@ description: The public relay's sync host and Public links move under quentistar
 [ADR 0430](0430-the-product-is-named-istaryo-and-its-internal-names-stay-imprint.md) renames the product Istaryo, and the public relay's hosts carry the old name or the owner's personal domain:
 
 - The public relay answers at `sync.alexandruleca.com`, the default relay host since 2026-10-30 (`DEFAULT_RELAY_HOST` in `imprint/sync_ws.py`), and at `imprint.alexandruleca.com`, the default until then (commit cac6397a, [ADR 0031](0031-website-analytics-and-public-relay-status.md)).
-  It runs in the sys.cloud node's Swarm stack, behind Cloudflare and a Traefik that other stacks share ([ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md), [ADR 0420](0420-the-relay-counts-cloudflare-visitors-by-the-address-cloudflare-names.md)).
-- Public links are served under `thesoulguard.com`, a domain apart from the relay's ([ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) rejected `share.alexandruleca.com`), proxied by Cloudflare with SSL Full and a certificate Traefik serves on that node.
+  It runs in a Swarm stack on the relay's server, behind Cloudflare and a Traefik that other stacks share ([ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md), [ADR 0420](0420-the-relay-counts-cloudflare-visitors-by-the-address-cloudflare-names.md)).
+- Public links are served under a domain apart from the relay's ([ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) rejected `share.alexandruleca.com`), proxied by Cloudflare with SSL Full and a certificate Traefik serves on that node.
 
 What the move has to work with:
 
@@ -30,21 +30,21 @@ What the move has to work with:
   ADR 0413's invalidation condition for devices that reach one relay under a relay address that changes is met by this move.
 - [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) expects the share host on the Public Suffix List, so that a link's page cannot set cookies other links' pages receive.
   The list's [guidelines](https://github.com/publicsuffix/list/wiki/Guidelines) ask that a private-section domain be registered more than 2 years beyond the date of the pull request, and say projects not serving more than thousands of users are quite likely to be declined; its [request template](https://github.com/publicsuffix/list/blob/main/.github/pull_request_template.md) asks for a minimum of 2,000 to 3,000 distinct users.
-- `quentistaryo.com` is registered for one year, and the public relay has one user, Alex.
+- `quentistaryo.com` is registered for one year, and the public relay has one user, the owner.
 
 ## Decision
 
-Decided by Alex on 2026-12-14, and the sync host's name on 2026-12-15.
+Decided by the owner on 2026-12-14, and the sync host's name on 2026-12-15.
 
 ### The hosts
 
 - **Sync host:** `sync.quentistaryo.com`, the default relay host.
 - **Share host:** `quentistaryo.com`. The relay runs with `--public-links quentistaryo.com`, Public links are served at `<id>.quentistaryo.com`, and the apex shows the relay's own page, rebranded.
 
-Alex kept `sync.quentistaryo.com` on 2026-12-15, over `sync.istaryo.com` (see Rejected alternatives).
+The owner kept `sync.quentistaryo.com` on 2026-12-15, over `sync.istaryo.com` (see Rejected alternatives).
 The rest of this record calls these the sync host and the share host.
 `quentistaryo.com` is the relay and share domain, not a product.
-It is proxied by Cloudflare with SSL Full, and Traefik serves its own certificate for it on the sys.cloud node, as for `thesoulguard.com`.
+It is proxied by Cloudflare with SSL Full, and Traefik serves its own certificate for it on that server, as for the old share domain.
 
 ### The relay keeps its own names out of share handling
 
@@ -61,37 +61,37 @@ It is proxied by Cloudflare with SSL Full, and Traefik serves its own certificat
 
 ### The old hosts are cut
 
-- `sync.alexandruleca.com`, `imprint.alexandruleca.com` and `thesoulguard.com` are cut once Alex's devices run v0.76.0, with no grace period: Alex is the only user.
-- Public links on `thesoulguard.com`, and Presentations live on them, end the moment the relay's flag switches to the share host: the relay serves one share host, and devices announce only links made for the host it reports.
-  Alex accepted this hard cut.
+- `sync.alexandruleca.com`, `imprint.alexandruleca.com` and the old share domain are cut once the owner's devices run v0.76.0, with no grace period: the owner is the only user.
+- Public links on the old share domain, and Presentations live on them, end the moment the relay's flag switches to the share host: the relay serves one share host, and devices announce only links made for the host it reports.
+  The owner accepted this hard cut.
 
 ### The Public Suffix List entry waits
 
 - `quentistaryo.com` is not submitted to the Public Suffix List now: registered for one year and with one user, it meets neither requirement above.
 - It is submitted once both hold: the domain is registered for more than 2 years beyond the date of the request, and it serves the thousands of users the list expects (about 2,000).
-- Until then the cost stands: one link's page can set cookies on the share domain that other links' pages receive, as already accepted for `thesoulguard.com` ([ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md)'s context).
+- Until then the cost stands: one link's page can set cookies on the share domain that other links' pages receive, as already accepted for the old share domain ([ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md)'s context).
 - The domains renew automatically.
 
 ### The cutover, in one sitting
 
 1. The new hosts go live beside the old ones.
 2. v0.76.0 is released, the relay from it is deployed and its flag switched to the share host, and the website moves ([ADR 0431](0431-the-website-moves-to-istaryo-com.md)).
-3. Alex's devices update.
+3. The owner's devices update.
 4. The old hosts are cut.
 
 ## Rejected alternatives
 
 - **Submit `quentistaryo.com` to the Public Suffix List now.** The list declines private-section domains registered for less than 2 years beyond the request and projects with fewer than thousands of users ([guidelines](https://github.com/publicsuffix/list/wiki/Guidelines)); the domain has one year and one user.
 - **`sync.istaryo.com` as the sync host.** It would keep sync off the share domain, as [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) had it, so a blocklist entry or suspension of `quentistaryo.com` would not reach sync.
-  Alex kept `sync.quentistaryo.com` on 2026-12-15: v0.76.0 ships it as the default relay host, the relay has answered on it since 2026-12-14 (`/health` reported `status` ok on 2026-12-15), and the invalidation condition below moves sync apart if the share domain is ever flagged.
-- **A grace period before cutting the old hosts.** Alex is the only user of the public relay and its share domain, so once his devices run v0.76.0 nothing else depends on the old hosts.
+  The owner kept `sync.quentistaryo.com` on 2026-12-15: v0.76.0 ships it as the default relay host, the relay has answered on it since 2026-12-14 (`/health` reported `status` ok on 2026-12-15), and the invalidation condition below moves sync apart if the share domain is ever flagged.
+- **A grace period before cutting the old hosts.** The owner is the only user of the public relay and its share domain, so once their devices run v0.76.0 nothing else depends on the old hosts.
 
 ## Consequences
 
 - Everything that names the old hosts changes before they are cut, among them the default relay host (`imprint/sync_ws.py`), the image workflow's relay health check (`.github/workflows/image.yml`), the website's relay status and privacy page (`site/src/components/RelayStatus.astro`, `site/src/pages/privacy.astro`) and the docs.
 - [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) kept the share host apart from the sync relay's domain so that a blocklist entry for one reported page would not take sync down with it.
   While the sync host sits under the share domain, a flag or suspension of the share domain reaches sync too.
-  Sharing through the public relay is limited to holders of its operator's tokens ([ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md)), and Alex is its only user.
+  Sharing through the public relay is limited to holders of its operator's tokens ([ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md)), and the owner is its only user.
 - Shared pages at `<id>-p.quentistaryo.com` can set and read cookies for `.quentistaryo.com`.
   With the relay's `--ga4-id`, the Google Analytics cookies its page sets after consent ([ADR 0194](0194-website-and-relay-analytics-load-only-after-consent.md)) on the apex, or on a sync host under the share domain, go on the widest domain they can (`cmd/relay-consent.js`) and could be read by any shared page.
   Open follow-up, not decided here: set those cookies host-only on the share domain, or run the relay without `--ga4-id` there.
@@ -101,7 +101,7 @@ It is proxied by Cloudflare with SSL Full, and Traefik serves its own certificat
 
 - If `quentistaryo.com` is registered for more than 2 years beyond the date of a request and serves the thousands of users the Public Suffix List expects, then it is submitted to the list's private section and this record's deferral ends.
 - If `quentistaryo.com` is flagged by a blocklist, or suspended by its registrar or by Cloudflare, because of a link's page, then the sync host moves to a registrable domain apart from the share host, as [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) had it.
-- If anyone other than Alex comes to share through the public relay, then the cookie cost accepted here is weighed again.
+- If anyone other than the owner comes to share through the public relay, then the cookie cost accepted here is weighed again.
 - If the public relay moves to another host again, then tokens bound to hosts are weighed against binding them to a relay identity, as ADR 0413's condition suggests.
 
 ## Validation
@@ -113,9 +113,9 @@ The Public Suffix List's requirements were read from its guidelines and request 
 Checked on 2026-12-15 after the cutover, with the relay at v0.76.0 under `--public-links quentistaryo.com`:
 - `/health` on each of the three instances reports `status` ok, version v0.76.0 and `public_links` `quentistaryo.com`.
 - `https://quentistaryo.com/` answers 200 with the relay's page, and a name in link-id form under it reaches the Public link viewer.
-- `thesoulguard.com` and names under it answer 404: their routes are gone.
-- bedrock and Northrend, updated to v0.76.0 without pairing again, saved `wss://sync.quentistaryo.com` for their pairing and synced through it after the switch.
-- Once Alex had updated Dalaran and Outland to v0.76.0, the relay's routes for `sync.alexandruleca.com` and `imprint.alexandruleca.com` were removed at 10:57 UTC: both hosts answer 404, while `sync.quentistaryo.com` reports `status` ok on v0.76.0.
-  bedrock's pairings with Northrend, Outland and Dalaran all name `wss://sync.quentistaryo.com` and each synced through it within two minutes of the removal, without pairing again.
+- The old share domain and names under it answer 404: their routes are gone.
+- The Linux server and the Windows PC, updated to v0.76.0 without pairing again, saved `wss://sync.quentistaryo.com` for their pairing and synced through it after the switch.
+- Once the owner had updated both Macs to v0.76.0, the relay's routes for `sync.alexandruleca.com` and `imprint.alexandruleca.com` were removed at 10:57 UTC: both hosts answer 404, while `sync.quentistaryo.com` reports `status` ok on v0.76.0.
+  The Linux server's pairings with the Windows PC and both Macs all name `wss://sync.quentistaryo.com` and each synced through it within two minutes of the removal, without pairing again.
   Their DNS records were left in place.
-- Alex made a new Public link in the dashboard (only the person's dashboard makes one, [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)) and reported that it opened end to end on `quentistaryo.com`.
+- The owner made a new Public link in the dashboard (only the person's dashboard makes one, [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)) and reported that it opened end to end on `quentistaryo.com`.

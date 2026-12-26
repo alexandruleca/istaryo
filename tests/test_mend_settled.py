@@ -71,9 +71,9 @@ class MarkTests(SettledCase):
     def test_a_paired_device_that_decides_looks_at_it_too(self):
         self.ask()
         store.set_mend_decides('default', False)
-        tasks.announce_dispatching(ELSEWHERE, 'bedrock', True, workspace='default', roles={'mend'}, decides=True)
+        tasks.announce_dispatching(ELSEWHERE, 'buildbox', True, workspace='default', roles={'mend'}, decides=True)
         self.assertEqual(self.marks()['question']['state'], 'looking')
-        tasks.announce_dispatching(ELSEWHERE, 'bedrock', True, workspace='default', roles={'work'}, decides=True)
+        tasks.announce_dispatching(ELSEWHERE, 'buildbox', True, workspace='default', roles={'work'}, decides=True)
         self.assertIsNone(self.marks()['question'])
 
     def test_the_switch_is_announced_to_paired_devices(self):

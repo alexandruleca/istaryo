@@ -153,8 +153,8 @@ test('Devices names the push service and offers updates only through the Android
   const { writes } = await phone(page);
   const asked: string[] = [];
   page.on('dialog', async dialog => {
-    // The face switch on the same page reads its state from the host too (ADR 0616).
-    if (dialog.message() === 'face') return dialog.accept(JSON.stringify({ offered: true, on: true }));
+    // The PIN's card on the same page asks the host too (ADR 0622).
+    if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
@@ -249,12 +249,12 @@ test('a recording in progress stops natively and reminders are marked done local
 
 test('reminders name the device that runs a synced job or question', async ({ page }) => {
   await phone(page, true, '', phoneSchedule(
-    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northrend', outcome: { chat: 'c1' } }],
-    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northrend' }],
+    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northgate', outcome: { chat: 'c1' } }],
+    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northgate' }],
   ));
   await more(page, 'Reminders');
   const question = page.getByRole('listitem', { name: 'What did I do?' });
-  await expect(question).toContainText('Answered in chat on northrend.');
+  await expect(question).toContainText('Answered in chat on northgate.');
   await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
-  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northrend');
+  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northgate');
 });

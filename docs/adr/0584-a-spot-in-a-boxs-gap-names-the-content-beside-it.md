@@ -10,7 +10,7 @@ description: When the person's place, their pointer, or a spot for a Comment, An
 
 ## Context
 
-On 2026-12-23 Alex reported: "when i present on desktop and someone on mobile views the presentation everything is off because the content is different".
+On 2026-12-23 the owner reported: "when i present on desktop and someone on mobile views the presentation everything is off because the content is different".
 
 ADR 0426 keeps a following visitor's own copy at the person's place by content: the bridge (`imprint/artifacts/present.js`) sends the element at the top of the person's view, in the middle across, and the element under their pointer, each as a path from the body and a point as fractions of that element's box.
 It takes the topmost element `elementsFromPoint` gives there.
@@ -18,7 +18,7 @@ When the point is in a margin between two paragraphs, a grid's gap or a card's p
 A phone lays `main` out about three times as tall, with its parts in other proportions, so the same fraction lands in another section.
 ADR 0426's first invalidation condition foresaw this: "If following in the copy often leaves visitors at other content than the person's ..., anchor the place by more than the element at the top".
 
-Measured on 2026-12-23 with `cmd/share/testdata/measure-follow.mjs`, with the person at 1280 by 800 and the visitor at 390 by 844 in headless Chromium, on pages Alex shared through Public links: the person scrolls through the page in 120-pixel steps, the visitor's copy is brought to the place as the pin tool brings it, and the place counts as off when the text at the top of the visitor's view is not under the same heading as the person's.
+Measured on 2026-12-23 with `cmd/share/testdata/measure-follow.mjs`, with the person at 1280 by 800 and the visitor at 390 by 844 in headless Chromium, on pages the owner shared through Public links: the person scrolls through the page in 120-pixel steps, the visitor's copy is brought to the place as the pin tool brings it, and the place counts as off when the text at the top of the visitor's view is not under the same heading as the person's.
 The pointer counts as off when the text nearest it in the copy is more than 250 characters from the text under it at the person's.
 The pointer is sampled over a grid of 35 points in the person's view at each step.
 
@@ -51,7 +51,7 @@ The pointer past the phone's edge is [ADR 0585](0585-the-persons-pointer-scrolls
 ## Rejected alternatives
 
 - **Following such pages in the Exact view**, the other remedy ADR 0426's invalidation condition names.
-  At a phone's width the person's 1280-pixel window is drawn at 0.30 of its size (ADR 0426), which is what Alex asked to be rid of on 2026-12-13.
+  At a phone's width the person's 1280-pixel window is drawn at 0.30 of its size (ADR 0426), which is what the owner asked to be rid of on 2026-12-13.
 - **Passing a block of which only its last line is left at the top**, for what follows it.
   Tried and measured on the same pages: the place then fell under another heading more often (A-vqzz5 4 of 100, A-h26zc 2 of 84, A-j6r25 9 of 194, against 1, 1 and 2 without it), because it also passes the last line of a heading or paragraph that the person still shows.
 - **Preferring, of two columns side by side, the one that reaches further below the top** when only the other's last line is left.

@@ -18,7 +18,7 @@ Apple Silicon Macs embed with MLX using Safetensors, while Windows and Linux dev
 The checkpoints have different embedding identities even when both devices use the same dimensions, token cap, pooling and query instruction.
 Under [ADR 0421](0421-paired-devices-on-different-embedding-profiles-re-embed-what-they-receive.md), each receiver embeds every new memory before acknowledging the chunk.
 T-15ek7 reports sync timeouts during these exchanges.
-Alex decided on 2026-12-15 to move this work out of sync while keeping the memories searchable on arrival, and to re-embed in the background only until a measurement shows it is unnecessary (Feature T-ys6a9).
+The owner decided on 2026-12-15 to move this work out of sync while keeping the memories searchable on arrival, and to re-embed in the background only until a measurement shows it is unnecessary (Feature T-ys6a9).
 
 ## Decision
 

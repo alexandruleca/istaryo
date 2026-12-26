@@ -10,7 +10,7 @@ description: A Task pull request green on an earlier head and red on a head that
 
 ## Context
 
-gdpr #99 (T-241rx) and #89 (T-rvc0q) each kept the loader under its 5 KB compressed budget on their own base, and together went over it.
+example-app #99 (T-241rx) and #89 (T-rvc0q) each kept the loader under its 5 KB compressed budget on their own base, and together went over it.
 git merged them cleanly, so Land would merge the first and leave the second's pull request red with no explanation; on the night of 2026-12-01 an interactive session had to measure both, make room and test again (Feature T-zg454).
 [ADR 0327](0327-failing-checks-on-task-pull-requests-are-symptoms-and-the-same-failure-on-several-is-one-on-the-base.md) shows that pull request as `pr_ci_failed`, which tells its mending what failed but not that the Task's own change passed until other work landed.
 A budget, a renamed API and a test that counts things all fail this way: a conflict in meaning between two changes that git cannot see as a conflict in text.

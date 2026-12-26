@@ -10,7 +10,7 @@ description: When a Task is created or edited with a folder as its project, the 
 
 ## Context
 
-The owner reported on 2026-11-28 that one project showed up on the Board twice: once by its name and once by its folder, for Tasks that different agents created. The workspace's Board had Tasks under `gdpr-web-compliance` and under `/home/alexa/code/gdpr-web-compliance`, so the project filter, grouping and progress counted them apart.
+The owner reported on 2026-11-28 that one project showed up on the Board twice: once by its name and once by its folder, for Tasks that different agents created. The workspace's Board had Tasks under `example-app` and under `/home/user/code/example-app`, so the project filter, grouping and progress counted them apart.
 
 - `tasks_tool.project` stored a project an agent named as given, and `changes.create` and `changes.edit` checked only its length. T-k76gh's history shows the agent passing its working directory as `project` at 2026-11-27 20:22.
 - That was four hours after commit 779f218 (2026-11-27 16:06), which stopped the MCP server passing the session's folder as the default project ([ADR 0211](0211-agents-take-ready-and-stale-tasks-unasked-within-their-project.md)). So the default was fixed, but a folder an agent passes itself still got through. Builds from before that commit (v0.63.0-dev.1 to dev.3) used the session's folder as the default.

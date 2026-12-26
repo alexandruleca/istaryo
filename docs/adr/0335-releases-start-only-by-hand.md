@@ -11,7 +11,7 @@ description: The Release workflow runs only when someone starts it, on main for 
 ## Context
 
 After [ADR 0293](0293-dev-prereleases-are-published-on-demand.md), dev prereleases came from a manual run, but every push to `main` still published a stable release once CI passed, through a `ci` job that waited for CI on that commit.
-On 2026-12-02 Alex asked for both to stay manual: a release is a decision to update every installation, not a side effect of merging.
+On 2026-12-02 the owner asked for both to stay manual: a release is a decision to update every installation, not a side effect of merging.
 
 ## Decision
 

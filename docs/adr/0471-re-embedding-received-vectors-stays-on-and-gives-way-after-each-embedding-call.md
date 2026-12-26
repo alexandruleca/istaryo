@@ -14,7 +14,7 @@ description: Upkeep keeps replacing the other runtime's vectors whatever a compa
 ## Context
 
 ADR 0437 re-embeds a received memory in the background until T-6y1f8 has compared the vectors of the two runtimes, which needs a Mac.
-On 2026-12-16 Alex decided not to wait for that comparison: the re-embedding may stay on, as long as it never blocks access to memory.
+On 2026-12-16 the owner decided not to wait for that comparison: the re-embedding may stay on, as long as it never blocks access to memory.
 
 Upkeep runs in a process of its own with its own copy of the model, and shares no lock with search or store.
 It does share the GPU, the processor and Qdrant with them, and nobody had measured the effect.

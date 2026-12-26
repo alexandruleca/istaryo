@@ -10,8 +10,8 @@ description: When the live link cannot carry a claim, the Dispatcher waits while
 
 ## Context
 
-On 2026-12-19 two terminal starts on Outland timed out confirming Board delivery to bedrock while the live link was down (T-90vqp).
-One exchange with bedrock took about 337 seconds.
+On 2026-12-19 two terminal starts on the Mac timed out confirming Board delivery to the Linux server while the live link was down (T-90vqp).
+One exchange with the Linux server took about 337 seconds.
 A claim made during that exchange could miss its snapshot.
 The Dispatcher allowed 120 seconds for confirmation and the worker honoured a request for an immediate exchange for 150 seconds.
 Both deadlines could expire before the next exchange began.
@@ -57,4 +57,4 @@ On Linux (Python 3.12), `tests/test_dispatch_claims.py` drove the paired worker 
 Only the following exchange confirmed the claim.
 The tests also verified a stalled attempt's times in the stopped run and CLI status, and the limit measured from the claim despite continuous progress.
 The local relay tests in `tests/test_sync_pairs.py` passed.
-The live Outland–bedrock pair, native Windows and macOS remain unverified.
+The live pair of the Mac and the Linux server, native Windows and macOS remain unverified.

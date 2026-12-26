@@ -7,13 +7,13 @@ Every workflow job runs on the owner's machines ([ADR 0112](adr/0112-ci-runs-on-
 
 | Label set | Runs | Where | Jobs |
 | --- | --- | --- | --- |
-| `self-hosted, linux, x64` | trusted only | bedrock, Swarm stack `imprint-runner`: 1 ephemeral container with the Docker socket, host network | Linux jobs of pushes, releases, manual and scheduled runs |
-| `imprint-pr` | pull requests | bedrock, throwaway containers from `jit-runners.sh` (1 slot) | Linux x64 jobs of `ci.yml` on pull requests |
-| `imprint-arm64` | trusted only | bedrock, throwaway arm64 containers under qemu-user (1 slot) | Linux arm64 tests and smoke of each release, nightly ([`arm64-nightly.yml`](../.github/workflows/arm64-nightly.yml), [ADR 0334](adr/0334-linux-arm64-is-tested-and-attached-to-each-release-nightly.md)) |
-| `self-hosted, windows, x64, imprint-windows` | trusted only | bedrock, Windows 11 VM `win1` (dockur/windows on KVM) | Windows jobs |
+| `self-hosted, linux, x64` | trusted only | The Linux server, Swarm stack `imprint-runner`: 1 ephemeral container with the Docker socket, host network | Linux jobs of pushes, releases, manual and scheduled runs |
+| `imprint-pr` | pull requests | The Linux server, throwaway containers from `jit-runners.sh` (1 slot) | Linux x64 jobs of `ci.yml` on pull requests |
+| `imprint-arm64` | trusted only | The Linux server, throwaway arm64 containers under qemu-user (1 slot) | Linux arm64 tests and smoke of each release, nightly ([`arm64-nightly.yml`](../.github/workflows/arm64-nightly.yml), [ADR 0334](adr/0334-linux-arm64-is-tested-and-attached-to-each-release-nightly.md)) |
+| `self-hosted, windows, x64, imprint-windows` | trusted only | The Linux server, Windows 11 VM `win1` (dockur/windows on KVM) | Windows jobs |
 | `self-hosted, macOS, ARM64, imprint-apple-silicon` | trusted only | the Apple silicon laptop, a disposable Tart VM per job ([ADR 0115](adr/0115-apple-silicon-jobs-run-in-disposable-tart-vms.md)) | macOS jobs |
 
-Bedrock runs one runner per lane ([ADR 0341](adr/0341-bedrock-runs-one-ci-runner-per-lane.md)).
+The Linux server runs one runner per lane ([ADR 0341](adr/0341-bedrock-runs-one-ci-runner-per-lane.md)).
 On 2026-12-03 its 20 runners across the owner's repositories, none with CPU limits, overloaded its 16 threads: the load reached about 65, the VPN stopped answering, and trusted runners stayed registered without taking jobs until the host was rebooted.
 Ask the owner before adding a replica, a slot or the second Windows VM back.
 
@@ -29,10 +29,10 @@ Pull requests run no Windows or macOS jobs. The Windows VMs persist between jobs
 The repository is public. A pull request's workflow files decide what its jobs run, and a fork can name any label, including the trusted ones. Labels are no boundary:
 
 - The throwaway runners (`imprint-pr`, `imprint-arm64`) are the only ones built for untrusted code. Each container takes one job with a single-use just-in-time config. It gets no token, no Docker socket and no host mounts, and it is deleted afterwards.
-- The trusted Swarm runners hold an admin token in their environment and mount the Docker socket, which is root on bedrock. The Windows VMs keep state between jobs. The macOS VMs are deleted after each job but sit on the laptop's NAT network, with access to the laptop and the LAN.
+- The trusted Swarm runners hold an admin token in their environment and mount the Docker socket, which is root on the Linux server. The Windows VMs keep state between jobs. The macOS VMs are deleted after each job but sit on the laptop's NAT network, with access to the laptop and the LAN.
 - So set **Settings → Actions → General → Approval for running fork pull request workflows** to *Require approval for all external contributors*. Before approving, read the PR's changes to `.github/`: a PR that edits a workflow can target the trusted runners.
 
-## Setting up bedrock
+## Setting up the Linux server
 
 1. **Throwaway runners and arm64 emulation.** This installs `qemu-user-static` (sudo), enables lingering, and starts the systemd user units `imprint-jit-runner@…`:
    ```bash

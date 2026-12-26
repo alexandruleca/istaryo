@@ -9,7 +9,7 @@ description: Releases carry bin/istaryo beside bin/imprint, a relative link on L
 
 ## Context
 
-On 2026-12-14 Alex renamed the product Istaryo: the command becomes `istaryo`, and `imprint` stays a permanent alias that runs the same binary, so hooks, scripts, client registrations and muscle memory keep working.
+On 2026-12-14 the owner renamed the product Istaryo: the command becomes `istaryo`, and `imprint` stays a permanent alias that runs the same binary, so hooks, scripts, client registrations and muscle memory keep working.
 Internal names stay `imprint`, among them the release archives `imprint-<os>-<arch>.{tar.gz,zip}` and the `bin/imprint[.exe]` inside them, which installed releases' `imprint update` looks for.
 
 Before this record, `imprint` reached `PATH` in these ways:
@@ -101,7 +101,7 @@ What setup records (the `imprint` shell alias, launchers, the WSL bridge's CLI p
 - If a per-user Windows installation can create symbolic links without Developer Mode or elevation, then a link replaces the copy.
 - If no release that reads `imprint <tag>` after a macOS package update can still update itself, then `version` may print `istaryo <tag>` under every name.
 - If the Windows binary grows past 50 MB, then the copy's cost is weighed again against a launcher or a link.
-- If Alex retires the `imprint` alias, then a new record says how installations lose it, and this one is superseded.
+- If the owner retires the `imprint` alias, then a new record says how installations lose it, and this one is superseded.
 
 ## Validation
 

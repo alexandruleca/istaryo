@@ -42,7 +42,7 @@ const agents = () => [
     activity: { kind: 'idle', label: 'Idle', detail: '', since: now - 45 * 60, long: false }, tokens: null, transcript: false }),
 ];
 
-async function mockLive(page: Page, data = report(agents(), [{ name: 'anvil', client: 'codex', device: 'bedrock', task: 'T-cccc3',
+async function mockLive(page: Page, data = report(agents(), [{ name: 'anvil', client: 'codex', device: 'buildbox', task: 'T-cccc3',
   title: 'Upload retries', project: 'shop', status: 'in_progress', next: 'Retry on 503', progress_at: now - 300, stalling: false }])) {
   const asked: { method: string; path: string; body: unknown }[] = [];
   await page.route('**/api/agents/live', route => route.fulfill({ json: data }));
@@ -124,7 +124,7 @@ test('Live lists the projects being worked on, and those with only idle agents i
       device({ fingerprint: 'cccccccc', name: 'forge', agents: [asleep('r6', { project: 'attic' })] })] };
   await mockLive(page, data);
   await page.goto('/agents/');
-  const active = projectsTab(page, 'Active projects, 3');  // shop and docs here; tools, at work on bedrock only
+  const active = projectsTab(page, 'Active projects, 3');  // shop and docs here; tools, at work on buildbox only
   const idle = projectsTab(page, 'Idle projects, 2');  // site and attic, each once over three devices
   await expect(active).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('region', { name: 'shop, 3 agents' })).toBeVisible();
@@ -132,7 +132,7 @@ test('Live lists the projects being worked on, and those with only idle agents i
   await expect(page.getByRole('region', { name: 'shop, 3 agents' }).getByRole('button', { name: '1 idle for over 30 minutes' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'docs, 1 agent' })).toBeVisible();  // idle, but holding a Task
   await expect(page.getByRole('region', { name: 'tools, 1 agent' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'tools on bedrock, 1 agent' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'tools on buildbox, 1 agent' })).toBeVisible();
   await expect(page.getByRole('region', { name: /^site|^attic/ })).toHaveCount(0);
   await expect(page.getByText('Only idle projects on forge.')).toBeVisible();
   await expect(page.getByRole('tabpanel', { name: 'Active projects, 3' }).getByRole('region', { name: 'docs, 1 agent' })).toBeVisible();
@@ -140,7 +140,7 @@ test('Live lists the projects being worked on, and those with only idle agents i
   await idle.click();
   await expect(page).toHaveURL(/\?projects=idle#live$/);
   await expect(page.locator('li[data-agent]')).toHaveCount(4);  // all four without a fold to open
-  for (const name of ['site, 1 agent', 'site on bedrock, 1 agent', 'attic on bedrock, 1 agent', 'attic on forge, 1 agent'])
+  for (const name of ['site, 1 agent', 'site on buildbox, 1 agent', 'attic on buildbox, 1 agent', 'attic on forge, 1 agent'])
     await expect(page.getByRole('region', { name })).toBeVisible();
   await page.reload();
   await expect(idle).toHaveAttribute('aria-selected', 'true');
@@ -311,13 +311,13 @@ function remoteAgents() {
 }
 
 function device(over: Record<string, unknown> = {}) {
-  return { fingerprint: 'bbbbbbbb', name: 'bedrock', online: true, since: now - 3600, seen_at: now - 1, report_at: now - 2,
+  return { fingerprint: 'bbbbbbbb', name: 'buildbox', online: true, since: now - 3600, seen_at: now - 1, report_at: now - 2,
     agents: remoteAgents(), counts: { needs_answer: 1, waiting: 0, working: 1, idle: 0 }, truncated: 0, error: null, ...over };
 }
 
 function linked(devices = [device(), device({ fingerprint: 'cccccccc', name: 'anvil-box', report_at: null, agents: [] }),
   device({ fingerprint: 'dddddddd', name: 'attic', online: false, report_at: null, agents: [], seen_at: now - 900, error: 'The link closed' })]) {
-  // The holder of T-cccc3 shows as bedrock's agent, so the server listed only anvil-box's, still to report.
+  // The holder of T-cccc3 shows as buildbox's agent, so the server listed only anvil-box's, still to report.
   const others = [{ name: 'quill', client: 'codex', device: 'cccccccc', task: 'T-dddd4', title: 'Dark mode', project: 'site',
     status: 'in_progress', next: null, progress_at: now - 600, stalling: false }];
   return { ...report(agents(), others), devices };
@@ -331,10 +331,10 @@ test("Live shows a linked device's agents under its name, counted and filtered w
   await expect(strip).toContainText('1 need your answer');
   await expect(strip).toContainText('2 working');
   await expect(strip).toContainText('1 waiting for you');
-  await expect(strip).toContainText('3 on other devices');  // bedrock's two agents and anvil-box's holder
-  const bedrock = page.getByRole('region', { name: 'On bedrock, 2 agents' });
-  await expect(bedrock.getByRole('heading', { name: /On bedrock/ })).toBeVisible();
-  const shop = bedrock.getByRole('region', { name: 'shop on bedrock, 2 agents' });
+  await expect(strip).toContainText('3 on other devices');  // buildbox's two agents and anvil-box's holder
+  const buildbox = page.getByRole('region', { name: 'On buildbox, 2 agents' });
+  await expect(buildbox.getByRole('heading', { name: /On buildbox/ })).toBeVisible();
+  const shop = buildbox.getByRole('region', { name: 'shop on buildbox, 2 agents' });
   await expect(shop.locator('li[data-agent]').first()).toHaveAttribute('data-agent', 'r2');  // needs your answer first
   await expect(shop.locator('li[data-agent="r1"]')).toContainText('Working on');
   await expect(shop.locator('li[data-agent="r1"]')).toContainText('Upload retries');
@@ -349,26 +349,26 @@ test("Live shows a linked device's agents under its name, counted and filtered w
 
   await strip.getByRole('button', { name: '1 need your answer' }).click();
   await expect(page.locator('li[data-agent]')).toHaveCount(1);
-  await expect(page.getByRole('region', { name: 'On bedrock, 1 agent' }).locator('li[data-agent="r2"]')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'On buildbox, 1 agent' }).locator('li[data-agent="r2"]')).toBeVisible();
   await expect(others).toHaveCount(0);
   await strip.getByRole('button', { name: '2 working' }).click();
   await expect(page.locator('li[data-agent]')).toHaveCount(2);
   await expect(page.locator('li[data-agent="w1"]')).toBeVisible();
   await expect(page.locator('li[data-agent="r1"]')).toBeVisible();
   await strip.getByRole('button', { name: '3 on other devices' }).click();
-  await expect(page.locator('li[data-agent]')).toHaveCount(2);  // bedrock's, not this device's
-  await expect(bedrock.locator('li[data-agent]')).toHaveCount(2);
+  await expect(page.locator('li[data-agent]')).toHaveCount(2);  // buildbox's, not this device's
+  await expect(buildbox.locator('li[data-agent]')).toHaveCount(2);
   await expect(others).toContainText('Dark mode');
   await strip.getByRole('button', { name: 'Show every agent' }).click();
 
   // List: the same rows as this device's, under the device.
   await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: 'List' }).click();
-  const row = bedrock.locator('li[data-agent="r1"]');
+  const row = buildbox.locator('li[data-agent="r1"]');
   await expect(row).toContainText('Testing');
   await expect(row).toContainText('T-cccc3');
   await expect(row.getByRole('button', { name: 'Message' })).toBeDisabled();
   await expect(row.getByRole('button', { name: 'Stop' })).toBeDisabled();
-  await expect(bedrock.locator('li[data-agent="r2"]')).toContainText("bedrock doesn't let this device answer its agents in this workspace");
+  await expect(buildbox.locator('li[data-agent="r2"]')).toContainText("buildbox doesn't let this device answer its agents in this workspace");
   await expect(page.getByText('linked devices send what they share over their end-to-end encrypted link')).toBeVisible();
 });
 
@@ -381,7 +381,7 @@ test("a linked device's agent is not messaged, stopped or answered from here, sa
   for (const name of ['Message', 'Stop']) {
     const button = working.getByRole('button', { name, exact: true });
     await expect(button).toBeDisabled();
-    await expect(button).toHaveAttribute("title", "bedrock doesn't let this device answer its agents in this workspace");
+    await expect(button).toHaveAttribute("title", "buildbox doesn't let this device answer its agents in this workspace");
     await button.click({ force: true });
   }
   await expect(working.getByLabel('Message to anvil')).toHaveCount(0);
@@ -393,7 +393,7 @@ test("a linked device's agent is not messaged, stopped or answered from here, sa
   await expect(asking.getByRole('button', { name: 'Deny' })).toHaveCount(0);
   const answer = asking.getByRole('button', { name: 'Answer' });
   await expect(answer).toBeDisabled();
-  await expect(asking).toContainText("bedrock doesn't let this device answer its agents in this workspace");
+  await expect(asking).toContainText("buildbox doesn't let this device answer its agents in this workspace");
   await expect(asking.getByRole('button', { name: 'More for tinker' })).toHaveCount(0);  // no Task, and no History here
   // Its Task opens, since the Board syncs; History is this device's only.
   await working.getByRole('button', { name: 'More for anvil' }).click();
@@ -463,7 +463,7 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockLive(page, linked());
   const peer = {
-    id: 'pair1', peer: { hostname: 'bedrock', fingerprint: 'bbbbbbbb', os: 'linux', user: 'user' },
+    id: 'pair1', peer: { hostname: 'buildbox', fingerprint: 'bbbbbbbb', os: 'linux', user: 'user' },
     workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
     enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '',
     lets_peer_answer: false, lets_peer_start: false,
@@ -480,20 +480,20 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   });
   await page.goto('/sync/');
   // The visible label alone names it, with the pair's workspace: one device can be paired in several.
-  const grant = page.getByRole('switch', { name: 'Let bedrock answer my agents · default', exact: true });
-  await expect(grant).toHaveAccessibleName('Let bedrock answer my agents · default');
+  const grant = page.getByRole('switch', { name: 'Let buildbox answer my agents · default', exact: true });
+  await expect(grant).toHaveAccessibleName('Let buildbox answer my agents · default');
   await expect(grant).not.toBeChecked();
   await grant.click();
   await expect(grant).toBeChecked();
   await page.goto('/agents/#live');
-  await expect(grant).toHaveAccessibleName('Let bedrock answer my agents · default');
+  await expect(grant).toHaveAccessibleName('Let buildbox answer my agents · default');
   await expect(grant).toBeChecked();
   await grant.click();
   await expect(grant).not.toBeChecked();
   expect(peer.lets_peer_answer).toBe(false);
 
   // Starting sessions here is a grant of its own (ADR 0531), on both pages, apart from answering.
-  const start = page.getByRole('switch', { name: 'Let bedrock start sessions here · default', exact: true });
+  const start = page.getByRole('switch', { name: 'Let buildbox start sessions here · default', exact: true });
   await expect(start).not.toBeChecked();
   await start.click();
   await expect(start).toBeChecked();
@@ -565,7 +565,7 @@ async function mockRemoteConversation(page: Page) {
     const url = new URL(route.request().url());
     polls.push(url.searchParams.get('after') ?? 'first');
     if (polls.length >= 3) {
-      return route.fulfill({ status: 503, json: { error: 'bedrock is offline', offline: true } });
+      return route.fulfill({ status: 503, json: { error: 'buildbox is offline', offline: true } });
     }
     const after = url.searchParams.get('after');
     if (after === null) {
@@ -593,21 +593,21 @@ test("a linked device's Conversation opens its trail over the link, keeps it whe
   const trail = panel.getByRole('log', { name: 'Conversation with anvil' });
   await expect(trail.getByRole('article', { name: 'Prompt' })).toContainText('Retry the upload');
   await expect(trail.getByRole('article', { name: 'Reply' }).first()).toContainText('Checking the queue first.');
-  await expect(panel.getByText(/Read from its transcript on bedrock/)).toBeVisible();
+  await expect(panel.getByText(/Read from its transcript on buildbox/)).toBeVisible();
   await expect(trail.getByText('Queue is clear.')).toBeVisible();
   await expect(trail.getByRole('article', { name: 'Your message' })).toContainText('Use the EU bucket');
-  await expect(trail.getByText(/Your 7 oldest messages to it are not shown: too much to send over the live link\. bedrock shows them all\./))
+  await expect(trail.getByText(/Your 7 oldest messages to it are not shown: too much to send over the live link\. buildbox shows them all\./))
     .toBeVisible();
   await expect(panel.getByLabel('Message to anvil')).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Send' })).toBeDisabled();
-  await expect(panel.getByText("bedrock doesn't let this device answer its agents in this workspace")).toBeVisible();
-  // bedrock goes offline for Live too: the panel stays, says so and keeps what was loaded, past Live's next polls.
+  await expect(panel.getByText("buildbox doesn't let this device answer its agents in this workspace")).toBeVisible();
+  // buildbox goes offline for Live too: the panel stays, says so and keeps what was loaded, past Live's next polls.
   data = linked([device({ online: false, report_at: null, agents: [] })]);
   await expect(page.locator('li[data-agent="r1"]')).toHaveCount(0);
-  await expect(panel.getByText('bedrock is offline. What was already loaded stays.', { exact: true })).toBeVisible();
+  await expect(panel.getByText('buildbox is offline. What was already loaded stays.', { exact: true })).toBeVisible();
   await page.waitForTimeout(3500);
   await expect(panel).toBeVisible();
-  await expect(panel.getByText('bedrock is offline. What was already loaded stays.', { exact: true })).toBeVisible();
+  await expect(panel.getByText('buildbox is offline. What was already loaded stays.', { exact: true })).toBeVisible();
   await expect(trail.getByText('Checking the queue first.')).toBeVisible();
   await expect(trail.getByText('Queue is clear.')).toBeVisible();
   // Closing the panel stops further polls.
@@ -635,7 +635,7 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
     const url = new URL(route.request().url());
     remotePolls.push(url.searchParams.get('after') ?? 'first');
     if (remotePolls.length >= 3) {
-      return route.fulfill({ status: 503, json: { error: 'bedrock is offline', offline: true } });
+      return route.fulfill({ status: 503, json: { error: 'buildbox is offline', offline: true } });
     }
     const after = url.searchParams.get('after');
     if (after === null) {
@@ -647,7 +647,7 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
     }
     // What changed since: r2 in its place, and r3 rewritten in place with its whole text.
     return route.fulfill({ json: { client: 'cursor', entries: [
-      { kind: 'reply', id: 'r2', n: 2, v: 4, at: now - 30, text: 'Reading the **record** on bedrock.' },
+      { kind: 'reply', id: 'r2', n: 2, v: 4, at: now - 30, text: 'Reading the **record** on buildbox.' },
       { kind: 'reply', id: 'r3', n: 3, v: 5, at: now - 5, text: 'Still writing. Done.' },
     ], start: Number(after), next: 5, size: 5, more_before: false, messages: [], transcript: true } });
   });
@@ -663,7 +663,7 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
   await expect(trail.getByRole('article', { name: 'Prompt' })).toContainText('Open the hosted trail');
   const replies = trail.getByRole('article', { name: 'Reply' });
   await expect(replies).toHaveCount(2);
-  await expect(replies.nth(0)).toContainText('Reading the record on bedrock.');
+  await expect(replies.nth(0)).toContainText('Reading the record on buildbox.');
   await expect(replies.nth(1)).toContainText('Still writing. Done.');
   await expect(trail.getByText('writing', { exact: true })).toHaveCount(0);
   await expect(panel.getByLabel('Message to forge')).toBeDisabled();
@@ -673,10 +673,10 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
   // Offline keeps the panel and what it loaded; the local hosted endpoint stays unused.
   data = linked([device({ online: false, report_at: null, agents: [] })]);
   await expect(page.locator('li[data-agent="h9"]')).toHaveCount(0);
-  await expect(panel.getByText('bedrock is offline. What was already loaded stays.', { exact: true })).toBeVisible();
+  await expect(panel.getByText('buildbox is offline. What was already loaded stays.', { exact: true })).toBeVisible();
   await page.waitForTimeout(3500);
   await expect(panel).toBeVisible();
-  await expect(trail.getByText('Reading the record on bedrock.')).toBeVisible();
+  await expect(trail.getByText('Reading the record on buildbox.')).toBeVisible();
   expect(localHosted).toEqual([]);
 });
 
@@ -715,7 +715,7 @@ test("paired Live shows hosted prompt details before the host grants permission 
   await expect(card.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   await card.getByRole('button', { name: 'Conversation' }).click();
   const panel = page.getByRole('dialog', { name: 'forge' });
-  await expect(panel).toContainText("Istaryo's session record on bedrock");
+  await expect(panel).toContainText("Istaryo's session record on buildbox");
   await expect(panel.getByText('Which colour?', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Green' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Skip' })).toBeDisabled();
@@ -787,7 +787,7 @@ test("a linked device's hosted session takes a prompt and Stop cancels its turn;
   await expect(idle).toHaveAttribute('title', 'No turn is running now');
   await hosted.getByRole('button', { name: 'Stop' }).click();
   const asking = page.getByRole('alertdialog', { name: "Stop forge's turn?" });
-  await expect(asking).toContainText('It stops what forge is doing on bedrock and answers the requests it waits on as cancelled.');
+  await expect(asking).toContainText('It stops what forge is doing on buildbox and answers the requests it waits on as cancelled.');
   await asking.getByRole('button', { name: 'Stop the turn' }).click();
   await expect(page.getByText("Stopping forge's turn")).toBeVisible();
 
@@ -823,24 +823,24 @@ test("a linked device's agents fit a phone, and one that goes offline leaves for
   await page.unroute('**/api/agents/live');  // what each poll reads, changed below
   await page.route('**/api/agents/live', route => route.fulfill({ json: data }));
   await page.goto('/agents/#live');
-  const bedrock = page.getByRole('region', { name: 'On bedrock, 2 agents' });
-  await expect(bedrock.locator('li[data-agent="r1"]')).toBeVisible();
-  await expect(bedrock.locator('li[data-agent="r1"]').getByRole('button', { name: 'Message' })).toBeDisabled();
+  const buildbox = page.getByRole('region', { name: 'On buildbox, 2 agents' });
+  await expect(buildbox.locator('li[data-agent="r1"]')).toBeVisible();
+  await expect(buildbox.locator('li[data-agent="r1"]').getByRole('button', { name: 'Message' })).toBeDisabled();
   for (const layout of ['Cards', 'List']) {
     await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: layout }).click();
-    await expect(bedrock.locator('li[data-agent="r2"]')).toContainText("bedrock doesn't let this device answer its agents in this workspace");
+    await expect(buildbox.locator('li[data-agent="r2"]')).toContainText("buildbox doesn't let this device answer its agents in this workspace");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, layout).toBeLessThanOrEqual(1);
   }
-  // bedrock goes offline: its section leaves within a poll, and its holder is back on the Board-derived line.
+  // buildbox goes offline: its section leaves within a poll, and its holder is back on the Board-derived line.
   const holder = { name: 'anvil', client: 'codex', device: 'bbbbbbbb', task: 'T-cccc3', title: 'Upload retries', project: 'shop',
     status: 'in_progress', next: 'Retry on 503', progress_at: now - 300, stalling: false };
   data = { ...linked([device({ online: false, report_at: null, agents: [] })]), others: [holder] };
-  await expect(bedrock).toHaveCount(0);
+  await expect(buildbox).toHaveCount(0);
   const others = page.getByRole('region', { name: 'On other devices' });
   await expect(others).toContainText('Upload retries');
-  await expect(others).toContainText('Codex · bedrock');
-  await expect(others).toContainText('bedrock is offline');
+  await expect(others).toContainText('Codex · buildbox');
+  await expect(others).toContainText('buildbox is offline');
   await expect(page.locator('li[data-agent="r1"]')).toHaveCount(0);
 });
 

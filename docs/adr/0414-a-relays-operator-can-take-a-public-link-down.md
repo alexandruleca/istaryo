@@ -13,7 +13,7 @@ description: A relay serving Public links reads a block list of link ids its ope
 Under [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) a link ends when it expires, after at most 7 days, or when its sharer revokes it. The relay keeps no record of links beyond which connection announced which link id.
 The relay's operator answers for the share domain. When someone reports a link, for phishing, malware or a copyright claim, the operator can see the link's id in the reported address but has no way to stop serving it.
 Waiting for the sharer, or for the link to expire, risks the whole domain being flagged and every other link with it.
-On 2026-12-12 Alex, who operates the public relay, decided that the operator must be able to take a link down.
+On 2026-12-12 the owner, who operates the public relay, decided that the operator must be able to take a link down.
 
 ## Decision
 

@@ -16,7 +16,7 @@ description: A sandbox keeps a server ready for a quick reconnect for one minute
 Grok 2.0.25 connects twice during startup.
 Its second connection needs a fresh server while the first may still be shutting down.
 Starting a spare as soon as a client takes a connection solved that race, but kept an extra server for the whole session.
-ADR 0567 reports 158 MB for that idle server on Northrend.
+ADR 0567 reports 158 MB for that idle server on the Windows PC.
 
 ## Decision
 

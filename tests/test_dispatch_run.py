@@ -8,6 +8,7 @@ server would, and then behaves as ``FAKE_MODE`` says.
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -324,13 +325,15 @@ def end(pid: int) -> None:
     if gone(pid):
         return
     if sys.platform == 'win32':
-        subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
-        return
-    below = keeper.below(pid) if sys.platform.startswith('linux') else []   # a client runs below its keeper
-    os.kill(pid, 9)
-    for child in below:
-        with suppress(ProcessLookupError):
-            os.kill(child, 9)
+        # Each line names an ended process, then its parent. A child can outlive its parent by some milliseconds.
+        ended = subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True).stdout
+        below = [int(first.group()) for line in ended.splitlines() if (first := re.search(rb'\d+', line))]
+    else:
+        below = keeper.below(pid) if sys.platform.startswith('linux') else []   # a client runs below its keeper
+        os.kill(pid, 9)
+        for child in below:
+            with suppress(ProcessLookupError):
+                os.kill(child, 9)
     deadline = time.monotonic() + 10
     while any(processes.is_alive(child) for child in below) and time.monotonic() < deadline:
         time.sleep(0.01)

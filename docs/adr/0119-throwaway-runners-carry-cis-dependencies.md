@@ -5,7 +5,7 @@ description: The throwaway Linux runners start from an image with the locked Pyt
 
 - Status: Accepted
 - Date: 2026-10-30
-- Scope: `ci.yml` and the throwaway runners on bedrock
+- Scope: `ci.yml` and the throwaway runners on the Linux server
 - Amends: [ADR 0112](0112-ci-runs-on-the-owners-machines.md) — the throwaway runners use a locally built image instead of the upstream runner image
 - Related: [docs/ci-runners.md](../ci-runners.md)
 

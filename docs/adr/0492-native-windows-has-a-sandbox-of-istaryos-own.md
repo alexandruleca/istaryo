@@ -12,14 +12,14 @@ description: On Windows 11 with process security environments, Istaryo confines 
 ## Context
 
 Istaryo starts Grok and OpenCode only inside its own sandbox, which ran on Linux and in WSL only ([ADR 0449](0449-istaryo-starts-grok-and-opencode-only-where-its-sandbox-holds.md)).
-Asked whether Istaryo may start them on native Windows with nothing around them, Alex answered "Look for a sandbox on Windows" (T-67tzd, 2026-12-16).
+Asked whether Istaryo may start them on native Windows with nothing around them, the owner answered "Look for a sandbox on Windows" (T-67tzd, 2026-12-16).
 
 Windows 11 24H2 and 25H2 have *process security environments* since their update of August 2026 (builds 26100.9278 and 26200.9278).
 A program describes an environment once, by path: what its processes may write, read, see only the names of, and not see at all, and whether they reach the network.
 Every process started in it is an AppContainer.
 Microsoft's MXC (github.com/microsoft/mxc, MIT) wraps the same calls; its builds send telemetry Microsoft requires.
 
-Tried on Northrend (Windows 11 25H2, build 26200.10251) with a prototype in Python, no program installed and no administrator:
+Tried on the Windows PC (Windows 11 25H2, build 26200.10251) with a prototype in Python, no program installed and no administrator:
 
 - A path's most specific entry decides: a writable folder inside a hidden one is writable, a read-only file inside a writable folder is read-only, and a file of its own may be writable alone.
 - Deleting, renaming, replacing or making a hard link of a read-only file is refused, and so is renaming a writable folder.
@@ -99,10 +99,10 @@ Only an answer without any finding passes.
 
 ## Validation
 
-- `tests/test_sandbox_windows.py` runs the real launcher on Northrend (build 26200.10251) with a repository and a linked worktree of its own under the person's temp folder: the commit succeeds; another branch, a tag, `main` and the repository's config are refused and do not change; the branch's note and the holder file are gone after the run; a write to the home folder and a read of Istaryo's data and of `.ssh` are refused; a token variable is gone and an API key stays; a junction left in the worktree's folder is gone; two connections reach a stub server, and another run's pipe is refused; `taskkill` ends a process tree; a file beside the run's folders in the person's temp folder cannot be read while its name shows; and `check` passes, and reports both git findings once the repository's git folder is given writable.
+- `tests/test_sandbox_windows.py` runs the real launcher on the Windows PC (build 26200.10251) with a repository and a linked worktree of its own under the person's temp folder: the commit succeeds; another branch, a tag, `main` and the repository's config are refused and do not change; the branch's note and the holder file are gone after the run; a write to the home folder and a read of Istaryo's data and of `.ssh` are refused; a token variable is gone and an API key stays; a junction left in the worktree's folder is gone; two connections reach a stub server, and another run's pipe is refused; `taskkill` ends a process tree; a file beside the run's folders in the person's temp folder cannot be read while its name shows; and `check` passes, and reports both git findings once the repository's git folder is given writable.
 - A program named `git` in the worktree and in a folder of it on `PATH` never runs outside, and Istaryo's own variables do not reach the run.
 - A message to Istaryo's tools longer than the limit ends its connection.
-- Measured from inside on Northrend: a port listening on every address refused at the loopback address, the LAN address and both VPN addresses, which reach it from outside; another computer on the local network and the internet reached.
+- Measured from inside on the Windows PC: a port listening on every address refused at the loopback address, the LAN address and both VPN addresses, which reach it from outside; another computer on the local network and the internet reached.
 - Six deliberate breaks each made a test fail: Istaryo's data left unhidden, the pipe opened to every AppContainer, the folders on the way to a given one hidden or left readable, git named alone, the shared folders' links left, and no limit on a message (its test then waits until its time runs out).
 - The same file checks, on any system, the specification read back by an independent reader, the plan against real repositories (worktree, main checkout, a branch beside `main`, a `.git` file that names another repository, a branch moved between runs, links before and after a run and after a killed one, the person's links kept, a lock left on `packed-refs`, git on `PATH` and missing, a hidden place that is a link), the run's variables and the check's verdicts.
 - Its real tests are skipped where Windows has no process security environments.

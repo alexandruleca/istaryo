@@ -59,7 +59,7 @@ description: The graph's root can be drawn as topics alone, linked when memories
 - **Hiding Projects gives a connected map.** On the owner's store the 60-topic map had 184 links in eight groups, among them:
   - `unit-testing` with mocking, dependency injection and error handling;
   - `state-management` with UI components, forms and internationalization;
-  - `shopware` with customer data and user profiles;
+  - `e-commerce` with customer data and user profiles;
   - `infra` with build, ingest and logging;
   - `load-testing` with HTTP metrics and the staging environment.
 

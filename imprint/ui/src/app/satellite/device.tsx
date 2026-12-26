@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { useApi, type LocalApi } from "@/lib/data-source";
 import type { PairedDevice } from "@/lib/sync-api";
 import type { ThemeChoice } from "@/lib/theme";
@@ -150,39 +149,29 @@ function Appearance({ theme, chooseTheme, size, chooseSize }: Look) {
   </PageCard>;
 }
 
-type FaceState = { offered: boolean; on: boolean };
-
-/** Only the Android host answers; "on" and "off" ask it for a change, which `ranyar-face` tells once made. */
-function face(choice: string): FaceState | null {
+/** Only the Android host answers, with how long one entry of the PIN counts; "change" opens its keypad over the page. */
+function pin(action: string): { minutes: number } | null {
   try {
-    const reply = window.prompt("face", choice);
+    const reply = window.prompt("pin", action);
     return reply ? JSON.parse(reply) : null;
   } catch {
     return null;
   }
 }
 
-/** Whether a face counts for opening Ranyar, sharing and agent actions (ADR 0616). Android keeps the choice. */
+/** Ranyar's own PIN (ADR 0622). Android keeps it, and the page never sees it. */
 function Unlocking() {
   // Rendered only once the status read answered, so never while the page is exported.
-  const [state, setState] = useState(() => face(""));
-  useEffect(() => {
-    const read = () => setState(face(""));
-    addEventListener("ranyar-face", read);
-    return () => removeEventListener("ranyar-face", read);
-  }, []);
+  const [state] = useState(() => pin(""));
   if (!state) return null;
   return <PageCard role="article">
     <h2 className="font-semibold">Unlocking</h2>
-    <label className="flex min-h-11 items-center justify-between gap-3">
-      <span>Use your face</span>
-      <Switch checked={state.offered && state.on} disabled={!state.offered} onCheckedChange={on => { face(on ? "on" : "off"); }} />
-    </label>
-    <p className={hint}>
-      {!state.offered
-        ? "Android offers apps no face recognition on this device, even if your face opens its lock screen. Ranyar asks for your fingerprint or screen lock."
-        : "It opens Ranyar, sends what you share and confirms what you do on an agent. With it off, Ranyar asks for your fingerprint or screen lock."}
+    <p>
+      Ranyar asks for its PIN each time you open it or come back to it, and for each share. While it stays open, what
+      you do on an agent asks at most once every {state.minutes} minutes.
     </p>
+    <div><Button className="min-h-11" variant="outline" onClick={() => { pin("change"); }}>Change PIN</Button></div>
+    <p className={hint}>If you forget it, tap <b>Forgot PIN?</b> on the lock screen. Android&apos;s own screen lock then lets you choose a new one.</p>
   </PageCard>;
 }
 

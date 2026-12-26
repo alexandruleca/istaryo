@@ -5,7 +5,7 @@ description: Route trusted Apple silicon jobs to the developer laptop while reta
 
 - Status: Amended
 - Date: 2026-10-26
-- Scope: Repository Apple silicon workflows and the Outland laptop
+- Scope: Repository Apple silicon workflows and the Apple silicon laptop
 - Amended by:
   - [ADR 0106](0106-intel-mac-laptop-runner.md) — Intel jobs move to the owner's Intel laptop
   - [ADR 0111](0111-intel-macs-are-not-supported.md) — no Intel macOS jobs remain, hosted or self-hosted

@@ -14,7 +14,7 @@ description: A visitor following a Presentation sees their own live copy of the 
 
 ## Context
 
-On 2026-12-13 Alex asked, of a Presentation he gave: "right now the screen gets centered and limited width when i am presenting could we not have that happen and have the artifact look as usual only with the presentation ui over?"
+On 2026-12-13 the owner asked, of a Presentation they gave: "right now the screen gets centered and limited width when i am presenting could we not have that happen and have the artifact look as usual only with the presentation ui over?"
 
 Facts found that day at `integrate/presence` 02d63268:
 - A visitor who follows always sees the replica: `showReplica = presenting && following && replica !== null` (`cmd/share/viewer.js:504`), drawn over the visitor's own copy (`cmd/share/viewer.html:55-56`).

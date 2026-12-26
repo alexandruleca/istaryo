@@ -10,11 +10,11 @@ description: Inside a git repository the scan indexes only what git lists, a WSL
 
 ## Context
 
-`imprint ingest \\wsl.localhost\Ubuntu\home\…\tarom-forms` on the installed Windows runtime stopped with `PermissionError: [WinError 5] Access is denied` on `api\var\imports`. That directory is a root-owned Docker volume (mode 0750), and the repository's `api/.gitignore` ignores `/var/`.
+`imprint ingest \\wsl.localhost\Ubuntu\home\…\forms-app` on the installed Windows runtime stopped with `PermissionError: [WinError 5] Access is denied` on `api\var\imports`. That directory is a root-owned Docker volume (mode 0750), and the repository's `api/.gitignore` ignores `/var/`.
 
 Two things led there:
 
-- `_git_tracked_files` returned `None`, which means "not a repository", whenever git was missing, timed out or exited nonzero. The Windows machine has no git, so the scan quietly walked the repository without its ignore rules. Walked that way, tarom-forms gives 5,311 files instead of the 1,045 git lists; 4,264 of the extra files are the Symfony cache in `api/var/cache`.
+- `_git_tracked_files` returned `None`, which means "not a repository", whenever git was missing, timed out or exited nonzero. The Windows machine has no git, so the scan quietly walked the repository without its ignore rules. Walked that way, forms-app gives 5,311 files instead of the 1,045 git lists; 4,264 of the extra files are the Symfony cache in `api/var/cache`.
 - Even with git, the walk listed every directory and dropped ignored files one by one, so it also entered `api/var/imports`. The same ingest failed on Linux. [Indexing and retrieval](../indexing-retrieval.md) already promised that the scan respects git's ignore boundaries, so this half was fixed as a bug in the same change: the walk now enters only directories holding a file git lists.
 
 Installing Git for Windows would not cover WSL repositories: Git for Windows treats a repository whose files belong to another account (the Linux user, seen from Windows) as dubious ownership and refuses it without a `safe.directory` override. This is Git for Windows' documented behavior; it was not reproduced here because this machine has no Windows git.
@@ -51,6 +51,6 @@ Installing Git for Windows would not cover WSL repositories: Git for Windows tre
 ## Validation
 
 - Linux (WSL2, Python 3.12 test venv): `tests/test_indexing_retrieval.py` covers a walk that never lists an ignored directory (an unreadable one included), the `wsl.exe` command line and `WSL_UTF8` environment for a `\\wsl.localhost` root under a simulated Windows platform, no git run outside a repository, a missing git and a refusing git inside one, and `ingest` exiting 1 with the one-line message. `tests/test_wsl_bridge.py` covers parsing both namespace spellings and rejecting other paths. `test_indexing_retrieval`, `test_wsl_bridge`, `test_audio_ingestion`, `test_locale_encoding`, `test_projects` and `test_fs_browser` pass.
-- Linux: scanning tarom-forms, which raised `PermissionError` before, returns 1,045 files.
-- Windows (the installed runtime's Python 3.12.8 venv, this checkout on `PYTHONPATH`): the distribution's git listed 1,177 files for `\\wsl.localhost\Ubuntu\…\tarom-forms`, and the scan returned 1,045 (554 under `api`) without error. A temporary folder on `C:` with a `.git` directory failed with the install-git message.
+- Linux: scanning forms-app, which raised `PermissionError` before, returns 1,045 files.
+- Windows (the installed runtime's Python 3.12.8 venv, this checkout on `PYTHONPATH`): the distribution's git listed 1,177 files for `\\wsl.localhost\Ubuntu\…\forms-app`, and the scan returned 1,045 (554 under `api`) without error. A temporary folder on `C:` with a `.git` directory failed with the install-git message.
 - Not executed: a full `imprint ingest` through the Go CLI on Windows, macOS, Windows with Git for Windows installed, and a distribution without git.

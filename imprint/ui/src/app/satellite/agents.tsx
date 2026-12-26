@@ -67,8 +67,8 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 };
 
 /** Ask the Android host to confirm `op` and send it to that device over the
- * live link; only the host can, after a fresh biometric or screen-lock
- * confirmation. No HTTP action or reusable approval. The host answers the
+ * live link; only the host can, once the person's PIN was entered in the last
+ * half hour or is entered now (ADR 0622). No HTTP action. The host answers the
  * prompt at once with a token and sends the reply under it later, so the page
  * stays live while the person confirms and the device works (ADR 0594). */
 export async function nativeAction(fingerprint: string, op: string, body: object) {
@@ -171,7 +171,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
       setBusy(false);
     }
   }
-  // One compact row per device, at the top of the page (Alex, 2026-12-22): its name and state, then its actions.
+  // One compact row per device, at the top of the page (the owner, 2026-12-22): its name and state, then its actions.
   return <section aria-labelledby="agents-automode" className="grid min-w-0 gap-2">
     <h2 id="agents-automode" className="text-sm font-medium text-muted-foreground">Automode</h2>
     <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">

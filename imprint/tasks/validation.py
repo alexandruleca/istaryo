@@ -62,7 +62,7 @@ def project_filter(value: str | None) -> str | None:
 
 def folder_project(folder: str) -> str:
     """The project a folder holds, named as the Board names a session's
-    project (ADR 0211): ``/home/alex/code/imprint`` gives ``imprint``. Empty
+    project (ADR 0211): ``/home/user/code/imprint`` gives ``imprint``. Empty
     when this device cannot name it. A folder in a WSL distribution is named
     by its Linux path, so naming it never reads the share or starts the
     distribution."""
@@ -153,14 +153,14 @@ def _tags(values) -> list[str]:
 
 
 def _assignees(values) -> list[str]:
-    """Each one ``user``, a client (``codex``), a device (``@bedrock``) or a
-    client on a device (``codex@bedrock``)."""
+    """Each one ``user``, a client (``codex``), a device (``@studio-pc``) or a
+    client on a device (``codex@studio-pc``)."""
     assignees = []
     for value in values or []:
         assignee = str(value or '').strip().lower()
         if not _ASSIGNEE.match(assignee):
             raise ValueError(f'{value!r} is not an assignee: use "user", a client ("codex"), '
-                             'a device ("@bedrock") or a client on a device ("codex@bedrock")')
+                             'a device ("@studio-pc") or a client on a device ("codex@studio-pc")')
         if assignee not in assignees:
             assignees.append(assignee)
     if len(assignees) > ASSIGNEES:

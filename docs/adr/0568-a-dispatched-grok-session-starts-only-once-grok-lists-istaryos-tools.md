@@ -13,7 +13,7 @@ description: Before a Dispatched Grok session starts, and in the check of whethe
 
 ## Context
 
-From 2026-12-17 to 2026-12-22 every Dispatched Grok session on Northrend started without Istaryo's tools; [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) gives the cause.
+From 2026-12-17 to 2026-12-22 every Dispatched Grok session on the Windows PC started without Istaryo's tools; [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) gives the cause.
 Grok went on without them.
 Its runs, half of Mend's on 2026-12-22 among them, worked for minutes or hours without the Board, recorded nothing there, and each ended as a failure that said only what Grok last wrote.
 
@@ -40,7 +40,7 @@ Where Istaryo is not connected to Grok they are not listed: the client list says
 
 - **Watch a session's first minutes for `mcp_auth` or a missing tool.** The session would already hold the claim and have run its first turn, and what to watch for is Grok's own wording, which changes between versions. The Task asked for a check before the start where one is possible.
 - **Move the server's entry to `config.toml`.** It was the first guess at the cause. Grok 2.0.25 starts the entry from `requirements.toml`, where no project's entry of the same name replaces it ([ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md)).
-- **List the tools once.** One listing makes one connection, and passes where a session's second connection fails: that is what failed on Northrend.
+- **List the tools once.** One listing makes one connection, and passes where a session's second connection fails: that is what failed on the Windows PC.
 - **Check only before a session.** A failure that lasts would claim a Task and fail at every start until the hourly check, and enough failed starts in a row switch the Dispatcher off.
 
 ## Consequences
@@ -60,5 +60,5 @@ Where Istaryo is not connected to Grok they are not listed: the client list says
 
 - `tests/test_dispatch_grok.py`: the run's home names Istaryo's server in `requirements.toml` and not in `config.toml`; the listing runs twice inside both sandboxes, from the run's home with the session's server, and stops at the first that fails; a list without the tools, a failed listing and a missing server each give their reason; a session starts only after its home is laid out and the tools are listed, on Linux and on a Mac.
   Whole runs through Istaryo's real sandbox and server, with a stand-in Grok that connects to the server and lists its tools as Grok 2.0.25 prints them: two Tasks reach Review. A Grok whose list has only `mcp_auth`, or no `imprint` server, is off the client list with the reason. A start whose listing went wrong after the check before the claim ends with "could not start: Istaryo's tools do not reach it: …", with no session, the Task Ready and unclaimed, and the reason in its comment.
-- On Northrend on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home made by `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: both listings found Istaryo's thirteen tools. With the sandbox script before [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md), the second listing failed with "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response", the failure Northrend's sessions had, and the check said so.
+- On the Windows PC on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home made by `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: both listings found Istaryo's thirteen tools. With the sandbox script before [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md), the second listing failed with "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response", the failure the Windows PC's sessions had, and the check said so.
 - Not verified: a Mac, and a whole Dispatched run started by the Dispatcher on Windows in WSL, which needs a release.

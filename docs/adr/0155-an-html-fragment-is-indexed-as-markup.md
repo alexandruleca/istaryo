@@ -9,11 +9,11 @@ description: A local HTML file without a doctype or an html, head or body elemen
 
 ## Context
 
-The owner ingested 37 projects (43,331 files, among them the Shopware platform and Shopware Business Platform repositories). The run printed `[error] …: html parse produced empty output` for about 120 HTML files, most of them `*.component.html`, ended *Indexing Incomplete* and exited 1. The next run read and failed on the same files again, because a failed file stores no state.
+The owner ingested 37 projects (43,331 files, among them a large e-commerce platform and its business extension). The run printed `[error] …: html parse produced empty output` for about 120 HTML files, most of them `*.component.html`, ended *Indexing Incomplete* and exited 1. The next run read and failed on the same files again, because a failed file stores no state.
 
 `imprint/extractors/html.py` read every `.html` and `.htm` file as a web page: trafilatura, then BeautifulSoup `get_text()`, then tag stripping, and it raised `ExtractionError` when no text remained. The failing files are Angular component templates and test fixtures: markup with bindings and no prose. `src/app/shared/components/star/star.component.html` is one `<account-sw-icon icon="star" [size]="size" … />` element.
 
-Measured on the 1,058 HTML files under the Business Platform's Angular apps (`src/app/**`), none of which has a doctype or an `<html>`, `<head>` or `<body>` element: the page reading failed on 110 and indexed 948 as stripped text. The other failing fragments were Storefront test templates, CMS block preview fixtures and the Administration's loading-screen partial. The stripped text drops what a template says. `menu.component.html` became its control-flow lines and `{{ section.label | translate }}`; its `<ngx-masonry [options]="masonryOptions">` and `<sbp-menu-item [name]="child.label" [icon]="child.icon" (click)="openItem(child)">` elements became blank lines. The `.ts` component beside each template, and `.vue` and `.svelte` files, are indexed verbatim as code.
+Measured on the 1,058 HTML files under the extension's Angular apps (`src/app/**`), none of which has a doctype or an `<html>`, `<head>` or `<body>` element: the page reading failed on 110 and indexed 948 as stripped text. The other failing fragments were the platform's storefront test templates, CMS block preview fixtures and its administration's loading-screen partial. The stripped text drops what a template says. `menu.component.html` became its control-flow lines and `{{ section.label | translate }}`; its `<ngx-masonry [options]="masonryOptions">` and `<sbp-menu-item [name]="child.label" [icon]="child.icon" (click)="openItem(child)">` elements became blank lines. The `.ts` component beside each template, and `.vue` and `.svelte` files, are indexed verbatim as code.
 
 Two full pages in the same run, `Components/docs.html` and `Components/Core/api-doc/index.html`, are rapi-doc shells: a script tag and a `<rapi-doc spec-url=…>` element, with no text either.
 
@@ -47,5 +47,5 @@ Two full pages in the same run, `Components/docs.html` and `Components/Core/api-
 ## Validation
 
 - `tests/test_malformed_documents.py` (`HtmlTests`): Angular, fixture and `<header>` fragments are indexed verbatim as code; a rapi-doc shell page has no text; a page with text is prose; a downloaded page without text is still an error. These tests fail on the previous extractor.
-- Run on macOS with the installed runtime's Python 3.12 against the Shopware checkout: all 1,058 Angular HTML files read without error, 1,056 with content and 2 that are 0-byte files (no text, ADR 0040); `docs.html` and `api-doc/index.html` return no text.
+- Run on macOS with the installed runtime's Python 3.12 against the extension's checkout: all 1,058 Angular HTML files read without error, 1,056 with content and 2 that are 0-byte files (no text, ADR 0040); `docs.html` and `api-doc/index.html` return no text.
 - Not run: a complete `imprint ingest` of the 37 projects, and Windows and Linux. The change is in pure Python with no platform-specific path handling.

@@ -14,12 +14,12 @@ The owner's default workspace was audited on 2026-11-22. It held 388,255 chunks 
 
 | Data | Chunks | Share |
 | --- | --- | --- |
-| Regression outputs (`floorplan-importer/output/regress…`) | 78,808 | 20.3% |
+| Regression outputs (`plan-importer/output/regress…`) | 78,808 | 20.3% |
 | Test fixtures, snapshots and baselines | 71,976 | 18.5% |
 | CSV/XLSX dumps, such as performance-test results | 20,933 | 5.4% |
 | Training, evaluation and benchmark datasets | 13,341 | 3.4% |
 
-The JSON extractor (`extractors/json_doc.py`) splits an array into one document per item, so the largest fixture alone was 24,987 chunks. JSON was 48% of all chunks, and 100,560 chunks were under 200 characters. These records also dominated the tags. The most used topic was `coordinate-data`, with 61,505 uses, almost all from fixtures. `json-processing` (162,647) and the project name `floorplan-importer` (140,936) were the top domains.
+The JSON extractor (`extractors/json_doc.py`) splits an array into one document per item, so the largest fixture alone was 24,987 chunks. JSON was 48% of all chunks, and 100,560 chunks were under 200 characters. These records also dominated the tags. The most used topic was `coordinate-data`, with 61,505 uses, almost all from fixtures. `json-processing` (162,647) and the project name `plan-importer` (140,936) were the top domains.
 
 The owner wants these files kept, not deleted. They have already rebuilt lost plan files from Imprint's source snapshots after a WSL wipe, and want training data and fixtures to be restorable the same way, even if they are not searchable record by record. Today's snapshot of a JSON file holds the extractor's per-item rendering (`# Item 12\n\n**start:** …`), not the file, so it cannot restore JSON as it was.
 
@@ -71,9 +71,9 @@ A low-value filter already existed in `cli_index.py` (`_is_low_value`), but noth
 
 | Device | Files | Chunks removed |
 | --- | --- | --- |
-| Northrend (Windows) | 435 | 171,262 |
-| Outland.local | 63 | 23,042 |
-| bedrock | 1 | 940 |
+| The Windows PC | 435 | 171,262 |
+| The Mac | 63 | 23,042 |
+| The Linux server | 1 | 940 |
 
 - Reasons: `output` 259, `large` 117, `fixtures` 68, `training` 23, translations and locales 17, `testdata` 11, `__fixtures__` 4.
 - These files now restore exactly where they did not before.

@@ -96,7 +96,7 @@ Nothing is turned off in either, and every address works in both.
 - **Needs you**, at the top of Home in both dashboards, shows what waits for you on every paired device in the workspace ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   While a device is linked, its waiting agents, folder requests, Dispatcher Symptoms and Mend digests appear with its name.
   Answer a prompt here if the agent's device allows it.
-  Otherwise **Answer on Outland**, for example, tells you where to answer.
+  Otherwise **Answer on Studio-Mac**, for example, tells you where to answer.
   A Symptom reported by two devices appears once.
   You can read and dismiss a Symptom or a digest on either desktop.
   The list also shows comments agents or Istaryo wrote to you, tasks assigned to you and tasks in Review while no device's Dispatcher reviews.

@@ -1482,10 +1482,10 @@ class DevicesTests(unittest.TestCase):
         agents = [remote_agent('b1', task=task), remote_agent('b2', 'waiting')]
         report = self.local([self.holder('bbbbbbbb', 'T-cccc3'), self.holder('bbbbbbbb', 'T-hidden', 'quill'),
                              self.holder('cccccccc', 'T-dddd4', 'tinker')])
-        out = agents_live.with_devices(report, [self.peer('bbbbbbbb', 'bedrock', agents)], now=self.NOW)
+        out = agents_live.with_devices(report, [self.peer('bbbbbbbb', 'buildbox', agents)], now=self.NOW)
         [device] = out['devices']
         self.assertEqual({k: device[k] for k in ('fingerprint', 'name', 'online', 'seen_at', 'report_at', 'truncated', 'error')},
-                         {'fingerprint': 'bbbbbbbb', 'name': 'bedrock', 'online': True, 'seen_at': self.NOW - 1,
+                         {'fingerprint': 'bbbbbbbb', 'name': 'buildbox', 'online': True, 'seen_at': self.NOW - 1,
                           'report_at': self.NOW - 2, 'truncated': 0, 'error': None})
         self.assertEqual(device['agents'], agents)  # Live's own shape, unchanged
         self.assertEqual(device['counts'], {'needs_answer': 0, 'waiting': 1, 'working': 1, 'idle': 0})
@@ -1499,12 +1499,12 @@ class DevicesTests(unittest.TestCase):
         holders = [self.holder('bbbbbbbb', 'T-b'), self.holder('cccccccc', 'T-c'), self.holder('dddddddd', 'T-d')]
         task = {'id': 'T-b', 'title': 'x', 'status': 'in_progress', 'role': 'working', 'stalling': False, 'next': None,
                 'checkpoint_at': None}
-        peers = [self.peer('bbbbbbbb', 'bedrock', [remote_agent('b1', task=task)], online=False, error='The link closed'),
+        peers = [self.peer('bbbbbbbb', 'buildbox', [remote_agent('b1', task=task)], online=False, error='The link closed'),
                  self.peer('cccccccc', 'anvil-box'),  # online, its first report not here yet
                  self.peer('dddddddd', 'Attic', [remote_agent('d1', task={**task, 'id': 'T-d'})], at=self.NOW - 60)]
         out = agents_live.with_devices(self.local(holders), peers, now=self.NOW)
         self.assertEqual([(d['name'], d['online'], d['agents'], d['report_at']) for d in out['devices']],
-                         [('anvil-box', True, [], None), ('Attic', True, [], None), ('bedrock', False, [], None)])
+                         [('anvil-box', True, [], None), ('Attic', True, [], None), ('buildbox', False, [], None)])
         self.assertEqual(out['devices'][2]['error'], 'The link closed')
         self.assertEqual([o['task'] for o in out['others']], ['T-b', 'T-c', 'T-d'])
         self.assertEqual(out['counts']['others'], 3)
@@ -1522,7 +1522,7 @@ class DevicesTests(unittest.TestCase):
                          messages=[{'id': 'm1', 'text': 'hi', 'sent_at': 1.0}, {'id': 'm2', 'text': {'t': 1}, 'sent_at': 2.0}],
                          dispatched='run9', future_field={'kept': True}),
         ]
-        [device] = agents_live.with_devices(self.local(), [self.peer('bbbbbbbb', 'bedrock', agents)],
+        [device] = agents_live.with_devices(self.local(), [self.peer('bbbbbbbb', 'buildbox', agents)],
                                             now=self.NOW)['devices']
         [agent] = device['agents']
         self.assertEqual((agent['id'], agent['name'], agent['client'], agent['project'], agent['started_at']),
@@ -1536,12 +1536,12 @@ class DevicesTests(unittest.TestCase):
         # A rate limit is the other device's account: never counted in this device's summary.
         tokens = {'context': 1, 'window': 'big', 'new_input': 1, 'cached_input': 1, 'output': 1, 'thinking': 0, 'cache_share': None,
                   'partial': False, 'rate_limit': {'used_percent': 90, 'window_minutes': 300, 'resets_at': None}}
-        [device] = agents_live.with_devices(self.local(), [self.peer('bbbbbbbb', 'bedrock', [remote_agent('t', tokens=tokens)])],
+        [device] = agents_live.with_devices(self.local(), [self.peer('bbbbbbbb', 'buildbox', [remote_agent('t', tokens=tokens)])],
                                             now=self.NOW)['devices']
         self.assertEqual(device['agents'][0]['tokens'], {**tokens, 'window': None, 'rate_limit': None})
         self.assertEqual(device['truncated'], 0)
         [device] = agents_live.with_devices(
-            self.local(), [self.peer('bbbbbbbb', 'bedrock', [], report={'agents': [], 'truncated': 12}, report_at=self.NOW)],
+            self.local(), [self.peer('bbbbbbbb', 'buildbox', [], report={'agents': [], 'truncated': 12}, report_at=self.NOW)],
             now=self.NOW)['devices']
         self.assertEqual(device['truncated'], 12)
 

@@ -9,7 +9,9 @@ description: With the Shepherd on, each deploy pass resolves a project's folder 
   - [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) — its merge pass: pull-request lookups are per project per pass, and a settled answer is kept until the Task changes
   - [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md) — its refusals: a lasting refusal is skipped in candidates the same way a failed deploy is held
   - [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) — its "When it cannot": lasting refusals are not re-evaluated every pass
-- Amended by: [ADR 0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) — a settled answer survives a dashboard restart
+- Amended by:
+  - [ADR 0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) — a settled answer survives a dashboard restart
+  - [ADR 0620](0620-land-retries-an-inconclusive-remote-head-check.md) — a default-branch refusal is re-checked when a Dispatcher pass can ask the remote again
 - Related: [ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md) (never a Task's branch as base)
 
 ## Context
@@ -19,7 +21,7 @@ On 2026-11-30, with every Dispatcher role on and projects in WSL, `deploy.candid
 Two costs dominated:
 
 1. **Every Done Task was checked for a pull request on every pass.** For each Task not already deployed since its last move, `_pull_request` resolved the project's folder through `wsl.exe`, read the upstream remote and its URL — three process starts per Task — before `prs.pull_request`'s five-minute cache. The `gh` answer was cached; the git calls in front of it were not.
-2. **Tasks Deploy can never take were re-evaluated on every pass.** Ten gdpr-web-compliance Tasks were Done with a passed Dispatched review whose recorded base was another Task's branch ([ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md)). `_say_once` kept the comment from repeating, but `deploy.deploy` still resolved the folder and computed the base for each of them every pass.
+2. **Tasks Deploy can never take were re-evaluated on every pass.** Ten example-app Tasks were Done with a passed Dispatched review whose recorded base was another Task's branch ([ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md)). `_say_once` kept the comment from repeating, but `deploy.deploy` still resolved the folder and computed the base for each of them every pass.
 
 ## Decision
 

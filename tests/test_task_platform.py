@@ -15,12 +15,12 @@ from imprint.tasks import platforms, state, validation
 
 import test_tasks_tool
 
-WINDOWS = {'device': 'Northrend', 'os': 'windows', 'os_version': '11 (10.0.26100)', 'arch': 'x64',
+WINDOWS = {'device': 'Northgate', 'os': 'windows', 'os_version': '11 (10.0.26100)', 'arch': 'x64',
            'apple_silicon': False, 'wsl_distribution': '', 'session_os': 'windows', 'accelerator': ''}
 WSL = {**WINDOWS, 'wsl_distribution': 'Ubuntu', 'session_os': 'linux'}
-LINUX = {'device': 'bedrock', 'os': 'linux', 'os_version': 'Ubuntu 24.04.1 LTS', 'arch': 'x64',
+LINUX = {'device': 'buildbox', 'os': 'linux', 'os_version': 'Ubuntu 24.04.1 LTS', 'arch': 'x64',
          'apple_silicon': False, 'wsl_distribution': '', 'session_os': 'linux', 'accelerator': ''}
-MAC = {'device': 'Dalaran', 'os': 'macos', 'os_version': '15.2', 'arch': 'arm64', 'apple_silicon': True,
+MAC = {'device': 'Deskmac', 'os': 'macos', 'os_version': '15.2', 'arch': 'arm64', 'apple_silicon': True,
        'wsl_distribution': '', 'session_os': 'macos', 'accelerator': 'MLX GPU (Apple Silicon)'}
 INTEL_MAC = {**MAC, 'arch': 'x64', 'apple_silicon': False}
 
@@ -236,15 +236,15 @@ class NextTests(BoardCase):
 
 class DevicePlatformTests(BoardCase):
     def test_a_paired_devices_platform_is_kept_and_listed(self):
-        self.assertEqual(self.publish('d13f406e', {'os': 'windows', 'arch': 'x64', 'name': 'Northrend', 'wsl': True}),
+        self.assertEqual(self.publish('d13f406e', {'os': 'windows', 'arch': 'x64', 'name': 'Northgate', 'wsl': True}),
                          {'inserted': 1, 'updated': 0, 'skipped': 0})
-        self.publish('a1b2c3d4', {'os': 'macos', 'arch': 'arm64', 'name': 'Dalaran', 'gpu': 'later'})
+        self.publish('a1b2c3d4', {'os': 'macos', 'arch': 'arm64', 'name': 'Deskmac', 'gpu': 'later'})
         self.assertEqual([(d['device'], d['name'], d['os'], d['arch'], d['wsl']) for d in tasks.device_platforms()],
-                         [('a1b2c3d4', 'Dalaran', 'macos', 'arm64', False),
-                          ('d13f406e', 'Northrend', 'windows', 'x64', True)])
+                         [('a1b2c3d4', 'Deskmac', 'macos', 'arm64', False),
+                          ('d13f406e', 'Northgate', 'windows', 'x64', True)])
 
     def test_malformed_platform_settings_are_refused(self):
-        good = {'os': 'linux', 'arch': 'x64', 'name': 'bedrock'}
+        good = {'os': 'linux', 'arch': 'x64', 'name': 'buildbox'}
         bad = [('platform:short', json.dumps(good)), ('platform:a1b2c3d4/x', json.dumps(good)),
                ('platform:a1b2c3d4', 'linux'), ('platform:a1b2c3d4', json.dumps(['linux', 'x64'])),
                ('platform:a1b2c3d4', json.dumps({**good, 'os': 'beos'})),
@@ -257,7 +257,7 @@ class DevicePlatformTests(BoardCase):
                ('platform:a1b2c3d4', json.dumps({**good, 'wsl': True})),  # only Windows has WSL
                ('platform:a1b2c3d4', json.dumps({**good, 'wsl': 'yes'})),
                ('platform:a1b2c3d4', json.dumps({**good, 'note': 'x' * 600})),
-               ('platform:a1b2c3d4', {'os': 'linux', 'arch': 'x64', 'name': 'bedrock'})]
+               ('platform:a1b2c3d4', {'os': 'linux', 'arch': 'x64', 'name': 'buildbox'})]
         for key, value in bad:
             with self.subTest(key=key, value=value):
                 stats = tasks.sync_import([{'type': 'setting', 'key': key, 'value': value, 'updated_at': 1.0}])
@@ -265,23 +265,23 @@ class DevicePlatformTests(BoardCase):
         self.assertEqual(tasks.device_platforms(), [])
 
     def test_a_device_publishes_its_platform_once_until_it_changes(self):
-        record = {'os': 'windows', 'arch': 'x64', 'name': 'Northrend', 'wsl': True}
+        record = {'os': 'windows', 'arch': 'x64', 'name': 'Northgate', 'wsl': True}
         self.assertTrue(tasks.announce_platform('default', record))
         self.assertFalse(tasks.announce_platform('default', record))
-        self.assertTrue(tasks.announce_platform('default', {**record, 'name': 'Icecrown'}))
+        self.assertTrue(tasks.announce_platform('default', {**record, 'name': 'Icebox'}))
         [mine] = tasks.device_platforms()
-        self.assertEqual((mine['device'], mine['name'], mine['wsl']), ('device-a', 'Icecrown', True))
+        self.assertEqual((mine['device'], mine['name'], mine['wsl']), ('device-a', 'Icebox', True))
         records = tasks.sync_export(['s:platform:device-a'])
         self.assertEqual(json.loads(records[0]['value']),
-                         {'arch': 'x64', 'name': 'Icecrown', 'os': 'windows', 'wsl': True})
+                         {'arch': 'x64', 'name': 'Icebox', 'os': 'windows', 'wsl': True})
 
     def test_a_windows_device_with_a_wsl_distribution_says_so(self):
         with on(WINDOWS), patch('imprint.wsl_paths.distributions', return_value=['Ubuntu']):
-            self.assertEqual(platforms.this_device(), {'os': 'windows', 'arch': 'x64', 'name': 'Northrend', 'wsl': True})
+            self.assertEqual(platforms.this_device(), {'os': 'windows', 'arch': 'x64', 'name': 'Northgate', 'wsl': True})
         with on(WINDOWS), patch('imprint.wsl_paths.distributions', return_value=[]):
-            self.assertEqual(platforms.this_device(), {'os': 'windows', 'arch': 'x64', 'name': 'Northrend'})
+            self.assertEqual(platforms.this_device(), {'os': 'windows', 'arch': 'x64', 'name': 'Northgate'})
         with on(MAC), patch('imprint.wsl_paths.distributions') as asked:
-            self.assertEqual(platforms.this_device(), {'os': 'macos', 'arch': 'arm64', 'name': 'Dalaran'})
+            self.assertEqual(platforms.this_device(), {'os': 'macos', 'arch': 'arm64', 'name': 'Deskmac'})
         asked.assert_not_called()
         with on({**LINUX, 'arch': 'riscv64'}):
             self.assertIsNone(platforms.this_device())
@@ -293,7 +293,7 @@ class DevicePlatformTests(BoardCase):
             tasks.create('Fix the total', project='shop')
             self.assertEqual(tasks.announce_platform_everywhere(), 1)
             self.assertEqual(tasks.announce_platform_everywhere(), 0)  # unchanged
-        self.assertEqual([d['name'] for d in tasks.device_platforms()], ['bedrock'])
+        self.assertEqual([d['name'] for d in tasks.device_platforms()], ['buildbox'])
         self.assertFalse(config.tasks_db_path('work').exists())
 
 
@@ -308,7 +308,7 @@ class NoDeviceNoteTests(BoardCase):
         self.publish('d13f406e', {'os': 'macos', 'arch': 'x64', 'name': 'Old Mac'})
         with on(WINDOWS):
             self.assertIn('No paired device runs macos-arm64 yet.', self.text(made))
-        self.publish('a1b2c3d4', {'os': 'macos', 'arch': 'arm64', 'name': 'Dalaran'})
+        self.publish('a1b2c3d4', {'os': 'macos', 'arch': 'arm64', 'name': 'Deskmac'})
         with on(WINDOWS):
             text = self.text(made)
         self.assertIn('Platform: macos-arm64 (Apple Silicon)', text)
@@ -327,7 +327,7 @@ class NoDeviceNoteTests(BoardCase):
     def test_a_windows_device_with_wsl_counts_as_linux_too(self):
         linux = tasks.create('Fix the systemd unit', project='shop', platform='linux-x64')['id']
         arm = tasks.create('Fix the Pi image', project='shop', platform='linux-arm64')['id']
-        self.publish('d13f406e', {'os': 'windows', 'arch': 'x64', 'name': 'Northrend', 'wsl': True})
+        self.publish('d13f406e', {'os': 'windows', 'arch': 'x64', 'name': 'Northgate', 'wsl': True})
         with on(MAC):
             self.assertNotIn('No paired device', self.text(linux))
             self.assertIn('No paired device runs linux-arm64 yet.', self.text(arm))

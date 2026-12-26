@@ -402,9 +402,9 @@ class DashboardTests(unittest.TestCase):
 
     def test_needs_can_include_who_decides_from_the_synced_board(self):
         tasks.sync_import([{'type': 'setting', 'key': 'dispatching:north', 'updated_at': 1.0,
-                            'value': json.dumps({'name': 'Northrend', 'on': True, 'roles': ['mend'], 'decides': True})}])
+                            'value': json.dumps({'name': 'Northgate', 'on': True, 'roles': ['mend'], 'decides': True})}])
         shown = self.api('read/needs', mend=True)
-        self.assertEqual(shown['mend'], {'devices': [{'name': 'Northrend', 'here': False}]})
+        self.assertEqual(shown['mend'], {'devices': [{'name': 'Northgate', 'here': False}]})
         self.assertEqual(shown['rows'], self.api('read/needs'))
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
@@ -2069,9 +2069,9 @@ class PhoneAlarmTests(unittest.TestCase):
             'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
             'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
         }])['inserted'], 1)
-        with patch.object(schedule, 'device_names', return_value={'laptopfingerprint': 'northrend'}):
+        with patch.object(schedule, 'device_names', return_value={'laptopfingerprint': 'northgate'}):
             [alert] = json.loads(app.alarms())['alerts']
-        self.assertEqual(alert['text'], 'Answered in chat on northrend')
+        self.assertEqual(alert['text'], 'Answered in chat on northgate')
         with patch.object(schedule, 'device_names', return_value={}):   # paired without a hostname: its id
             [alert] = json.loads(app.alarms())['alerts']
         self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
@@ -2221,7 +2221,7 @@ class PhoneAlarmTests(unittest.TestCase):
             'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
             'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
         }])['inserted'], 1)
-        for names, owner in (({'laptopfingerprint': 'northrend'}, 'northrend'), ({}, 'laptopfingerprint')):
+        for names, owner in (({'laptopfingerprint': 'northgate'}, 'northgate'), ({}, 'laptopfingerprint')):
             with self.subTest(owner=owner), patch.object(schedule, 'device_names', return_value=names):
                 [alert] = call('read', 'schedule-alerts')['alerts']
                 self.assertEqual((alert['entry_id'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))

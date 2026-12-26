@@ -281,7 +281,7 @@ test.describe('on a phone', () => {
 const tabletCheck = { id: 't1', client: 'claude-code', name: null, project: 'tablet-check', workspace: 'team', state: 'working',
   title: 'Bash: Run the tablet check, round 2', task: null, prompts: [] };
 const longNames = {
-  live: [{ name: 'Northrend', fingerprint: 'nr', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
+  live: [{ name: 'Northgate', fingerprint: 'nr', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
     report: { agents: [tabletCheck, agent('a2', 'Schema move', 'working')] } }],
   chats: { device: 'Workstation', home: [{ id: 'c1', title: 'Launch day checklist', updated_at: now, kind: 'chat', device: 'ws' }], phone: [] },
   'chat-open': { where: 'home', id: 'c1', title: 'Launch day checklist', device: 'ws', device_name: 'Workstation',
@@ -338,13 +338,13 @@ test.describe('the top bar on the tablet in portrait', () => {
     await expect(heading).toBeVisible();
     expect(await cut(heading)).toBe(false);
     await expect(syncChip(page)).toBeHidden();
-    await expect(deviceChip(page, 'Claude Code · tablet-check · Northrend')).toBeHidden();
-    for (const name of ['Sync now', 'Session details', 'New session on Northrend'])
+    await expect(deviceChip(page, 'Claude Code · tablet-check · Northgate')).toBeHidden();
+    for (const name of ['Sync now', 'Session details', 'New session on Northgate'])
       expect(await inBar(page, page.getByRole('button', { name, exact: true })), name).toBe(true);
     await expect(page.getByRole('complementary').getByRole('button', { name: 'Devices', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Session details' }).click();
     const details = page.getByRole('dialog');
-    await expect(details.getByText('Northrend · online')).toBeVisible();
+    await expect(details.getByText('Northgate · online')).toBeVisible();
     await expect(details.getByText('tablet-check', { exact: true })).toBeVisible();
   });
 });
@@ -367,7 +367,7 @@ for (const viewport of [SIZES.portrait, SIZES.landscape]) {
       await page.locator('#satellite-page').getByText('Schema move').click();
       await expect(title(page, 'Schema move')).toBeVisible();
       expect(await cut(title(page, 'Schema move'))).toBe(false);
-      await expect(deviceChip(page, 'Claude Code · harbor · Northrend')).toBeVisible();
+      await expect(deviceChip(page, 'Claude Code · harbor · Northgate')).toBeVisible();
       await expect(syncChip(page)).toBeVisible();
     });
   });

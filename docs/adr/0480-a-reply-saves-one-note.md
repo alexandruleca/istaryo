@@ -16,7 +16,7 @@ Text that Chat or Echo reads while answering could bring a model to do the same.
 
 How many one reply may save was a Question on the Board (Task T-arrw6): one, two or any number.
 The answer recorded there is one, with the next Note asked for in a new message.
-An agent that works the Board for Alex gave it.
+An agent that works the Board for the owner gave it.
 
 ## Decision
 

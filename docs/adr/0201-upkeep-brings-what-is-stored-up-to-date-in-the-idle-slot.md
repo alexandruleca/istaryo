@@ -15,7 +15,7 @@ description: The background job's last step works through a list of finite, resu
 ## Context
 
 - **Changes in form reach only what is written again.** When a release changes how memories are stored, memories stored before it keep the old form until something writes them again. Two such changes waited on 2026-11-22:
-  - **Data files (ADR 0195).** They are kept whole only when the device holding them next ingests or refreshes their folder. On the owner's Windows PC that is 443 files holding 176,288 chunks; 63 files wait on the Mac and one on `bedrock`.
+  - **Data files (ADR 0195).** They are kept whole only when the device holding them next ingests or refreshes their folder. On the owner's Windows PC that is 443 files holding 176,288 chunks; 63 files wait on the Mac and one on the Linux server.
   - **Dates (ADR 0200).** Memories received from paired devices before that fix keep their arrival date. On the same PC that is 152,317 memories.
 - **What the owner asked for.** A background process that takes care of this under the hood:
   - non-invasive, and without consuming a lot of resources;
@@ -82,7 +82,7 @@ description: The background job's last step works through a list of finite, resu
 
 ## Consequences
 
-- **On the owner's PC**, the first idle runs date back 152,317 memories in a few minutes. Over several runs they keep 443 data files whole, turning 176,288 chunks into about one or two per file, without a refresh. The Mac and `bedrock` convert their own files, and the deletions shrink every paired store.
+- **On the owner's PC**, the first idle runs date back 152,317 memories in a few minutes. Over several runs they keep 443 data files whole, turning 176,288 chunks into about one or two per file, without a refresh. The Mac and the Linux server convert their own files, and the deletions shrink every paired store.
 - **Every device that synced checks each workspace once** after updating, even when nothing needs changing: one filtered scroll. A device that never synced, or holds no data file, starts no run for those steps.
 - **The background job also runs where tagging and Organize are off**, whenever upkeep has work. It ends at once when everything is up to date.
 - **While it keeps a file whole**, the job loads the embedding model, as ingest would.

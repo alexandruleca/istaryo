@@ -12,9 +12,9 @@ description: When a project has dispatch.unlanded_limit or more Done Tasks that 
 
 ## Context
 
-On 2026-11-30, ten reviewed gdpr-web-compliance Tasks sat off main for over a day while the Work role kept starting new Tasks in the same project, adding to the pile. Landing 2 ([ADR 0288](0288-landing-is-shown-on-done-tasks-and-needs-you-lists-what-waits-to-land.md)) made the backlog visible; visibility alone did not stop Work from growing it.
+On 2026-11-30, ten reviewed example-app Tasks sat off main for over a day while the Work role kept starting new Tasks in the same project, adding to the pile. Landing 2 ([ADR 0288](0288-landing-is-shown-on-done-tasks-and-needs-you-lists-what-waits-to-land.md)) made the backlog visible; visibility alone did not stop Work from growing it.
 
-Alex decided (2026-11-30, about 23:30): **"Gate at 5 per project"**. Rejected: a warning only, and no gate.
+The owner decided (2026-11-30, about 23:30): **"Gate at 5 per project"**. Rejected: a warning only, and no gate.
 
 ## Decision
 

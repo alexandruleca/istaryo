@@ -62,7 +62,7 @@ class DataCase(unittest.TestCase):
         self.addCleanup(imprint_graph._close_all)  # Windows cannot delete an open database
         config.register_workspace('private')
 
-    def paired(self, *, now=None, name='Alex phone', permissions=remote_controllers.DEFAULT_PERMISSIONS,
+    def paired(self, *, now=None, name='Sam phone', permissions=remote_controllers.DEFAULT_PERMISSIONS,
                workspaces=None, relay=RELAY):
         """A controller paired without the relay: what the remote host does
         on a hello, then the person's confirmation."""
@@ -96,7 +96,7 @@ class StoreTests(DataCase):
         self.assertEqual(remote_controllers.announced(), {RELAY: {hashed: ('pairing', pairing['id'])}})
         self.assertEqual(remote_controllers.pairing_secret(hashed)['token'], found['token'])
         with self.assertRaisesRegex(LookupError, 'No browser has scanned'):
-            remote_controllers.confirm(pairing['id'], 'ABC123', 'Alex phone')
+            remote_controllers.confirm(pairing['id'], 'ABC123', 'Sam phone')
 
         first, second = remote_crypto.new_private(), remote_crypto.new_private()
         self.assertTrue(remote_controllers.arrive(pairing['id'], remote_crypto.public_raw(first), 'ABC123', 'Pixel'))
@@ -107,11 +107,11 @@ class StoreTests(DataCase):
         self.assertEqual((state['state'], state['code'], state['suggested_name']), ('arrived', 'ABC123', 'Pixel'))
 
         with self.assertRaisesRegex(ValueError, 'not the code'):
-            remote_controllers.confirm(pairing['id'], 'ABC124', 'Alex phone')
+            remote_controllers.confirm(pairing['id'], 'ABC124', 'Sam phone')
         self.assertEqual(remote_controllers.controllers(), [])
-        controller = remote_controllers.confirm(pairing['id'], ' abc123 ', 'Alex  phone')
+        controller = remote_controllers.confirm(pairing['id'], ' abc123 ', 'Sam  phone')
         self.assertEqual((controller['name'], controller['permissions'], controller['workspaces'], controller['passkey']),
-                         ('Alex phone', ['see', 'write', 'approve', 'stop'], ['default'], False))
+                         ('Sam phone', ['see', 'write', 'approve', 'stop'], ['default'], False))
         self.assertEqual(remote_controllers.pairing_state(pairing['id'])['controller'], controller['id'])
         key_hash = remote_crypto.key_hash(remote_crypto.public_raw(first))
         self.assertEqual(remote_controllers.announced(), {RELAY: {key_hash: ('controller', controller['id'])}})
@@ -161,7 +161,7 @@ class StoreTests(DataCase):
         late = remote_controllers.start_pairing('dashboard', relay=RELAY, now=2000)
         self.assertTrue(remote_controllers.arrive(late['id'], key, 'ABC123', now=2599))
         with self.assertRaisesRegex(LookupError, 'expired'):
-            remote_controllers.confirm(late['id'], 'ABC123', 'Alex phone', now=2600)
+            remote_controllers.confirm(late['id'], 'ABC123', 'Sam phone', now=2600)
 
         waiting = remote_controllers.start_pairing('dashboard', relay=RELAY)
         newer = remote_controllers.start_pairing('dashboard', relay=RELAY)
@@ -177,7 +177,7 @@ class StoreTests(DataCase):
             with self.assertRaisesRegex(PermissionError, 'Dispatched'):
                 remote_controllers.start_pairing('dashboard', relay=RELAY)
             with self.assertRaisesRegex(PermissionError, 'Dispatched'):
-                remote_controllers.confirm(pairing['id'], 'ABC123', 'Alex phone')
+                remote_controllers.confirm(pairing['id'], 'ABC123', 'Sam phone')
         with self.assertRaisesRegex(ValueError, 'Only the person'):
             remote_controllers.start_pairing('agent', relay=RELAY)
 
@@ -598,7 +598,7 @@ class RemoteHostTests(DataCase):
         welcome = await self.until(lambda: controller.pair(url), 'joining by the pairing token')
         return controller, welcome
 
-    async def pair(self, *, name='Alex phone', passkey: SoftwarePasskey | None = None, **settings):
+    async def pair(self, *, name='Sam phone', passkey: SoftwarePasskey | None = None, **settings):
         pairing = await asyncio.to_thread(remote_controllers.start_pairing, 'dashboard', relay=self.relay)
         controller, _ = await self.scan(pairing['url'])
         record = await asyncio.to_thread(remote_controllers.confirm, pairing['id'], controller.code, name, **settings)
@@ -629,14 +629,14 @@ class RemoteHostTests(DataCase):
             with self.assertRaises(Ended):
                 await late.pair(pairing['url'])
             with self.assertRaises(ValueError):
-                await asyncio.to_thread(remote_controllers.confirm, pairing['id'], 'WRONG1', 'Alex phone')
+                await asyncio.to_thread(remote_controllers.confirm, pairing['id'], 'WRONG1', 'Sam phone')
             self.refused(await browser.request('live'), 'Confirm the code on the device first')
 
-            record = await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
+            record = await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Sam phone')
             paired = await browser.push('paired')
             self.assertEqual(paired['controller']['id'], record['id'])
             whoami = await browser.request('whoami')
-            self.assertEqual(whoami['body'], {'id': record['id'], 'name': 'Alex phone',
+            self.assertEqual(whoami['body'], {'id': record['id'], 'name': 'Sam phone',
                                               'permissions': ['see', 'write', 'approve', 'stop'],
                                               'workspaces': ['default'], 'passkey': False})
 
@@ -669,7 +669,7 @@ class RemoteHostTests(DataCase):
             browser, _ = await self.scan(pairing['url'])
             self.refused(await browser.request('live'), 'Confirm the code on the device first')
             self.assertEqual(remote_controllers.pairing_state(pairing['id'])['state'], 'arrived')
-            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
+            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Sam phone')
             await browser.push('paired')
         with patch.object(remote_controllers, 'arrive', side_effect=slow):
             self.run_host(scenario)
@@ -702,7 +702,7 @@ class RemoteHostTests(DataCase):
             with self.assertRaisesRegex(Ended, 'refused'):
                 await late.pair(pairing['url'])
             self.refused(await browser.request('live'), 'Confirm the code on the device first')
-            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
+            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Sam phone')
             await browser.push('paired')
         with patch.object(remote_controllers, 'arrive', side_effect=arrived), \
                 patch.object(remote_host, '_wanted', side_effect=slow):
@@ -724,7 +724,7 @@ class RemoteHostTests(DataCase):
             self.assertFalse((await browser.request('whoami'))['body']['passkey'])
 
             # The join where the person confirmed the code still enrols it.
-            phone, other = await self.pair(name='Alex tablet', passkey=SoftwarePasskey())
+            phone, other = await self.pair(name='Sam tablet', passkey=SoftwarePasskey())
             self.assertIsNotNone(remote_controllers.secret(other['id'])['passkey_record'])
         self.run_host(scenario)
 
@@ -828,7 +828,7 @@ class RemoteHostTests(DataCase):
                    'title': 'Fixture task', 'role': 'work', 'client': 'claude-code', 'session': BOARD,
                    'pid': child.pid, 'pid_started': processes.started(child.pid)})
         passkey = SoftwarePasskey()
-        label = 'Alex phone (remote control)'
+        label = 'Sam phone (remote control)'
 
         async def scenario():
             payload = {'session_id': BOARD.split(':')[1], 'tool_name': 'Bash', 'tool_input': {'command': 'printf hi'}}
@@ -921,7 +921,7 @@ class RemoteHostTests(DataCase):
              'remote_control': on},
             {'id': 'attached', 'workspace': 'default', 'state': 'working', 'client': 'claude-code', 'remote_control': on},
         ]
-        label = 'Alex phone (remote control)'
+        label = 'Sam phone (remote control)'
 
         async def soon(check, what):
             deadline = time.monotonic() + 10
@@ -1007,7 +1007,7 @@ class RemoteStartTests(RemoteHostTests):
     def test_a_controller_with_start_and_its_passkey_starts_a_session_in_a_project_or_a_new_idea(self):
         from imprint.hosted import sessions
         passkey = SoftwarePasskey()
-        label = 'Alex phone (remote control)'
+        label = 'Sam phone (remote control)'
 
         def signed(options, **request):
             request = remote_start.check({'workspace': 'default', 'client': 'cursor', **request})

@@ -48,7 +48,7 @@ Mendings can free stuck flow where a repair is proven safe, including from sandb
 
 ## Invalidation conditions
 
-If a sixth repair is needed, amend this record with its check rather than letting the session act unchecked. If `gh run rerun` is unavailable on a device that must clear CI symptoms, record that limit and keep the refusal path. If Alex chooses that mendings may change links directly, supersede this record and ADR 0299's repair rule together.
+If a sixth repair is needed, amend this record with its check rather than letting the session act unchecked. If `gh run rerun` is unavailable on a device that must clear CI symptoms, record that limit and keep the refusal path. If the owner chooses that mendings may change links directly, supersede this record and ADR 0299's repair rule together.
 
 ## Validation
 

@@ -40,7 +40,7 @@ A value this release cannot read, such as one a newer release wrote, matches no 
   - Each project's folder is resolved once per list; with the clients given, a Task without a platform looks up no folder.
   - Land and Mend are not filtered: they act on work already done.
 
-**Devices.** Each device publishes its platform on the Board as the synced setting `platform:<device id>`, a JSON object such as `{"os": "macos", "arch": "arm64", "name": "Dalaran"}`.
+**Devices.** Each device publishes its platform on the Board as the synced setting `platform:<device id>`, a JSON object such as `{"os": "macos", "arch": "arm64", "name": "Studio-Mac"}`.
 - A Windows device with a registered WSL distribution adds `"wsl": true` and counts as both Windows and Linux; listing distributions starts none.
 - The dashboard server publishes it as it starts, on every Board this device already holds, and writes only where the value changed, as `dispatching:<device>` and `project:<name>` are written; reading the Board never writes it.
 - A paired device's value is kept only when the key names a device id and the value has a known OS and architecture, a name of 1 to 64 characters without line breaks, a boolean `wsl` that only Windows may set, and at most 512 characters; other keys are let through for a later release.
@@ -51,7 +51,7 @@ A value this release cannot read, such as one a newer release wrote, matches no 
 - **A tag such as `os:mac`.**
   - Tags are free-form and unchecked, so `mac`, `macos` and `apple` would all appear and nothing could match them.
   - `next` and the Dispatcher would have to parse a convention that agents and people follow loosely.
-- **Assigning the Task to a device (`@dalaran`).**
+- **Assigning the Task to a device (`@studio-mac`).**
   - An assignee names one device, not a class of devices: a second Mac, or a new one, would not take the work.
   - Assignees already mean who the work is for (ADR 0208); mixing in where it runs would overload them.
 - **GPU or accelerator requirements.**
@@ -81,7 +81,7 @@ A value this release cannot read, such as one a newer release wrote, matches no 
 
 ## Validation
 
-Run in WSL2 (Ubuntu 26.04.1 LTS, x64) on Northrend on 2026-12-15:
+Run in WSL2 (Ubuntu 26.04.1 LTS, x64) on the Windows PC on 2026-12-15:
 - `tests/test_task_platform.py`:
   - accepted, aliased, cleared and refused values, and matching by OS and architecture;
   - create, edit and clear through the tasks module, `task_edit`, `istaryo tasks` and `/api/tasks`, and the Board's JSON;

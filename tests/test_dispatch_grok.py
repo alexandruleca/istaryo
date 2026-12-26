@@ -123,7 +123,7 @@ def signed(**left) -> grok.Person:
 
 
 class SessionLengthTests(unittest.TestCase):
-    """What a session gets of the time Grok's sign-in leaves, with dispatch.session_minutes at 360 as on Outland
+    """What a session gets of the time Grok's sign-in leaves, with dispatch.session_minutes at 360 as on Outpost
     (T-b8hdz): the client list offers Grok while a session of half an hour fits, and a session that starts gets what
     is left, less the ten minutes to spare, when that is shorter than the setting."""
 
@@ -331,7 +331,7 @@ LISTING = 'Tools for imprint (4):\n- search (query, project)\n- task_edit (actio
 
 class ToolsTests(unittest.TestCase):
     """No session starts without Istaryo's tools: Grok lists them first from the run's home, twice, as a session
-    connects twice as it starts (ADR 0568). On Northrend Grok 2.0.25 offered only `mcp_auth` for imprint in every
+    connects twice as it starts (ADR 0568). On Northgate Grok 2.0.25 offered only `mcp_auth` for imprint in every
     session since 2026-12-17, as its second connection met the server of the first as that one ended (T-rj94b)."""
 
     def tools(self, said='', person=ME, **raised):
@@ -757,7 +757,7 @@ class RunTests(DispatchCase):
         self.assertEqual(list((self.home / '.imprint' / 'tmp').iterdir()), [])
 
     def test_a_grok_without_istaryos_tools_starts_no_session_and_leaves_the_task_free(self):
-        """Grok 2.0.25 on Northrend offered only `mcp_auth` for imprint, so every session ran without the Board (T-rj94b)."""
+        """Grok 2.0.25 on Northgate offered only `mcp_auth` for imprint, so every session ran without the Board (T-rj94b)."""
         self.assertTrue(self.detected()['available'], self.detected()['reason'])
         # The tools disappeared since detection. The next choice must check availability again.
         with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': 'auth'}), self.assertRaises(dispatched.StartFailed) as failed:

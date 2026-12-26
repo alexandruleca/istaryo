@@ -16,7 +16,7 @@ Every piece of the relay's state lives in maps inside one process: sync rooms (`
 Both sides of a room must therefore reach the same process, and so must a link's visitor and the device that answers for it.
 With two instances behind a proxy that balances connections, they meet only by chance.
 That already happens during a start-first rolling update, when two relays run at once ([ADR 0031](0031-website-analytics-and-public-relay-status.md)): a pair whose two sides land apart reports that the other device has not answered, and a live link stays dark until the old instance ends.
-On 2026-12-13 Alex decided that the relay must scale across instances without breaking sync rooms, live links or Public links (Task T-k7g9x, grilled that day, Q20-Q22, Q25 and Q26).
+On 2026-12-13 the owner decided that the relay must scale across instances without breaking sync rooms, live links or Public links (Task T-k7g9x, grilled that day, Q20-Q22, Q25 and Q26).
 Presentations ([ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md)) add a channel from one device to many visitors of one link, which also has to meet in one place.
 
 ## Decision
@@ -46,7 +46,7 @@ Presentations ([ADR 0418](0418-presentations-let-a-public-links-visitors-follow-
   - A visitor's viewer, `/bundle` and the Presentation channel are routed to the link's home, which forwards each request, or each Presentation frame, to the instance holding an announcing device, over the peer port.
   - The share token check ([ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md)) and the block list ([ADR 0414](0414-a-relays-operator-can-take-a-public-link-down.md)) are applied where they are today: on the instance the device or visitor reached.
 - **Limits stay per instance.** Per-address and per-room limits are counted by each instance, and the docs say they multiply with the number of instances. With `--peers`, `/health` adds `instance`, a random id drawn at start, and `peers`, the number of other members it sees; a relay without `--peers` reports what it reported before.
-- **The public relay runs two instances.** Once this ships, the production stack on sys.cloud runs 2 replicas with start-first updates.
+- **The public relay runs two instances.** Once this ships, the production stack runs 2 replicas with start-first updates.
 
 ## Rejected alternatives
 

@@ -13,7 +13,7 @@ description: Desktop page components take their lib/api readers and writers from
 
 ## Context
 
-Alex asked on 2026-12-21 for Ranyar's pages to feel like the desktop dashboard on tablets, "all pages, not just Home", and chose the recommended mix of Artifact A-dbdje: the desktop's own page bodies (Board's kanban and drawer, Search, Recordings, Core memories, Skills, Home's memory overview) inside Ranyar's shell (Feature T-2mgej).
+The owner asked on 2026-12-21 for Ranyar's pages to feel like the desktop dashboard on tablets, "all pages, not just Home", and chose the recommended mix of Artifact A-dbdje: the desktop's own page bodies (Board's kanban and drawer, Search, Recordings, Core memories, Skills, Home's memory overview) inside Ranyar's shell (Feature T-2mgej).
 
 Those components read and write the laptop's API directly:
 

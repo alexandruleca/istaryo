@@ -778,13 +778,13 @@ test('the folded and open strip name the paired device deciding even with Mend o
   await base(page, { mode: 'advanced', tutorials: false });
   await mockBoard(page, board());
   const changes = await mockDispatch(page, { mend_decides: true, devices: [
-    { device: 'd1', name: 'Northrend', on: true, roles: ['mend'], decides: true, at: now },
-    { device: 'd2', name: 'Outland', on: true, roles: ['mend'], decides: false, at: now },
+    { device: 'd1', name: 'Northgate', on: true, roles: ['mend'], decides: true, at: now },
+    { device: 'd2', name: 'Outpost', on: true, roles: ['mend'], decides: false, at: now },
   ] });
   let refreshed = false;
   await page.route('**/api/tasks/needs-you', route => {
     refreshed = changes.length > 0;
-    const devices = [{ name: 'Northrend', here: false }];
+    const devices = [{ name: 'Northgate', here: false }];
     if (refreshed) devices.unshift({ name: 'Outpost', here: true });
     const rows = [{ kind: 'assigned', id: 'assigned:T-aaaa1:1', task: 'T-aaaa1', workspace: 'default',
       title: 'Fix the tax rounding', reason: 'Assigned to you.', since: now }];
@@ -792,14 +792,14 @@ test('the folded and open strip name the paired device deciding even with Mend o
   });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
-  const remote = strip.getByText('Mend decides for you on Northrend', { exact: true });
+  const remote = strip.getByText('Mend decides for you on Northgate', { exact: true });
   await expect(page.getByRole('list', { name: 'What needs you' })).toBeVisible();
   await expect(remote).toBeVisible();
-  await expect(page.getByText('Mend decides for you on Northrend', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Mend decides for you on Northgate', { exact: true })).toHaveCount(1);
   await strip.getByRole('button', { name: 'More' }).click();
   await expect(remote).toBeVisible();
   await strip.getByRole('switch', { name: 'Mend', exact: true }).click();
-  await expect(strip.getByText('Mend decides for you on this device, Northrend', { exact: true })).toBeVisible();
+  await expect(strip.getByText('Mend decides for you on this device, Northgate', { exact: true })).toBeVisible();
   await expect.poll(() => refreshed).toBe(true);
 });
 
@@ -931,7 +931,7 @@ test('the Dispatcher strip marks a role switch as a temporary stopgap and shows 
 test('the Dispatcher strip shows one workspace claim hold, only while a role is on (ADR 0352)', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockBoard(page, board());
-  const changes = await mockDispatch(page, { claim_hold: 'Bedrock paused the pairing, so it cannot receive Board changes' });
+  const changes = await mockDispatch(page, { claim_hold: 'Buildbox paused the pairing, so it cannot receive Board changes' });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   // Every role off: a backup device shows no standing amber for the hold (T-dam8y).
@@ -940,7 +940,7 @@ test('the Dispatcher strip shows one workspace claim hold, only while a role is 
   await strip.getByRole('group', { name: 'Roles on this device' }).getByRole('button', { name: 'Work', exact: true }).click();
   await expect.poll(() => changes.length).toBe(1);
   await strip.getByRole('button', { name: '1 need a look' }).click();
-  await expect(strip.getByText('Dispatched claims on hold · Bedrock paused the pairing, so it cannot receive Board changes')).toHaveCount(1);
+  await expect(strip.getByText('Dispatched claims on hold · Buildbox paused the pairing, so it cannot receive Board changes')).toHaveCount(1);
 });
 
 test('the Dispatcher strip shows this device\'s gh calls and the GitHub budget left, and what the gate holds (ADR 0326)', async ({ page }) => {

@@ -23,7 +23,7 @@ The site's published Volenti settings, read from its loader and UI config on 202
 - **`events.js` sends an event only while Volenti reports Statistics allowed.** The snippet defines `gtag` for every visitor, so the old test (does `gtag` exist?) no longer means consent. It also ignores clicks on `[data-volenti-open]` controls, which open the cookie settings rather than being visitor actions.
 - **Cookie settings** is the link `<a href="#cookie-settings" data-volenti-open>` in the landing footer and in the docs footer (a Starlight `Footer` override that also links the privacy policy), and the privacy policy's button.
 - **`site/public/scripts/consent.js` is removed.** The relay page keeps its banner, now only as `cmd/relay-consent.js`, and ADR 0194 still governs it. The Go test that compared the two copies is gone.
-- The privacy policy describes Volenti: the `volenti_consent` cookie, the consent record sent to `gdpr.sys.cloud.alexandruleca.com`, and Volenti as a recipient.
+- The privacy policy describes Volenti: the `volenti_consent` cookie, the consent record sent to it, and Volenti as a recipient.
 
 ## Rejected alternatives
 

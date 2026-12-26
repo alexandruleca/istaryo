@@ -20,7 +20,7 @@ class PlatformCase(unittest.TestCase):
         self.proc.write_text('Linux version 6.8.0-49-generic (buildd@lcy02) #49-Ubuntu SMP\n')
         for patcher in (patch.object(config, 'get_data_dir', return_value=self.data),
                         patch.object(platform_profile, 'PROC_VERSION', str(self.proc)),
-                        patch.object(platform_profile, '_name', return_value='Dalaran'),
+                        patch.object(platform_profile, '_name', return_value='Deskmac'),
                         patch.dict(os.environ, {}, clear=False)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -196,7 +196,7 @@ class NoteTests(PlatformCase):
         self.on('Darwin', 'arm64', mac='15.2')
         platform_profile.record_accelerator('MLX GPU (Apple Silicon)')
         self.assertEqual(platform_profile.note(),
-                         'This device: Dalaran, macOS 15.2, arm64 (Apple Silicon); embeddings on MLX GPU (Apple Silicon).')
+                         'This device: Deskmac, macOS 15.2, arm64 (Apple Silicon); embeddings on MLX GPU (Apple Silicon).')
 
     def test_the_note_stays_within_200_characters(self):
         self.on('Windows', 'AMD64', release='10', version='10.0.26100')
@@ -216,7 +216,7 @@ class NoteTests(PlatformCase):
             for client in (None, *sorted(set(CLIENT_NAMES.values()))):
                 with self.subTest(client=client):
                     text = server._instructions(client)
-                    line = 'This device: Dalaran, Linux Debian GNU/Linux 12 (bookworm), arm64.'
+                    line = 'This device: Deskmac, Linux Debian GNU/Linux 12 (bookworm), arm64.'
                     self.assertIn('\n' + line + '\n', text)
                     # After Imprint's own instructions, before the user's guidelines.
                     self.assertTrue(text.rstrip('\n').endswith(line))
@@ -227,7 +227,7 @@ class NoteTests(PlatformCase):
         with patch('imprint.core_memories.guidance', return_value="\n# The user's guidelines\n- Be brief\n"), \
                 patch('imprint.skills_tool.index', return_value=''):
             text = server._instructions('codex')
-        self.assertLess(text.index('This device: Dalaran'), text.index("# The user's guidelines"))
+        self.assertLess(text.index('This device: Deskmac'), text.index("# The user's guidelines"))
 
     def test_a_device_that_cannot_be_read_leaves_the_line_out(self):
         from imprint import server
@@ -240,7 +240,7 @@ class NoteTests(PlatformCase):
         platform_profile.record_accelerator('MLX GPU (Apple Silicon)')
         reply = json.loads(server.device_context())
         self.assertEqual(reply['platform'], {
-            'device': 'Dalaran', 'os': 'macos', 'os_version': '15.2', 'arch': 'arm64', 'apple_silicon': True,
+            'device': 'Deskmac', 'os': 'macos', 'os_version': '15.2', 'arch': 'arm64', 'apple_silicon': True,
             'wsl_distribution': '', 'session_os': 'macos', 'accelerator': 'MLX GPU (Apple Silicon)'})
 
 

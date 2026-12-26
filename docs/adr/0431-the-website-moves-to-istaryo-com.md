@@ -12,12 +12,12 @@ description: The website is served at istaryo.com from GitHub Pages behind Cloud
 [ADR 0430](0430-the-product-is-named-istaryo-and-its-internal-names-stay-imprint.md) renames the product Istaryo.
 The website is a GitHub Pages site at `imprintmcp.alexandruleca.com`, deployed by hand ([ADR 0429](0429-the-website-deploys-by-hand-from-main-or-dev-without-ci.md)).
 GitHub Pages serves one custom domain per site.
-The public relay runs in the sys.cloud node's Swarm stack, behind Cloudflare and a Traefik that other stacks share ([ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md), [ADR 0420](0420-the-relay-counts-cloudflare-visitors-by-the-address-cloudflare-names.md)).
+The public relay runs in a Swarm stack on the relay's server, behind Cloudflare and a Traefik that other stacks share ([ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md), [ADR 0420](0420-the-relay-counts-cloudflare-visitors-by-the-address-cloudflare-names.md)).
 The site's Volenti settings name `imprintmcp.alexandruleca.com`, and Volenti's loader runs only on that domain and its subdomains; Google Analytics runs only once the visitor allows it there ([ADR 0231](0231-the-website-asks-for-consent-with-volenti.md)).
 
 ## Decision
 
-Decided by Alex on 2026-12-14; on 2026-12-15 Alex kept the serving setup that has been live since the move, recorded here.
+Decided by the owner on 2026-12-14; on 2026-12-15 the owner kept the serving setup that has been live since the move, recorded here.
 
 - The website is served at `istaryo.com` from GitHub Pages, whose custom domain it is.
 - Cloudflare proxies `istaryo.com` and `www.istaryo.com`, CNAMEs to GitHub Pages, with SSL mode Full, as it proxied the old address.
@@ -36,7 +36,7 @@ Decided by Alex on 2026-12-14; on 2026-12-15 Alex kept the serving setup that ha
 
 - **A DNS-only apex, with GitHub's certificate and Pages' Enforce HTTPS** (this record's first draft).
   `istaryo.com` has been proxied since it went live on 2026-12-14, and Pages reports no certificate for it (`https_certificate` null, `https_enforced` false on 2026-12-15).
-  Leaving the proxy would make HTTPS wait on GitHub issuing one, while the proxied setup passes every check under Validation; Alex kept it on 2026-12-15.
+  Leaving the proxy would make HTTPS wait on GitHub issuing one, while the proxied setup passes every check under Validation; the owner kept it on 2026-12-15.
 - **A Traefik router for `www.istaryo.com`** (also the first draft).
   Its record leads to Pages, which already redirects it to the apex with the path kept, so the node's router for it is never reached; the cutover removes it.
 
@@ -65,4 +65,4 @@ Checked on 2026-12-15 after the move, with `curl` from outside:
 - The Pages API reports the custom domain `istaryo.com`, `build_type` workflow, `https_certificate` null and `https_enforced` false.
 
 Not yet done on 2026-12-15: Volenti's settings still name the old domain.
-On `istaryo.com` its loader logs "this banner belongs to imprintmcp.alexandruleca.com, not istaryo.com" and shows no banner, so Google Analytics does not run there until Alex changes the domain in Volenti.
+On `istaryo.com` its loader logs "this banner belongs to imprintmcp.alexandruleca.com, not istaryo.com" and shows no banner, so Google Analytics does not run there until the owner changes the domain in Volenti.

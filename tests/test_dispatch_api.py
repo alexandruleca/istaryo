@@ -164,12 +164,12 @@ class StripTests(DispatchApiCase):
 
 class PairedDeviceTests(DispatchApiCase):
     def test_another_devices_dispatcher_shows_without_switching_this_one(self):
-        record = {'type': 'setting', 'key': 'dispatching:bedrock-id', 'updated_at': time.time(),
-                  'value': json.dumps({'on': True, 'name': 'bedrock'})}
+        record = {'type': 'setting', 'key': 'dispatching:buildbox-id', 'updated_at': time.time(),
+                  'value': json.dumps({'on': True, 'name': 'buildbox'})}
         tasks.sync_import([record])
 
         shown = self.api.get('/api/tasks/dispatch').json()
-        self.assertEqual([d['name'] for d in shown['devices']], ['bedrock'])
+        self.assertEqual([d['name'] for d in shown['devices']], ['buildbox'])
         self.assertFalse(shown['on'])
         self.assertFalse(store.switched_on('default'))
 

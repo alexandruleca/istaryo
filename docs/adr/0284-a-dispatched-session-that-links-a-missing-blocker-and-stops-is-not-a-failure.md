@@ -10,7 +10,7 @@ description: When a Dispatched work session links an open Blocker during its run
 
 ## Context
 
-On Northrend on 2026-11-30, a Codex session Dispatched for T-b5fja found that the work it needed was not on `dev` yet. As the built-in skills tell agents ([ADR 0254](0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md)), it linked T-z9c79 as a Blocker, checkpointed, commented to the person and ended with exit code 0. The Dispatcher recorded the run as `failed` ("ended (exit code 0) without moving the Task to Review").
+On the Windows PC on 2026-11-30, a Codex session Dispatched for T-b5fja found that the work it needed was not on `dev` yet. As the built-in skills tell agents ([ADR 0254](0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md)), it linked T-z9c79 as a Blocker, checkpointed, commented to the person and ended with exit code 0. The Dispatcher recorded the run as `failed` ("ended (exit code 0) without moving the Task to Review").
 
 [`dispatched.finish`](../../imprint/dispatch/dispatched.py) treated only two endings without Review as a legitimate stop: a release at the person's word ([ADR 0243](0243-a-dispatched-session-that-releases-its-task-at-the-persons-word-ends-as-stopped.md)), and a Question the session asked ([ADR 0256](0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)). Linking a Blocker was not among them, so the session counted toward `dispatch.failure_limit` and toward the per-Task failure hand-off ([ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md)) for doing what the skill asks.
 

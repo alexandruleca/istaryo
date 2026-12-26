@@ -40,8 +40,8 @@ test.describe('Sources', () => {
     await page.getByRole('searchbox', { name: 'Search' }).fill('');
     await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'All' }).click();
     await page.getByRole('combobox', { name: 'Project' }).click();
-    const editor = lib.sources.filter(row => row.project === 'editor-2d');
-    await page.getByRole('option', { name: `editor-2d ${n(editor.length)}` }).click();
+    const editor = lib.sources.filter(row => row.project === 'sketch-2d');
+    await page.getByRole('option', { name: `sketch-2d ${n(editor.length)}` }).click();
     await expect(pager(page)).toContainText(`of ${n(editor.length)}`);
 
     await page.getByRole('button', { name: 'Sort' }).click();
@@ -181,10 +181,10 @@ test.describe('Projects', () => {
     expect(sent.sources.map(params => params.get('project'))).toContain('api');
     await page.goto('/projects/');
     await expect(page.getByRole('heading', { name: 'api', exact: true })).toBeVisible();
-    await page.goto('/projects/?project=editor-2d#sources');
-    await expect(page.getByRole('heading', { name: 'editor-2d', exact: true })).toBeVisible();
+    await page.goto('/projects/?project=sketch-2d#sources');
+    await expect(page.getByRole('heading', { name: 'sketch-2d', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: /^Sources, / })).toHaveAttribute('aria-selected', 'true');
-    const at = few.projects.findIndex(p => p.name === 'editor-2d');
+    const at = few.projects.findIndex(p => p.name === 'sketch-2d');
     await page.locator('body').press('J');
     await expect(page.getByRole('heading', { name: few.projects[at + 1].name, exact: true })).toBeVisible();
     await page.locator('body').press('K');

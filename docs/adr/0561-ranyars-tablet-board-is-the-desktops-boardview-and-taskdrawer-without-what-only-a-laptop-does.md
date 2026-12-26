@@ -10,7 +10,7 @@ description: From 768 px Ranyar's Board renders the desktop's BoardView and Task
 
 ## Context
 
-Feature T-2mgej puts the desktop's page bodies into Ranyar from 768 px; for the Board that is the desktop's BoardView (columns, cards, search, filters, grouping, Progress, the Needs-you strip) and its TaskDrawer (Artifact A-dbdje's recommended mix, chosen by Alex on 2026-12-21).
+Feature T-2mgej puts the desktop's page bodies into Ranyar from 768 px; for the Board that is the desktop's BoardView (columns, cards, search, filters, grouping, Progress, the Needs-you strip) and its TaskDrawer (Artifact A-dbdje's recommended mix, chosen by the owner on 2026-12-21).
 T-6pk6c gave the phone `read/board` and `read/progress` in the desktop's shapes, but three things stood in the way:
 
 - `read/task` answered the phone's own shape (the Task, its comment texts and its Question), while the drawer reads the desktop's TaskDetails (`{task, history, handoff, related}` from `/api/tasks/{id}`).

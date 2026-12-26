@@ -11,7 +11,7 @@ description: On Linux and in WSL, the Codex runner turns on Codex's network prox
 
 ## Context
 
-Codex does most Dispatched reviews on Northrend, beside Claude Code's work. On Linux, its workspace-write sandbox refuses every socket, loopback included. On 2026-11-29 three reviews said they could not run part of the tests:
+Codex does most Dispatched reviews on the Windows PC, beside Claude Code's work. On Linux, its workspace-write sandbox refuses every socket, loopback included. On 2026-11-29 three reviews said they could not run part of the tests:
 
 - T-2jctz: "The sandbox blocked Playwright's local server".
 - T-xrrmd: "The sandbox blocked Playwright's local server" and "the broader Go suite hit the sandbox's loopback restriction".

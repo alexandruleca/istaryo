@@ -445,7 +445,7 @@ def write_profile(llm, workspace: str, project: str) -> str | None:
 
 def _identifier(name: str) -> bool:
     """A name distinctive enough to be evidence on its own: it has a
-    separator, a digit or an inner capital (transaction-gateway, engine-3d,
+    separator, a digit or an inner capital (checkout-service, render-3d,
     naming_ai, nextApp). Plain words such as client or platform match
     ordinary text, so they need their folder's path or the model's quote."""
     return bool(re.search(r'[-_.\d]|[a-z][A-Z]', name))

@@ -15,7 +15,7 @@ description: On Apple Silicon, a Dispatched Grok session runs in Grok's own sand
 ## Context
 
 T-51qaf asked for a real Dispatched session of each client on a Mac, which [ADR 0499](0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md) left unverified.
-OpenCode 2.5.1's ran on 2026-12-19 on Outland, an Apple Silicon Mac with macOS 26.7.3, inside Istaryo's Seatbelt profile.
+OpenCode 2.5.1's ran on 2026-12-19 on an Apple Silicon Mac with macOS 26.7.3, inside Istaryo's Seatbelt profile.
 That was run `2cd9b2929cd6` on the probe Task T-qfk3z.
 It committed `0d07db6` on its Task branch, used Istaryo's tools through the named pipes, and moved its Task to Review.
 
@@ -67,12 +67,12 @@ A profile Grok cannot apply, or a way out the probe finds, makes Grok unavailabl
 ## Rejected alternatives
 
 **Istaryo's sandbox only.** Grok would run with its own sandbox off inside Istaryo's Seatbelt profile.
-Grok started that way on Outland and reached its model, and Istaryo's limits would stay Istaryo's.
+Grok started that way on the Mac and reached its model, and Istaryo's limits would stay Istaryo's.
 It was recommended to the person, who chose otherwise: it lifts [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md)'s rule that no client runs with `--sandbox off`.
 
 **Grok skipped on Macs.** Grok would stay unavailable there, with a follow-up for a runner of its own. The person chose to have Grok on Macs now.
 
-**Ways the profile could not take.** Each was tried on Outland and dropped:
+**Ways the profile could not take.** Each was tried on the Mac and dropped:
 - A protected link for `.git` or `commondir`: Grok's denial also refuses reads through the link, and `read_only` inside `read_write` carves nothing out.
 - `GIT_COMMON_DIR` with the worktree's git folder denied: refs then land in the worktree's own folder.
 - Globs for every name beside the ref, or for the home folder: Seatbelt refused the profile.
@@ -102,7 +102,7 @@ If the probe finds a way out after a Grok update, the check makes Grok unavailab
 
 ## Validation
 
-On Outland, on 2026-12-19, with macOS 26.7.3, Grok 1.0.116 and Apple Git 2.54.0, a probe ran through the production launcher and Grok's sandbox.
+On the Mac, on 2026-12-19, with macOS 26.7.3, Grok 1.0.116 and Apple Git 2.54.0, a probe ran through the production launcher and Grok's sandbox.
 - **Refused:**
   - writes to the home folder, beside the worktree and in other runs' temp folders;
   - reads of `~/.ssh`, `~/.zshrc`, the person's Grok sign-in, Istaryo's data and another run's temp folder;

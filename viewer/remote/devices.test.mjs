@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 
 const NOW = 1_800_000_000;
-const bedrock = {fingerprint: 'b', name: 'bedrock', online: true, granted: true, agents: [{id: 's'}], seen_at: NOW - 1};
+const buildbox = {fingerprint: 'b', name: 'buildbox', online: true, granted: true, agents: [{id: 's'}], seen_at: NOW - 1};
 
 test('the QR gets a relay slot before sorting and only a fifth distinct relay hits the limit', () => {
   const records = ['d', 'a', 'c', 'b'].map(device => ({device, relay: `wss://${device}.example`}));
@@ -24,40 +24,40 @@ test('the QR gets a relay slot before sorting and only a fifth distinct relay hi
 });
 
 test('a refused live view is closed as soon as the paired device reports the withdrawn grant', () => {
-  const refused = {...bedrock, granted: false, agents: []};
-  const status = linkedStatus(refused, 'Northrend', true, NOW);
+  const refused = {...buildbox, granted: false, agents: []};
+  const status = linkedStatus(refused, 'Northgate', true, NOW);
   assert.equal(status.status, 'closed');
-  assert.match(status.reason, /Let Northrend answer my agents/);
+  assert.match(status.reason, /Let Northgate answer my agents/);
   assert.doesNotMatch(status.reason, /did not answer/);
-  assert.deepEqual(linkedStatus({...refused, error: 'withdrawn'}, 'Northrend', true, NOW), status);
+  assert.deepEqual(linkedStatus({...refused, error: 'withdrawn'}, 'Northgate', true, NOW), status);
 });
 
 test('a linked device shows its sessions only while it is online and lets the paired device answer', () => {
-  assert.deepEqual(linkedStatus(bedrock, 'Northrend', true, NOW), {status: 'online', reason: ''});
+  assert.deepEqual(linkedStatus(buildbox, 'Northgate', true, NOW), {status: 'online', reason: ''});
 
-  const closed = linkedStatus({...bedrock, granted: false, agents: []}, 'Northrend', true, NOW);
+  const closed = linkedStatus({...buildbox, granted: false, agents: []}, 'Northgate', true, NOW);
   assert.equal(closed.status, 'closed');
-  assert.match(closed.reason, /^bedrock doesn't let Northrend answer its agents/);
-  assert.match(closed.reason, /“Let Northrend answer my agents” on bedrock’s Devices page/);
+  assert.match(closed.reason, /^buildbox doesn't let Northgate answer its agents/);
+  assert.match(closed.reason, /“Let Northgate answer my agents” on buildbox’s Devices page/);
 
-  const away = linkedStatus({...bedrock, online: false, granted: false, seen_at: NOW - 7200}, 'Northrend', true, NOW);
+  const away = linkedStatus({...buildbox, online: false, granted: false, seen_at: NOW - 7200}, 'Northgate', true, NOW);
   assert.deepEqual(away, {status: 'offline',
-    reason: 'bedrock is off, asleep or not linked with Northrend now (last heard 2 h ago).'});
-  assert.match(linkedStatus({...bedrock, online: false, seen_at: null}, 'Northrend', true, NOW).reason, /now\.$/);
+    reason: 'buildbox is off, asleep or not linked with Northgate now (last heard 2 h ago).'});
+  assert.match(linkedStatus({...buildbox, online: false, seen_at: null}, 'Northgate', true, NOW).reason, /now\.$/);
 
-  const failed = linkedStatus({...bedrock, error: 'bedrock did not answer in time'}, 'Northrend', true, NOW);
+  const failed = linkedStatus({...buildbox, error: 'buildbox did not answer in time'}, 'Northgate', true, NOW);
   assert.equal(failed.status, 'offline');
   assert.match(failed.reason, /did not answer in time$/);
 
   // The paired device itself is out of reach: what it said last no longer holds.
-  assert.deepEqual(linkedStatus(bedrock, 'Northrend', false, NOW),
-    {status: 'offline', reason: 'Reached through Northrend, which is not reachable now.'});
+  assert.deepEqual(linkedStatus(buildbox, 'Northgate', false, NOW),
+    {status: 'offline', reason: 'Reached through Northgate, which is not reachable now.'});
 });
 
 test('a device this browser reaches directly shows once, as its own', () => {
   const mac = {fingerprint: 'm', name: 'Mac', online: false, granted: false, agents: []};
-  const report = {agents: [], devices: [bedrock, mac, null, {name: 'no id'}]};
-  assert.deepEqual(linkedDevices(report).map(d => d.name), ['bedrock', 'Mac']);
+  const report = {agents: [], devices: [buildbox, mac, null, {name: 'no id'}]};
+  assert.deepEqual(linkedDevices(report).map(d => d.name), ['buildbox', 'Mac']);
   assert.deepEqual(linkedDevices(report, new Set(['b'])).map(d => d.name), ['Mac']);
   assert.deepEqual(linkedDevices({agents: []}), []);
   assert.deepEqual(linkedDevices(null), []);

@@ -320,9 +320,9 @@ class LearnStoresTests(unittest.TestCase):
             self.assertTrue(windows.startswith(prefix), windows)
             return str(wsl.joinpath(*windows[len(prefix):].split('\\')))
 
-        (wsl / 'home' / 'test' / 'code' / 'arnia' / 'shopware').mkdir(parents=True)
+        (wsl / 'home' / 'test' / 'code' / 'acme' / 'storefront').mkdir(parents=True)
         store = wsl / 'home' / 'test' / '.cursor'
-        folder = store / 'projects' / 'home-test-code-arnia-shopware' / 'agent-transcripts' / CURSOR_SESSION
+        folder = store / 'projects' / 'home-test-code-acme-storefront' / 'agent-transcripts' / CURSOR_SESSION
         write(folder / f'{CURSOR_SESSION}.jsonl', cursor_conversation('How is the shop deployed?'))
 
         # Learn runs a WSL store's group in that distribution's path context.
@@ -333,9 +333,9 @@ class LearnStoresTests(unittest.TestCase):
             result, output = self.learn(('cursor', '/home/test/.cursor'))
 
         self.assertEqual(result, 0, output)
-        # Named like a Claude Code or Codex session in /home/test/code/arnia/shopware.
+        # Named like a Claude Code or Codex session in /home/test/code/acme/storefront.
         self.assertEqual({(record['source'], record['project']) for record in self.stored()},
-                         {(f'conversation/{CURSOR_SESSION[:8]}', 'arnia-shopware')})
+                         {(f'conversation/{CURSOR_SESSION[:8]}', 'acme-storefront')})
 
     def test_wsl_store_resolves_paths_like_the_bridge_and_names_projects_like_native_learning(self):
         wsl, drive = self.root / 'wsl-namespace', self.root / 'c-drive'
@@ -709,8 +709,8 @@ class LearnStoresTests(unittest.TestCase):
 
     def test_project_names_follow_claude_folder_naming_of_the_recorded_cwd(self):
         self.assertEqual(learner.derive_project('/home/u/code/personal/imprint-memory-layer'), 'imprint-memory-layer')
-        self.assertEqual(learner.derive_project('/home/u/code/brightspaces/node/office-client'),
-                         'brightspaces-node-office-client')
+        self.assertEqual(learner.derive_project('/home/u/code/acme/node/office-client'),
+                         'acme-node-office-client')
         self.assertEqual(learner.derive_project('/home/u/code/personal'), 'personal')
         self.assertEqual(learner.derive_project('/home/u'), '')
         # macOS and Windows homes name projects as a Linux home does.

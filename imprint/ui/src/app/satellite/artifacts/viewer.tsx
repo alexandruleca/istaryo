@@ -19,7 +19,7 @@ import {
   AboutList, CodeView, CommentBox, CommentsList, DocumentView, Peek, StageNote, useEscape, VersionsList, type Opened,
 } from "./details";
 
-// Ranyar's Artifact viewer (T-x3qvx), the mix Alex chose from T-crd1q's
+// Ranyar's Artifact viewer (T-x3qvx), the mix the owner chose from T-crd1q's
 // prototypes (A-zkqe5): the desktop's own deck and canvas stages (A) with a
 // Full screen button; on a tablet in landscape, the Artifact above its
 // Comments, Versions and About as tabs (B); in portrait and on a phone, a

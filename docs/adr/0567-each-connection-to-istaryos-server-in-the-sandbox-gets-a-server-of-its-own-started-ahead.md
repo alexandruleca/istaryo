@@ -15,10 +15,10 @@ description: On Linux and in WSL, Istaryo's sandbox gives each MCP connection of
 
 ## Context
 
-Every Dispatched Grok session on Northrend's WSL (Ubuntu 26.04, Grok 2.0.25, Istaryo on Windows) started without Istaryo's tools, from the first one on 2026-12-17 (run `d8fca8609bcb`) to those of 2026-12-22 (`7614ec9105f3`, `770216e50aec`, `f571aa3ca133`).
+Every Dispatched Grok session on the Windows PC's WSL (Ubuntu 26.04, Grok 2.0.25, Istaryo on Windows) started without Istaryo's tools, from the first one on 2026-12-17 (run `d8fca8609bcb`) to those of 2026-12-22 (`7614ec9105f3`, `770216e50aec`, `f571aa3ca133`).
 Grok's `search_tool` for `imprint` found only `mcp_auth`, with "This MCP server failed during live tool discovery", and `McpAuth` was refused with "No one is at the terminal to sign in".
 
-On 2026-12-22 on Northrend, a real `grok -p` session ran with a Grok home made by `grok.files()`, inside Istaryo's sandbox, with the person's sign-in shown read-only as a Dispatched session gets it.
+On 2026-12-22 on the Windows PC, a real `grok -p` session ran with a Grok home made by `grok.files()`, inside Istaryo's sandbox, with the person's sign-in shown read-only as a Dispatched session gets it.
 It showed:
 
 - **Grok connects twice.** A session connects to the server once to list its tools, closes that connection about a second later, and connects again to work.
@@ -50,7 +50,7 @@ A server that does not answer is tried again in a new folder after a second.
 ## Consequences
 
 - A client that connects again gets a server at once, whatever the server before it does while it ends.
-- One more server waits beside the one in use for the whole session. Istaryo's server from Windows took 158 MB of memory on Northrend while it waited.
+- One more server waits beside the one in use for the whole session. Istaryo's server from Windows took 158 MB of memory on the Windows PC while it waited.
 - Two connections opened at the same moment, before the first has taken its folder, could still share a server. Grok's two connections come one after the other.
 - When the run ends, every folder still there is woken, so no server outlives the run.
 - macOS and native Windows still have one pair of pipes. A Grok that connects twice there may meet the same failure; [ADR 0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)'s check then keeps Grok from starting, with the reason.
@@ -64,5 +64,5 @@ A server that does not answer is tried again in a new folder after a second.
 ## Validation
 
 - `tests/test_sandbox.py` in WSL (Ubuntu 26.04, bubblewrap): a client that goes once it has its answer, then one that connects at once, with a server that takes two seconds to end, each get an answer from a server of their own, the second started before the first had ended. With the earlier script the second got nothing. A session cannot replace `now` or a folder's pipes with a link, every server ends with the run, and the first server still holds the start.
-- On Northrend on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home from `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: with the earlier script the session's first `search_tool` found only `mcp_auth`; with this one it found Istaryo's thirteen tools, `tasks`, `task_edit` and `search` among them.
+- On the Windows PC on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home from `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: with the earlier script the session's first `search_tool` found only `mcp_auth`; with this one it found Istaryo's thirteen tools, `tasks`, `task_edit` and `search` among them.
 - Not verified: macOS and native Windows, which this record does not change, and a whole Dispatched run started by the Dispatcher on Windows, which needs a release.

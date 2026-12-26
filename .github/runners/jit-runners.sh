@@ -40,7 +40,8 @@ token() {
 # jitconfig mints the config for one runner named after the slot. A runner
 # left registered by a killed container keeps its name, so it is removed first.
 jitconfig() {
-    local name="bedrock-$SLOT" stale
+    local name stale
+    name="$(hostname -s)-$SLOT"
     stale=$(GH_TOKEN="$(token)" gh api "repos/$REPO/actions/runners?per_page=100" \
         --jq ".runners[] | select(.name == \"$name\") | .id")
     for id in $stale; do

@@ -22,7 +22,7 @@ The relay requires each peer certificate to allow client authentication, and Let
 The names `relays.internal` and `relay-<a|b|c>.internal` are private, so no public CA can validate them.
 
 The offline CA was made with a path length of zero, so it cannot sign an intermediate CA that could live on the node.
-All three instances run on one node, `sys.cloud`, as Swarm services.
+All three instances run on one node, as Swarm services.
 Whoever controls that node already holds every instance's key in Swarm, so a signing key there opens little that is not open already.
 
 ## Decision
@@ -95,7 +95,7 @@ The same day, a first run moved the live instances from the offline CA to the no
   - A CA roll forced by threshold added the new CA to trust, issued from it, left it trusted alone and deleted the old CA.
   - With one instance scaled to zero, the run stopped before changing anything and recorded the failure.
   - Through the deploy script, `status` printed the report, while `id` and `status; id` were refused.
-- The weekly check's verdicts were run on bedrock against the live report and five broken ones: an expiring certificate, a failed run, a stale run, a missing instance, and a certificate from an old CA with the CA near its end.
+- The weekly check's verdicts were run on the Linux server against the live report and five broken ones: an expiring certificate, a failed run, a stale run, a missing instance, and a certificate from an old CA with the CA near its end.
   It passed the first and failed each broken one with its reason; actionlint passed.
 - On the live relay on 2026-12-21 the first run moved all three instances to `ca-20261221-075406` in 4.5 minutes.
   Afterwards each answered v1.0.1 with `peers` 2 and `push` true, from three instances.

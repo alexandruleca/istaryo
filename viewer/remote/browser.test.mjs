@@ -28,7 +28,7 @@ const ROOT = resolve(import.meta.dirname, '../..');
 const SCALE = Number(process.env.IMPRINT_TEST_TIME_SCALE) || (process.env.CI ? 3 : 1);
 const VIEWER = 'viewer.example.com';
 const RELAY_NAME = 'sync.relay.example.com';
-const NAME = 'Alex phone';
+const NAME = 'Sam phone';
 const LABEL = `${NAME} (remote control)`;
 const QUESTION = 'Which relay should the test use?';
 const {chromium} = createRequire(import.meta.url)(
@@ -663,16 +663,16 @@ test('it groups sessions by device, shows offline devices and reaches a linked o
   if (await page.locator('.session-view').count()) await back();
   const paired = await page.locator('[data-device]').first().getAttribute('data-device');
   await device.call('link');
-  await page.locator('[data-device=bedrock][data-status=online]').waitFor({timeout: 15000 * SCALE});
+  await page.locator('[data-device=buildbox][data-status=online]').waitFor({timeout: 15000 * SCALE});
   const shown = await page.locator('section.device').evaluateAll(sections =>
     sections.map(section => [section.dataset.device, section.dataset.status, section.dataset.via ?? null]));
-  assert.deepEqual(shown, [[paired, 'online', null], ['bedrock', 'online', paired], ['den', 'closed', paired],
+  assert.deepEqual(shown, [[paired, 'online', null], ['buildbox', 'online', paired], ['den', 'closed', paired],
     ['Mac', 'offline', paired], ['hearth', 'closed', paired]]);
   const reason = name => page.locator(`[data-device="${name}"] [data-testid=linked-reason]`).textContent();
   assert.match(await reason('den'), new RegExp(`^den doesn't let ${paired} answer its agents`));
   assert.match(await reason('Mac'), /^Mac is off, asleep or not linked .* \(last heard 2 h ago\)\.$/);
-  assert.equal(await page.locator('[data-device=bedrock] [data-testid=linked-reason]').count(), 0);
-  assert.equal(await page.locator('[data-device=bedrock] [data-testid=session]').count(), 1);
+  assert.equal(await page.locator('[data-device=buildbox] [data-testid=linked-reason]').count(), 0);
+  assert.equal(await page.locator('[data-device=buildbox] [data-testid=session]').count(), 1);
   assert.equal(await page.locator(['den', 'Mac', 'hearth'].map(name => `[data-device=${name}] [data-testid=session]`)
     .join(', ')).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
@@ -680,19 +680,19 @@ test('it groups sessions by device, shows offline devices and reaches a linked o
     await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'devices.png'), fullPage: true});
   }
 
-  // Its session opens and takes a message: the paired device forwards each request, naming bedrock.
-  await page.locator('[data-device=bedrock] [data-agent=bedrock-1]').click();
+  // Its session opens and takes a message: the paired device forwards each request, naming buildbox.
+  await page.locator('[data-device=buildbox] [data-agent=buildbox-1]').click();
   await page.locator('.session-view').waitFor();
-  await page.locator('#log').getByText('A reply on bedrock.').waitFor({timeout: 15000 * SCALE});
-  assert.match(await page.locator('.session-bar').textContent(), /bedrock/);
-  await page.locator('#message').fill('Check bedrock');
+  await page.locator('#log').getByText('A reply on buildbox.').waitFor({timeout: 15000 * SCALE});
+  assert.match(await page.locator('.session-bar').textContent(), /buildbox/);
+  await page.locator('#message').fill('Check buildbox');
   await page.getByTestId('send').click();
   await toastSays('Sent as a message.');
   const {forwarded} = await device.call('forwarded');
-  assert.ok(forwarded.every(call => call.device === 'f-bedrock' && call.controller === NAME), JSON.stringify(forwarded));
-  assert.ok(forwarded.some(call => call.op === 'trail' && call.body.agent === 'bedrock-1'));
+  assert.ok(forwarded.every(call => call.device === 'f-buildbox' && call.controller === NAME), JSON.stringify(forwarded));
+  assert.ok(forwarded.some(call => call.op === 'trail' && call.body.agent === 'buildbox-1'));
   assert.deepEqual(forwarded.filter(call => call.op === 'message').map(call => call.body),
-    [{agent: 'bedrock-1', text: 'Check bedrock'}]);
+    [{agent: 'buildbox-1', text: 'Check buildbox'}]);
   assert.deepEqual((await device.call('state')).messages, [`From ${LABEL}: Check the fixture`], 'none reached this device');
   await back();
 });
@@ -718,7 +718,7 @@ test('with no session open to remote control it offers New session first, at 390
   await page.getByTestId('new-session').click();
   await page.locator('#start-client').waitFor({timeout: 15000 * SCALE});
   const offered = await page.locator('#start-device option').allTextContents();
-  assert.deepEqual(offered, [paired, `bedrock · through ${paired}`, `den · through ${paired}`, `Mac · through ${paired}`,
+  assert.deepEqual(offered, [paired, `buildbox · through ${paired}`, `den · through ${paired}`, `Mac · through ${paired}`,
     `hearth · through ${paired}`]);
   await page.locator('#start-device').selectOption({label: `den · through ${paired}`});
   assert.match(await page.getByTestId('start-reason').textContent(),

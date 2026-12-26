@@ -11,7 +11,7 @@ description: While a laptop answers Ask on the phone or tablet, and in a stored 
 
 ## Context
 
-Alex asked on 2026-12-21 to "show tool calls in Ask too", after Task T-macxn folded runs of three or more tool calls into one row in desktop Chat, Live, hosted sessions, Ranyar's Agents and the controller page.
+The owner asked on 2026-12-21 to "show tool calls in Ask too", after Task T-macxn folded runs of three or more tool calls into one row in desktop Chat, Live, hosted sessions, Ranyar's Agents and the controller page.
 Ask on the phone and tablet renders through the same conversation component (`components/conversation`), but it had no tool calls to show:
 
 - [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) kept them on the laptop, "since they quote memory".

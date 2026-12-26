@@ -12,7 +12,7 @@ description: A message to a hosted agent session carries Chat's kinds of files, 
 
 ## Context
 
-Alex wanted to attach images and files to a message for a coding agent, from the desktop and from Ranyar.
+The owner wanted to attach images and files to a message for a coding agent, from the desktop and from Ranyar.
 A message to a hosted session was text only, on the dashboard's API and in the live link's `prompt` and `message`.
 Chat already checks uploads, extracts documents and redacts them (ADR 0570).
 The Agent Client Protocol has an `image` content block, and a client says in its answer to `initialize` whether its prompts take one; Istaryo dropped that answer.

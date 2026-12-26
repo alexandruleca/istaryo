@@ -12,7 +12,7 @@ description: During a Presentation every visitor's name, pointer and "look here"
 
 A Presentation ([ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md)) goes one way.
 Visitors see the person's page and pointer, but the person sees only how many follow, and a visitor cannot point at anything.
-On 2026-12-13 Alex asked to make it multi-user: the people watching should be able to show the person things, whether they follow or look around on their own, and the person should see their names and pointers as they see the person's.
+On 2026-12-13 the owner asked to make it multi-user: the people watching should be able to show the person things, whether they follow or look around on their own, and the person should see their names and pointers as they see the person's.
 
 Facts found that day at dev c23ba5f5:
 - A visitor's socket accepts nothing: the relay closes it on any message (`cmd/relay_present.go:637-640`), and visitors send back only sealed Comments, by a separate request.

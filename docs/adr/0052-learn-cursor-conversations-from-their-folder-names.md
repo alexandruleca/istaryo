@@ -91,7 +91,7 @@ Cursor's Stop hook is still not wired, so conversations reach memory through `im
   The full suite passed on Linux (348 tests).
 - Go: `cmd/learn_test.go` covers this computer's Cursor store and a registered WSL Cursor store in the distribution's group. `cmd/wsl_test.go` covers probing `cursor_home`, a Cursor registration that writes nothing, a profile without Cursor being refused, and disable dropping only the record. `go build ./...`, `go vet ./...` and `go test ./...` passed on Linux. The learn, WSL and cleanup tests passed in a cross-compiled Windows test binary.
 - Real stores on this machine, read-only, using a temporary data directory: see [platform validation](../platform-validation.md#learn-from-cursor-stores-2026-10-25).
-  - WSL Cursor store: 4 conversations, each resolved to its directory and named `arnia-gmv-reporting-service`, `airportlabs-challenge` and `arnia-shopware`. Temporary, numeric and workspace-file folders named no directory. This held natively and through the installed Windows interpreter over `\\wsl.localhost`.
+  - WSL Cursor store: 4 conversations, each resolved to its directory and named `acme-reporting-service`, `coding-challenge` and `acme-storefront`. Temporary, numeric and workspace-file folders named no directory. This held natively and through the installed Windows interpreter over `\\wsl.localhost`.
   - Native Windows folder names resolved by drive without case.
   - The cross-compiled CLI's `wsl list` reported `cursor_home` for the real Ubuntu profile.
 - Not run:

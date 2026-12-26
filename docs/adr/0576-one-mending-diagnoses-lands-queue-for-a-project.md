@@ -12,7 +12,7 @@ description: Once a mending has looked at one Task that waits for Land, the proj
 
 ## Context
 
-A device starts six mendings a day by default. On 2026-12-23 Northrend had started all six by 01:24, and Mend did nothing for the rest of the night while reviewed Tasks piled up behind Land.
+A device starts six mendings a day by default. On 2026-12-23 the Windows PC had started all six by 01:24, and Mend did nothing for the rest of the night while reviewed Tasks piled up behind Land.
 Two of the six looked at Tasks with the same facts, "waiting for Land", and found the same cause (T-d25m7). Each further Task in the queue would have started another.
 A batch of ten entries waiting for the person held five such Tasks. The mending left each with the person, saying that nothing was needed from them (T-hrdqk).
 

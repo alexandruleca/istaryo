@@ -10,7 +10,7 @@ description: During a paired sync the sender reads and filters chunk n+1 in a th
 
 ## Context
 
-Since ADR 0122 a device whose Privacy Filter runs on a GPU filters the memories it sends. `sync_delta._send` read and filtered a chunk, sent it, then waited for the other device's storing and ack frames before reading the next one, so a paired sync took the sender's filtering plus the receiver's storing for every chunk. On bedrock the CUDA sender filtered about 0.15 s a memory and a CPU receiver stored marked memories at about 0.07 s, an estimated 3.6 hours for a first sync of 58,563 memories where overlapping the two would take about 2.4. ADR 0122 recorded that this overlap was not done.
+Since ADR 0122 a device whose Privacy Filter runs on a GPU filters the memories it sends. `sync_delta._send` read and filtered a chunk, sent it, then waited for the other device's storing and ack frames before reading the next one, so a paired sync took the sender's filtering plus the receiver's storing for every chunk. On the Linux server the CUDA sender filtered about 0.15 s a memory and a CPU receiver stored marked memories at about 0.07 s, an estimated 3.6 hours for a first sync of 58,563 memories where overlapping the two would take about 2.4. ADR 0122 recorded that this overlap was not done.
 
 ## Decision
 
@@ -27,7 +27,7 @@ A full sync (`_send_export`) is not changed: its receiver buffers the whole stre
 
 ## Consequences
 
-- Measured on bedrock with 200 memories in 8 chunks of 25 (the steady state of a long sync), a CUDA sender and a CPU receiver as separate processes over a local socket, each with its own data directory and Qdrant, pinned to disjoint physical cores with 4 threads each: 61.3 and 65.6 s before, 57.2 and 55.4 s after, about 10% less. Unpinned on the same cores, both took 49–56 s, because the receiver's storing competed with the sender's filter, whose expert layers run on the CPU (ADR 0122).
+- Measured on the Linux server with 200 memories in 8 chunks of 25 (the steady state of a long sync), a CUDA sender and a CPU receiver as separate processes over a local socket, each with its own data directory and Qdrant, pinned to disjoint physical cores with 4 threads each: 61.3 and 65.6 s before, 57.2 and 55.4 s after, about 10% less. Unpinned on the same cores, both took 49–56 s, because the receiver's storing competed with the sender's filter, whose expert layers run on the CPU (ADR 0122).
 - The saving is at most the smaller side's share. Here the sender's filter took 6–9 s a chunk and the receiver's store about 2 s, and the first chunk's store also creates the collection, so a sync costs about the sender's filtering time. The 2.4-hour estimate assumed 0.07 s against 0.15 s a memory; the measured gain is smaller.
 - A cancelled send may take up to one slice of the Privacy Filter (25 memories, a few seconds) to end.
 
