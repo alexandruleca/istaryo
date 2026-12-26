@@ -718,11 +718,16 @@ class PairedSyncTests(unittest.TestCase):
             at('a', lambda: sync_pairs.save({**sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), 'other', endpoint),
                                              'enabled': False}))
             at('a', sync_pairs.set_shares_link_name, pair, True)
-            self.assertEqual({p['shares_link_name'] for p in at('a', lambda: sync_pairs.pairs(public=True))}, {True})
+            # Another workspace paired with that device later, and one paired again, share it too.
+            for workspace in ('third', 'other'):
+                at('a', lambda: sync_pairs.save({**sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), workspace, endpoint),
+                                                 'enabled': False}))
+                self.assertEqual({p['shares_link_name'] for p in at('a', lambda: sync_pairs.pairs(public=True))}, {True})
             await self.repeat(pair_id=pair)
             self.assertEqual(at('b', person_link_name.current), {**chosen, 'heard_from': 'a' * 8})
             self.assertEqual(at('a', person_link_name.current), chosen)
             at('a', sync_pairs.set_shares_link_name, pair, False)
+            self.assertEqual({p['shares_link_name'] for p in at('a', lambda: sync_pairs.pairs(public=True))}, {False})
             at('a', person_link_name.choose, 'grace')
             await self.repeat(pair_id=pair)
             self.assertEqual(at('b', person_link_name.current)['name'], 'ada')

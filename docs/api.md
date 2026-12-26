@@ -737,14 +737,16 @@ OpenAPI schema at `/openapi.json` always matches the running container.
 
 ## Paired sync controls
 
-`GET /api/sync/peers` returns public pair status without credentials, including the local `lets_peer_answer`, `lets_peer_start`, `lets_peer_automode` and `lets_peer_dispatch` flags, which default to false, and `peer_satellite`.
+`GET /api/sync/peers` returns public pair status without credentials, including the local `lets_peer_answer`, `lets_peer_start`, `lets_peer_automode`, `lets_peer_dispatch` and `shares_link_name` flags, which default to false, and `peer_satellite`.
 `POST /api/sync/peers/{pair_id}` accepts `{"action":"enabled","enabled":false}`, `{"action":"name","name":"Kitchen tablet"}`,
-`{"action":"lets_peer_answer","enabled":true}`, `{"action":"lets_peer_start","enabled":true}`, `{"action":"lets_peer_automode","enabled":true}`, `{"action":"lets_peer_dispatch","enabled":true}`, `{"action":"forget","confirm":true}` or `{"action":"remove","confirm":true}`.
+`{"action":"lets_peer_answer","enabled":true}`, `{"action":"lets_peer_start","enabled":true}`, `{"action":"lets_peer_automode","enabled":true}`, `{"action":"lets_peer_dispatch","enabled":true}`, `{"action":"shares_link_name","enabled":true}`, `{"action":"forget","confirm":true}` or `{"action":"remove","confirm":true}`.
 `lets_peer_answer` and `lets_peer_start` (**Let `<device>` start sessions here**, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) change the local grant for this pair only and return the updated `peers` list.
 `name` gives the device a name on this one alone, in every pairing with it, and `""` returns to its own ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 Each pairing's `peer.hostname` is the name to show; `peer.own_name`, present only while a name is given, is the one the device gives itself.
 `lets_peer_automode` (**Let `<device>` turn on automode**, [ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)) needs `lets_peer_answer` beside it; turning either off ends an automode that device turned on.
 `lets_peer_dispatch` (**Let `<device>` control this Dispatcher**, [ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)) lets that device read and change this one's Dispatcher over the live link.
+`shares_link_name` sends this device the person's [link name](artifacts.md#your-name-in-links) and holds for every pairing with it ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
+`GET /api/artifacts/links/name` returns that name as `{name, code, set_at, heard_from}`, `heard_from` naming the paired device it came from or `""`; `POST` with `{"name":"ada"}` sets it and `""` removes it.
 Forget and remove require prior user confirmation (the literal `true`) and cover
 every paired workspace with that device. Forget revokes and reports remote
 removal as pending until the other device acknowledges. Remove deletes this

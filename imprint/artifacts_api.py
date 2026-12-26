@@ -491,14 +491,14 @@ async def comment_action(artifact: str, comment: str, action: str, request: Requ
 async def share_host(workspace: str = "", fresh: bool = False):
     """Whether this device can make Public links, and through which host."""
     try:
-        host, why, route = await run_in_threadpool(L.new_route, _workspace(workspace), fresh=fresh)
+        host, why, route, reads_names = await run_in_threadpool(L.new_route, _workspace(workspace), fresh=fresh)
     except ValueError as error:
         return _refused(error)
     mode = config.viewer_mode()
     return {'host': host, 'reason': why, 'default_hours': L.DEFAULT_HOURS, 'max_hours': L.MAX_HOURS,
             'viewer_mode': mode, 'viewer_host': config.viewer_host() if mode == 'external' else host,
             # What a link made now says before its id: the person's link name and its code (ADR 0625).
-            'link_name': route.get('link_name', '')}
+            'link_name': route.get('link_name', ''), 'reads_names': reads_names}
 
 
 def _link_name() -> dict:

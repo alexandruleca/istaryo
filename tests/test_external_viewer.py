@@ -70,7 +70,8 @@ class ExternalViewerTests(LinksTestCase):
         early = links.create(self.state['id'])
         self.assertEqual(urlsplit(early['url']).path, '/' + early['link'])
         self.health['public_links_named_paths'] = True
-        self.assertEqual(links.new_route(fresh=True)[2]['link_name'], part)
+        _, _, route, reads_names = links.new_route(fresh=True)
+        self.assertEqual((route['link_name'], reads_names), (part, True))
         preview = {'title': 'Plans', 'description': 'Summer'}
         made = links.create(self.state['id'], preview=preview)
         data = links.secrets_of('default', made['link'])
@@ -79,6 +80,7 @@ class ExternalViewerTests(LinksTestCase):
         self.assertEqual(urlsplit(plain['url']).path, '/' + plain['link'])
         config_schema.set_value('share.viewer_host', 'custom.example.com')
         self.assertNotIn('ada', links.create(self.state['id'])['url'])
+        self.assertFalse(links.new_route()[3])
         config_schema.set_value('share.viewer_host', 'quentistaryo.com')
         person_link_name.choose('grace')
         shown = {row['link']: row['url'] for row in links.addresses(self.state['id'])}

@@ -727,7 +727,7 @@ class ApiTests(EmbeddedLinksTestCase):
             self.assertEqual(asked.json()['host'], None)
         self.assertEqual(self.client.get('/api/artifacts/links/share-host').json(),
                          {'host': HOST, 'reason': '', 'default_hours': 24, 'max_hours': 168,
-                          'viewer_mode': 'embedded', 'viewer_host': HOST, 'link_name': ''})
+                          'viewer_mode': 'embedded', 'viewer_host': HOST, 'link_name': '', 'reads_names': False})
         links.share_host.side_effect = ValueError('Unknown workspace: gone')
         self.assertEqual(self.client.get('/api/artifacts/links/share-host?workspace=gone').status_code, 400)
         self.assertEqual(self.events(kind='shared'), [])

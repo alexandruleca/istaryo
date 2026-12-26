@@ -74,8 +74,9 @@ function LinkNameForm({ kept, host, onSaved, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [devices, setDevices] = useState<PairedDevice[]>([]);
-  // The relay answered, and it would leave a name out.
-  const unread = !!host?.host && !host.link_name;
+  // The relay answered, and a link through it carries no name.
+  const unread = !!host?.host && !host.reads_names;
+  const official = host?.viewer_mode !== "embedded" && host?.viewer_host === SITE;
   const readDevices = () => getPairedDevices().then((pairs) => setDevices(devicesOf(pairs)));
   useEffect(() => { void readDevices().catch(() => undefined); }, []);
 
@@ -109,7 +110,8 @@ function LinkNameForm({ kept, host, onSaved, onClose }: {
         </p>
         {kept.heard_from && <p className="text-xs text-muted-foreground">This name came from {kept.heard_from}. Type another to use your own here.</p>}
         {unread && !!kept.name && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
-          Your relay does not put names in links yet. Until it does, new links leave yours out.
+          {official ? "Your relay does not put names in links yet. Until it does, new links leave yours out."
+            : `Only links through ${SITE} carry a name. Your links open elsewhere and leave yours out.`}
         </p>}
       </div>
       {devices.length > 0 && (

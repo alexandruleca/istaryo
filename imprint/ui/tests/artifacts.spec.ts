@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { base, mockUi, withAPinKey } from './ui-fixtures';
 import { lineDiff, withContext, MAX_PAIRS } from '../src/lib/line-diff';
 import { withoutAddresses } from '../src/lib/artifact-links';
+import type { ArtifactShareHost } from '../src/lib/api';
 
 // The Artifacts page (ADRs 0406, 0407): the library of cards, one Artifact's
 // Versions in a sandboxed frame from the Artifact origin, its history, and
@@ -74,7 +75,7 @@ function threeLinks(): Link[] {
 async function mockArtifacts(page: Page) {
   const state = {
     library: [] as string[], posts: [] as { path: string; body: unknown }[], detail: plans(), details: [] as string[], files: [] as string[],
-    shareHost: available as (typeof available | typeof unavailable) & { link_name?: string }, hostAsks: [] as string[],
+    shareHost: available as (typeof available | typeof unavailable) & Pick<ArtifactShareHost, 'link_name' | 'reads_names' | 'viewer_mode' | 'viewer_host'>, hostAsks: [] as string[],
     shares: [] as { version: string; body: unknown; secret?: string }[], addresses: 0, revokes: [] as string[],
     // The Artifact's GET, after the page first loaded it, and the addresses POST
     // answer 500 when set: a server that hiccups after a change.
@@ -1071,6 +1072,7 @@ test('the line diff keeps both texts in order and marks each change', () => {
 
 test('the person gives their links a name, sees the address it makes and picks the devices that use it too', async ({ page }) => {
   const state = await mockArtifacts(page);
+  state.shareHost = { ...state.shareHost, viewer_mode: 'external', viewer_host: 'quentistaryo.com', reads_names: true };
   let kept = { name: '', code: '', set_at: 0, heard_from: '' };
   const saved: unknown[] = [];
   await page.route('**/api/artifacts/links/name', route => {
@@ -1119,13 +1121,21 @@ test('the person gives their links a name, sees the address it makes and picks t
   await box.press('Enter');
   await expect(dialog).toBeHidden();
   expect(saved).toEqual(['istaryo', 'ada']);
+  await expect(page.getByText('New links carry your name')).toBeVisible();
 
-  // A relay whose viewer reads no names leaves it out, and the dialog says so.
+  // A relay whose viewer reads no names, or a viewer of the person's own, leaves it out, and the dialog says so.
+  state.shareHost = { ...state.shareHost, reads_names: false };
   await open.click();
   await expect(dialog).toContainText('quentistaryo.com/ada-4k7m2x/…');
-  await expect(dialog.getByRole('status')).toContainText('does not put names in links yet');
+  await expect(dialog.getByRole('status')).toContainText('Your relay does not put names in links yet');
   await dialog.getByRole('button', { name: 'Close' }).click();
-  state.shareHost = { ...state.shareHost, link_name: 'ada-4k7m2x' };
+  state.shareHost = { ...state.shareHost, viewer_host: 'viewer.example.com' };
+  await open.click();
+  await expect(dialog.getByRole('status')).toContainText('Only links through quentistaryo.com carry a name');
+  await box.fill('grace');
+  await box.press('Enter');
+  await expect(page.getByText('Name saved')).toBeVisible();
+  state.shareHost = { ...state.shareHost, viewer_host: 'quentistaryo.com', reads_names: true };
   kept = { ...kept, heard_from: 'Study laptop' };
   await open.click();
   await expect(dialog).toContainText('This name came from Study laptop');

@@ -338,16 +338,17 @@ def share_host(workspace: str | None = None, *, fresh: bool = False) -> tuple[st
     return host, why
 
 
-def new_route(workspace: str | None = None, *, fresh: bool = False) -> tuple[str | None, str, dict]:
+def new_route(workspace: str | None = None, *, fresh: bool = False) -> tuple[str | None, str, dict, bool]:
     """The share host a link made now goes through, or None and why there is
-    none, and what else its event says of its address: with the person's link
-    name when they have one and the relay says its viewer reads it (ADR 0625)."""
+    none, what else its event says of its address, and whether that address may
+    carry a link name (ADR 0625): the relay says its viewer reads one. The
+    person's own is in it when they have one."""
     if config.viewer_mode() != 'external':
-        return *share_host(workspace, fresh=fresh), {}
+        return *share_host(workspace, fresh=fresh), {}, False
     viewer = config.viewer_host()
     relay, host, why = share_relay(workspace, fresh=fresh, viewer=viewer)
     if relay is None:
-        return None, why, {}
+        return None, why, {}, False
     url = health_url(relay)
     origin = public_link.origin(url.removesuffix('/health'))
     with _hosts_lock:
@@ -356,10 +357,11 @@ def new_route(workspace: str | None = None, *, fresh: bool = False) -> tuple[str
     route = {'link_format': 2, 'viewer_host': viewer, 'relay_origin': origin}
     if caps.get('public_links_path_viewer') is True and public_link.path_route(host, viewer, origin):
         route['link_format'] = 3
-        name = person_link_name.address_part() if caps.get('public_links_named_paths') is True else ''
-        if name:
-            route.update(link_format=4, link_name=name)
-    return host, '', route
+        if caps.get('public_links_named_paths') is True:
+            if name := person_link_name.address_part():
+                route.update(link_format=4, link_name=name)
+            return host, '', route, True
+    return host, '', route, False
 
 
 # ── The person's links ──
@@ -397,7 +399,7 @@ def create(artifact: str, version: str | None = None, hours: float = DEFAULT_HOU
     if preview is not None:
         route['preview'] = public_link.preview_fields(preview)
     if host is None:
-        host, why, found = new_route(ws)
+        host, why, found, _ = new_route(ws)
         if host is None:
             raise Unavailable(why)
         if not named and found.pop('link_name', ''):

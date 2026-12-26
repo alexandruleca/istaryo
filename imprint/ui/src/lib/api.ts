@@ -2416,7 +2416,9 @@ export const saveDemo = (id: string, save: DemoSave, workspace?: string) =>
 /** Whether this device can make Public links now, and why not. */
 export type ArtifactShareHost = { viewer_mode?: "external" | "embedded"; viewer_host?: string | null; host: string | null; reason: string; default_hours: number; max_hours: number;
   /** What a link made now says before its id: the link name and its code, or "" (ADR 0625). */
-  link_name?: string };
+  link_name?: string;
+  /** Whether a link made now can carry a name at all: the relay says that its viewer reads one. */
+  reads_names?: boolean };
 /** An Artifact with every link's address. */
 export type ArtifactLinks = ArtifactDetail & { links: (ArtifactLink & { url: string | null })[] };
 /** The link a share made, and the Artifact after it. */

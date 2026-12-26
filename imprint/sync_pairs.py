@@ -187,6 +187,10 @@ def save(record):
             if old['peer']['fingerprint'] == record['peer']['fingerprint'] and 'own_name' in old['peer']:
                 # Pairing again, or another workspace, keeps the name given here.
                 record = {**record, 'peer': _named(record['peer'], old['peer']['hostname'])}
+            if (old['peer']['fingerprint'] == record['peer']['fingerprint'] and old['state'] == 'active'
+                    and old.get('shares_link_name') is True):
+                # So does the switch that holds for the device, not for one pairing (ADR 0625).
+                record = {**record, 'shares_link_name': True}
             if (old['peer']['fingerprint'], old['workspace'], old['remote_workspace']) == (
                     record['peer']['fingerprint'], record['workspace'], record['remote_workspace']):
                 conn.execute('DELETE FROM pairs WHERE id = ?', (old['id'],))
