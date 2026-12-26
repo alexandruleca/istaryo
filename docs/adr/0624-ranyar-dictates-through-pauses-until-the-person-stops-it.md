@@ -91,6 +91,6 @@ Send stays off while it listens, and nothing is sent by itself.
 
 - On Linux, `testArm64DebugUnitTest` and `lintArm64Debug` passed.
   `DictationTest` runs the session against a recognizer played by hand and a clock of its own: several phrases in one turn and over many, 500 silent turns in a row, Stop with and without last words, errors that pass and that stay, a missing speech pack, the permission, a refusal, leaving the app, the PIN, a second dictation and the screen.
-- Chromium passed the satellite Notes, Ask and agent specs with the app's side played by the test: phrases at a cursor that moves while the person types, five minutes of silence, Stop and the last words, errors and refusals, leaving the note, the page and the list, a box that goes off, and nothing sent before **Send**, at 320, 360, 412, 900, 1280 and 1500 px.
+- Chromium passed the satellite Notes, Ask and agent specs with the app's side played by the test: phrases at a cursor that moves while the person types, five minutes of silence, Stop and the last words, errors and refusals, leaving the note, the page and the list, a box that goes off, and nothing sent before **Send**, at 320, 360, 412, 900 and 1500 px.
 - Not run: Android's own recognizer, on any version, for dictation or for Talk through the new adapter.
   The gap between turns, sounds, the segmented session and the soft keyboard need a check on a device.
