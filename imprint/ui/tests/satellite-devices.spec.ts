@@ -73,26 +73,28 @@ test.describe('on a landscape tablet', () => {
     await expect(another(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
 
+    // By its device: the menu before it may still be closing.
+    const menu = (device: string) => page.getByRole('menu', { name: `Actions for ${device}` });
     await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
     // The menu and the confirmation open in a portal, with the page's 44 px controls (ADR 0559).
-    await expectTouchTargets(page.getByRole('menu'));
-    await page.getByRole('menuitem', { name: 'Sync now' }).click();
+    await expectTouchTargets(menu('Studio PC'));
+    await menu('Studio PC').getByRole('menuitem', { name: 'Sync now' }).click();
     await expect(page.getByText('Sync with Studio PC requested')).toBeVisible();
     // A name for the laptop on this tablet, in the same 44 px controls.
     await page.getByRole('button', { name: 'Actions for Travel laptop' }).click();
-    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    await menu('Travel laptop').getByRole('menuitem', { name: 'Rename…' }).click();
     const rename = page.getByRole('dialog', { name: 'Rename paired device' });
     await expectTouchTargets(rename);
     await rename.getByRole('textbox', { name: 'Device name' }).fill('Sofa laptop');
     await rename.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Renamed to Sofa laptop')).toBeVisible();
     await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
-    await page.getByRole('menuitem', { name: 'Forget on both devices…' }).click();
+    await menu('Studio PC').getByRole('menuitem', { name: 'Forget on both devices…' }).click();
     await expectTouchTargets(page.getByRole('alertdialog'));
     await page.getByRole('alertdialog').getByRole('button', { name: 'Forget device' }).click();
     await expect(page.getByText('Forgot Studio PC on this device')).toBeVisible();
     await page.getByRole('button', { name: 'Actions for Travel laptop' }).click();
-    await page.getByRole('menuitem', { name: 'Pause automatic sync' }).click();
+    await menu('Travel laptop').getByRole('menuitem', { name: 'Pause automatic sync' }).click();
     await expect.poll(() => phone.writes).toEqual([
       ['peer', { id: 'p1', action: 'sync' }],
       ['peer', { id: 'p2', action: 'name', name: 'Sofa laptop' }],
