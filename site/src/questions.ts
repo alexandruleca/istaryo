@@ -132,7 +132,7 @@ const agents: Page = {
     {
       id: 'answer-from-my-phone',
       q: 'Can I answer my agents from my phone?',
-      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
+      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. With a switch on the laptop, off by default, what you send there under Ranyar\'s PIN counts as your own words, an approval too. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
       links: [{ href: '/ranyar/', text: 'Ranyar for Android' }, { href: '/dashboard/#devices-and-sync', text: 'Remote control in a browser' }],
     },
   ] }],

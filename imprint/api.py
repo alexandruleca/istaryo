@@ -290,6 +290,9 @@ async def _start_queue_dispatcher():
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
     from . import registry_files
     app.state.registry_pass = asyncio.create_task(registry_files.loop())
+    # Istaryo's Claude Code mod is there while a paired phone's switch asks for it (ADR 0629).
+    from . import person_words_mod
+    app.state.person_words_mod = asyncio.create_task(person_words_mod.run())
     # New releases install by themselves when nothing would be interrupted (ADR 0175).
     app.state.update_pass = asyncio.create_task(updates.auto_loop())
     # Recordings whose audio states no length get it, so players can show it and seek (ADR 0184).
@@ -2653,8 +2656,10 @@ async def api_sync_peers():
 
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
+    from . import person_words_mod
     from .sync_pairs import (end, forget, remove, rename, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
-                             set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name, pairs)
+                             set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name,
+                             set_takes_peer_words, pairs)
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -2679,9 +2684,12 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_lets_peer_dispatch(pair_id, body.get('enabled'))
         elif body.get('action') == 'shares_link_name':
             set_shares_link_name(pair_id, body.get('enabled'))
+        elif body.get('action') == 'takes_peer_words':
+            set_takes_peer_words(pair_id, body.get('enabled'))
+            await asyncio.to_thread(person_words_mod.settle_quietly)
         else:
             raise ValueError('action must be enabled, name, lets_peer_answer, lets_peer_start, lets_peer_automode, '
-                             'lets_peer_dispatch, shares_link_name, end, end_here, forget or remove')
+                             'lets_peer_dispatch, takes_peer_words, shares_link_name, end, end_here, forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)
@@ -2698,6 +2706,26 @@ async def api_sync_cancel(request: Request):
     from .sync_ws import cancel_session
     cancel_session(session_id)
     return {"ok": True}
+
+
+@app.post("/api/agents/person-words")
+async def api_agents_person_words(request: Request):
+    """Istaryo's Claude Code mod (ADR 0629), through its helper: ``{ticket,
+    busy}`` for the next message the person confirmed on their phone, ``{text,
+    receipt}`` or ``{}``, and ``{receipt, sent}`` once the session started on it
+    or refused it. It hands over what the live link confirmed already and
+    confirms nothing, so it needs the ticket of the session's bell, not the
+    person-acting secret."""
+    from . import person_words
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "JSON object body required"}, status_code=400)
+    if "receipt" in body:
+        return {"settled": await asyncio.to_thread(person_words.settle, body["receipt"], body.get("sent") is True)}
+    return await asyncio.to_thread(person_words.take, body.get("ticket"), body.get("busy") is True) or {}
 
 
 @app.post("/api/live-link/claims")

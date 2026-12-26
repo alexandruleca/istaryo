@@ -16,7 +16,7 @@ import re
 import time
 from contextlib import contextmanager
 
-from . import config, private_store, satellite_summary
+from . import config, private_store, satellite, satellite_summary
 
 
 # The phone supplies this from its own registration at startup and on
@@ -93,7 +93,7 @@ def pairs(*, public=False):
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
     return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
-             'lets_peer_dispatch': False, 'shares_link_name': False,
+             'lets_peer_dispatch': False, 'takes_peer_words': False, 'shares_link_name': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -314,6 +314,15 @@ def set_lets_peer_dispatch(pair_id, allowed):
     """"Let <device> control this Dispatcher" (ADR 0610): local consent, as
     :func:`set_lets_peer_answer`, and separate from it."""
     _set_grant(pair_id, 'lets_peer_dispatch', allowed)
+
+
+def set_takes_peer_words(pair_id, allowed):
+    """"Take what I confirm on <device> as my own words" (ADR 0629): local
+    consent, as :func:`set_lets_peer_answer`, which it needs beside it. Only
+    for a phone or tablet, whose app asks for the PIN that confirms."""
+    if allowed is True and not satellite.paired_with(get(pair_id)):
+        raise ValueError('Only what you confirm in Ranyar, the Android app, can count as your own words')
+    _set_grant(pair_id, 'takes_peer_words', allowed)
 
 
 def set_shares_link_name(pair_id, allowed):

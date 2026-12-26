@@ -6,3 +6,5 @@ imprint/builtin_skills/** text eol=lf
 cmd/share/vendor/** -text
 # rrweb's recorder and replayer are embedded byte for byte and checked against the npm packages' SHA-256.
 imprint/artifacts/vendor/** -text
+# Istaryo writes its Claude Code mod byte for byte from this file (ADR 0629).
+imprint/claude_mod/** text eol=lf

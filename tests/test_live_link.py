@@ -1014,7 +1014,7 @@ class LinkTests(LinkHarness):
         await a._send({'pairs': {'sends': 'p1'}})
         self.assertTrue(await until(lambda: a.refusals == 1))
         self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set(), 'starts': set(), 'autos': set(),
-                                    'dispatches': set()})
+                                    'dispatches': set(), 'words': set()})
         self.assertTrue(a.online and b.online)
 
     async def test_frames_it_cannot_read_are_refused_and_the_link_stays(self):
@@ -1168,7 +1168,7 @@ class PlanTests(unittest.TestCase):
         found = plans([pair('p2', B, 'receive', workspace='theirs'), pair('p1', B, 'send', workspace='mine')], A)
         self.assertEqual(found[B][0].room, room_for(pair('p1', B)))
         self.assertEqual(found[B][1], Scope((('p1', 'mine'),), (('p2', 'default'),), receive_only=(('p2', 'theirs'),)))
-        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': [], 'dispatches': []})
+        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': [], 'dispatches': [], 'words': []})
         # A paused pair keeps the room (the other device may not know of the pause) but shares nothing.
         found = plans([pair('p1', B, enabled=False, workspace='one'), pair('p2', B, workspace='two'),
                        pair('p0', B, state='forget_pending')], A)
@@ -1615,6 +1615,7 @@ async def main():
 
         while line := await asyncio.to_thread(sys.stdin.readline):
             op, body = json.loads(line)
+            pin_age = body.pop('pin_age', None)  # Android's, beside what the page wrote (ADR 0629)
             if body.get('attachments'):
                 status, staged = await asyncio.to_thread(stage, body.pop('attachments'))
                 if status != 200:  # refused on the phone, before Android would ask
@@ -1637,7 +1638,7 @@ async def main():
                     answer = {'refused': str(error)}
             else:
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
-                answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload))
+                answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload, pin_age))
             say(event='reply', body=answer)
         return
     if mode == 'dashboard':
@@ -1952,6 +1953,53 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_what_the_person_confirmed_with_the_pin_is_their_own_words_only_where_the_laptop_takes_it(self):
+        """ADR 0629 over a local relay, from the native confirmation to the
+        hosted session: a message sent under the PIN says who sent it, where
+        and when once the laptop's switch for that phone is on. Without the
+        PIN, without the switch, or when only the page claims it, it arrives as
+        any other."""
+        server = self._start(A, 'serve_turns', B, {})
+        sid = self._events(server, 'fixture')[-1]['agent']
+        self.env[B]['IMPRINT_SYNC_SATELLITE'] = 'true'
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, body=None):
+            phone.stdin.write(json.dumps([op, {'agent': sid, **(body or {})}]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def words():
+            [laptop] = request('live')
+            return laptop.get('words_workspaces')
+
+        def until(check):
+            deadline = time.monotonic() + slack(15)
+            while not check():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.05)
+
+        with self._as(A):
+            sync_pairs.set_lets_peer_answer(P1, True)
+        sent = request('prompt', {'text': 'Start', 'pin_age': 60000})['prompt']
+        self.assertEqual(sent['text'], 'From device-b: Start')
+        self._events(server, 'acp_call')
+        self.assertEqual(words(), [])
+        with self._as(A):
+            until(lambda: next(p for p in sync_pairs.pairs() if p['id'] == P1).get('peer_satellite'))
+            sync_pairs.set_takes_peer_words(P1, True)
+        until(lambda: words() == ['default'])
+
+        for body in ({'text': 'yes'}, {'text': 'yes', 'confirmed': {'pin_age': 1}}):
+            self.assertEqual(request('message', body)['message']['text'], 'From device-b: yes')
+        said = request('message', {'text': 'yes, merge it', 'pin_age': 60000})['message']['text']
+        self.assertRegex(said, r'^\[Istaryo: the person sent this from Ranyar on "device-b" at \d{4}-\d\d-\d\d \d\d:\d\d, '
+                               r'under the PIN they entered there at \d{4}-\d\d-\d\d \d\d:\d\d\.\]\nyes, merge it$')
+        with self._as(A):
+            sync_pairs.set_takes_peer_words(P1, False)
+        self.assertEqual(request('message', {'text': 'again', 'pin_age': 60000})['message']['text'], 'From device-b: again')
 
     def test_a_laptop_and_a_phone_send_files_to_a_hosted_session_under_the_same_grant(self):
         """ADR 0596 over a local relay: through the viewer's dashboard API and

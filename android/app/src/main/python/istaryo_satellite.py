@@ -444,17 +444,27 @@ class Pairing:
 AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode')  # automode: ADR 0554
 
 
-def confirmed_action(payload):
+# What the person writes to an agent, which the laptop may take as their own words (ADR 0629).
+WORDS_OPS = ('message', 'prompt')
+
+
+def confirmed_action(payload, pin_age=None):
     """Native-only entry point after a fresh authentication for this payload.
-    A message's files come from the page's staged ones, which go now (ADR 0602)."""
+    A message's files come from the page's staged ones, which go now (ADR 0602).
+    ``pin_age`` is how long ago the PIN that counts was entered, in ms: a
+    message or prompt says so to the laptop. Only this says it, so what the
+    page wrote under that name goes."""
     from imprint import live_link
     import satellite_agents, satellite_staged
     request = json.loads(payload)
     op = request['op']
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
+    asked = {key: value for key, value in request['body'].items() if key != 'confirmed'}
+    if op in WORDS_OPS and pin_age is not None:
+        asked['confirmed'] = {'pin_age': pin_age / 1000}
     try:
-        body = satellite_staged.attached(op, request['body'])
+        body = satellite_staged.attached(op, asked)
     except ValueError as error:
         return json.dumps({'error': str(error)})
     # A start may wait for that device to start a WSL distribution first, and files for their upload.

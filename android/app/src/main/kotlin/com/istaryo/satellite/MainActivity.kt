@@ -434,9 +434,11 @@ class MainActivity : ComponentActivity() {
         result.confirm(token)
         confirm(title, {
             replies.confirmed(token)
+            // Read here, not from the page: only this says that a PIN counts for what is sent (ADR 0629).
+            val pinAge = door.age
             val act = Runnable {
                 val response = try {
-                    Satellite.python(this).callAttr("confirmed_action", payload).toString()
+                    Satellite.python(this).callAttr("confirmed_action", payload, pinAge).toString()
                 } catch (_: Exception) {
                     """{"error":"Could not reach this agent."}"""
                 }

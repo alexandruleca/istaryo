@@ -1485,8 +1485,9 @@ const withFiles = (text: string, attachments: Upload[]) => ({ text, ...(attachme
 /** One of the person's messages to an agent session, and how far it got (ADR 0245). */
 export type AgentMessage = {
   id: string; text: string; sent_at: number; state: "waiting" | "delivered" | "held" | "refused" | "failed";
-  /** How it was told: on an Imprint tool reply, after a tool call, on a prompt, or through Claude Code's inbox. */
-  via: "reply" | "tool" | "prompt" | "inbox" | null; delivered_at: number | null; note: string | null; task: string | null;
+  /** How it was told: on an Imprint tool reply, after a tool call, on a prompt, through Claude Code's inbox, or as the
+   * person's own words (ADR 0629). */
+  via: "reply" | "tool" | "prompt" | "inbox" | "person" | null; delivered_at: number | null; note: string | null; task: string | null;
   seen_at?: number | null;
   /** The files sent with it (ADR 0601); served at `/api/agents/{id}/attachments/{file id}` on the agent's own device. */
   attachments?: SentFile[];
@@ -1569,6 +1570,8 @@ export type LiveDevice = {
   answer_workspaces?: string[];
   /** Where that device lets this one turn on its automode (ADR 0554); absent from an older release. */
   automode_workspaces?: string[];
+  /** Its workspaces where it takes what the person sends from here under Ranyar's PIN as their own words (ADR 0629). */
+  words_workspaces?: string[];
   /** It takes files with a message to its agents (ADR 0596); false for an earlier release, which would drop them. */
   attachments?: boolean;
   /** When its report came; null until one has. */

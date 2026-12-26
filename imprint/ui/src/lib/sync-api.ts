@@ -168,7 +168,10 @@ export interface PairedDevice {
   lets_peer_dispatch?: boolean;
   /** "Share my link name with <device>" (ADR 0625): off by default, the same on every pairing with the device. */
   shares_link_name?: boolean;
-  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on. */
+  /** "Take what I confirm on <device> as my own words" (ADR 0629): local, off by default, never synced; needs
+   * lets_peer_answer, and only for Ranyar. */
+  takes_peer_words?: boolean;
+  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on and asks for a PIN. */
   peer_satellite?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;
@@ -211,7 +214,7 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
 export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "lets_peer_automode"
-  | "lets_peer_dispatch" | "shares_link_name" | "end" | "end_here" | "forget" | "remove";
+  | "lets_peer_dispatch" | "takes_peer_words" | "shares_link_name" | "end" | "end_here" | "forget" | "remove";
 
 const CONFIRMED: PairedDeviceAction[] = ["end", "end_here", "forget", "remove"];
 

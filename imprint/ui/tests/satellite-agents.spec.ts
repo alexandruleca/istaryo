@@ -390,6 +390,18 @@ test.describe('on a landscape tablet', () => {
     await expect(notes).toHaveCount(0);
   });
 
+  test('the message box says when what it sends counts as your own words', async ({ page }) => {
+    const laptop = { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: [ada] } };
+    const { data } = await open(page, TABLET, { live: [{ ...laptop, words_workspaces: ['other'] }] });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const note = page.getByTestId('message-note');
+    await expect(note).toHaveText('Goes as a message: it hears it after its next tool call.');
+    data.live = [{ ...laptop, words_workspaces: ['team'] }];
+    await expect(note).toHaveText('Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.',
+      { timeout: 8000 });
+  });
+
   test('the laptop can withhold the grant while still showing its sessions', async ({ page }) => {
     await open(page, TABLET, { live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: [], report: { agents: [ada] } }] });
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();

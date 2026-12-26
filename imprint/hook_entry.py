@@ -270,6 +270,8 @@ def main():
         return cursor_approval(payload, data_dir)
     if action == 'codex-permission-request':
         return codex_permission_request(payload, data_dir)
+    if action == 'person-words':
+        return person_words(payload, data_dir)
     if action == 'opencode-idle':
         # Imprint's OpenCode plugin: {"session_id", "cwd"} when a session goes
         # idle. The learner exports the session from OpenCode's database
@@ -370,6 +372,31 @@ def codex_permission_request(payload, data_dir):
         return 0
     if decided is not None:
         print(json.dumps(decided))
+    return 0
+
+
+def person_words(payload, data_dir):
+    """The helper of Istaryo's Claude Code mod (ADR 0629): bring its question
+    to the dashboard server of this data folder and print the answer. That
+    server alone knows which messages the person confirmed; with none running
+    there is no answer."""
+    import http.client
+    try:
+        port = int(json.loads((Path(data_dir) / 'imprint_ui.json').read_text(encoding='utf-8'))['port'])
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+        try:
+            connection.request('POST', '/api/agents/person-words', json.dumps(payload), {'Content-Type': 'application/json'})
+            reply = connection.getresponse()
+            body = reply.read()
+        finally:
+            connection.close()
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
+        print(f"Istaryo's server did not answer: {error}", file=sys.stderr)
+        return 1
+    if reply.status != 200:
+        print(f"Istaryo's server answered {reply.status}", file=sys.stderr)
+        return 1
+    print(body.decode('utf-8'))
     return 0
 
 
