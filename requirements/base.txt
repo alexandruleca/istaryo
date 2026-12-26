@@ -13,7 +13,7 @@ keyring>=25.0                 # model connections: keys in the Windows and macOS
 # Each extractor self-detects its dep at call time; missing deps are
 # skipped with a warning, not fatal. Listed here so `imprint bootstrap`
 # on a fresh setup enables the full doc catalog by default.
-pypdf>=4.0                 # .pdf
+pypdf>=7.2.0               # .pdf
 python-docx>=1.0           # .docx
 python-pptx>=1.0           # .pptx
 openpyxl>=3.1              # .xlsx
