@@ -135,6 +135,10 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Each data request needs the local origin and a fresh per-unlock credential.
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
   A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
+  Any app can start Ranyar, which then asks for the PIN and opens Home, or the agent request or Task a notification would name.
+  Only the [floating button](android.md#floating-button), with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
+- **The floating button** lies over other apps only after the person allows it in Android's settings.
+  It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.

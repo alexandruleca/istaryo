@@ -419,6 +419,32 @@ Before sync, the phone groups the recorded Opus packets into short clusters and 
 If the phone cannot rebuild the index, it keeps the original recording, which may play only from the beginning.
 The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
+## Floating button
+
+A small Istaryo button can stay at the edge of the screen while you use other apps, like the desktop app's [floating orb](dashboard.md#desktop-app) ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
+It is off until you turn it on.
+
+1. In **Devices → Floating button**, turn on **Show it over other apps**.
+2. In Android's **Display over other apps** list, choose Ranyar and allow it.
+   The button is there as soon as you leave the settings.
+
+Tap it for its four actions; tap beside them or go back to close them.
+
+- **Open Ranyar** opens the app.
+- **Talk to Echo** opens Ask and [listens](#ask-a-laptop-search-chat-and-echo) at once.
+  While a meeting is recorded it reads **Open Ask** and does not listen.
+- **New recording** opens Recordings, where you confirm that the room knows and start it.
+  While a meeting is recorded the button has a red rim, and this action is **Stop recording** with the time so far, which stops it without opening Ranyar.
+- **Open Agents** opens the Agents page.
+  When notifications that something needs you came since you last had Ranyar open, the button counts them and this action opens **Needs you**.
+
+Ranyar still asks for its PIN whenever one of them opens it.
+Drag the button to move it; it slides to the nearer edge and keeps its place, also when you turn the device and after a restart.
+It hides while Ranyar is on screen, on the lock screen, and where Android allows no other app on top, such as its own settings.
+
+While it is on, Android shows a silent notification, and Ranyar stays in memory.
+Turn it off with **Turn off** in that notification or in **Devices**.
+
 ## Reminders
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
