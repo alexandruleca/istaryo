@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, MonitorSmartphone, MoreHorizontal, Pause, Pencil, Play, RefreshCw, Search, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, Monitor, MoreHorizontal, Pause, Pencil, Play, RefreshCw, Search, TabletSmartphone, Trash2, Unlink } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,7 +27,7 @@ import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Pager } from "@/components/review/pager";
 import { Spinner } from "@/components/loaders";
-import { AgentAccessSwitches } from "@/components/agent-access-switch";
+import { DeviceAccess } from "@/components/agent-access-switch";
 import { RenameDevice } from "@/components/rename-device";
 import { useApi } from "@/lib/data-source";
 import type { PairedDevice, PairedDeviceAction } from "@/lib/sync-api";
@@ -164,7 +164,7 @@ const SHOWS: { value: Show; label: string }[] = [
   { value: "all", label: "All" }, { value: "attention", label: "Needs attention" },
   { value: "active", label: "Active" }, { value: "paused", label: "Paused" },
 ];
-/** Pairings per page; a short list shows no pager or filters. */
+/** Devices per page; a short list shows no pager or filters. */
 const PER_PAGE = 8;
 
 /** Removal pending, not seen for a week, or the last connection failed. */
@@ -189,15 +189,40 @@ function State({ peer }: { peer: PairedDevice }) {
   );
 }
 
+/** A pairing's state, and how long its device has not been seen once that is a week. */
+function Condition({ peer }: { peer: PairedDevice }) {
+  const unseen = unseenDays(peer);
+  return (
+    <>
+      <State peer={peer} />
+      {unseen >= STALE_DAYS && (
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${WARN}`}>
+          <AlertTriangle className="size-3" aria-hidden /> Not seen for {unseen} days
+        </span>
+      )}
+    </>
+  );
+}
+
 const NO_PEERS: PairedDevice[] = [];
 
 /** A device's platform by name, from the `os` it reports (Python's platform.system(), lower case). */
 const PLATFORMS: Record<string, string> = { windows: "Windows", linux: "Linux", darwin: "macOS", android: "Android" };
 const platformName = (os: string) => PLATFORMS[os] ?? os;
 
-/** This installation's pairings. `onPair` adds Pair a device. On a phone (ADR 0560), `syncNow` adds Sync now to
- * each pairing's actions, `platform` names each device's platform, and `grants={false}` leaves out the agent
- * access switches of a device that runs no agents. */
+/** The pairings by device, in the order the first of each came: one device can be paired in several workspaces. */
+function byDevice(peers: PairedDevice[]): PairedDevice[][] {
+  const devices = new Map<string, PairedDevice[]>();
+  for (const peer of peers) {
+    const key = peer.peer.fingerprint || peer.peer.hostname;
+    devices.set(key, [...(devices.get(key) ?? []), peer]);
+  }
+  return [...devices.values()];
+}
+
+/** This installation's pairings, a card's row for each device. `onPair` adds Pair a device. On a phone (ADR 0560), `syncNow` adds Sync now to
+ * each pairing's actions, `platform` names each device's platform, and `grants={false}` leaves out what a device may
+ * do on one that runs no agents. */
 export function PairedDevices({ onPair, syncNow, platform = false, grants = true }: {
   onPair?: () => void; syncNow?: (peer: PairedDevice) => Promise<unknown>; platform?: boolean; grants?: boolean;
 } = {}) {
@@ -265,18 +290,108 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
     } finally { setPending(null); }
   }
 
-  const hosts = new Set(peers.map((peer) => peer.peer.fingerprint || peer.peer.hostname)).size;
+  const devices = byDevice(peers);
   const attention = peers.filter(needsAttention).length;
   const needle = query.trim().toLowerCase();
-  const filtered = peers.filter((peer) => (
+  // A device shows whole, with every workspace, when one of its pairings matches.
+  const filtered = devices.filter((pairs) => pairs.some((peer) => (
     (show === "all" || (show === "attention" ? needsAttention(peer) : show === "paused" ? !peer.enabled && peer.state === "active" : peer.enabled && peer.state === "active"))
     && (!needle || [peer.peer.hostname, peer.peer.own_name, peer.workspace, peer.remote_workspace, peer.relay, peer.peer.fingerprint]
       .some((field) => field?.toLowerCase().includes(needle)))
-  ));
+  )));
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const current = Math.min(page, pages - 1);
   const shown = filtered.slice(current * PER_PAGE, (current + 1) * PER_PAGE);
-  const controls = peers.length > PER_PAGE || needle || show !== "all";
+  const controls = devices.length > PER_PAGE || needle || show !== "all";
+
+  /** What can be done to one pairing; its workspace names it where the device has several. */
+  function actions(peer: PairedDevice, several: boolean) {
+    const removing = peer.state === "forget_pending";
+    const ending = peer.state === "end_pending";
+    // Point to local removal when the peer may never answer again.
+    const gone = removing || unseenDays(peer) >= STALE_DAYS;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon" disabled={busy} aria-label={`Actions for ${peer.peer.hostname}${several ? ` · ${peer.workspace}` : ""}`} />}
+        >
+          {pending?.id === peer.id ? <Spinner className="size-3.5" /> : <MoreHorizontal />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          {syncNow && peer.enabled && peer.state === "active" && (<>
+            <DropdownMenuItem onClick={() => void sync(peer, syncNow)}><RefreshCw /> Sync now</DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>)}
+          {!removing && (<>
+            {ending ? (
+              <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "end_here")}>
+                <CircleStop /> Drop this pairing now…
+              </DropdownMenuItem>
+            ) : (<>
+              <DropdownMenuItem onClick={() => { setRenaming({ peer, at: Date.now() }); setRenameOpen(true); }}>
+                <Pencil /> Rename…
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void change(peer, "enabled")}>
+                {peer.enabled ? <Pause /> : <Play />} {peer.enabled ? "Pause automatic sync" : "Resume automatic sync"}
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "end")}>
+                <CircleStop /> Stop syncing this workspace…
+              </DropdownMenuItem>
+            </>)}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "forget")}>
+              <Trash2 /> Forget on both devices…
+            </DropdownMenuItem>
+          </>)}
+          {/* Emphasized when the other device may never answer again. */}
+          <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "remove")}
+            className={gone ? "bg-destructive/10 font-medium" : undefined}>
+            <Unlink /> Remove from this device…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  /** One pairing's workspaces, how its sync goes and what is wrong with it. Where the device has several, each has
+   * its own state and actions; otherwise the device's line has them. */
+  function pairing(peer: PairedDevice, several: boolean) {
+    const direction = DIRECTION[peer.direction] ?? DIRECTION.both;
+    const Arrow = direction.icon;
+    const removing = peer.state === "forget_pending";
+    const ending = peer.state === "end_pending";
+    return (
+      <div key={peer.id} role="group" aria-label={`Workspace ${peer.workspace}`} className="flex items-start gap-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-mono">{peer.workspace}</span>
+              <Arrow className="size-3.5 shrink-0 text-muted-foreground" aria-label={direction.label} />
+              <span className="truncate font-mono">{peer.remote_workspace}</span>
+            </span>
+            <span className="text-xs text-muted-foreground">· {direction.label} · {peer.relay.replace(/^wss?:\/\//, "")}</span>
+            {several && <Condition peer={peer} />}
+          </div>
+          <p className="text-xs text-muted-foreground" role="status">
+            {removing
+              ? "Revoked locally. Remote removal pending: keep Istaryo running on both devices until they reconnect."
+              : ending ? `Syncing stopped. ${peer.peer.hostname} drops this pairing when both devices next connect.`
+              : peer.enabled ? "Automatic sync enabled" : "Automatic sync paused on this device"}
+            {!removing && !ending && syncSummary(peer)}
+          </p>
+          <SyncProgress peer={peer} />
+          {peer.last_error && <p className="text-xs text-muted-foreground">Last connection: {peer.last_error}</p>}
+          {(removing || unseenDays(peer) >= STALE_DAYS) && (
+            <p className="flex items-start gap-1.5 text-xs text-warning">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+              If {peer.peer.hostname} was uninstalled or reset, choose Remove from this device in its actions menu.
+            </p>
+          )}
+        </div>
+        {several && actions(peer, several)}
+      </div>
+    );
+  }
 
   return (
     <section aria-labelledby="paired-devices-title" className="@container/page overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -285,7 +400,7 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
           <h3 id="paired-devices-title" className="font-semibold">Paired devices</h3>
           <p className="mt-0.5 max-w-2xl text-xs text-muted-foreground">
             Paired devices keep a workspace in step on their own: while Istaryo runs on both, they reconnect through the
-            same relay and merge what changed about once a minute.
+            same relay and merge what changed about once a minute.{grants && " Under each, choose what it may do here."}
           </p>
           <Collapsible>
             <CollapsibleTrigger render={<Button variant="link" size="xs" className="h-auto px-0 text-xs font-normal text-muted-foreground" />}>
@@ -302,7 +417,7 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
         </div>
         {loaded && peers.length > 0 && (
           <p className="text-xs text-muted-foreground tabular-nums" aria-label="Pairings">
-            {count.format(peers.length)} {peers.length === 1 ? "pairing" : "pairings"} · {count.format(hosts)} {hosts === 1 ? "device" : "devices"}
+            {count.format(peers.length)} {peers.length === 1 ? "pairing" : "pairings"} · {count.format(devices.length)} {devices.length === 1 ? "device" : "devices"}
             {attention > 0 && <span className="ml-1.5 text-warning">· {count.format(attention)} need attention</span>}
           </p>
         )}
@@ -362,96 +477,31 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
           </p>
         )}
         <ul className="divide-y divide-border">
-          {shown.map((peer) => {
-            const direction = DIRECTION[peer.direction] ?? DIRECTION.both;
-            const Arrow = direction.icon;
-            const removing = peer.state === "forget_pending";
-            const ending = peer.state === "end_pending";
-            const unseen = unseenDays(peer);
-            const stale = unseen >= STALE_DAYS;
-            // Point to local removal when the peer may never answer again.
-            const gone = removing || stale;
+          {shown.map((pairs) => {
+            const { peer: device, peer_satellite } = pairs[0];
+            const several = pairs.length > 1;
+            const Icon = peer_satellite ? TabletSmartphone : Monitor;
             return (
-              <li key={peer.id} className="flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6">
+              <li key={pairs[0].id} className="flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6">
                 <span className="hidden size-9 shrink-0 place-items-center rounded-lg bg-muted sm:grid">
-                  <MonitorSmartphone className="size-4" aria-hidden />
+                  <Icon className="size-4" aria-hidden />
                 </span>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{peer.peer.hostname}</span>
-                    <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{peer.peer.fingerprint}</span>
-                    {platform && peer.peer.os && <span className="text-xs text-muted-foreground">{platformName(peer.peer.os)}</span>}
-                    <State peer={peer} />
-                    {stale && (
-                      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${WARN}`}>
-                        <AlertTriangle className="size-3" aria-hidden /> Not seen for {unseen} days
-                      </span>
-                    )}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-1.5 text-sm">
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-mono">{peer.workspace}</span>
-                      <Arrow className="size-3.5 shrink-0 text-muted-foreground" aria-label={direction.label} />
-                      <span className="truncate font-mono">{peer.remote_workspace}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">· {direction.label} · {peer.relay.replace(/^wss?:\/\//, "")}</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground" role="status">
-                    {removing
-                      ? "Revoked locally. Remote removal pending: keep Istaryo running on both devices until they reconnect."
-                      : ending ? `Syncing stopped. ${peer.peer.hostname} drops this pairing when both devices next connect.`
-                      : peer.enabled ? "Automatic sync enabled" : "Automatic sync paused on this device"}
-                    {!removing && !ending && syncSummary(peer)}
-                  </p>
-                  {grants && <AgentAccessSwitches peer={peer} onChanged={refresh} />}
-                  <SyncProgress peer={peer} />
-                  {peer.last_error && <p className="text-xs text-muted-foreground">Last connection: {peer.last_error}</p>}
-                  {gone && (
-                    <p className="flex items-start gap-1.5 text-xs text-warning">
-                      <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-                      If {peer.peer.hostname} was uninstalled or reset, choose Remove from this device in its actions menu.
-                    </p>
-                  )}
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{device.hostname}</span>
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{device.fingerprint}</span>
+                        {platform && device.os && <span className="text-xs text-muted-foreground">{platformName(device.os)}</span>}
+                        {!several && <Condition peer={pairs[0]} />}
+                      </p>
+                      {!several && pairing(pairs[0], several)}
+                    </div>
+                    {!several && actions(pairs[0], several)}
+                  </div>
+                  {several && pairs.map((peer) => pairing(peer, several))}
+                  {grants && <DeviceAccess peers={pairs} onChanged={refresh} />}
                 </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon" disabled={busy} aria-label={`Actions for ${peer.peer.hostname}`} />}
-                  >
-                    {pending?.id === peer.id ? <Spinner className="size-3.5" /> : <MoreHorizontal />}
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60">
-                    {syncNow && peer.enabled && peer.state === "active" && (<>
-                      <DropdownMenuItem onClick={() => void sync(peer, syncNow)}><RefreshCw /> Sync now</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>)}
-                    {!removing && (<>
-                      {ending ? (
-                        <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "end_here")}>
-                          <CircleStop /> Drop this pairing now…
-                        </DropdownMenuItem>
-                      ) : (<>
-                        <DropdownMenuItem onClick={() => { setRenaming({ peer, at: Date.now() }); setRenameOpen(true); }}>
-                          <Pencil /> Rename…
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void change(peer, "enabled")}>
-                          {peer.enabled ? <Pause /> : <Play />} {peer.enabled ? "Pause automatic sync" : "Resume automatic sync"}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "end")}>
-                          <CircleStop /> Stop syncing this workspace…
-                        </DropdownMenuItem>
-                      </>)}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "forget")}>
-                        <Trash2 /> Forget on both devices…
-                      </DropdownMenuItem>
-                    </>)}
-                    {/* Emphasized when the other device may never answer again. */}
-                    <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "remove")}
-                      className={gone ? "bg-destructive/10 font-medium" : undefined}>
-                      <Unlink /> Remove from this device…
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
               </li>
             );
           })}

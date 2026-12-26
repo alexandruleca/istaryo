@@ -152,8 +152,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     History, the floating button and the tray use this device's own agents.
     The phone and tablet app shows the same sessions as chats, with the same actions ([Android](../android.md#what-the-phone-does)).
   - **Let `<device>` answer my agents** is off by default.
-    Change it in Live beside this device's agents or under **Paired devices** on Devices and sync.
+    Change it on Devices and sync: under **Paired devices**, open **What `<device>` may do here** ([what each device may do](../dashboard.md#devices-and-sync)).
     The switch applies to the workspace named beside it.
+    Live only names the devices you let act on this one, with a link there.
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
@@ -162,7 +163,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The peer checks the controller and forwards each request over the live link; this device checks the grant, the switch and the workspace again before it acts.
     Its actions name both, as "`<controller>` (remote control) via `<device>`", in the conversation, the Task copy, the prompt's record, a hosted session's prompts and stopped turns, and the stop reason.
     Turning the switch off, or revoking the controller on the peer, stops the next request.
-  - **Let `<device>` start sessions here** is a switch of its own beside it, off by default, in Live and under **Paired devices** on Devices and sync, for the workspace named beside it ([ADR 0531](../adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  - **Let `<device>` start sessions here** is a switch of its own in the same list, off by default, for the workspace named beside it ([ADR 0531](../adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
     It lets a browser controller paired with that peer, with its **start** permission and its passkey, start a new hosted session here, with remote control on, in a project this device knows a folder for or on a new idea.
     It lets that peer itself start one too: the Android app does, from its start sheet, with the app's PIN entered in the last half hour ([ADR 0622](../adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
     A new idea gets a folder of its own under `remote.ideas_dir` (`~/istaryo-ideas` by default, [configuration](../configuration.md#all-settings)), named by the date and a few words of the idea, and made a fresh git repository.

@@ -16,7 +16,7 @@ You need a phone with Android 11 or newer and a screen lock.
    Android asks once whether your browser may install apps.
 2. Pair the phone with your computer: [Pair a second device](pair-a-device.md#pair-a-phone-or-tablet).
 3. On the computer, open the gear, then **Devices** (**Devices and sync** in the advanced dashboard).
-   Under **Paired devices**, switch on **Let … answer my agents** beside the phone's name.
+   Under **Paired devices**, open **What … may do here** below the phone's name and switch on **Let … answer my agents**.
    It is off until you do, so a paired phone can read but not decide.
 4. Open Ranyar on the phone and enter its PIN, which you choose the first time.
    It asks each time you come back to it.

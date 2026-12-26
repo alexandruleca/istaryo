@@ -105,7 +105,8 @@ test('a paired device takes a name on this device alone, and an empty one shows 
   await expect(name).toHaveValue(' Kitchen tablet ');
   await name.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Kitchen tablet', { exact: true })).toHaveCount(2);
+  // One row, with both workspaces.
+  await expect(page.getByText('Kitchen tablet', { exact: true })).toHaveCount(1);
   expect(changes).toEqual([{ action: 'name', name: 'Kitchen tablet' }, { action: 'name', name: 'Kitchen tablet' }]);
 
   await rename('Kitchen tablet');
@@ -113,7 +114,7 @@ test('a paired device takes a name on this device alone, and an empty one shows 
   await expect(dialog).toContainText(own);
   await name.fill('');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText(own, { exact: true })).toHaveCount(2);
+  await expect(page.getByText(own, { exact: true })).toHaveCount(1);
   expect(changes.at(-1)).toEqual({ action: 'name', name: '' });
 
   // Saving its own name as it stands gives it none, so a later change of its own still shows.
