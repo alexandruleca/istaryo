@@ -1014,6 +1014,50 @@ export async function removeConnection(id: string) {
   return fetchAPI<ModelConnections & { stopped: string[] }>(`/api/connections/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/** A service agents read through Istaryo (imprint/connectors). What signs in is never sent here. `offered` is
+ * what a server says can be asked for, `scopes` what the next sign-in asks, `granted` what the last one gave. */
+export type Connector = {
+  id: string; name: string; kind: string; url: string; reads: string;
+  scopes: string[]; offered: string[]; granted: string[];
+  /** It needs no sign-in. */
+  open: boolean;
+  /** Agents can read it. */
+  ready: boolean;
+  kept_in: "" | "keychain" | "file"; signed_in_at: number | null;
+  /** Why it must be signed in to again. */
+  problem: string;
+  /** A sign-in waits for the browser; `error` is what went wrong with the last one. */
+  waiting: boolean; error: string;
+};
+export type Connectors = {
+  connectors: Connector[];
+  services: { id: string; title: string; reads: string }[];
+  google: { client_id: string; ready: boolean };
+};
+export async function getConnectors() {
+  return fetchAPI<Connectors>("/api/connectors");
+}
+export async function addConnector(fields: { kind: string; name?: string; url?: string }) {
+  return fetchAPI<Connectors & { id: string }>("/api/connectors", { method: "POST", body: JSON.stringify(fields) });
+}
+export async function saveGoogleClient(client_id: string, client_secret: string) {
+  return fetchAPI<Connectors>("/api/connectors/google", { method: "PUT", body: JSON.stringify({ client_id, client_secret }) });
+}
+/** Begins a sign-in; `url` is the service's page for it. */
+export async function startSignIn(id: string, scopes?: string[]) {
+  return fetchAPI<{ url: string }>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "POST", body: JSON.stringify({ scopes }) });
+}
+export async function cancelSignIn(id: string) {
+  return fetchAPI<Connectors>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "DELETE" });
+}
+/** `confirmed`: the service said it forgot the sign-in too. */
+export async function signOutConnector(id: string) {
+  return fetchAPI<Connectors & { confirmed: boolean }>(`/api/connectors/${encodeURIComponent(id)}/sign-out`, { method: "POST" });
+}
+export async function removeConnector(id: string) {
+  return fetchAPI<Connectors & { confirmed: boolean }>(`/api/connectors/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function getConfig() {
   return fetchAPI<{ settings: ConfigSetting[] }>("/api/config");
 }

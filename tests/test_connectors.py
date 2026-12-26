@@ -95,6 +95,13 @@ class SignInTests(ConnectorCase):
             with self.subTest(wrong=wrong), self.assertRaises(ConnectorError):
                 sign_in.start(found.id, wrong)
 
+    def test_permissions_that_sound_like_changes_are_left_for_the_person_to_choose(self):
+        for needed, offered, asked in (((), ('mail:read', 'edit', 'files.write', 'ADMIN', 'credits'), ('mail:read', 'credits')),
+                                       (('read', 'edit'), ('read', 'edit', 'more'), ('read',)), (('edit',), ('edit', 'read'), ('edit',)),
+                                       ((), ('write',), ('write',)), ((), (), ())):
+            with self.subTest(offered=offered):
+                self.assertEqual(store._to_ask(oauth.Found(needed=needed, offered=offered)), asked)
+
     def test_what_signs_in_is_kept_apart_from_the_list_and_never_shown(self):
         found = self.signed_in()
         kept = (self.data / 'connector-secrets.json').read_text()
@@ -514,6 +521,11 @@ class ChangeTests(ConnectorCase):
         self.assertTrue(store.access_token(found.id))
         self.assertEqual(sorted(store.forget_all()), sorted([store._sign_in_name(found), 'google client']))
         self.assertEqual(self.keychain.kept, {other: 'theirs'})
+
+    def test_the_uninstaller_can_name_what_the_keychain_holds(self):
+        # cmd/uninstall_test.go has the same addresses and digest.
+        found = store.Connector('gmail', 'Gmail', 'gmail', 'https://mcp.example/mcp', token_endpoint='https://id.example/token')
+        self.assertEqual((store._sign_in_name(found), store._secret_name(found)), ('gmail 046999a92fdaafd0', 'gmail 046999a92fdaafd0 client'))
 
     def test_a_locked_keychain_costs_nothing(self):
         self.keychain = Keychain()

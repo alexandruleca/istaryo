@@ -1,6 +1,6 @@
 import {
   Activity, AlarmClock, AudioLines, Bot, ChartColumnStacked, Disc3, FileCode, FolderOpen, History, Inbox, Layers, LayoutDashboard, ListOrdered,
-  MessageSquare, Network, NotebookPen, Puzzle, RefreshCw, Search, Settings, Shapes, Sparkles, SquareKanban, Tags, Terminal, WandSparkles,
+  MessageSquare, Network, NotebookPen, Plug, Puzzle, RefreshCw, Search, Settings, Shapes, Sparkles, SquareKanban, Tags, Terminal, WandSparkles,
   Wrench, type LucideIcon,
 } from "lucide-react";
 
@@ -67,6 +67,7 @@ export const PAGES: readonly Page[] = [
   { href: "/artifacts", label: "Artifacts", simple: "Artifacts", area: "Artifacts", icon: Shapes, home: true },
   { href: "/settings", label: "Settings", simple: "Settings", area: "Settings", icon: Settings },
   { href: "/sync", label: "Devices and sync", simple: "Devices", area: "Settings", icon: RefreshCw },
+  { href: "/connectors", label: "Connectors", simple: "Connectors", area: "Settings", icon: Plug },
   { href: "/queue", label: "Queue", area: "Settings", icon: ListOrdered },
   { href: "/commands", label: "Commands", area: "Settings", icon: Terminal },
 ];

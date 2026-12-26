@@ -18,6 +18,7 @@ func main(){
  fmt.Fprintln(os.Stderr,"ordinary cleanup diagnostics")
  if os.Getenv("NO_COLOR")==""{os.Exit(3)}
  fmt.Println("[!] Istaryo model connection \"first https://b\u00fcro.example:443\"")
+ fmt.Println("[!] Istaryo connector \"google client\"")
  if os.Getenv("IMPRINT_UNINSTALL_TEST_FAIL")=="1"{os.Exit(23)}
 }
 '@ | Set-Content "$root/fixture.go" -Encoding ascii
@@ -49,6 +50,7 @@ func main(){
         if ((Get-Content "$root/uninstall-cleanup.log" -Raw) -notmatch 'ordinary cleanup diagnostics') { throw 'Missing diagnostic log' }
         $warning = '[!] Istaryo model connection "first https://b' + [char]0xfc + 'ro.example:443"'
         if ((Get-Content "$root/uninstall-cleanup.log" -Encoding UTF8) -notcontains $warning) { throw 'Missing keychain warning' }
+        if ((Get-Content "$root/uninstall-cleanup.log" -Encoding UTF8) -notcontains '[!] Istaryo connector "google client"') { throw 'Missing connector warning' }
         # The helper delegates deletion to the CLI; it must not touch data itself.
         if ((Get-Content "$root/memories.txt").Trim() -ne 'preserve memories') { throw 'Memories changed' }
     }

@@ -224,6 +224,17 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    id: "/connectors", page: "/connectors",
+    steps: [
+      { target: "page-header", title: "Connectors",
+        body: "Services such as Gmail and Google Calendar that your agents can read through Istaryo. You sign in once, and every tool connected to Istaryo on this computer can use it." },
+      { target: "connectors-new", title: "Add a connector",
+        body: "Choose a service, or give the address of an MCP server. Its own page then opens in your browser to ask you." },
+      { target: "connectors-list", optional: true, title: "What agents can read",
+        body: "Each one says whether it is connected. Sign out or remove it here at any time." },
+    ],
+  },
+  {
     id: "/settings", page: "/settings",
     steps: [
       { target: "page-header", only: "simple", title: "Settings",

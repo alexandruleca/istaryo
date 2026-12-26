@@ -82,6 +82,14 @@ func TestUninstallConnectionKeys(t *testing.T) {
 			} else if mode == "corrupt" {
 				list = `{"connections": secret-in-json`
 			}
+			// The digest binds a sign-in to these addresses; tests/test_connectors.py has the same one.
+			connectors := `{"google":{"client_id":"id","secret_in":"keychain"},"connectors":[
+				{"id":"gmail","kept_in":"keychain","secret_in":"","url":"https://mcp.example/mcp","token_endpoint":"https://id.example/token"},
+				{"id":"notes","kept_in":"file","secret_in":"file","url":"https://notes.example/mcp","token_endpoint":"https://id.example/token"}]}`
+			if mode == "file" {
+				connectors = strings.ReplaceAll(connectors, "keychain", "file")
+			}
+			writeCleanupFixture(t, filepath.Join(data, "connectors.json"), connectors)
 			writeCleanupFixture(t, filepath.Join(data, "connections.json"), list)
 			writeCleanupFixture(t, filepath.Join(data, "connection-keys.json"), `{"local":"secret-on-disk"}`)
 			child := exec.Command(binary, "-test.run=^TestUninstallConnectionKeys$")
@@ -117,6 +125,9 @@ func TestUninstallConnectionKeys(t *testing.T) {
 			if mode == "delete" || mode == "refused" || mode == "crash" || mode == "slow-wsl" {
 				want += "forget-keys " + project + " " + data + "\n"
 			}
+			if want != "" && mode != "keep" && mode != "file" {
+				want += "forget sign-ins\n"
+			}
 			if string(calls) != want {
 				t.Errorf("calls %q, want %q\n%s", calls, want, out)
 			}
@@ -127,6 +138,10 @@ func TestUninstallConnectionKeys(t *testing.T) {
 				"keychain did not confirm":          mode == "refused",
 				"first https://api.example.org:443": failed || mode == "refused",
 				"second http://::1:8080":            failed || mode == "crash",
+				"[!] Istaryo connector ":            failed || mode == "refused",
+				`"gmail 046999a92fdaafd0"`:          failed || mode == "refused",
+				`"google client"`:                   failed || mode == "refused",
+				"notes ":                            false,
 				"local http://":                     false,
 				"none https://":                     false,
 				"secret-":                           false,

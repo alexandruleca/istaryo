@@ -210,6 +210,17 @@ def _id(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
 
 
+_CHANGES = re.compile(r"(?<![a-z])(write|edit|modify|update|create|delete|send|manage|admin|full)(?![a-z])", re.I)
+
+
+def _to_ask(said: oauth.Found) -> tuple[str, ...]:
+    """What a sign-in asks for until the person chooses: what the server says
+    it needs, else what it offers, without the names that sound like changing
+    things, since agents only read. A name is a hint; the person decides."""
+    named = said.needed or said.offered
+    return tuple(scope for scope in named if not _CHANGES.search(scope)) or named
+
+
 def add(kind: Any, name: Any = "", url: Any = "") -> Connector:
     """Add a connector. A server is asked how to sign in to it first."""
     from ..dispatch import stopgaps
@@ -224,7 +235,7 @@ def add(kind: Any, name: Any = "", url: Any = "") -> Connector:
         if not _id(name):
             raise ConnectorError("Use at least one letter or number in the name")
         said = oauth.discover(url)
-        found = Connector(_id(name), name, str(kind), url, scopes=said.needed or said.offered,
+        found = Connector(_id(name), name, str(kind), url, scopes=_to_ask(said),
                           offered=tuple(dict.fromkeys((*said.needed, *said.offered))), open=said.authority is None)
     with _locked():
         if any(other.id == found.id for other in every()):

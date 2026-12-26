@@ -77,7 +77,7 @@ func Uninstall(args []string) {
 		output.Fail("Could not remove the app launcher: " + err.Error())
 	}
 	if !keepData {
-		forgetConnectionKeys(project, data)
+		forgetKeychain(project, data)
 	}
 	for _, dir := range []string{platform.VenvDir(project), platform.UvPythonInstallDir(project), platform.UvCacheDir(project)} {
 		if err := os.RemoveAll(dir); err != nil {

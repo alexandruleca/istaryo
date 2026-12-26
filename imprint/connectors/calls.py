@@ -17,6 +17,7 @@ from . import store
 from .oauth import ConnectorError, SignInEnded
 
 CALL_SECONDS = 90.0
+CONNECT_SECONDS = 10.0
 TOOLS_SECONDS = 600.0  # how long a list of tools is good for
 ANSWER_CHARS = 60_000
 MAX_BYTES = 8 * 1024 * 1024
@@ -44,7 +45,7 @@ class _Watch:
         if not self.failed.done():
             self.failed.set_exception(error)
 
-    def client(self, headers=None, auth=None, timeout=None, **_):
+    def client(self, headers=None, auth=None, **_):
         import httpx2
         watch = self
 
@@ -62,7 +63,8 @@ class _Watch:
                 return response
 
         # A redirect could take the token to another server, so none is followed.
-        return httpx2.AsyncClient(transport=Transport(), headers=headers, auth=auth, timeout=timeout or 30.0, follow_redirects=False)
+        return httpx2.AsyncClient(transport=Transport(), headers=headers, auth=auth, follow_redirects=False,
+                                  timeout=httpx2.Timeout(CALL_SECONDS, connect=CONNECT_SECONDS))
 
 
 async def _session(found: store.Connector, token: str, act: Callable[[Any], Awaitable[Any]]) -> Any:

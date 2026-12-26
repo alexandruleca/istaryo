@@ -316,7 +316,7 @@ begin
   if not LoadStringsFromFile(ExpandConstant('{app}\uninstall-cleanup.log'), Lines) then Exit;
   Warnings := '';
   for I := 0 to GetArrayLength(Lines) - 1 do
-    if Pos('[!] Istaryo model connection ', Lines[I]) = 1 then
+    if (Pos('[!] Istaryo model connection ', Lines[I]) = 1) or (Pos('[!] Istaryo connector ', Lines[I]) = 1) then
     begin
       Log(Lines[I]);
       Warnings := Warnings + Lines[I] + #13#10;
@@ -338,7 +338,7 @@ begin
       begin
         KeepData := HasSwitch('/KEEPDATA');
         if not UninstallSilent then
-          case MsgBox('Also delete your Istaryo memories, workspaces, settings and model connection keys?' + #13#10#13#10 +
+          case MsgBox('Also delete your Istaryo memories, workspaces, settings, model connection keys and connector sign-ins?' + #13#10#13#10 +
               'No keeps your data and keys for a later reinstall.',
               mbConfirmation, MB_YESNOCANCEL) of
             IDNO: KeepData := True;

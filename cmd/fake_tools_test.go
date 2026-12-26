@@ -80,6 +80,12 @@ func fakeTool(log string, args []string) int {
 			return 1
 		}
 		fmt.Println(`"second"`)
+	case slices.Equal(args, []string{"-m", "imprint.connectors.store", "forget"}):
+		record("forget sign-ins")
+		if os.Getenv("IMPRINT_TEST_UNINSTALL") != "refused" {
+			fmt.Println(`"gmail 046999a92fdaafd0"`)
+			fmt.Println(`"google client"`)
+		}
 	case len(args) > 0 && args[0] == "install" && slices.Contains(args, "--dry-run"):
 		files, excluded := fakeInstallFiles(args)
 		installed, outdated := fakeVenv(), strings.Split(os.Getenv("IMPRINT_FAKE_OUTDATED"), ",")
