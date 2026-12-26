@@ -130,6 +130,8 @@ for (const viewport of [{ width: 900, height: 1500 }, { width: 412, height: 915 
       const { api } = await open(page, new NotesApi([stored({ id: 'errands', body: 'Today' })]));
       const host = dictation(page);
       await list(page).getByRole('button', { name: /Today/ }).tap();
+      // The cursor stays where it is as the text loads, so place it after that.
+      await expect(text(page)).toHaveValue('Today');
       await text(page).press('End');
       await button(page, 'Start dictation').tap();
       await host.listening();
