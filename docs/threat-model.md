@@ -66,6 +66,8 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   [Temporary frames and page cookie cleanup](adr/0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md) limit cookie sharing, with weaker guarantees on browsers that lack credentialless frames.
   Preview titles and descriptions are public unless switched off.
   For [path links](public-link-viewer.md#addresses-and-previews), the relay receives that text and its expiry, and anyone with the id can read the card without the key.
+  A [link name](artifacts.md#your-name-in-links) in the path is public, reaches the gateway with each request and links the person's shares to each other.
+  It proves nothing: anyone can choose or type another's name, and the gateway refuses only malformed names and ones containing "istaryo" ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
   The entire apex must remain under independent viewer control because its entry script reads the fragment.
 - **Sync uses established cryptography only.**
   SPAKE2 turns the share code's PIN into a key, HKDF-SHA256 derives a key per direction, and AES-256-GCM seals every frame ([sync](sync.md#end-to-end-encryption)).

@@ -74,7 +74,7 @@ function threeLinks(): Link[] {
 async function mockArtifacts(page: Page) {
   const state = {
     library: [] as string[], posts: [] as { path: string; body: unknown }[], detail: plans(), details: [] as string[], files: [] as string[],
-    shareHost: available as typeof available | typeof unavailable, hostAsks: [] as string[],
+    shareHost: available as (typeof available | typeof unavailable) & { link_name?: string }, hostAsks: [] as string[],
     shares: [] as { version: string; body: unknown; secret?: string }[], addresses: 0, revokes: [] as string[],
     // The Artifact's GET, after the page first loaded it, and the addresses POST
     // answer 500 when set: a server that hiccups after a change.
@@ -1067,4 +1067,91 @@ test('the line diff keeps both texts in order and marks each change', () => {
   // Texts too different to compare in reasonable time and memory are refused.
   const side = Math.ceil(Math.sqrt(MAX_PAIRS)) + 1;
   expect(lineDiff(Array.from({ length: side }, (_, i) => `a${i}`).join('\n'), Array.from({ length: side }, (_, i) => `b${i}`).join('\n'))).toBeNull();
+});
+
+test('the person gives their links a name, sees the address it makes and picks the devices that use it too', async ({ page }) => {
+  const state = await mockArtifacts(page);
+  let kept = { name: '', code: '', set_at: 0, heard_from: '' };
+  const saved: unknown[] = [];
+  await page.route('**/api/artifacts/links/name', route => {
+    if (route.request().method() === 'POST') {
+      const { name } = route.request().postDataJSON();
+      saved.push(name);
+      if (name === 'istaryo') return route.fulfill({ status: 400, json: { error: 'A link name cannot contain Istaryo' } });
+      kept = { name, code: '4k7m2x', set_at: 1, heard_from: '' };
+    }
+    return route.fulfill({ json: kept });
+  });
+  const pair = (id: string, hostname: string, more = {}) => ({ id, workspace: 'default', remote_workspace: 'default', relay: 'wss://sync.example.com',
+    direction: 'both', enabled: true, state: 'active', created_at: 1, last_seen: 1, last_sync: 1, last_error: '', shares_link_name: false,
+    peer: { hostname, fingerprint: hostname, os: 'linux', user: '' }, ...more });
+  const peers = [pair('p1', 'Study laptop', { workspace: 'notes', direction: 'receive' }), pair('p2', 'Study laptop'),
+    pair('p3', 'Kitchen tablet', { peer_satellite: true }), pair('p4', 'Office PC', { direction: 'receive' }), pair('p5', 'Old PC', { state: 'forget_pending' })];
+  const controls: unknown[] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers } }));
+  await page.route('**/api/sync/peers/*', route => {
+    const body = route.request().postDataJSON();
+    controls.push([route.request().url().split('/').at(-1), body]);
+    for (const peer of peers) if (peer.peer.hostname === 'Study laptop') peer.shares_link_name = body.enabled;
+    return route.fulfill({ json: { peers } });
+  });
+  await page.goto('/artifacts/');
+  const open = page.getByRole('button', { name: 'Link name' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Your name in Public links' });
+  const box = dialog.getByRole('textbox', { name: 'Link name' });
+  await expect(dialog).toContainText('quentistaryo.com/…');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await box.fill('Ada  Lovelace-Știință!');
+  await expect(box).toHaveValue('ada-lovelace-stiinta-');
+  await expect(dialog).toContainText('quentistaryo.com/ada-lovelace-stiinta-······/…');
+
+  await expect(dialog.getByRole('switch')).toHaveCount(2);  // each computer once, and no tablet
+  await expect(dialog.getByRole('switch', { name: 'Share my link name with Office PC' })).toBeDisabled();
+  await dialog.getByRole('switch', { name: 'Share my link name with Study laptop' }).click();
+  await expect(dialog.getByRole('switch', { name: 'Share my link name with Study laptop' })).toBeChecked();
+  expect(controls).toEqual([['p2', { action: 'shares_link_name', enabled: true }]]);
+
+  await box.fill('istaryo');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('cannot contain Istaryo');
+  await box.fill('ada');
+  await box.press('Enter');
+  await expect(dialog).toBeHidden();
+  expect(saved).toEqual(['istaryo', 'ada']);
+
+  // A relay whose viewer reads no names leaves it out, and the dialog says so.
+  await open.click();
+  await expect(dialog).toContainText('quentistaryo.com/ada-4k7m2x/…');
+  await expect(dialog.getByRole('status')).toContainText('does not put names in links yet');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  state.shareHost = { ...state.shareHost, link_name: 'ada-4k7m2x' };
+  kept = { ...kept, heard_from: 'Study laptop' };
+  await open.click();
+  await expect(dialog).toContainText('This name came from Study laptop');
+  await expect(dialog.getByRole('status')).toHaveCount(0);
+  await box.fill('');
+  await dialog.getByRole('button', { name: 'Remove name' }).click();
+  await expect(dialog).toBeHidden();
+  expect(saved.at(-1)).toBe('');
+});
+
+test('sharing puts the link name in the address unless the person leaves it out', async ({ page }) => {
+  const state = await mockArtifacts(page);
+  state.shareHost = { ...state.shareHost, link_name: 'ada-4k7m2x' };
+  await page.goto('/artifacts/?id=A-plans');
+  const history = await versionsPanel(page);
+  for (const named of [true, false]) {
+    await history.getByLabel('Version 2').getByRole('button', { name: 'Share' }).click();
+    const dialog = page.getByRole('dialog', { name: /^Share v/ });
+    await expect(dialog).toContainText('quentistaryo.com/ada-4k7m2x/…');
+    if (!named) {
+      await dialog.getByRole('checkbox', { name: 'Put my link name in the address' }).click();
+      await expect(dialog).toContainText('quentistaryo.com/…');
+    }
+    await dialog.getByRole('button', { name: 'Create the link' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect(state.shares.map(share => (share.body as { named?: boolean }).named)).toEqual([undefined, false]);
 });

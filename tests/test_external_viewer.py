@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from imprint import artifacts, config, config_schema, sync_ws
+from imprint import artifacts, config, config_schema, person_link_name, sync_ws
 from imprint.artifacts import links, share_provider, store, sync
 from test_artifacts_links import LinksTestCase
 
@@ -61,6 +61,50 @@ class ExternalViewerTests(LinksTestCase):
             self.assertEqual(provider._ws.send.call_count, 2)
             self.assertEqual(json.loads(provider._ws.send.call_args.args[0]),
                              {'type': 'announce', 'proofs': [event['data']['proof']]})
+        asyncio.run(announce())
+
+    def test_a_link_name_goes_before_the_id_only_when_the_relay_says_its_viewer_reads_it(self):
+        self.relays.return_value = [sync_ws.Relay('wss', 'sync.quentistaryo.com')]
+        self.health.update(public_links='quentistaryo.com', public_links_path_viewer=True)
+        part = f"ada-{person_link_name.choose('ada')['code']}"
+        early = links.create(self.state['id'])
+        self.assertEqual(urlsplit(early['url']).path, '/' + early['link'])
+        self.health['public_links_named_paths'] = True
+        self.assertEqual(links.new_route(fresh=True)[2]['link_name'], part)
+        preview = {'title': 'Plans', 'description': 'Summer'}
+        made = links.create(self.state['id'], preview=preview)
+        data = links.secrets_of('default', made['link'])
+        self.assertEqual(made['url'], f"https://quentistaryo.com/{part}/{made['link']}#{data['key']}")
+        plain = links.create(self.state['id'], named=False)
+        self.assertEqual(urlsplit(plain['url']).path, '/' + plain['link'])
+        config_schema.set_value('share.viewer_host', 'custom.example.com')
+        self.assertNotIn('ada', links.create(self.state['id'])['url'])
+        config_schema.set_value('share.viewer_host', 'quentistaryo.com')
+        person_link_name.choose('grace')
+        shown = {row['link']: row['url'] for row in links.addresses(self.state['id'])}
+        self.assertEqual((shown[made['link']], shown[early['link']]), (made['url'], early['url']), 'made links keep their address')
+
+        records = [dict(e, type='event') for e in self.events()]
+        event = next(e for e in records if e['kind'] == 'shared_named')
+        self.assertEqual(sync.import_records(records, 'peer')['skipped'], 0)
+        self.assertIn(made['url'], {row['url'] for row in links.addresses(self.state['id'], workspace='peer')})
+        self.assertEqual(artifacts.get(self.state['id'], 'peer')['links'][1]['link_name'], part)
+        without = {key: value for key, value in event['data'].items() if key != 'link_name'}
+        for bad in (without, {**event['data'], 'link_format': 3}, {**event['data'], 'link_name': 'ada'},
+                    {**event['data'], 'link_name': 'istaryo-abcdef'}, {**event['data'], 'link_name': '../x-abcdef'},
+                    {**event['data'], 'relay_origin': 'https://other.example.com'}):
+            self.assertEqual(sync.import_records([dict(event, data=bad)], 'peer')['skipped'], 1)
+        # A release that knows no named links must not take one for a format it would write another address from.
+        for kind in ('shared', 'shared_external', 'shared_path'):
+            self.assertEqual(sync.import_records([dict(event, kind=kind)], 'peer')['skipped'], 1)
+
+        async def announce():
+            provider = share_provider.Provider(self.relays.return_value[0], 'quentistaryo.com', {})
+            provider._ws = AsyncMock()
+            await provider.set_links({item['link']: item for item in links.answerable('default')})
+            sent = provider._ws.send.call_args.args[0]
+            self.assertEqual(json.loads(sent)['previews'][made['link']]['title'], 'Plans')
+            self.assertNotIn(part, sent)  # the relay learns no name
         asyncio.run(announce())
 
     def test_path_issuance_requires_both_the_official_pair_and_a_ready_relay(self):

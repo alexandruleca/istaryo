@@ -101,7 +101,8 @@ _FOLD_READS = {1: frozenset(COMMENT_ACTORS),
                3: frozenset({'published'}),
                # A legacy reader stored external links without exposing their key at a v1 address.
                4: frozenset({'shared_external'}),
-               5: frozenset({'shared_path'})}
+               5: frozenset({'shared_path'}),
+               6: frozenset({'shared_named'})}
 FOLD_VERSION = max(_FOLD_READS)
 
 

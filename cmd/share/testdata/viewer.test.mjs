@@ -42,6 +42,14 @@ test('a path link derives its isolated viewer and page locally', async () => {
   assert.equal(opened.bundle, relay + '/api/public-links/v2/' + id + '/bundle');
   assert.equal(opened.page, inner.replace('.quent', '-p.quent'));
   assert.equal(pageAncestors(new URL(opened.page)), inner + ' https://' + suffix);
+  // A link name before the id changes nothing about what opens.
+  for (const name of ['ada-4k7m2x', 'ada-lovelace-abcdef', '42-abcdef', 'x'.repeat(30) + '-abcdef']) {
+    assert.equal(await pathViewer(new URL(clean.replace(id, name + '/' + id)), suffix), inner);
+  }
+  for (const name of ['ada', 'Ada-4k7m2x', '-ada-4k7m2x', 'ada--4k7m2x', 'ada-4k7m1x', '-4k7m2x', 'x'.repeat(31) + '-abcdef',
+    'istaryo-4k7m2x', 'ista-ryo-4k7m2x', 'ada%20l-4k7m2x', 'ada-4k7m2x/ada-4k7m2x', '', id]) {
+    await assert.rejects(pathViewer(new URL(clean.replace(id, name + '/' + id)), suffix), name);
+  }
   for (const bad of [clean.replace('#','?title=hi#'), clean.replace(id, id + '/'),
     clean.replace(id,id.toUpperCase()), clean.replace('#','#v=2&key='), clean.slice(0,-1),
     clean.replace('https://','https://v.'), clean.replace('https://','https://user@')]) {

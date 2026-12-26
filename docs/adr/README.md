@@ -435,7 +435,8 @@ The records in force, by area. An amended record is listed with the records that
 ### Artifacts
 
 - [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) **Public links open in an independent viewer.** A verified browser origin gets static files independently and uses the paired relay for encrypted data. Amended by [ADR 0611](0611-public-links-open-at-a-path-on-the-share-domain.md) (path addresses, share events and previews).
-- [ADR 0611](0611-public-links-open-at-a-path-on-the-share-domain.md) **Public links open at a path on the share domain.** The official viewer keeps the key in the fragment and shows optional preview text from a live device. Amends ADR 0412, ADR 0432 and ADR 0506.
+- [ADR 0611](0611-public-links-open-at-a-path-on-the-share-domain.md) **Public links open at a path on the share domain.** The official viewer keeps the key in the fragment and shows optional preview text from a live device. Amends ADR 0412, ADR 0432 and ADR 0506. Amended by [ADR 0625](0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) (a name before the id).
+- [ADR 0625](0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) **A Public link may carry the name the person chose, with a random code.** A link name set on the Artifacts page stands with six random characters before the id of new official links; it proves nothing, Share can leave it out, and a switch per paired device shares it. Amends ADR 0611.
 - [ADR 0612](0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md) **Public link pages use temporary frames and clear old cookies.** Keep page cookies out of other visits where the browser supports it and expire earlier host cookies without clearing sibling services. Amends ADR 0432.
 - [ADR 0534](0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) **The controller page is served on the viewer's remote host and reaches only its relays.** `https://remote.<viewer suffix>/remote`, served by the independent viewer's gateway from the pinned release Public link viewers use; its worker at `/remote-sw.js`, its assets under the release's path; its Content-Security-Policy connects only to `wss://<relay>/_remote/` for the up to four relays its public `?r=` query names, each a `wss://` relay with a public DNS name; plain ES modules with Live's look, no build step, and a service worker that caches nothing.
 
@@ -1316,7 +1317,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0608](0608-setup-renews-claude-codes-whole-entry-in-its-file.md) | 2026-12-24 | Accepted | Setup renews Claude Code's whole entry in its file |
 | [0609](0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md) | 2026-12-23 | Accepted | Istaryo keeps what the person decided when an agent asked |
 | [0610](0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md) | 2026-12-23 | Accepted | A paired device controls this Dispatcher only when the person allows it here |
-| [0611](0611-public-links-open-at-a-path-on-the-share-domain.md) | 2026-12-24 | Accepted | Public links open at a path on the share domain |
+| [0611](0611-public-links-open-at-a-path-on-the-share-domain.md) | 2026-12-24 | Amended by [ADR 0625](0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) | Public links open at a path on the share domain |
 | [0612](0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md) | 2026-12-25 | Accepted | Public link pages use temporary frames and clear old cookies |
 | [0613](0613-read-only-sessions-start-from-the-fetched-branch-tip.md) | 2026-12-24 | Accepted | Read-only sessions start from the fetched branch tip |
 | [0614](0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md) | 2026-12-25 | Accepted | The person picks Ranyar's default device, and recordings and new sessions follow it |
@@ -1330,6 +1331,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) | 2026-12-25 | Amended by [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) | Ranyar asks for its own PIN, and one entry covers half an hour |
 | [0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) | 2026-12-25 | Accepted | Ranyar asks for its PIN each time the person comes to it |
 | [0624](0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md) | 2026-12-25 | Accepted | A paired device shows its current name, or the one the person gives it here |
+| [0625](0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) | 2026-12-26 | Accepted | A Public link may carry the name the person chose, with a random code |
 
 ## How to write and maintain ADRs
 

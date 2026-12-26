@@ -185,7 +185,7 @@ class Provider:
                 return
             items = {item['proof']: item for item in self.links.values()}
             want = set(items)
-            cards = {proof for proof, item in items.items() if item.get('link_format') == 3 and item.get('preview')}
+            cards = {proof for proof, item in items.items() if item.get('link_format') in (3, 4) and item.get('preview')}
             gone = sorted(self._announced - want)
             # Revoked links still answer 410. Reannounce without the card even
             # while the proof remains on this connection.

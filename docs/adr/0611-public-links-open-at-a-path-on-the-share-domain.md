@@ -3,13 +3,14 @@ title: ADR 0611 — Public links open at a path on the share domain
 description: The official viewer opens a short path, keeps the key in the browser fragment and renders optional public previews from live devices.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-24
 - Scope: New Public links through the official external viewer and its matching relay, once the operator enables issuance.
 - Amends:
   - [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) — a provider can include public preview text in a live announcement
   - [ADR 0432](0432-the-relay-and-public-links-move-to-quentistaryo-com.md) — the viewer gateway owns the apex including its home page
   - [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) — shorter address, preview source and share event
+- Amended by: [ADR 0625](0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) — a name before the id
 
 ## Context
 

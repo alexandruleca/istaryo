@@ -10,8 +10,13 @@ OFFICIAL = 'quentistaryo.com'
 PATH_RELAY = 'https://sync.' + OFFICIAL
 # A previous reader must keep a new format as an unknown event, without
 # recreating a URL from its secrets using another format.
-SHARE_EVENTS = {1: 'shared', 2: 'shared_external', 3: 'shared_path'}
+SHARE_EVENTS = {1: 'shared', 2: 'shared_external', 3: 'shared_path', 4: 'shared_named'}
 EVENT_FORMATS = {kind: fmt for fmt, kind in SHARE_EVENTS.items()}
+# The person's link name and its code, as a named address carries them (ADR 0625). It says nothing about who
+# made a link. cmd/share/address.mjs reads the same form.
+NAME_CHARS = 30
+_NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+NAME_CODE = re.compile(r'[a-z2-7]{6}')
 _LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
 _PRIVATE = {'localhost', 'local', 'internal', 'home', 'lan', 'corp', 'private', 'invalid', 'onion', 'alt'}
 
@@ -47,11 +52,30 @@ def preview_fields(value: dict | None) -> dict:
     raise ValueError('A public preview takes a title and a description')
 
 
+def link_name(raw: str) -> str:
+    """A link name the person may choose, or ValueError saying why not."""
+    if not isinstance(raw, str) or not 2 <= len(raw) <= NAME_CHARS or not _NAME.fullmatch(raw):
+        raise ValueError(f'A link name has 2 to {NAME_CHARS} lower-case letters and digits, with single hyphens between them')
+    if 'istaryo' in raw.replace('-', ''):
+        raise ValueError('A link name cannot contain Istaryo: the link would look like one of ours')
+    return raw
+
+
+def named(raw) -> str:
+    """The name-and-code part of a named address, or ValueError."""
+    name, _, code = raw.rpartition('-') if isinstance(raw, str) else ('', '', '')
+    if not NAME_CODE.fullmatch(code):
+        raise ValueError('Invalid link name')
+    link_name(name)
+    return raw
+
+
 def path_route(host: str, viewer: str, relay: str) -> bool:
     return host == viewer == OFFICIAL and relay == PATH_RELAY
 
 
-def external(link: str, key: str, relay: str, viewer: str, preview: dict | None, *, path: bool = False) -> str:
+def external(link: str, key: str, relay: str, viewer: str, preview: dict | None, *, path: bool = False,
+             name: str = '') -> str:
     from .artifacts.bundle import unb64
     raw = unb64(key)
     if len(raw) != 32 or not re.fullmatch('[a-z2-7]{24}', link):
@@ -60,7 +84,7 @@ def external(link: str, key: str, relay: str, viewer: str, preview: dict | None,
     if path:
         if viewer != OFFICIAL or relay != PATH_RELAY:
             raise ValueError('Unsupported Public link route')
-        return f'https://{viewer}/{link}#{key}'
+        return f'https://{viewer}/{named(name) + "/" if name else ""}{link}#{key}'
     payload = b'\0'.join([b'istaryo-viewer-origin-v2', link.encode(), relay.encode(), raw])
     tag = base64.b32encode(hashlib.sha256(payload).digest()[:16]).decode().lower().rstrip('=')
     query = urlencode({'r': relay, **preview_fields(preview)})
@@ -74,7 +98,11 @@ def valid_route(data: dict, kind: str) -> bool:
         fmt = data.get('link_format', 1)
         if type(fmt) is not int or fmt != EVENT_FORMATS[kind]:
             return False
-        if fmt == 3:
+        if ('link_name' in data) != (fmt == 4):
+            return False
+        if fmt == 4:
+            named(data['link_name'])
+        if fmt in (3, 4):
             return path_route(data.get('host'), data.get('viewer_host'), data.get('relay_origin'))
         if fmt == 1:
             return 'viewer_host' not in data and 'relay_origin' not in data
