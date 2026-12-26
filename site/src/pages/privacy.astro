@@ -7,7 +7,7 @@ import ArchDiagram from '../components/ArchDiagram.astro';
 
 const title = 'Privacy policy — Istaryo';
 const description = 'What the Istaryo app, the Istaryo Capture browser extension, the sync relay and this website collect, where it goes and how to remove it.';
-const updated = '24 December 2026';
+const updated = '26 December 2026';
 const repo = 'https://github.com/alexandruleca/istaryo';
 // Volenti's consent banner exists only in builds with analytics (Analytics.astro).
 const analytics = Boolean(import.meta.env.PUBLIC_GA4_ID);
@@ -176,6 +176,11 @@ const contents = [
             Tagging and summaries send their prompts after Istaryo redacts secrets it detects.
             Notes you write keep your exact words on your device; search, agents and models get a copy with the secrets Istaryo detects hidden.
             The provider’s privacy policy applies to what it receives.
+          </li>
+          <li>
+            <strong>Connectors.</strong> When you sign in to Gmail, Google Calendar or an <abbr title="Model Context Protocol">MCP</abbr> server, your agents’ requests go from your computer straight to that service.
+            The sign-in stays on that computer and never reaches us.
+            Istaryo does not save what the service returns, but the agent that asked sends it to its own model provider, and its replies are learned like any other.
           </li>
         </ul>
         <p>Your coding agent can also send files and memories it reads to its own model provider.</p>

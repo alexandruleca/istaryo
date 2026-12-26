@@ -112,6 +112,12 @@ const agents: Page = {
       links: [{ href: '/agents/live/', text: 'More about Live' }],
     },
     {
+      id: 'mail-and-calendar',
+      q: 'Can my agents read my mail and calendar?',
+      a: 'If you let them. Sign in to Gmail or Google Calendar once under Connectors, and every agent that uses Istaryo on that computer can read from it, but not send, change or delete anything. For Google you first make a client of your own, which takes a few minutes. You can add an MCP server by its address in the same place. A mail can hold instructions meant for an agent, so keep your agent’s approvals on while it reads mail.',
+      links: [{ href: '/connectors/', text: 'How to add a connector' }],
+    },
+    {
       id: 'my-main-branch',
       q: 'Can it change my main branch?',
       a: 'Not unless you allow it. Work it starts runs in a separate copy of the project, on a branch per Task. With Land on, reviewed work is merged into the branch your project works on, unless that is the repository’s default branch, usually main. There it opens a pull request on GitHub for you to merge, or waits for you, until you allow it to merge by itself.',
