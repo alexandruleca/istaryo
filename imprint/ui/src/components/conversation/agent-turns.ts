@@ -80,13 +80,15 @@ export function sentFiles(files: SentFile[] | undefined, address?: FileAddress):
  * bubbles ("Prompt", "Your message") with the files sent with them, each reply as plain text ("Reply"), the
  * tool calls between them as one run of rows, and the end of each turn, the
  * answers its requests got and its notices as marks (ADRs 0244, 0276, 0278). */
-export function agentTurns(rows: TrailRow[], { client, message, files }: {
+export function agentTurns(rows: TrailRow[], { client, message, files, copy = false }: {
   /** The client's name, for a call whose result it never records. */
   client: string;
   /** The line under a message: how far it got. */
   message?: (message: AgentMessage) => React.ReactNode;
   /** Where this device serves the files sent to the agent; left out for another device's agent. */
   files?: FileAddress;
+  /** Offer Copy on each prompt, message and reply. */
+  copy?: boolean;
 }): Turn[] {
   const turns: Turn[] = [];
   let run: AssistantTurn | null = null;
@@ -96,7 +98,7 @@ export function agentTurns(rows: TrailRow[], { client, message, files }: {
       const sent = row.message;
       turns.push({
         role: "user", id: `m-${sent.id}`, label: "Your message", text: sent.text, attachments: sentFiles(sent.attachments, files),
-        meta: message?.(sent), at: sent.sent_at,
+        meta: message?.(sent), copy, at: sent.sent_at,
       });
       continue;
     }
@@ -111,11 +113,11 @@ export function agentTurns(rows: TrailRow[], { client, message, files }: {
     }
     run = null;
     if (entry.kind === "prompt") {
-      turns.push({ role: "user", id: entry.id, label: "Prompt", text: entry.text ?? "", attachments: sentFiles(entry.attachments, files), at: entry.at });
+      turns.push({ role: "user", id: entry.id, label: "Prompt", text: entry.text ?? "", attachments: sentFiles(entry.attachments, files), copy, at: entry.at });
     } else if (entry.kind === "reply") {
       turns.push({
         role: "assistant", id: entry.id, label: "Reply", steps: [{ kind: "text", text: entry.text ?? "" }], streaming: !!entry.open,
-        copy: false, at: entry.at,
+        copy, at: entry.at,
       });
     } else if (entry.kind === "turn") {
       // The end of a turn, between one prompt's work and the next (ADRs 0276, 0278).
