@@ -95,7 +95,9 @@ def reconstruct(chunks: list[dict], total_chars: int) -> str:
         if chunks:
             raise ValueError('Unexpected chunks for an empty source')
         return ''
-    out, end = '', 0
+    # ``tail`` is the text from ``tail_start`` to ``end``: later slices start no
+    # earlier, so their overlap lies in it, and the whole is joined only once.
+    parts, tail, tail_start, end = [], '', 0, 0
     for row in sorted(chunks, key=lambda r: (r['source_start'], r['source_end'])):
         start, stop = row['source_start'], row['source_end']
         prefix = row.get('source_prefix', '')
@@ -107,15 +109,17 @@ def reconstruct(chunks: list[dict], total_chars: int) -> str:
             raise ValueError('Invalid source span')
         if start > end:
             raise ValueError(f'Missing source characters {end}:{start}')
+        tail, tail_start = tail[start - tail_start:], start
         overlap = min(end, stop) - start
-        if overlap > 0 and out[start:start + overlap] != body[:overlap]:
+        if overlap > 0 and tail[:overlap] != body[:overlap]:
             raise ValueError('Conflicting source overlap')
         if stop > end:
-            out += body[max(0, end - start):]
+            parts.append(body[end - start:])
+            tail += parts[-1]
             end = stop
     if end != total_chars:
         raise ValueError(f'Missing source characters {end}:{total_chars}')
-    return out
+    return ''.join(parts)
 
 
 def redaction_edits(newer: str, older: str) -> list[tuple[int, int, str]]:

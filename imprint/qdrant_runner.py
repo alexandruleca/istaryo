@@ -619,7 +619,9 @@ def _spawn(binary: Path) -> subprocess.Popen:
         # New process group + detached so it survives parent.
         DETACHED_PROCESS = 0x00000008
         CREATE_NEW_PROCESS_GROUP = 0x00000200
-        kwargs["creationflags"] = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # Searches wait for it, so it never inherits a background job's priority.
+        NORMAL_PRIORITY_CLASS = 0x00000020
+        kwargs["creationflags"] = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS
     else:
         kwargs["start_new_session"] = True
 

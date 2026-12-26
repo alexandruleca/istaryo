@@ -317,6 +317,16 @@ def learn_auto_memory(root: Path) -> int:
     return stored
 
 
+def _describe(record: dict) -> dict:
+    """The type and tags of one exchange, by rules alone."""
+    kinds = record['event_kinds']
+    tags = tagger.build_payload_tags(record['content'], llm=False)
+    tags.pop('_llm_type', None)
+    tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
+    mem_type, confidence = classify(record['content'])
+    return {'type': mem_type if confidence >= 0.2 else 'finding', 'tags': tags}
+
+
 def index_transcript(transcript_path: str, source_mtime: float = 0.0,
                      progress: Callable[[int, int], None] | None = None) -> tuple[int, int]:
     """Index a single transcript. Returns (stored chunks, skipped exchanges).
@@ -324,7 +334,7 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
     Prepares exchanges without model inference and replaces the transcript's
     memories with them through vs.replace_source() in small batches, so the
     embedding model sees grouped inputs and only chunks not stored yet are
-    embedded.
+    tagged and embedded.
     """
     source, project = identify(transcript_path)
     if not owned(transcript_path) or purged(transcript_path):
@@ -355,13 +365,8 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
                     if event['end'] > record['source_start'] and event['start'] < record['source_end']]
         kinds = sorted({event['kind'] for event in relevant})
         roles = sorted({event['role'] for event in relevant})
-        tags = tagger.build_payload_tags(record['content'], llm=False)
-        tags.pop('_llm_type', None)
-        tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
-        mem_type, confidence = classify(record['content'])
         record.update(**{key: value for key, value in before.items() if key != 'source_mtime'},
                       project=project, source=source, source_type='conversation', source_mtime=0.0,
-                      type=mem_type if confidence >= 0.2 else 'finding', tags=tags,
                       event_roles=roles, event_kinds=kinds,
                       tag_pending=pending and any(event['kind'] in ('message', 'analysis') and
                                                  event['role'] in ('user', 'assistant') for event in relevant))
@@ -379,7 +384,7 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
         # transcript with hundreds of exchanges never forms one giant batch.
         from .embeddings import default_batch_size
         stored, _ = vs.replace_source(records, source, project, batch_size=min(8, default_batch_size()),
-                                      progress=progress)
+                                      progress=progress, describe=_describe)
         vs.complete_conversation(source, source_mtime, LEARNER_VERSION)
 
     return stored, skipped

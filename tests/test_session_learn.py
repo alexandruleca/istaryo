@@ -61,11 +61,37 @@ class SessionLearnTests(unittest.TestCase):
                 patch.object(queue_lock, 'release', side_effect=lambda fd: events.append(('release', fd))), \
                 patch.object(session_learn, '_learn', side_effect=learned):
             session_learn.learn(self.transcript)
-        self.assertEqual(events, [('settle', session_learn.SETTLE_SECONDS, False),
+        self.assertEqual(events, [('settle', 60, False),
                                   ('queue lock', 'learn', True, False),
                                   ('learn', self.transcript, True),
                                   ('release', 42)])
         self.assertFalse(self.slot.exists())
+
+    def test_the_wait_after_a_reply_is_a_setting(self):
+        with patch.dict(os.environ, {'IMPRINT_LEARN_SETTLE_SECONDS': '600'}), \
+                patch.object(session_learn.time, 'sleep') as settle, \
+                patch.object(queue_lock, 'acquire', return_value=7), patch.object(queue_lock, 'release'), \
+                patch.object(session_learn, '_learn'):
+            session_learn.learn(self.transcript)
+        settle.assert_called_once_with(600)
+
+    def test_the_hooks_learner_runs_below_the_persons_work(self):
+        # In a process of its own: a lowered priority cannot be raised again everywhere.
+        import subprocess, sys
+        ask = ('import ctypes; k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; '
+               'k.GetPriorityClass.argtypes = [ctypes.c_void_p]; print(hex(k.GetPriorityClass(k.GetCurrentProcess())))'
+               if sys.platform == 'win32' else 'import os; print(os.nice(0))')
+        def priority(server_runs):
+            code = ('from imprint import qdrant_runner, session_learn; '
+                    f'qdrant_runner.is_running = lambda: {server_runs}; session_learn._step_aside(); ' + ask)
+            return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
+                                  cwd=Path(session_learn.__file__).parents[1]).stdout.strip()
+        if sys.platform == 'win32':
+            self.assertEqual(priority(False), '0x4000')
+        else:
+            now = os.nice(0)
+            self.assertEqual(priority(True), str(min(19, now + 10)))
+            self.assertEqual(priority(False), str(now))  # Qdrant, started by it, would keep the niceness.
 
     def test_a_blocking_attempt_that_gives_up_is_repeated(self):
         # msvcrt's blocking lock gives up after about ten seconds.

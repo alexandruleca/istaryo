@@ -458,6 +458,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Brings what is already stored up to date by itself whenever the dashboard's queue is idle, after background tagging and Organize: memories synced from paired devices get back the date they were first stored, and large data files this computer indexed are kept whole, as ingest now stores them, without a refresh. It works a piece at a time at low priority, rests between pieces, steps aside whenever another job waits, and takes at most ten minutes of each idle run. A file in a WSL distribution waits until that distribution runs. istaryo upkeep does the same in the foreground. On by default.",
         "example": "false: on a laptop running on battery, to leave the work to the next istaryo upkeep or refresh.",
     },
+    "learn.settle_seconds": {
+        "help": "How many seconds Istaryo waits after an agent's reply before it learns the conversation. Replies that end while it waits are learned together with the first. Each time, the whole conversation is read again, so on a very long one a longer wait saves work; what was said can be searched only afterwards. A conversation whose wait is cut short, because the computer was switched off, is learned after its next reply. The default is 60.",
+        "example": "600: with conversations that go on for months, so ten minutes of questions and answers are read once.",
+    },
     # ── The Board ────────────────────────────────────────────────────────
     "tasks.lease_minutes": {
         "help": "How long an agent's claim on a Task lasts without its Istaryo renewing it. The holder's Istaryo renews its claims every minute while the agent's session runs, so a claim runs out only when that session or its computer is gone; the Task is then Stale and another agent can take it over. A session that ends on this computer releases its claims at once. 15 minutes by default.",

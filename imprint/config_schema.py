@@ -84,6 +84,10 @@ def idle_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 0, 86400)
 
 
+def settle_seconds(raw: Any) -> int:
+    return _bounded_integer(raw, 0, 3600)
+
+
 def mlx_cache_mb(raw: Any) -> int:
     return _bounded_integer(raw, 0, 65536)
 
@@ -838,6 +842,8 @@ SETTINGS: list[Setting] = [
     # form piece by piece (synced memories' dates, data files kept whole).
     Setting("upkeep.background", "IMPRINT_UPKEEP_BACKGROUND", True, bool,
             "Bring stored memories up to date in the background when the queue is idle"),
+    Setting("learn.settle_seconds", "IMPRINT_LEARN_SETTLE_SECONDS", 60, settle_seconds,
+            "How long after an agent's reply its conversation is learned; replies within that time are learned together (0-3600)"),
 
     # ── Workspace selection (ADR 0072) ────────────────────────
     # A project's .imprint/workspace.json, approved on this device, or its

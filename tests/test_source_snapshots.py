@@ -66,6 +66,77 @@ class SourceSnapshotTests(SourceFixture):
         self.assertTrue(ss.integrity(snapshot)['complete'])
         self.assertEqual(snapshot['metadata']['content_hash'], sm.digest(text))
 
+    def test_slices_rebuild_the_source_as_a_plain_copy_does(self):
+        import random
+        rng = random.Random(7)
+        def plain(chunks, total):
+            out = ''
+            for row in sorted(chunks, key=lambda r: (r['source_start'], r['source_end'])):
+                start, stop, body = row['source_start'], row['source_end'], row['content']
+                if start > len(out) or out[start:stop] != body[:max(0, len(out) - start)]:
+                    raise ValueError
+                out += body[max(0, len(out) - start):]
+            if len(out) != total:
+                raise ValueError
+            return out
+        outcomes = set()
+        for _ in range(400):
+            text = ''.join(rng.choice('ab\u0103') for _ in range(rng.randint(1, 40)))
+            points = [(a, rng.randint(a, len(text))) for a in (rng.randint(0, len(text)) for _ in range(rng.randint(1, 9)))]
+            chunks = [{'content': text[a:b], 'source_start': a, 'source_end': b} for a, b in [(0, len(text) // 2), *points]]
+            if rng.random() < .3 and chunks[-1]['content']:
+                chunks[-1]['content'] = 'x' + chunks[-1]['content'][1:]
+            try:
+                expected = plain(chunks, len(text))
+            except ValueError:
+                expected = None
+                with self.assertRaises(ValueError):
+                    sm.reconstruct(chunks, len(text))
+            else:
+                self.assertEqual(sm.reconstruct(chunks, len(text)), expected)
+            outcomes.add(expected is None)
+        self.assertEqual(outcomes, {True, False})
+
+    def test_a_second_run_describes_and_embeds_only_what_is_new(self):
+        def rows(count):
+            text = ''.join(f'exchange {i:04d}.' for i in range(count))
+            rows = [{'content': f'exchange {i:04d}.', 'chunk_index': i, 'source_start': 14 * i, 'source_end': 14 * i + 14,
+                     'source_prefix': '', 'source_format': sm.FORMAT_VERSION, 'project': 'project',
+                     'source': 'conversation/one', 'source_type': 'conversation'} for i in range(count)]
+            rows[0]['_source_document'] = sm.document(text)
+            return rows
+        described, steps, lookups = [], [], []
+        def describe(row):
+            described.append(row['content'])
+            return {'type': 'decision', 'tags': {'topics': [row['content'][9:13]]}}
+        held = vs._live_existing_ids
+        def lookup(client, coll, ids):
+            ids = list(ids)
+            lookups.append(len(ids))
+            return held(client, coll, ids)
+        def run(count):
+            described.clear(), steps.clear(), lookups.clear()
+            with patch.object(vs, '_live_existing_ids', side_effect=lookup), patch.object(vs, '_GUARDED_BATCH', 20):
+                return vs.replace_source(rows(count), 'conversation/one', 'project', batch_size=1,
+                                         progress=lambda done, total: steps.append((done, total)), describe=describe)
+        self.assertEqual(run(30), (30, 0))
+        self.assertEqual(len(described), 30)
+        self.assertEqual(run(32), (2, 30))
+        self.assertEqual(described, ['exchange 0030.', 'exchange 0031.'])
+        self.assertEqual(steps, [(20, 32), (30, 32), (31, 32), (32, 32)])
+        self.assertEqual(lookups, [32, 20, 10, 1, 1])
+        self.assertEqual(run(32), (0, 32))
+        self.assertEqual(described, [])
+        client, coll = vs._ensure_collection()
+        chunks = [point.payload for point in client.scroll(coll, limit=100)[0]]
+        self.assertEqual(len(chunks), 32)
+        for chunk in chunks:
+            self.assertEqual((chunk['type'], chunk['tags']['topics']), ('decision', [chunk['content'][9:13]]))
+        # Forced, everything is described and stored again.
+        self.assertEqual(vs.replace_source(rows(3), 'conversation/one', 'project', batch_size=2, force=True,
+                                           describe=describe), (3, 0))
+        self.assertEqual(len(described), 3)
+
     def test_failed_replacement_keeps_old_snapshot_then_retry_finishes(self):
         old = 'original source\n' * 20
         new = 'new content\n' * 35
