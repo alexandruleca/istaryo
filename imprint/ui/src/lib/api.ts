@@ -2414,7 +2414,11 @@ export const saveDemo = (id: string, save: DemoSave, workspace?: string) =>
 // which carries the dashboard's secret, and never goes into an address or a GET.
 
 /** Whether this device can make Public links now, and why not. */
-export type ArtifactShareHost = { viewer_mode?: "external" | "embedded"; viewer_host?: string | null; host: string | null; reason: string; default_hours: number; max_hours: number };
+export type ArtifactShareHost = { viewer_mode?: "external" | "embedded"; viewer_host?: string | null; host: string | null; reason: string; default_hours: number; max_hours: number;
+  /** What a link made now says before its id: the link name and its code, or "" (ADR 0625). */
+  link_name?: string;
+  /** Whether a link made now can carry a name at all: the relay says that its viewer reads one. */
+  reads_names?: boolean };
 /** An Artifact with every link's address. */
 export type ArtifactLinks = ArtifactDetail & { links: (ArtifactLink & { url: string | null })[] };
 /** The link a share made, and the Artifact after it. */
@@ -2431,8 +2435,15 @@ export function getShareHost(workspace?: string, fresh = false) {
   return fetchAPI<ArtifactShareHost>(`/api/artifacts/links/share-host${query ? `?${query}` : ""}`);
 }
 export const shareArtifactVersion = (id: string, version: string, hours: number, workspace?: string,
-  preview?: { title: string; description: string }) =>
-  changeArtifact<ArtifactShared>(id, `/versions/${encodeURIComponent(version)}/share`, { hours, preview }, workspace);
+  preview?: { title: string; description: string }, named = true) =>
+  changeArtifact<ArtifactShared>(id, `/versions/${encodeURIComponent(version)}/share`, { hours, preview, ...(!named && { named }) }, workspace);
+
+/** The name this device puts in its Public links (ADR 0625), "" for none, and the random code beside it,
+ * "" until the first name is saved. `heard_from` names the paired device it came from. */
+export type LinkName = { name: string; code: string; set_at: number; heard_from: string };
+export const getLinkName = () => fetchAPI<LinkName>("/api/artifacts/links/name");
+export const setLinkName = (name: string) =>
+  fetchAPI<LinkName>("/api/artifacts/links/name", { method: "POST", body: JSON.stringify({ name }) });
 export const getArtifactLinkAddresses = (id: string, workspace?: string) =>
   changeArtifact<ArtifactLinks>(id, "/links", {}, workspace);
 export const revokeArtifactLink = (id: string, link: string, workspace?: string) =>

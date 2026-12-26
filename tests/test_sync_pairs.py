@@ -16,7 +16,7 @@ import httpx
 from websockets.asyncio.server import serve
 from websockets.protocol import State
 
-from imprint import cli_sync, config, satellite, sync_delta, sync_pairs, sync_ws
+from imprint import cli_sync, config, person_link_name, satellite, sync_delta, sync_pairs, sync_ws
 from imprint.artifacts import shapes
 from imprint.sync_pair_lock import owner
 from test_sync_live import Relay, EXPORT, STATS
@@ -699,6 +699,38 @@ class PairedSyncTests(unittest.TestCase):
             self.assertEqual(self.record('a')['peer']['hostname'], 'new-b')
             peer = self.record('b')['peer']
             self.assertEqual((peer['hostname'], peer['own_name']), ('The study PC', 'device-a'))
+        self.scenario(run)
+
+    def test_the_link_name_goes_only_to_a_device_it_is_shared_with(self):
+        def at(side, fn, *args):
+            token = self.side.set(side)
+            try:
+                return fn(*args)
+            finally:
+                self.side.reset(token)
+
+        async def run(endpoint, relay):
+            await self.initial(endpoint)
+            chosen = at('a', person_link_name.choose, 'ada')
+            await self.repeat()
+            self.assertEqual(at('b', person_link_name.address_part), '')
+            pair = self.record('a')['id']
+            at('a', lambda: sync_pairs.save({**sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), 'other', endpoint),
+                                             'enabled': False}))
+            at('a', sync_pairs.set_shares_link_name, pair, True)
+            # Another workspace paired with that device later, and one paired again, share it too.
+            for workspace in ('third', 'other'):
+                at('a', lambda: sync_pairs.save({**sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), workspace, endpoint),
+                                                 'enabled': False}))
+                self.assertEqual({p['shares_link_name'] for p in at('a', lambda: sync_pairs.pairs(public=True))}, {True})
+            await self.repeat(pair_id=pair)
+            self.assertEqual(at('b', person_link_name.current), {**chosen, 'heard_from': 'a' * 8})
+            self.assertEqual(at('a', person_link_name.current), chosen)
+            at('a', sync_pairs.set_shares_link_name, pair, False)
+            self.assertEqual({p['shares_link_name'] for p in at('a', lambda: sync_pairs.pairs(public=True))}, {False})
+            at('a', person_link_name.choose, 'grace')
+            await self.repeat(pair_id=pair)
+            self.assertEqual(at('b', person_link_name.current)['name'], 'ada')
         self.scenario(run)
 
     def test_a_name_given_here_stays_here_in_every_pairing_until_it_is_cleared(self):

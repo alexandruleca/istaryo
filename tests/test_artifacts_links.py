@@ -8,13 +8,14 @@ import json
 import logging
 import os
 import threading
+import time
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from imprint import artifacts, artifacts_tool, cli_artifacts, config_schema, sync_ws
+from imprint import artifacts, artifacts_tool, cli_artifacts, config_schema, person_link_name, sync_ws
 from imprint.artifacts import bundle, links, store, sync as artifact_sync
 
 from dashboard_client import dashboard_client
@@ -693,6 +694,23 @@ class ApiTests(EmbeddedLinksTestCase):
         self.assertEqual(link['ended']['reason'], 'revoked')
         self.assertEqual(ended.json()['versions'][-1]['shared'], 0)
 
+    def test_the_person_reads_and_sets_the_link_name(self):
+        anyone = TestClient(self.app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))
+        path = '/api/artifacts/links/name'
+        self.assertEqual(anyone.post(path, json={'name': 'ada'}).status_code, 403)
+        self.assertEqual(self.client.get(path).json(), {'name': '', 'code': '', 'set_at': 0, 'heard_from': ''})
+        named = self.client.post(path, json={'name': 'ada'}).json()
+        self.assertEqual((named['name'], len(named['code']), named['heard_from']), ('ada', 6, ''))
+        for body in ({}, {'name': 'Ada L'}, {'name': 'istaryo'}, []):
+            refused = self.client.post(path, json=body)
+            self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertEqual(self.client.get(path).json(), named)
+        with patch('imprint.artifacts.shapes.device_names', return_value={'b' * 8: 'Study laptop'}):
+            for device, shown in (('b' * 8, 'Study laptop'), ('c' * 8, 'another device')):
+                person_link_name.hear(device, {'name': 'grace', 'code': 'abcdef', 'set_at': time.time() + len(shown)}, shared_back=True)
+                self.assertEqual(self.client.get(path).json()['heard_from'], shown)
+        self.assertEqual(self.client.post(path, json={'name': ''}).json()['name'], '')
+
     def test_refusals_carry_their_reason(self):
         artifact, v1 = self.state['id'], self.state['latest']
         too_long = self.client.post(f'/api/artifacts/{artifact}/versions/{v1}/share', json={'hours': 169})
@@ -709,7 +727,7 @@ class ApiTests(EmbeddedLinksTestCase):
             self.assertEqual(asked.json()['host'], None)
         self.assertEqual(self.client.get('/api/artifacts/links/share-host').json(),
                          {'host': HOST, 'reason': '', 'default_hours': 24, 'max_hours': 168,
-                          'viewer_mode': 'embedded', 'viewer_host': HOST})
+                          'viewer_mode': 'embedded', 'viewer_host': HOST, 'link_name': '', 'reads_names': False})
         links.share_host.side_effect = ValueError('Unknown workspace: gone')
         self.assertEqual(self.client.get('/api/artifacts/links/share-host?workspace=gone').status_code, 400)
         self.assertEqual(self.events(kind='shared'), [])

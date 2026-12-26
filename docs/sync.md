@@ -439,6 +439,14 @@ Only the device where you give it shows it, in every workspace the two share, an
 It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
 Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 
+#### Your link name on other devices
+
+The [name in your Public links](artifacts.md#your-name-in-links) goes only to the paired devices you switch on under **Link name** on the Artifacts page.
+The switch, `shares_link_name` on the pair, is off by default and holds for every workspace you share with that device.
+While it is on, the paired snapshot carries `link_name` with the `name`, its `code` and `set_at`, and a removed name travels as an empty one.
+The other device takes it when it is newer than its own and either no name was typed there or it shares its name back.
+A satellite makes no links and is not told, and a device of an earlier release ignores it ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
+
 ### Encrypted Board notifications
 
 The device where a Question was asked, a Task entered Review for the person, or an agent or Istaryo addressed a comment to `user` sends the notification after the Board commits the change.

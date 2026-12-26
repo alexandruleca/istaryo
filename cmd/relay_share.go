@@ -161,6 +161,7 @@ type shareRelay struct {
 	viewerHosts []string
 	embedded    bool
 	pathViewer  bool   // advertise readiness for new links, independent of serving existing ones
+	namedPaths  bool   // and that the viewer there reads a link name before the id (ADR 0625)
 	host        string // as links carry it, with its port if it has one
 	name        string // without the port: what Host headers are matched against
 	// Pages on localhost and under .localhost are secure contexts over plain

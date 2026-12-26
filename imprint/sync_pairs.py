@@ -93,7 +93,7 @@ def pairs(*, public=False):
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
     return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
-             'lets_peer_dispatch': False,
+             'lets_peer_dispatch': False, 'shares_link_name': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -187,6 +187,10 @@ def save(record):
             if old['peer']['fingerprint'] == record['peer']['fingerprint'] and 'own_name' in old['peer']:
                 # Pairing again, or another workspace, keeps the name given here.
                 record = {**record, 'peer': _named(record['peer'], old['peer']['hostname'])}
+            if (old['peer']['fingerprint'] == record['peer']['fingerprint'] and old['state'] == 'active'
+                    and old.get('shares_link_name') is True):
+                # So does the switch that holds for the device, not for one pairing (ADR 0625).
+                record = {**record, 'shares_link_name': True}
             if (old['peer']['fingerprint'], old['workspace'], old['remote_workspace']) == (
                     record['peer']['fingerprint'], record['workspace'], record['remote_workspace']):
                 conn.execute('DELETE FROM pairs WHERE id = ?', (old['id'],))
@@ -310,6 +314,16 @@ def set_lets_peer_dispatch(pair_id, allowed):
     """"Let <device> control this Dispatcher" (ADR 0610): local consent, as
     :func:`set_lets_peer_answer`, and separate from it."""
     _set_grant(pair_id, 'lets_peer_dispatch', allowed)
+
+
+def set_shares_link_name(pair_id, allowed):
+    """"Share my link name with <device>" (ADR 0625): this device's choice, as
+    :func:`set_lets_peer_answer`. The name belongs to no workspace, so it
+    holds for every pairing with that device."""
+    fingerprint = get(pair_id)['peer']['fingerprint']
+    for pair in pairs(public=True):
+        if pair['peer']['fingerprint'] == fingerprint and (pair['id'] == pair_id or pair['state'] == 'active'):
+            _set_grant(pair['id'], 'shares_link_name', allowed)
 
 
 def _set_grant(pair_id, grant, allowed):
@@ -509,6 +523,10 @@ async def exchange(channel, pair, peer, *, provider):
         from .config_schema import resolve
         if resolve('sync.push')[0]:
             snapshot['web_push'] = own[1]
+    from . import person_link_name
+    shares_link_name = pair.get('shares_link_name') is True
+    if shares_link_name and pair['direction'] in ('both', 'send') and not peer_satellite:
+        snapshot['link_name'] = person_link_name.told()
     await channel.send(snapshot)
     remote_snapshot = await channel.recv(timeout=sync_delta.WAIT)
     local_digest = snapshot['digest']
@@ -530,6 +548,8 @@ async def exchange(channel, pair, peer, *, provider):
     if pair.get('peer_push') != peer_push:
         update(pair['id'], peer_push=peer_push)
         pair['peer_push'] = peer_push
+    if pair['direction'] in ('both', 'receive'):
+        person_link_name.hear(peer['fingerprint'], remote_snapshot.get('link_name'), shared_back=shares_link_name)
     # A satellite takes no memories, so nothing is left to it to tag.
     peer_tags = remote_snapshot.get('tagging') is True and 'satellite' not in pair['_extras']
     if pair.get('peer_tags') is not peer_tags:

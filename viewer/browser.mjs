@@ -216,13 +216,16 @@ try {
     const provider = child(python,['cmd/share/testdata/provider.py', providerURL]);
     const [line] = await once(createInterface({input:provider.stdout}),'line');
     const data = JSON.parse(line)['comment-page'];
-    for (const target of [address(data.id,data.key), clean(data.id,data.key)]) {
+    for (const target of [address(data.id,data.key), clean(data.id,data.key), clean('ada-4k7m2x/' + data.id,data.key)]) {
       await page.goto(target);
       const viewer = target.startsWith('https://v-') ? page :
         await waitFor(()=>page.frames().find(f=>f.url().startsWith('https://s-' + data.id + '-')));
       await viewer.click('#ic-comment');
-      await viewer.fill('#ic-name','Visitor');
-      await viewer.click('#ic-name-save');
+      // A link name leaves the link's own origin alone, so the name given at its short address still stands.
+      if (!target.includes('/ada-4k7m2x/')) {
+        await viewer.fill('#ic-name','Visitor');
+        await viewer.click('#ic-name-save');
+      }
       if (!await viewer.isVisible('#ic-text')) await viewer.click('#ic-whole');
       await viewer.fill('#ic-text','Test comment');
       await viewer.click('#ic-send');

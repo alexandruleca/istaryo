@@ -22,7 +22,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from . import artifacts, config
+from . import artifacts, config, person_link_name
 from .artifacts import changes, comments as C, deck as D, demos, files as F, links as L, origin, search, shapes, \
     thumbnails
 from .artifacts.store import get_file
@@ -491,12 +491,37 @@ async def comment_action(artifact: str, comment: str, action: str, request: Requ
 async def share_host(workspace: str = "", fresh: bool = False):
     """Whether this device can make Public links, and through which host."""
     try:
-        host, why = await run_in_threadpool(L.share_host, _workspace(workspace), fresh=fresh)
+        host, why, route, reads_names = await run_in_threadpool(L.new_route, _workspace(workspace), fresh=fresh)
     except ValueError as error:
         return _refused(error)
     mode = config.viewer_mode()
     return {'host': host, 'reason': why, 'default_hours': L.DEFAULT_HOURS, 'max_hours': L.MAX_HOURS,
-            'viewer_mode': mode, 'viewer_host': config.viewer_host() if mode == 'external' else host}
+            'viewer_mode': mode, 'viewer_host': config.viewer_host() if mode == 'external' else host,
+            # What a link made now says before its id: the person's link name and its code (ADR 0625).
+            'link_name': route.get('link_name', ''), 'reads_names': reads_names}
+
+
+def _link_name() -> dict:
+    record = person_link_name.current()
+    heard = record.pop('heard_from')
+    return {**record, 'heard_from': shapes.device_names().get(heard, 'another device') if heard else ''}
+
+
+@router.get("/links/name")
+async def link_name():
+    """The name this device puts in its Public links, and the paired device it came from, if any."""
+    return await run_in_threadpool(_link_name)
+
+
+@router.post("/links/name")
+async def choose_link_name(request: Request):
+    """Set the link name, or remove it with an empty one."""
+    try:
+        name = (await _body(request)).get('name')
+        await run_in_threadpool(person_link_name.choose, name)
+        return await run_in_threadpool(_link_name)
+    except ValueError as error:
+        return _refused(error)
 
 
 async def _linked(request: Request, workspace: str, change):
@@ -519,7 +544,7 @@ async def share(artifact: str, version: str, request: Request, workspace: str = 
     """Share one Version for ``hours`` (24 by default, 168 at most)."""
     def change(body, ws):
         created = L.create(artifact, version, body.get('hours', L.DEFAULT_HOURS), actor=USER, workspace=ws,
-                           preview=body.get('preview'))
+                           preview=body.get('preview'), named=body.get('named') is not False)
         return {'artifact': created['artifact'], 'answer': {'created': created}}
     return await _linked(request, workspace, change)
 
