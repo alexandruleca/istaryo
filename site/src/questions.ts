@@ -264,8 +264,8 @@ const echo: Page = {
     {
       id: 'dictate',
       q: 'Can I dictate a note or a chat message?',
-      a: 'Yes, in Romanian or English, with the microphone in Notes or Chat. You can pause, type and keep talking. Recognition runs on your computer, and the audio is not saved. Notes saves the text as you go; in Chat, you decide when to send. The speech model is an optional download that needs access on Hugging Face.',
-      links: [{ href: '/notes/#dictating', text: 'How dictation works' }],
+      a: 'Yes, in Romanian or English, with the microphone in Notes or Chat. You can pause, type and keep talking. Recognition runs on your computer, and the audio is not saved. Notes saves the text as you go; in Chat, you decide when to send. The speech model is an optional download that needs access on Hugging Face. In Ranyar, on a phone or tablet, you can dictate notes, questions and messages to your agents in the languages Android’s own speech recognizer knows; it may use its online service.',
+      links: [{ href: '/notes/#dictating', text: 'How dictation works' }, { href: '/android/#dictate', text: 'Dictation in Ranyar' }],
     },
     {
       id: 'can-echo-change-things',

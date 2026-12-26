@@ -163,3 +163,28 @@ export function native(page: Page, reply: (payload: NativePayload) => unknown) {
   });
   return payloads;
 }
+
+/** Ranyar's side of dictation (ADR 0628): it answers `dictate` at once with a token, and the test says what the
+ * person says. Other prompts go to `others`. */
+export function dictation(page: Page, others: (dialog: Dialog) => Promise<unknown> = dialog => dialog.accept('')) {
+  const tell = (token: string, detail: object) => page.evaluate(detail => {
+    dispatchEvent(new CustomEvent('ranyar-dictation', { detail }));
+  }, { token, ...detail });
+  const host = {
+    /** The dictations the page started, and those it asked to stop. */
+    started: [] as string[], stopped: [] as string[],
+    listening: () => tell(host.started.at(-1)!, { listening: true }),
+    say: (text: string, token = host.started.at(-1)!) => tell(token, { text }),
+    end: (error: string | null = null, token = host.started.at(-1)!) => tell(token, { ended: true, error }),
+  };
+  page.on('dialog', async dialog => {
+    if (dialog.message() === 'dictate') {
+      host.started.push(`dictation-${++tokens}`);
+      await dialog.accept(host.started.at(-1));
+    } else if (dialog.message() === 'stop-dictation') {
+      host.stopped.push(dialog.defaultValue());
+      await dialog.accept('');
+    } else await others(dialog);
+  });
+  return host;
+}

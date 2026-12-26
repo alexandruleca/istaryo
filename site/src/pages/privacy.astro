@@ -168,7 +168,8 @@ const contents = [
           <li>
             <strong>Remote models.</strong> Istaryo runs models locally by default.
             You can choose Anthropic, OpenAI, Google Gemini or your own Ollama or vLLM server separately for Chat, tagging and summaries.
-            Dictation in Notes and Chat processes audio locally in memory and discards it after transcription.
+            On your computer, dictation in Notes and Chat processes audio locally in memory and discards it after transcription.
+            In Ranyar, it uses your phone’s speech recognizer, which may send the audio to its maker’s online service.
             The words you send in Chat, typed or dictated, go to that provider as written; credentials typed there are not removed.
             Chat can also send that provider memories as stored.
             Istaryo redacts secrets it detects when saving memories; older memories may still contain secrets until you scrub them.

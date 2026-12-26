@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, NOTES, NOW, stored } from './notes-fixtures';
-import { expectPageFrame } from './satellite-fixtures';
+import { dictation, expectPageFrame } from './satellite-fixtures';
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Bucharest', hasTouch: true, viewport: { width: 1500, height: 900 } });
 
@@ -126,6 +126,25 @@ for (const viewport of [{ width: 900, height: 1500 }, { width: 412, height: 915 
   test.describe('at ' + viewport.width + ' px', () => {
     test.use({ viewport });
 
+    test('Back to the list stops Android dictation and keeps its last words', async ({ page }) => {
+      const { api } = await open(page, new NotesApi([stored({ id: 'errands', body: 'Today' })]));
+      const host = dictation(page);
+      await list(page).getByRole('button', { name: /Today/ }).tap();
+      // The cursor stays where it is as the text loads, so place it after that.
+      await expect(text(page)).toHaveValue('Today');
+      await text(page).press('End');
+      await button(page, 'Start dictation').tap();
+      await host.listening();
+      await fits(page);
+      await button(page, 'Back to the list').tap();
+      await expect(list(page)).toBeVisible();
+      await expect.poll(() => host.stopped).toEqual(host.started);
+      await host.say('buy oil');
+      await host.end();
+      await page.clock.runFor(1000);
+      await expect.poll(() => api.get('errands').body).toBe('Today buy oil');
+    });
+
     test('a tap opens the editor and Back returns to the list', async ({ page }) => {
       const { api } = await open(page);
       const row = list(page).getByRole('button', { name: /Tour of the workshop/ });
@@ -180,25 +199,87 @@ test('the clash retry keeps the other device’s text and See it opens that vers
   await expect(page.getByTestId('note-version')).toHaveText('Written on the laptop');
 });
 
-test('Android dictation inserts at the caret and saves, and a dismissed prompt explains what is needed', async ({ page }) => {
-  const { api, sent } = await open(page, new NotesApi([stored({ id: 'errands', body: 'Today please' })]));
+const footer = (page: Page) => page.getByRole('group', { name: 'This note' });
+
+test('Android dictation goes on through phrases and pauses until Stop, and the note stays usable', async ({ page }) => {
+  const { api } = await open(page, new NotesApi([stored({ id: 'errands', body: 'Today please' })]));
   await expect(text(page)).toHaveValue('Today please');
   await text(page).evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(5, 5));
-  let prompts = 0;
-  page.on('dialog', async dialog => {
-    expect(dialog.message()).toBe('listen');
-    expect(dialog.defaultValue()).toBe('');
-    if (++prompts === 1) await dialog.accept('{"text":"buy oil"}');
-    else await dialog.dismiss();
-  });
+  const host = dictation(page);
   await button(page, 'Start dictation').tap();
+  await expect(footer(page)).toContainText('Starting…');
+  await host.listening();
+  await expect(footer(page)).toContainText('Listening…');
+  await host.say('buy oil');
   await expect(text(page)).toHaveValue('Today buy oil please');
+  await host.say('and nails');
+  await expect(text(page)).toHaveValue('Today buy oil and nails please');
   await saved(page);
-  expect(api.get('errands').body).toBe('Today buy oil please');
-  expect(sent('save')).toHaveLength(1);
+  expect(api.get('errands').body).toBe('Today buy oil and nails please');
+  // The page is not held: words typed meanwhile stay, and the next phrase goes where the cursor is then.
+  await text(page).press('End');
+  await text(page).pressSequentially('. Later');
+  await page.clock.runFor(5 * 60_000);
+  await expect(footer(page)).toContainText('Listening…');
+  await host.say('call Dan');
+  await expect(text(page)).toHaveValue('Today buy oil and nails please. Later call Dan');
+  expect(host.started).toHaveLength(1);
+  expect(host.stopped).toEqual([]);
+  await expect(button(page, 'Stop dictation')).toBeEnabled();
+  await fits(page);
+  await button(page, 'Stop dictation').tap();
+  expect(host.stopped).toEqual(host.started);
+  // The words said just before Stop still come.
+  await expect(footer(page)).toContainText('Writing the last words…');
+  await expect(button(page, 'Stop dictation')).toBeDisabled();
+  await host.say('tonight');
+  await host.end();
+  await expect(button(page, 'Start dictation')).toBeEnabled();
+  await expect(footer(page).getByRole('alert')).toHaveCount(0);
+  await expect(text(page)).toHaveValue('Today buy oil and nails please. Later call Dan tonight');
+  await saved(page);
+  expect(api.get('errands').body).toBe('Today buy oil and nails please. Later call Dan tonight');
+});
+
+test('Android dictation says why it ended, and what it needs', async ({ page }) => {
+  await open(page, new NotesApi([stored({ id: 'errands', body: 'Today' })]));
+  const host = dictation(page);
+  const alert = footer(page).getByRole('alert');
   await button(page, 'Start dictation').tap();
-  await expect(page.getByRole('group', { name: 'This note' }).getByRole('alert'))
-    .toHaveText('Dictation needs Istaryo Ranyar, the Android app.');
+  await host.listening();
+  await host.end('Speech recognition needs the network on this phone.');
+  await expect(alert).toHaveText('Speech recognition needs the network on this phone.');
+  await host.say('too late');
+  await button(page, 'Start dictation').tap();
+  await expect(alert).toHaveCount(0);
+  // A phrase for a dictation that ended is not this one's.
+  await host.say('too late', host.started[0]);
+  await host.end('Stop the recording before dictating.');
+  await expect(alert).toHaveText('Stop the recording before dictating.');
+  await expect(text(page)).toHaveValue('Today');
+  expect(host.stopped).toEqual([]);
+  page.removeAllListeners('dialog');
+  page.on('dialog', dialog => dialog.dismiss());
+  await button(page, 'Start dictation').tap();
+  await expect(alert).toHaveText('Dictation needs Istaryo Ranyar, the Android app.');
+});
+
+test('leaving a note or Notes stops Android dictation, whose words never reach another note', async ({ page }) => {
+  const { api } = await open(page);
+  const host = dictation(page);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await list(page).getByRole('button', { name: /Van service/ }).tap();
+  await expect(text(page)).toHaveValue(api.get('service').body);
+  expect(host.stopped).toEqual(host.started);
+  await host.say('for the workshop', host.started[0]);
+  await expect(text(page)).toHaveValue(api.get('service').body);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await page.getByRole('complementary').getByRole('button', { name: /^Board/ }).tap();
+  await expect(text(page)).toHaveCount(0);
+  expect(host.started).toHaveLength(2);
+  expect(host.stopped).toEqual(host.started);
 });
 
 test('the hook Ranyar calls as it leaves the screen saves words typed just before it, and ends only then', async ({ page }) => {
