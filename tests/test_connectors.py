@@ -727,10 +727,10 @@ class WorkspaceTests(ConnectorCase):
     def test_deleting_a_workspace_signs_out_its_connectors_and_no_others(self):
         self.signed_in_to('', 'Here'), self.signed_in_to('research', 'There')
         store.share(self.signed_in_to('research', 'Everywhere').id, True)
-        store._put(store.Connector('away', 'Away', 'server', self.server.url, 'research', open=True))
-        environment = {**os.environ, 'PYTHONPATH': str(ROOT)}
-        said = subprocess.run([sys.executable, '-m', 'imprint.workspace_removal', 'connectors', 'research'], cwd=ROOT, env=environment, capture_output=True, text=True, timeout=60)
-        self.assertEqual((said.stdout.splitlines(), said.returncode), (['There', 'Away'], 0), said.stderr)
+        store._put(store.Connector('away', 'Služba почта', 'server', self.server.url, 'research', open=True))
+        environment = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTHONIOENCODING': 'cp1252'}  # as Windows gives a pipe
+        said = subprocess.run([sys.executable, '-m', 'imprint.workspace_removal', 'connectors', 'research'], cwd=ROOT, env=environment, capture_output=True, encoding='utf-8', timeout=60)
+        self.assertEqual((said.stdout.splitlines(), said.returncode), (['There', 'Služba почта'], 0), said.stderr)
         self.assertEqual([found.name for found in store.every()], ['Here', 'Everywhere'])
         self.assertEqual(len(self.server.asked('revoke')), 1)
         self.assertEqual(sorted(json.loads((self.data / 'connector-secrets.json').read_text())), sorted(store._sign_in_name(found) for found in store.every()))
@@ -775,18 +775,18 @@ class DashboardTests(ConnectorCase):
 
     def test_the_page_shows_the_open_workspaces_connectors_and_the_shared_ones(self):
         config.register_workspace('research')
-        for name, workspace in (('Here', ''), ('There', 'research')):
+        for name, workspace in (('Here', ''), ('Google', 'research')):
             self.client.post('/api/connectors', json={'kind': 'server', 'name': name, 'url': self.server.url, 'workspace': workspace})
         listing = self.client.get('/api/connectors').json()
         self.assertEqual((listing['workspace'], listing['workspaces'], [found['id'] for found in listing['connectors']], listing['elsewhere']),
-                         ('default', 2, ['here'], [{'name': 'There', 'workspace': 'research'}]))
-        shared = self.client.put('/api/connectors/there/shared', json={'shared': True}).json()
-        self.assertEqual(([(found['id'], found['shared']) for found in shared['connectors']], shared['elsewhere']), ([('here', False), ('there', True)], []))
-        back = self.client.put('/api/connectors/there/shared', json={'shared': False, 'workspace': 'research'}).json()
-        self.assertEqual(back['elsewhere'], [{'name': 'There', 'workspace': 'research'}])
+                         ('default', 2, ['here'], [{'name': 'Google', 'workspace': 'research'}]))
+        shared = self.client.put('/api/connectors/google/shared', json={'shared': True}).json()
+        self.assertEqual(([(found['id'], found['shared']) for found in shared['connectors']], shared['elsewhere']), ([('here', False), ('google', True)], []))
+        back = self.client.put('/api/connectors/google/shared', json={'shared': False, 'workspace': 'research'}).json()
+        self.assertEqual(back['elsewhere'], [{'name': 'Google', 'workspace': 'research'}])
         for body in ({}, {'shared': 'yes'}, {'shared': False, 'workspace': 'gone'}):
             with self.subTest(body=body):
-                self.assertEqual(self.client.put('/api/connectors/there/shared', json=body).status_code, 400)
+                self.assertEqual(self.client.put('/api/connectors/google/shared', json=body).status_code, 400)
 
     def test_only_the_persons_dashboard_may_change_anything(self):
         store.add('gmail', google=GOOGLE)
@@ -855,6 +855,32 @@ class ServerTests(ConnectorCase):
         self.assertNotIn('There', said)
         self.assertEqual(listed({'workspace': 'research', 'reason': 'root'}, 'research'), (False, '- there: There, ready'))
         self.assertTrue(listed(desktop, workspace='gone')[0])
+        # A project that nothing assigns uses the default workspace and stays in it, as
+        # does a session whose workspace was deleted or could not be settled.
+        for session, env in (({**desktop, 'project_dir': '/code/app'}, 'default'), ({}, 'default'), ({}, 'deleted')):
+            with self.subTest(session=session, env=env):
+                refused, said = listed(session, env, workspace='research')
+                self.assertTrue(refused)
+                self.assertIn(f'belongs to the workspace {env}', said)
+
+    def test_a_cursor_conversation_uses_the_connectors_of_its_own_workspace(self):
+        from imprint import server
+        from fastmcp.exceptions import ToolError
+        store._put(store.Connector('here', 'Here', 'server', self.server.url, 'default', open=True))
+
+        def listed(owner, workspace):
+            token = server._cursor_call.set(server._CursorCall('/code/app', workspace, True, False, False, owner))
+            try:
+                return server.connectors('list', workspace=workspace)
+            finally:
+                server._cursor_call.reset(token)
+        self.assertEqual(listed(None, 'default'), '- here: Here, ready')  # the only workspace there is
+        config.register_workspace('research')
+        self.assertEqual(listed('default', 'default'), '- here: Here, ready')
+        with self.assertRaisesRegex(ToolError, 'belongs to the workspace research'):
+            listed('research', 'default')
+        with self.assertRaisesRegex(ToolError, 'project has no workspace'):
+            listed(None, 'default')
 
 
 if __name__ == '__main__':

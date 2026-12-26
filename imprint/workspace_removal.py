@@ -112,6 +112,8 @@ def finish() -> None:
 
 def main() -> None:
     """``python -m imprint.workspace_removal unpair|connectors|leave <workspace>``, for ``istaryo workspace delete``."""
+    from .text_files import utf8_output
+    utf8_output()  # connector names and host names, which `istaryo` reads through a pipe
     action, workspace = sys.argv[1:]
     if action == 'unpair':
         from .sync_pairs import end_workspace

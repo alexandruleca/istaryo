@@ -237,14 +237,15 @@ func workspaceDelete(projectDir, dataDir, name string) {
 		output.Fail("workspace not found: " + name)
 	}
 
-	// Before anything goes: a sync of this workspace must not run meanwhile.
+	// The step the person may have to repeat comes first.
+	removeWorkspaceConnectors(projectDir, dataDir, name)
+
+	// Before any data goes: a sync of this workspace must not run meanwhile.
 	if platform.FileExists(filepath.Join(dataDir, "sync-pairs.sqlite3")) {
 		for _, host := range workspaceRemoval(projectDir, dataDir, "unpair", name) {
 			output.Success("no longer syncs with " + host + ", which keeps its copy and drops the pairing when both next connect")
 		}
 	}
-
-	removeWorkspaceConnectors(projectDir, dataDir, name)
 
 	coll := collectionName(name)
 

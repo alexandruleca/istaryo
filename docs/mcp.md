@@ -75,7 +75,8 @@ The [settings](configuration.md#all-settings) apply to new sessions, and [the bu
 | `connectors(action="call", connector="<id>", tool="<name>", arguments={…})` | What the service answered, marked as data from outside and cut at 60,000 characters. |
 
 A session gets the connectors of its workspace and those shared with all.
-Unlike the other tools, this one refuses a session that belongs to a workspace and passes another one as `workspace`; one that belongs to none, such as a desktop app's, may name any.
+Unlike the other tools, this one refuses a session in a project that passes another workspace than its own; one outside any project, such as a desktop app's, may name any.
+On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a conversation without an approved workspace is refused, unless this device has only one.
 A tool that its server does not mark as reading is refused.
 When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
 Dispatched runs are refused.
@@ -160,7 +161,7 @@ It preserves the Task's Handoff, claim and status; see [evidence verification an
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
 Workspace tools accept an optional `workspace` argument, with the selection rules [above](#mcp-tools).
-`connectors` accepts it only where the session has no workspace of its own ([above](#connectors)).
+`connectors` accepts another workspace than the session's own only outside a project ([above](#connectors)).
 `skills`, `skill_edit`, `use_workspace` and `remote_control` have no such argument.
 
 ### Not exposed as MCP

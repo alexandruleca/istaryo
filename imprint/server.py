@@ -278,12 +278,25 @@ def start_session(directory) -> dict:
     return _session
 
 
-def _own_workspace() -> str | None:
-    """The workspace this session was given by its folder or its client's
-    configuration; None for one that only uses the default, such as a desktop app's."""
+def _stay_in_workspace(ws: str) -> None:
+    """Refuse a connector call for a workspace this session does not work in.
+    A connector is a live account, unlike a memory: a mail that tricks an
+    agent must not lead it to another one. Only a session outside any
+    project, such as a desktop app's, may name any workspace; one whose
+    workspace could not be settled may not."""
+    import os
     if call := _cursor_call.get():
-        return call.owner
-    return _session.get('workspace') if _session.get('reason') in ('env', 'file', 'root') else None
+        own = call.owner
+        if not own and len(config.get_known_workspaces()) > 1:
+            raise ToolError('This Cursor conversation\'s project has no workspace, so it cannot use connectors. '
+                            'Ask the person to run `istaryo workspace use <name>` in the project folder')
+    elif _session.get('reason') == 'default' and not _session.get('project_dir'):
+        own = None
+    else:
+        own = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
+    if own and ws != own:
+        raise ToolError(f'This session belongs to the workspace {own}, so it uses that workspace\'s connectors and the shared ones. '
+                        'The person can share a connector with all workspaces in the dashboard, under Connectors')
 
 
 def _file_roots() -> list[str]:
@@ -769,11 +782,7 @@ def connectors(action: Literal["list", "tools", "call"], connector: str = "", to
     ws, error = _validate_ws(workspace)
     if error:
         raise ToolError(error)
-    own = _own_workspace()
-    if own and ws != own:
-        # Unlike memories, a connector is a live account: a mail that tricks an agent must not lead it to another one.
-        raise ToolError(f'This session belongs to the workspace {own}, so it uses that workspace\'s connectors and the shared ones. '
-                        'The person can share a connector with all workspaces in the dashboard, under Connectors')
+    _stay_in_workspace(ws)
     from .connectors_tool import answer
     try:
         return answer(action, connector, tool, arguments, workspace=ws)

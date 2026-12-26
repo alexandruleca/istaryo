@@ -1,6 +1,6 @@
 ---
 title: ADR 0631 — A connector belongs to one workspace until the person shares it with all
-description: Each connector is used by the agents of one workspace, or of every workspace once the person shares it; a session with a workspace of its own cannot name another one, and each Google account has its own client.
+description: Each connector is used by the agents of one workspace, or of every workspace once the person shares it; a session in a project cannot name another workspace, and each Google account has its own client.
 ---
 
 - Status: Accepted
@@ -21,8 +21,9 @@ Facts that shaped the design, checked on 2026-12-26:
 - A Google client made for personal use signs in only the Google account that created it, and its project cannot leave personal use.
   A second account therefore needs a client of its own.
 - Workspaces are created and deleted, never renamed, and a deleted name can be used again.
-- A session gets its workspace from its folder or its client's configuration.
-  One without either, such as a desktop app's, uses the default and passes `workspace` on each call.
+- A session gets its workspace from its client's configuration, its project's folder, or else the default.
+  A desktop app works in no project, uses the default and passes `workspace` on a call for another one.
+- A session in a project that nothing assigns is told the names of all workspaces, so that it can ask the person which to use.
 - Every other tool with a `workspace` argument lets a session name any workspace.
 - No release has shipped connectors yet, so no one's list has to be converted.
 
@@ -34,7 +35,9 @@ Turning it off keeps it for the workspace that is open.
 The dashboard shows the open workspace's connectors and the shared ones, and of the others the name and the workspace.
 
 **A session stays in its workspace.** The `connectors` tool takes a `workspace`, for the desktop apps.
-A session that has a workspace of its own is refused when it names another one.
+A session in a project, or with a workspace from its client's configuration, is refused when it names another one than it uses, the default included.
+So is one whose workspace could not be settled.
+On a shared Cursor host, a conversation whose project has no approved workspace cannot use connectors, unless there is only one workspace.
 A connector of another workspace is answered like one that does not exist.
 
 **Names are unique on the computer.** Two connectors never have the same name, in different workspaces either, so sharing one never makes two alike.
@@ -53,6 +56,7 @@ When one cannot be removed, the workspace stays.
 - **Every connector for all workspaces, told apart by name.** An agent working for one client could read the mailbox of another, and the names alone would decide.
 - **A choice of workspaces for each connector.** The person asked for one or all. A list of workspaces needs a dialog where one switch is enough.
 - **Letting a session name any workspace, as with memories.** A mail can carry instructions for the agent that reads it, and naming a workspace would then be all it takes to reach another account.
+- **Holding only sessions that something assigned to a workspace.** An agent in a new project that nothing assigns yet is common, knows the names of all workspaces, and could have used any of them.
 - **Names unique only within a workspace.** Sharing a second "Gmail" would then need a rename or be refused, and an agent would see the same name for two accounts.
 - **One Google client for all accounts.** Google lets a client for personal use sign in only the account that made it.
 
@@ -61,7 +65,7 @@ When one cannot be removed, the workspace stays.
 - Two mailboxes can be read side by side in one workspace, or kept apart in two.
 - With one workspace nothing changes for the person: there is no switch, and every agent has every connector.
 - An agent in a project of another workspace says that there are no connectors until the person shares one or adds it there.
-- A desktop app without a workspace of its own can name any workspace, so its sessions reach every connector on the computer.
+- A session outside any project can name any workspace, so a desktop app, or an agent opened in an ordinary folder, reaches every connector on the computer.
 - The person makes a client for each Google account, which takes a few minutes each.
 - Wiping a workspace keeps its connectors, as it keeps the workspace itself. Wiping everything keeps those of `default` and the shared ones, as it keeps model connections.
 
@@ -73,7 +77,7 @@ When one cannot be removed, the workspace stays.
 
 ## Validation
 
-- `tests/test_connectors.py` covers the listing, tools and calls of two workspaces and of a shared connector, a session that names another workspace, taken names, two Google accounts, changing and dropping a client, and removing a workspace's connectors through its command.
+- `tests/test_connectors.py` covers the listing, tools and calls of two workspaces and of a shared connector, sessions that name another workspace with and without a project, an approved workspace or a known one, taken names, two Google accounts, changing and dropping a client, and removing a workspace's connectors through its command.
 - `cmd/workspace_test.go` checks that `istaryo workspace delete` and `istaryo wipe --all` sign connectors out before any data goes, and delete nothing when one stays.
 - `imprint/ui/tests/connectors.spec.ts` covers sharing, the names suggested, and choosing or adding a Google account.
 - Not verified: two real Google accounts.

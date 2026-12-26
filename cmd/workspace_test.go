@@ -117,7 +117,7 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 		fails                         bool
 		wipe                          string
 	}{
-		{"with a connector", "kept", "connectors work,delete memories", "removed the connector Work mail", []string{"default"}, false, ""},
+		{"with a connector", "kept", "connectors work,unpair work,delete memories", "removed the connector Work mail", []string{"default"}, false, ""},
 		{"when one stays", "refused", "connectors work", "The keychain is locked", []string{"default", "work"}, true, ""},
 		{"without connectors", "", "delete memories", "workspace 'work' deleted", []string{"default"}, false, ""},
 		{"wiping everything", "kept", "connectors work,stop Qdrant", "removed the connector Work mail", []string{"default"}, false, "1"},
@@ -131,6 +131,7 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 			}
 			if c.connectors != "" {
 				writeCleanupFixture(t, filepath.Join(data, "connectors.json"), "{}")
+				writeCleanupFixture(t, filepath.Join(data, "sync-pairs.sqlite3"), "")
 			}
 			child := exec.Command(self, "-test.run=^TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes$")
 			child.Env = append(os.Environ(), "IMPRINT_TEST_WORKSPACE_DELETE="+data, "IMPRINT_FAKE_CONNECTORS="+c.connectors, "IMPRINT_TEST_WIPE="+c.wipe, "NO_COLOR=1")

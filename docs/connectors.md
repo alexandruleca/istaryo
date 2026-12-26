@@ -85,8 +85,9 @@ Those whose names sound like changing things start unticked, because agents only
 
 Ask an agent about something kept there, such as "what is on my calendar tomorrow?".
 Agents use one tool, [`connectors`](mcp.md#connectors), to see which connectors there are, which reading tools each has, and to call them.
-An agent sees the connectors of the workspace its project belongs to and the shared ones, and cannot name another workspace.
-A desktop app that belongs to no workspace, such as Claude Desktop, uses the default one, or the workspace you ask it to use.
+An agent that works in a project sees the connectors of the workspace its project uses and the shared ones, and cannot name another workspace.
+In Cursor, a project without a workspace cannot use connectors once you have several: [assign it one](workspaces.md#assign-a-project).
+An app that works in no project, such as Claude Desktop, uses the default workspace, or the one you ask it to use.
 [Dispatched sessions](dispatcher/sessions.md), which run without you, cannot use connectors.
 
 A tool counts as reading when its server marks it so (`readOnlyHint`).

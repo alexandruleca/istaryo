@@ -37,18 +37,18 @@ async def add(request: Request):
         fields.get("kind"), fields.get("name"), fields.get("url"), fields.get("workspace"), fields.get("google")).id))
 
 
-@router.put("/google/{client_id}")
-async def google(client_id: str, request: Request):
+@router.put("/{id}/shared")
+async def share(id: str, request: Request):  # before the next route, for a connector named Google
     def change(fields: dict) -> dict:
-        store.change_google_client(client_id, fields.get("client_id"), fields.get("client_secret"))
+        store.share(id, fields.get("shared"), fields.get("workspace"))
         return _listed()
     return await _answer(request, change)
 
 
-@router.put("/{id}/shared")
-async def share(id: str, request: Request):
+@router.put("/google/{client_id}")
+async def google(client_id: str, request: Request):
     def change(fields: dict) -> dict:
-        store.share(id, fields.get("shared"), fields.get("workspace"))
+        store.change_google_client(client_id, fields.get("client_id"), fields.get("client_secret"))
         return _listed()
     return await _answer(request, change)
 
