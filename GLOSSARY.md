@@ -225,6 +225,11 @@ _Avoid_: board (the Board holds Tasks; a canvas's board is only its layout), whi
 An address anyone can open, for a limited time, that shows one Version of an Artifact outside the person's devices.
 _Avoid_: share link, share code, permalink
 
+**Link name**:
+The name the person chooses for the addresses of their Public links, followed by six random characters.
+It is public and proves nothing about who made a link.
+_Avoid_: username, handle, account name (Istaryo has no accounts)
+
 **Link preview**:
 The public title and short description the person chooses to show in chats when sharing a Public link.
 Turning it off leaves a generic Istaryo card.

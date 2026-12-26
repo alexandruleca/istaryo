@@ -291,7 +291,7 @@ many and a progress bar. Any process's worker keeps this on the pairing record,
 so the dashboard shows it whether the dashboard or `istaryo sync watch` runs the
 sync. The Devices and sync page has a tab each for paired devices, live sync and snapshots;
 the address keeps the open one (`/sync/#live`). Each device's actions
-menu (**⋯**) holds **Pause automatic sync**, which stops workspace transfers
+menu (**⋯**) holds **Rename…** ([its name](#names-of-paired-devices)), **Pause automatic sync**, which stops workspace transfers
 from either side, **Resume automatic sync**, which needs no new code, **Stop
 syncing this workspace…**, **Forget on both devices…** and **Remove from this
 device…**. CLI equivalents:
@@ -300,6 +300,7 @@ device…**. CLI equivalents:
 istaryo sync peers
 istaryo sync disable <pair-id>
 istaryo sync enable <pair-id>
+istaryo sync rename <pair-id> <name>  # on this device only; without a name, back to its own
 istaryo sync end <pair-id>     # this workspace only; asks for confirmation
 istaryo sync end <pair-id> --here  # the same, without waiting for the other device
 istaryo sync forget <pair-id>  # the device, with all its workspaces; asks for confirmation
@@ -427,6 +428,25 @@ says so. The dashboard's paired devices list what the last sync deleted. The
 digest check scans local exported records, and imports can cause one extra
 deduplicating pass. See [ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md).
 
+#### Names of paired devices
+
+A paired device shows under the name it has in its own settings.
+When you change that name, its paired devices show the new one after their next exchange or live connection, with no need to pair again.
+On a computer it is the host name, or `IMPRINT_DEVICE_NAME` when that is set.
+
+**Rename…** gives a paired device a name of your own, up to 64 characters.
+Only the device where you give it shows it, in every workspace the two share, and nothing syncs it.
+It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
+Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
+
+#### Your link name on other devices
+
+The [name in your Public links](artifacts.md#your-name-in-links) goes only to the paired devices you switch on under **Link name** on the Artifacts page.
+The switch, `shares_link_name` on the pair, is off by default and holds for every workspace you share with that device.
+While it is on, the paired snapshot carries `link_name` with the `name`, its `code` and `set_at`, and a removed name travels as an empty one.
+The other device takes it when it is newer than its own and either no name was typed there or it shares its name back.
+A satellite makes no links and is not told, and a device of an earlier release ignores it ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
+
 ### Encrypted Board notifications
 
 The device where a Question was asked, a Task entered Review for the person, or an agent or Istaryo addressed a comment to `user` sends the notification after the Board commits the change.
@@ -505,11 +525,16 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
+- **Own words.** A phone adds `confirmed: {"pin_age": seconds}` to a `message` or `prompt` sent while Ranyar's PIN counts ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+  The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.
+  Right before it the phone asks for a mark, op `mark`, which answers `{mark}`, and sends it in `confirmed` as `mark`.
+  With both switches on, a confirmation whose mark is missing, used, or older than the phone waits for its answer has the whole message refused, so a relay cannot let one out later.
+  `words` in the hello's and each pairs frame's `pairs` lists the sending pairs with both on, and is missing from an earlier release.
 - **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   A device that takes them says `attachments: true` in its hello.
   To one that does not, this device sends nothing of the message and says to update that device.
   A browser controller sends none.
-- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+- **The ops.** A device answers `watch`, `live`, `trail`, `claim` and `mark`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The device refuses `extend` with any other value or with `on: false`.

@@ -80,7 +80,7 @@ def listing(data_dir, *, before: float | None = None, limit: int = PAGE) -> list
         return []
     limit = max(1, min(MAX_PAGE, limit))
     with closing(_open(data_dir, 10)) as conn:
-        rows = conn.execute('SELECT * FROM decisions WHERE ? IS NULL OR at < ? ORDER BY at DESC, id LIMIT ?',
+        rows = conn.execute('SELECT * FROM decisions WHERE ? IS NULL OR at < ? ORDER BY at DESC, rowid DESC LIMIT ?',
                             (before, before, limit)).fetchall()
     return [{**dict(row), **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
 

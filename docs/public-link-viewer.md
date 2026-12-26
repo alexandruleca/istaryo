@@ -24,6 +24,9 @@ The official service [enabled short links](#enable-short-links) on 2026-12-24.
 With an updated client, a new link through the official viewer and relay looks like `https://quentistaryo.com/<id>#<key>` ([ADR 0611](adr/0611-public-links-open-at-a-path-on-the-share-domain.md)).
 The sharing device builds the address, so v1.4.0 still creates the earlier format.
 Copy the whole link, including the part after `#`.
+With a [link name](artifacts.md#your-name-in-links) set and a relay that announces named links, it is `https://quentistaryo.com/<name>-<code>/<id>#<key>` ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
+The gateway checks the form of that part and reads only the id: the name proves nothing about who made the link, and the link opens under any well-formed name.
+It answers a malformed name, or one that contains "istaryo", as it does any other malformed path.
 The browser omits the [fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment) from requests.
 Anyone who gets the whole link, including a chat service, can read and retain the Version.
 
@@ -63,7 +66,7 @@ No server fetches the locator.
 
 ## Compatibility and transport
 
-The client pins the paired secure relay and locally chosen viewer in a `shared_external` event with `link_format: 2` or a `shared_path` event with `link_format: 3`.
+The client pins the paired secure relay and locally chosen viewer in a `shared_external` event with `link_format: 2`, a `shared_path` event with `link_format: 3` or a `shared_named` event with `link_format: 4` and its `link_name`.
 Legacy readers preserve unknown events without generating an address.
 Update all serving devices before issuance so they also retain the Version and understand visitor Comments.
 Legacy `shared` events keep their original URLs.
@@ -240,6 +243,17 @@ To stop new issuance, remove the relay flag first.
 Devices may cache health for ten minutes.
 Keep the trusted apex, wildcard and API routes serving issued links, even during rollback.
 Use a compatible trusted release and never return the apex to a relay while links can still be opened.
+
+### Names in links
+
+A viewer released before [ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md) refuses the path of a named link, so the relay announces it last.
+
+1. Build and deploy the viewer release that reads names, with the earlier manifests retained, as in [Enable short links](#enable-short-links).
+2. Open a synthetic link at `/ada-4k7m2x/<id>` on the live gateway, and check that `/ada/<id>` and `/istaryo-4k7m2x/<id>` get the page for a malformed address.
+3. Add `--public-links-named-paths` beside `--public-links-path-viewer` on every relay instance, and check `public_links_named_paths: true` in its health response.
+
+Remove that flag to stop new named links.
+The ones already made need a gateway that reads names until they end, seven days at most, so do not roll the viewer back past that release before then.
 
 ### Storage traffic
 

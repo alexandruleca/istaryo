@@ -338,20 +338,28 @@ class DispatcherTests(unittest.TestCase):
         self.pair('phone-other', peer={'fingerprint': 'device-phone', 'hostname': 'phone', 'user': 'u', 'os': 'linux'},
                   workspace='other')
         self.pair('laptop')
-        live_link._remember_satellite('device-phone', True)
+        live_link._remember_device('device-phone', True)
         self.assertEqual({p['id']: p.get('peer_satellite') for p in sync_pairs.pairs()},
                          {'phone': True, 'phone-other': True, 'laptop': None})
         self.assertEqual(claimcheck.peers('default'), [sync_pairs.get('laptop')])
         with patch.object(sync_pairs, 'update', side_effect=sqlite3.OperationalError('database is locked')):
-            live_link._remember_satellite('device-laptop', True)  # the link carries on; the next hello writes it
+            live_link._remember_device('device-laptop', True)  # the link carries on; the next hello writes it
 
-    def test_a_hello_keeps_an_approved_name_and_a_non_android_localhost(self):
-        phone = {'fingerprint': 'device-phone', 'hostname': 'Kitchen tablet', 'os': 'android'}
-        laptop = {'fingerprint': 'device-laptop', 'hostname': 'localhost', 'os': 'linux'}
-        for peer in (phone, laptop):
-            self.pair(peer['fingerprint'], peer=peer)
-            live_link._remember_satellite(peer['fingerprint'], True, 'Another name')
-            self.assertEqual(sync_pairs.get(peer['fingerprint'])['peer'], peer)
+    def test_a_hello_brings_a_new_name_but_not_a_blank_one_or_localhost(self):
+        phone = {'fingerprint': 'device-phone', 'hostname': 'Example Tab 5', 'os': 'android'}
+        self.pair('phone', peer=phone)
+        self.assertEqual(live_link._remember_device('device-phone', True, 'Kitchen tablet'), 'Kitchen tablet')
+        self.assertEqual(sync_pairs.get('phone')['peer'], {**phone, 'hostname': 'Kitchen tablet'})
+        for said in ('', '  ', 'localhost', None, 7):
+            with self.subTest(said=said):
+                self.assertEqual(live_link._remember_device('device-phone', True, said), '')
+                self.assertEqual(sync_pairs.get('phone')['peer']['hostname'], 'Kitchen tablet')
+
+    def test_a_reason_the_board_may_carry_names_the_device_as_it_names_itself(self):
+        self.pair('laptop', last_error='it is offline', last_seen=time.time())
+        own = sync_pairs.get('laptop')['peer']['hostname']
+        sync_pairs.rename('laptop', 'The slow one')
+        self.assertIn(f'Board delivery to {own} keeps failing', claimcheck.hold_reason('default'))
 
     def test_a_satellite_refuses_a_claim_and_hellos_that_it_takes_none(self):
         link = SimpleNamespace(theirs={'sends': {'laptop'}, 'receives': {'laptop'}})

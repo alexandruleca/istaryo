@@ -295,6 +295,7 @@ Each table holds at most 4096 entries in memory, and excess requests get 429.
 A relay can also serve [Public links](artifacts.md#public-links), which show one Artifact Version to people without Istaryo ([ADR 0412](adr/0412-public-links-pass-through-a-relay-that-keeps-nothing.md)).
 It forwards encrypted bundles without storing them.
 For [short links](public-link-viewer.md#enable-short-links), it can also hold optional public preview text in memory on a device’s connection.
+`--public-links-named-paths` announces that the official viewer also reads [names in links](public-link-viewer.md#names-in-links).
 
 For [external viewing](public-link-viewer.md) use the ordinary relay container behind your HTTPS proxy.
 Keep the public Host and forward WebSocket upgrades.

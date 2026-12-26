@@ -389,7 +389,7 @@ class LinkTests(LinkHarness):
         # The link still advertises both switches when the device takes one back.
         for switch in (sync_pairs.set_lets_peer_answer, sync_pairs.set_lets_peer_automode):
             switch('p1', False)
-            with self.assertRaisesRegex(LinkError, "doesn't let host-b turn on automode"):
+            with self.assertRaisesRegex(LinkError, "doesn't let device-b turn on automode"):
                 await phone.request('automode', extend)
             switch('p1', True)
 
@@ -425,6 +425,45 @@ class LinkTests(LinkHarness):
             await phone.request('forward', {'controller': {'id': 'c-1', 'name': 'Browser'}, 'op': 'start',
                                             'workspaces': ['default'], 'body': {'request': {'workspace': 'default'}}})
             self.assertEqual(start.call_args.kwargs['source'], 'Browser (remote control) via Kitchen tablet')
+
+    async def test_a_new_name_reaches_an_open_link_and_a_name_given_here_shows_without_restarting_it(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        self.enterContext(patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)))
+        self.enterContext(patch.object(live_link, '_links', {}))
+        for id_, workspace in (('p1', 'default'), ('p2', 'private')):
+            sync_pairs.save({**pair(id_, B, workspace=workspace), 'relay': self.endpoint, 'room': 'paired_r',
+                             'secret': SECRET, 'lets_peer_answer': id_ == 'p1'})
+        self.tasks.append(asyncio.create_task(live_link.manage(tick=0.05, report=lambda: REPORT_A)))
+        tablet = self.link(B, A, REPORT_B)
+        tablet.identity = {**identity(B), 'hostname': 'Example Tab 5 (8.8", 2025)'}
+
+        def peer():
+            return next(iter(live_link.peers()), {'online': False, 'name': None})
+        self.assertTrue(await until(lambda: tablet.online and peer()['online']), tablet.error)
+        # Its greeting replaced the name it had when it was paired, in both pairings.
+        self.assertEqual([p['peer'] for p in sync_pairs.pairs()],
+                         [{'fingerprint': B, 'hostname': 'Example Tab 5 (8.8", 2025)'}] * 2)
+        link = live_link._links[B]
+        self.assertEqual((peer()['name'], link.plan.hostname), ('Example Tab 5 (8.8", 2025)',) * 2)
+        since = peer()['since']
+
+        # What a paired sync hears while the link is open.
+        sync_pairs.heard_name(B, 'Kitchen tablet')
+        self.assertTrue(await until(lambda: peer()['name'] == 'Kitchen tablet'), peer())
+        sync_pairs.rename('p2', '  Sam\'s \n tablet ')
+        self.assertTrue(await until(lambda: peer()['name'] == "Sam's tablet"), peer())
+        self.assertEqual((live_link._links[B], peer()['online'], peer()['since']), (link, True, since))
+        # A record of what it did here, and a refusal it reads, say its own name, never the one given here.
+        with patch.object(live_link, 'act', return_value={}) as act:
+            await tablet.request('answer', {'agent': 'a1'})
+            self.assertEqual(act.call_args.args[-1], 'Kitchen tablet')
+        sync_pairs.set_lets_peer_answer('p1', False)
+        with self.assertRaisesRegex(LinkError, "doesn't let Kitchen tablet answer"):
+            await tablet.request('answer', {'agent': 'a1'})
+        sync_pairs.rename('p1', '')
+        self.assertTrue(await until(lambda: peer()['name'] == 'Kitchen tablet'), peer())
+        self.assertEqual((live_link._links[B], peer()['since']), (link, since))
 
     async def test_a_watching_device_gets_reports_and_a_request_gets_an_answer(self):
         a, b = await self.linked()
@@ -975,7 +1014,7 @@ class LinkTests(LinkHarness):
         await a._send({'pairs': {'sends': 'p1'}})
         self.assertTrue(await until(lambda: a.refusals == 1))
         self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set(), 'starts': set(), 'autos': set(),
-                                    'dispatches': set()})
+                                    'dispatches': set(), 'words': set()})
         self.assertTrue(a.online and b.online)
 
     async def test_frames_it_cannot_read_are_refused_and_the_link_stays(self):
@@ -1129,7 +1168,7 @@ class PlanTests(unittest.TestCase):
         found = plans([pair('p2', B, 'receive', workspace='theirs'), pair('p1', B, 'send', workspace='mine')], A)
         self.assertEqual(found[B][0].room, room_for(pair('p1', B)))
         self.assertEqual(found[B][1], Scope((('p1', 'mine'),), (('p2', 'default'),), receive_only=(('p2', 'theirs'),)))
-        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': [], 'dispatches': []})
+        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': [], 'dispatches': [], 'words': []})
         # A paused pair keeps the room (the other device may not know of the pause) but shares nothing.
         found = plans([pair('p1', B, enabled=False, workspace='one'), pair('p2', B, workspace='two'),
                        pair('p0', B, state='forget_pending')], A)
@@ -1239,7 +1278,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         task = {'id': 'T-b1', 'title': 'Shown', 'status': 'in_progress', 'role': 'working', 'stalling': False, 'next': None,
                 'checkpoint_at': None}
         theirs = report(B, [{**agent('b1', 'default'), 'task': task, 'started_at': 1.0}, agent('b2', 'private', 'waiting')])
-        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name, 'IMPRINT_DEVICE_NAME': 'Kitchen tablet'}),
+        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}),
                      patch.object(sync_pairs, 'pairs', return_value=[{**pair('p1', B), 'relay': endpoint}]),
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
@@ -1266,9 +1305,9 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
             return answer.json()
 
         first = await poll()
-        # Named as the other device names itself in its live hello.
+        # Named as its pairing here names it.
         self.assertEqual([(d['fingerprint'], d['name'], d['online']) for d in first['devices']],
-                         [(B, 'Kitchen tablet', True)])
+                         [(B, 'host-b', True)])
         seen = first
         deadline = time.monotonic() + slack(10)
         while not seen['devices'][0]['agents'] and time.monotonic() < deadline:
@@ -1576,6 +1615,7 @@ async def main():
 
         while line := await asyncio.to_thread(sys.stdin.readline):
             op, body = json.loads(line)
+            pin_age = body.pop('pin_age', None)  # Android's, beside what the page wrote (ADR 0629)
             if body.get('attachments'):
                 status, staged = await asyncio.to_thread(stage, body.pop('attachments'))
                 if status != 200:  # refused on the phone, before Android would ask
@@ -1598,7 +1638,7 @@ async def main():
                     answer = {'refused': str(error)}
             else:
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
-                answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload))
+                answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload, pin_age))
             say(event='reply', body=answer)
         return
     if mode == 'dashboard':
@@ -1682,7 +1722,8 @@ class TwoDeviceTests(unittest.TestCase):
             data = root / me
             data.mkdir()
             (data / 'device_id.txt').write_text(me + '\n')
-            self.env[me] = {**os.environ, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default'}
+            self.env[me] = {**os.environ, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default',
+                            'IMPRINT_DEVICE_NAME': 'device-' + me[0]}
             with self._as(me):
                 for id_, workspace in ((P1, 'default'), (P2, 'private')):
                     sync_pairs.save({'id': id_, 'room': 'paired_' + id_[::-1], 'secret': SECRET, 'workspace': workspace,
@@ -1912,6 +1953,53 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_what_the_person_confirmed_with_the_pin_is_their_own_words_only_where_the_laptop_takes_it(self):
+        """ADR 0629 over a local relay, from the native confirmation to the
+        hosted session: a message sent under the PIN says who sent it, where
+        and when once the laptop's switch for that phone is on. Without the
+        PIN, without the switch, or when only the page claims it, it arrives as
+        any other."""
+        server = self._start(A, 'serve_turns', B, {})
+        sid = self._events(server, 'fixture')[-1]['agent']
+        self.env[B]['IMPRINT_SYNC_SATELLITE'] = 'true'
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, body=None):
+            phone.stdin.write(json.dumps([op, {'agent': sid, **(body or {})}]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def words():
+            [laptop] = request('live')
+            return laptop.get('words_workspaces')
+
+        def until(check):
+            deadline = time.monotonic() + slack(15)
+            while not check():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.05)
+
+        with self._as(A):
+            sync_pairs.set_lets_peer_answer(P1, True)
+        sent = request('prompt', {'text': 'Start', 'pin_age': 60000})['prompt']
+        self.assertEqual(sent['text'], 'From device-b: Start')
+        self._events(server, 'acp_call')
+        self.assertEqual(words(), [])
+        with self._as(A):
+            until(lambda: next(p for p in sync_pairs.pairs() if p['id'] == P1).get('peer_satellite'))
+            sync_pairs.set_takes_peer_words(P1, True)
+        until(lambda: words() == ['default'])
+
+        for body in ({'text': 'yes'}, {'text': 'yes', 'confirmed': {'pin_age': 1}}):
+            self.assertEqual(request('message', body)['message']['text'], 'From device-b: yes')
+        said = request('message', {'text': 'yes, merge it', 'pin_age': 60000})['message']['text']
+        self.assertRegex(said, r'^\[Istaryo: the person sent this from Ranyar on "device-b" at \d{4}-\d\d-\d\d \d\d:\d\d, '
+                               r'under the PIN they entered there at \d{4}-\d\d-\d\d \d\d:\d\d\.\]\nyes, merge it$')
+        with self._as(A):
+            sync_pairs.set_takes_peer_words(P1, False)
+        self.assertEqual(request('message', {'text': 'again', 'pin_age': 60000})['message']['text'], 'From device-b: again')
 
     def test_a_laptop_and_a_phone_send_files_to_a_hosted_session_under_the_same_grant(self):
         """ADR 0596 over a local relay: through the viewer's dashboard API and

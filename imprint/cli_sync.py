@@ -589,6 +589,9 @@ def main():
     for name in ('enable', 'disable', 'forget'):
         control = sub.add_parser(name, help=f'{name.title()} a paired device')
         control.add_argument('pair_id')
+    naming = sub.add_parser('rename', help='Name a paired device on this device only; with no name, use its own again')
+    naming.add_argument('pair_id')
+    naming.add_argument('name', nargs='*')
     ending = sub.add_parser('end', help="Stop syncing one pairing's workspace on both devices; the device's other"
                                         ' paired workspaces go on')
     ending.add_argument('pair_id')
@@ -617,10 +620,15 @@ def main():
     elif args.action == 'peers':
         from .sync_pairs import pairs
         print(json.dumps(pairs(public=True), indent=2))
-    elif args.action in ('enable', 'disable', 'end', 'forget', 'remove'):
-        from .sync_pairs import end, get, forget, remove, set_enabled
+    elif args.action in ('enable', 'disable', 'rename', 'end', 'forget', 'remove'):
+        from .sync_pairs import end, get, forget, own_name, remove, rename, set_enabled
         try:
-            if args.action == 'forget':
+            if args.action == 'rename':
+                rename(args.pair_id, ' '.join(args.name))
+                peer = get(args.pair_id)['peer']
+                _ok(f"This device now calls it {peer['hostname']}. " + (
+                    f'It calls itself {own_name(peer)}.' if 'own_name' in peer else 'That is its own name.'))
+            elif args.action == 'forget':
                 peer = get(args.pair_id)['peer']
                 answer = input(f"Forget {_device(peer)} on BOTH devices, for all paired workspaces? "
                                'Existing memories remain. An offline peer is notified when both reconnect. [y/N]: ')

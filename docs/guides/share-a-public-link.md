@@ -20,10 +20,15 @@ So you need at least one [paired device](pair-a-device.md) first, and one of you
 4. Under **Expires after**, choose from 1 hour to 7 days.
 5. **Publish a link preview** shows a title and a short description in chats.
    The relay and chat apps can read these details, so edit them or clear the box for a generic card.
-6. Press **Create the link**, then **Copy**, and send it.
+6. **Put my link name in the address** is there once you have a link name; clear it to leave the name out.
+7. Press **Create the link**, then **Copy**, and send it.
    Include everything after the # sign so the other person’s browser can open the page.
 
 Anyone who has the link can open it, so send it only to people who may see the page.
+
+To have your links carry a name, press **Link name** at the top of the Artifacts page and type one.
+It shows how your links will look, with six random characters after the name, since someone else may pick the same one.
+Everyone who gets a link can read it.
 
 To end it early, press **Share**, then **Public links**, then **Revoke** beside the link.
 This computer stops answering at once.

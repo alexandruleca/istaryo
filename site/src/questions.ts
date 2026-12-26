@@ -132,7 +132,7 @@ const agents: Page = {
     {
       id: 'answer-from-my-phone',
       q: 'Can I answer my agents from my phone?',
-      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
+      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. With a switch on the laptop, off by default, what you send there under Ranyar\'s PIN counts as your own words, an approval too. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
       links: [{ href: '/ranyar/', text: 'Ranyar for Android' }, { href: '/dashboard/#devices-and-sync', text: 'Remote control in a browser' }],
     },
   ] }],
@@ -264,8 +264,8 @@ const echo: Page = {
     {
       id: 'dictate',
       q: 'Can I dictate a note or a chat message?',
-      a: 'Yes, in Romanian or English, with the microphone in Notes or Chat. You can pause, type and keep talking. Recognition runs on your computer, and the audio is not saved. Notes saves the text as you go; in Chat, you decide when to send. The speech model is an optional download that needs access on Hugging Face.',
-      links: [{ href: '/notes/#dictating', text: 'How dictation works' }],
+      a: 'Yes, in Romanian or English, with the microphone in Notes or Chat. You can pause, type and keep talking. Recognition runs on your computer, and the audio is not saved. Notes saves the text as you go; in Chat, you decide when to send. The speech model is an optional download that needs access on Hugging Face. In Ranyar, on a phone or tablet, you can dictate notes, questions and messages to your agents in the languages Android’s own speech recognizer knows; it may use its online service.',
+      links: [{ href: '/notes/#dictating', text: 'How dictation works' }, { href: '/android/#dictate', text: 'Dictation in Ranyar' }],
     },
     {
       id: 'can-echo-change-things',

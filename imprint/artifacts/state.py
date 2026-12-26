@@ -154,7 +154,8 @@ def _link_event(links: dict[str, dict], event: dict, at: float) -> None:
                                    'expires_at': data['expires_at'], 'created_at': at, 'created_by': _who(event),
                                    'ended': None, 'views': {}}
             if kind != 'shared':
-                links[data['link']].update({k: data[k] for k in ('link_format', 'viewer_host', 'relay_origin')})
+                links[data['link']].update({k: data[k] for k in ('link_format', 'viewer_host', 'relay_origin', 'link_name')
+                                            if k in data})
         return
     link = links.get(data['link'])
     if link is None:

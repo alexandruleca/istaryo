@@ -21,6 +21,7 @@ from imprint import cli_sync, config, permission_prompts, sync_delta, sync_pairs
 from imprint.tasks import push
 from dashboard_client import person_headers
 from test_sync_bundle import FakeClient
+from wall_clock import next_tick
 
 # RFC 8291 section 5 and Appendix A, https://www.rfc-editor.org/rfc/rfc8291#appendix-A
 KEYS = {'auth': 'BTBZMqHH6r4Tts7J_aSIgg',
@@ -254,6 +255,7 @@ class BoardTests(PushCase):
         tasks.unblock(self.task)
         tasks.move(self.task, 'review', actor=AGENT)
         push._pending.join()
+        next_tick()
         tasks.move(self.task, 'review', position=1)
         tasks.comment(self.task, 'Secret comment text @user', actor=AGENT)
         push._pending.join()

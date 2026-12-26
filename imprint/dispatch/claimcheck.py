@@ -86,9 +86,16 @@ def peers(workspace: str, now: float | None = None) -> list[dict]:
             and there(pair)]
 
 
+def _name(pair: dict) -> str:
+    """What ``pair``'s device calls itself: a run that ends for one of these
+    reasons says so on the Task, which every paired device reads (ADR 0624)."""
+    from .. import sync_pairs
+    return sync_pairs.own_name(pair['peer']) or pair['id']
+
+
 def _blocked(pair: dict) -> str | None:
     """What stops Board delivery to ``pair``'s device whatever carries it."""
-    name = pair['peer'].get('hostname') or pair['id']
+    name = _name(pair)
     if pair['direction'] == 'receive':
         return f'Board delivery to {name} is unavailable on a receive-only pairing'
     if pair.get('peer_paused'):
@@ -99,7 +106,7 @@ def _blocked(pair: dict) -> str | None:
 def _peer_hold(pair: dict) -> str | None:
     if reason := _blocked(pair):
         return reason
-    name = pair['peer'].get('hostname') or pair['id']
+    name = _name(pair)
     # A recent peer whose last exchange failed keeps last_error until a later
     # attempt succeeds. Holding before claim stops claim/release churn while
     # last_seen stays fresh from the handshake (ADR 0352 / T-dam8y).
@@ -261,7 +268,7 @@ def _carry(task: str, workspace: str, pair: dict, on_wait=None) -> bool:
         return True
     except (live_link.LinkError, LookupError, ValueError, TypeError, OSError, RuntimeError,
             sqlite3.Error) as error:  # nothing sent, answered or stored: the sync carries it instead
-        name = pair['peer'].get('hostname') or pair['id']
+        name = _name(pair)
         print(f'[imprint] dispatcher could not take the claim on {task} to {name} over the live link: {error}',
               file=sys.stderr, flush=True)
         return False
@@ -358,7 +365,7 @@ def _moving(pair: dict, claimed_at: float, now: float) -> bool:
 def _timeout(pairs: list[dict]) -> str:
     reasons, silent = [], []
     for pair in pairs:
-        name = pair['peer'].get('hostname') or pair['id']
+        name = _name(pair)
         if activity := pair.get('activity'):
             began = time.strftime('%H:%M', time.localtime(activity['since']))
             moved = time.strftime('%H:%M', time.localtime(activity['at']))
@@ -391,7 +398,7 @@ def exchange(workspace: str, claimed_at: float, *, task: str, on_wait=None, wait
         for pair in pending:
             if reason := _peer_hold(pair):
                 return reason
-            name = pair['peer'].get('hostname') or pair['id']
+            name = _name(pair)
             if float(pair.get('last_exchange_began') or 0) >= claimed_at:
                 return f'sync with {name} ended without confirming Board delivery'
         tick = time.monotonic()

@@ -13,6 +13,7 @@ from imprint.tasks.actors import SYSTEM
 from imprint.dispatch import dispatched, git, guards, loop, status, store, worktrees
 
 from test_dispatch_loop import LoopCase
+from wall_clock import next_tick
 
 
 def _ended(task, outcome, *, started=None, workspace='default', pid=4242):
@@ -257,6 +258,7 @@ class OutsideTheTaskTests(LoopCase):
 def _from_another_device(task: str, tag: dict, *, actor: str = 'system') -> None:
     """A note at the end of a run on another paired device, arriving by sync."""
     created = next(e for e in tasks.history(task) if e['kind'] == 'created')
+    next_tick()
     now = time.time()
     tasks.sync_import([{'type': 'event', 'id': uuid.uuid4().hex, 'task': created['task'], 'kind': 'comment',
                         'hlc': f'{int(now * 1000):013d}.0000', 'device': 'device-b', 'actor': actor,
@@ -278,6 +280,18 @@ class PairedDevicesCountTests(LoopCase):
             dispatched.run(self.task, role='review')  # this device's first returned review: the second in all
         self.assertIn('user', tasks.get(self.task)['assignees'])
         self.assertTrue(any('sent this Task back 2 times' in c['text'] for c in tasks.user_inbox()))
+
+    def test_a_review_that_comments_and_returns_in_one_clock_tick_counts_too(self):
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_REVIEW_ROUNDS': '1'}))
+        dispatched.run(self.task)
+        reviewer = tasks.agent(dispatched.session_of('late'), name='anvil', client='codex')
+        with patch('imprint.tasks.store.time.time', return_value=time.time() + 1):  # Windows' clock moves every 16 ms
+            tasks.comment(self.task, 'The total is wrong', actor=reviewer)
+            tasks.move(self.task, 'ready', actor=reviewer)
+        _from_another_device(self.task, {'run': 'late', 'role': 'review', 'outcome': 'returned', 'started': True})
+        guards.after_review({'id': 'late', 'task': self.task, 'workspace': 'default', 'started_at': time.time() - 60},
+                            'returned')
+        self.assertIn('user', tasks.get(self.task)['assignees'])
 
     def test_a_failure_on_another_device_counts_toward_the_hand_over(self):
         _from_another_device(self.task, {'run': 'b-work', 'role': 'work', 'outcome': 'failed', 'started': True})

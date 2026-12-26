@@ -9,10 +9,11 @@ import { useRecorder } from "@/lib/recorder";
 type Field = RefObject<HTMLTextAreaElement | null>;
 
 /** Use the live selection when the words arrive. The normal input event updates
- * both a controlled Chat draft and the Notes autosave without sending either. */
+ * both a controlled Chat draft and the Notes autosave without sending either.
+ * False when the box takes no words now. */
 export function insertAtCaret(field: Field, text: string) {
   const box = field.current;
-  if (!box || box.readOnly || box.disabled) return;
+  if (!box || box.readOnly || box.disabled) return false;
   const at = box.selectionEnd;
   const before = box.value.slice(0, at), after = box.value.slice(at);
   const left = /\S$/u.test(before) && !/^[.,?!:;]/u.test(text) ? " " : "";
@@ -21,13 +22,38 @@ export function insertAtCaret(field: Field, text: string) {
   const caret = at + left.length + text.length;
   box.setSelectionRange(caret, caret);
   box.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
 }
 
-export function Dictate({ field, compact = false, onActive, buttonClassName }: {
+/** The phone's Back button hides the editor without unmounting it. Never
+ * keep listening in a hidden editor, tab or minimized desktop window. */
+export function useStopWhenHidden(field: Field, listening: boolean, stop: () => void) {
+  const latest = useRef(stop);
+  useEffect(() => { latest.current = stop; });
+  useEffect(() => {
+    const box = field.current;
+    if (!listening || !box) return;
+    const visible = () => {
+      if (document.hidden || !box.getClientRects().length) latest.current();
+    };
+    const observer = new ResizeObserver(visible);
+    observer.observe(box);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [field, listening]);
+}
+
+/** A microphone that writes what it hears at the cursor in `field`: this one, or the phone's own (AndroidDictate). */
+export type DictateProps = {
   field: Field; compact?: boolean; onActive?: (active: boolean) => void;
   /** The microphone button's size and shape, where a page's buttons differ (Chat's composer). */
   buttonClassName?: string;
-}) {
+};
+
+export function Dictate({ field, compact = false, onActive, buttonClassName }: DictateProps) {
   const [state, setState] = useState<DictationState>({ phase: "idle" });
   const session = useRef<Dictation | null>(null);
   const recording = useRecorder().phase !== "idle";
@@ -39,22 +65,7 @@ export function Dictate({ field, compact = false, onActive, buttonClassName }: {
   const { phase, detail, percent, settings } = state;
   const active = phase === "listening" || phase === "finishing" || phase === "loading";
   const busy = active || phase === "installing";
-  // The phone's Back button hides the editor without unmounting it. Never
-  // keep listening in a hidden editor, tab or minimized desktop window.
-  useEffect(() => {
-    const box = field.current;
-    if (!active || phase === "finishing" || !box) return;
-    const visible = () => {
-      if (document.hidden || !box.getClientRects().length) session.current?.stop();
-    };
-    const observer = new ResizeObserver(visible);
-    observer.observe(box);
-    document.addEventListener("visibilitychange", visible);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", visible);
-    };
-  }, [active, phase, field]);
+  useStopWhenHidden(field, active && phase !== "finishing", () => session.current?.stop());
 
   function start(install: boolean) {
     if (!install && recording) {

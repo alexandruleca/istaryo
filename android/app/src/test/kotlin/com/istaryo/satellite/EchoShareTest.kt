@@ -47,6 +47,8 @@ class EchoShareTest {
         assertEquals("Echo heard nothing. Try again.", Speech.problem(SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
         assertEquals("Allow the microphone to talk to Echo.", Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
         assertEquals("Speech recognition failed (error 99).", Speech.problem(99))
+        assertEquals("Allow the microphone to dictate.", Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, "dictate"))
+        assertTrue(Speech.problem(Speech.NO_RECOGNIZER).startsWith("This phone has no speech recognition."))
     }
 
     @Test fun theCloudConnectionIsSealedForItsOwnEntry() {

@@ -54,7 +54,7 @@ def _pending(session: str, workspace: str) -> list[tuple[str, dict, dict]]:
         rows = conn.execute(
             "SELECT c.id, c.artifact FROM comments c WHERE c.session = ? AND c.state = 'open' AND NOT EXISTS ("
             "SELECT 1 FROM comment_notices n WHERE n.session = c.session AND n.key = ? || ':' || c.artifact || ':' "
-            "|| c.id) ORDER BY c.at, c.id", (session, PREFIX)).fetchall()
+            "|| c.id) ORDER BY c.at, c.rowid", (session, PREFIX)).fetchall()
         found, states = [], {}
         for row in rows:
             if row['artifact'] not in states:

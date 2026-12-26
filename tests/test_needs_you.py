@@ -10,6 +10,7 @@ from imprint.dispatch import dispatched, guards, mend_log, mending, status, stor
 from imprint.tasks.actors import SYSTEM
 
 from test_dispatch_api import DispatchApiCase
+from wall_clock import next_tick
 
 
 class NeedsYouCase(DispatchApiCase):
@@ -87,13 +88,13 @@ class ReasonTests(NeedsYouCase):
         [row] = self.rows('assigned')
         self.dismiss(row)
         self.assertEqual(self.rows('assigned'), [])
-        time.sleep(0.01)
+        next_tick()
         agent = tasks.agent('conversation:worker', name='anvil', client='codex')
         tasks.comment(self.task, 'Still looking', actor=agent)  # the Task changes: the reason does not (ADR 0265)
         tasks.tag(self.task, add=['tax'], actor=agent)
         self.assertEqual(self.rows('assigned'), [])
         tasks.assign(self.task, remove=['user'])
-        time.sleep(0.01)
+        next_tick()
         tasks.assign(self.task, add=['user'], actor=SYSTEM)  # assigned again: a new reason
         self.assertEqual(len(self.rows('assigned')), 1)
 
@@ -110,7 +111,7 @@ class ReasonTests(NeedsYouCase):
         self.assertEqual(row['since'], state['user_assigned_at'])
 
         other = tasks.create('Assigned later', project='shop', acceptance=['done'], status='ready')['id']
-        time.sleep(0.01)
+        next_tick()
         tasks.assign(other, add=['user'], actor=SYSTEM)
         later = tasks.get(other)
         self.assertGreater(later['user_assigned_at'], later['created_at'])
@@ -124,7 +125,7 @@ class ReasonTests(NeedsYouCase):
         tasks.comment(self.task, 'Looks fine to me', actor=tasks.agent('conversation:x', client='codex'))
         self.assertEqual(self.rows('review'), [])
         tasks.move(self.task, 'ready')
-        time.sleep(0.01)
+        next_tick()
         tasks.move(self.task, 'review')
         self.assertEqual(len(self.rows('review')), 1)
 

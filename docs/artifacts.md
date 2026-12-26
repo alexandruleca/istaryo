@@ -311,6 +311,7 @@ New links open directly on the [independent viewer](public-link-viewer.md).
 **Publish a link preview** starts checked.
 Edit the public title and short description before creating a link or clear the checkbox for a generic Istaryo card.
 On the official service, updated devices create [short links](public-link-viewer.md#addresses-and-previews) like `https://quentistaryo.com/<id>#<key>`.
+With a [link name](#your-name-in-links) of your own they look like `https://quentistaryo.com/ada-4k7m2x/<id>#<key>`.
 The relay holds the optional preview text in memory while your device serves the link.
 Earlier links and custom viewers can carry it in the URL.
 Chat apps and logs may keep it after revocation.
@@ -325,6 +326,23 @@ Another relay you sync a workspace through never sees it: relays are untrusted (
 The token stays on that device: it is never synced, and Istaryo shows only its last four characters.
 Share says when the relay asks for a token and none is set for it, naming the relay; when this device reaches it without TLS; and when it refused the one set.
 A device whose token the relay refuses tries again once a minute, so a token the operator lists again works without a restart.
+
+### Your name in links
+
+**Link name** at the top of the Artifacts page sets a name for your links, 2 to 30 letters, digits and hyphens, and shows the address they will have ([ADR 0625](adr/0625-a-public-link-may-carry-the-name-the-person-chose-with-a-random-code.md)).
+Istaryo has no accounts, so someone else can pick the same name: six random characters after it tell your links from theirs, and they stay when you change the name.
+
+- New links carry it. In Share, clear **Put my link name in the address** to leave it out of one.
+  Links you already made keep their address, also when you change or remove the name.
+- **Use this name on my other devices** has a switch for each paired computer.
+  A device where you set no name takes this one within about a minute; where you typed one, yours stays unless that device shares its name with this one too, and then the newest name wins on both.
+  Turning a switch off leaves the name the other device already has.
+- Everyone who gets a link reads the name, and so do the chat apps it is sent through.
+  It ties your links together and proves nothing about who made one: anyone can write another name into an address.
+- A name cannot contain "istaryo", so that no link passes for one of ours.
+- Only the official viewer and relay carry names, once the relay announces it; until then the dialog says that new links leave yours out.
+
+### How visitors reach them
 
 How a visitor's page reaches them:
 

@@ -22,17 +22,18 @@ const SKILLS = "Skills and personas you keep once, the same on every paired devi
 
 /** The open Artifact (artifacts/viewer.tsx): it fills the box it is given,
  * its own Back, named `back` if not "All Artifacts", calls `close`. */
-export function Viewer({ id, close, back }: Editor & { back?: string }) {
-  return <ArtifactViewer key={id} id={id} close={close} back={back} />;
+export function Viewer({ id, version, close, back }: Editor & { version?: string; back?: string }) {
+  return <ArtifactViewer key={id} id={id} initial={version} close={close} back={back} />;
 }
 
 /** The phone's Artifacts: the library's cards, and the one open in Viewer, in
  * the page frame's editor layout so the library scrolls its own panes.
- * `open` opens one at once, from a notification, a search result or Home;
- * opened `from` another page, its Back returns there. */
-export function Artifacts({ open, from }: { open?: string; from?: OpenedFrom }) {
+ * `open` opens one at once, from a notification, a search result, Home or a
+ * link, which can name its `version`; opened `from` another page, its Back returns there. */
+export function Artifacts({ open, version, from }: { open?: string; version?: string; from?: OpenedFrom }) {
   return <SatellitePage title="Artifacts" description={ARTIFACTS} width="full" layout="editor">
-    <ArtifactLibrary initial={open} from={from} viewer={(id, close, back) => <Viewer id={id} close={close} back={back} />} />
+    <ArtifactLibrary initial={open} from={from} viewer={(id, close, back) =>
+      <Viewer id={id} version={id === open ? version : undefined} close={close} back={back} />} />
   </SatellitePage>;
 }
 

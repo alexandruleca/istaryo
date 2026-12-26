@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from imprint import config, recording_sync, recordings, sync_deletions
 
+from wall_clock import next_tick
+
 
 class RecordingSyncTests(unittest.TestCase):
     def setUp(self):
@@ -134,6 +136,7 @@ class RecordingSyncTests(unittest.TestCase):
         rid = self.on('a', self.recorded)
         records = self.send()[1]
         self.on('b', recording_sync.import_records, records)
+        next_tick()
         self.on('a', recordings.delete, rid)
         asked = self.on('a', sync_deletions.doomed, 'default', {'recordings': self.on('a', recording_sync.manifest)},
                         {'recordings': self.on('b', recording_sync.manifest)})
@@ -167,6 +170,7 @@ class RecordingSyncTests(unittest.TestCase):
         rid = self.on('a', self.recorded)
         records = self.send()[1]
         self.on('b', recording_sync.import_records, records)
+        next_tick()
         self.on('b', recordings.delete, rid)
         theirs = {'recordings': self.on('a', recording_sync.manifest)}
         refused = self.on('b', lambda: sync_deletions.doomed('default', {'recordings': {}}, theirs, refusals=True))

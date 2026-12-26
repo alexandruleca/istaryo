@@ -85,7 +85,7 @@ class LinkOpTests(LinkHarness):
         self.assertTrue(await until(lambda: host.online and other.online), (host.error, other.error))
         self.assertEqual(other.state()['dispatch_workspaces'], [])
         for body in ({'pair': 'p1'}, {'pair': 'p1', 'change': {'roles': ['work']}}):
-            with self.assertRaisesRegex(LinkError, "doesn't let host-b control its Dispatcher: switch it on"):
+            with self.assertRaisesRegex(LinkError, "doesn't let device-b control its Dispatcher: switch it on"):
                 await other.request('dispatcher', body)
 
         sync_pairs.set_lets_peer_dispatch('p1', True)

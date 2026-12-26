@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
-import { expectPageFrame, native, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
+import { answerNative, dictation, expectPageFrame, native, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
 import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
@@ -211,6 +211,46 @@ test.describe('on a landscape tablet', () => {
     await expect(sidebar.getByRole('button', { name: /Schema move/ })).toHaveAttribute('aria-current', 'page');
   });
 
+  test('dictation writes in an agent\'s message box, which sends nothing by itself and stops with the session', async ({ page }) => {
+    const { data } = await open(page, TABLET);
+    const payloads: unknown[] = [];
+    const host = dictation(page, dialog => {
+      payloads.push(JSON.parse(dialog.defaultValue()));
+      return answerNative(dialog, { prompt: { id: 'q', text: 'Run the tests again', sent_at: now, state: 'waiting' } });
+    });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Schema move');
+    const box = page.getByRole('textbox', { name: /^Message to/ });
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    await host.listening();
+    await host.say('Run the tests');
+    await host.say('again');
+    await expect(box).toHaveValue('Run the tests again');
+    await box.press('Enter');
+    await expect(send).toBeDisabled();
+    await page.getByRole('button', { name: 'Stop dictation' }).click();
+    await host.end();
+    await expect(send).toBeEnabled();
+    expect(payloads).toEqual([]);
+    await box.fill('Run the tests again');
+    await send.click();
+    await expect(page.getByText('Sent to Cursor (hosted) as a prompt')).toBeVisible();
+    expect(payloads).toEqual([{ op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run the tests again' } }]);
+    // The device goes offline while the person speaks: the box is off, and what it could not take is shown.
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    await host.listening();
+    data.live = [{ ...(data.live as object[])[0], online: false }];
+    await expect(box).toBeDisabled({ timeout: 15_000 });
+    await host.say('and deploy');
+    await expect(page.getByText('This box takes no words now. Not written: “and deploy”')).toBeVisible();
+    expect(host.stopped).toEqual(host.started);
+    await host.end();
+    await page.getByRole('complementary').getByRole('button', { name: /^Board/ }).click();
+    await expect(box).toHaveCount(0);
+    expect(host.stopped).toEqual(host.started);
+  });
+
   test('a session shows its conversation and the permission request, which Allow answers natively', async ({ page }) => {
     const { asked } = await open(page, TABLET);
     const payloads = native(page, () => ({ state: 'delivered' }));
@@ -348,6 +388,18 @@ test.describe('on a landscape tablet', () => {
     await page.waitForTimeout(6000); // over two of the trail's 2.5 s polls
     expect(reads).toBe(after);
     await expect(notes).toHaveCount(0);
+  });
+
+  test('the message box says when what it sends counts as your own words', async ({ page }) => {
+    const laptop = { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: [ada] } };
+    const { data } = await open(page, TABLET, { live: [{ ...laptop, words_workspaces: ['other'] }] });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const note = page.getByTestId('message-note');
+    await expect(note).toHaveText('Goes as a message: it hears it after its next tool call.');
+    data.live = [{ ...laptop, words_workspaces: ['team'] }];
+    await expect(note).toHaveText('Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.',
+      { timeout: 8000 });
   });
 
   test('the laptop can withhold the grant while still showing its sessions', async ({ page }) => {

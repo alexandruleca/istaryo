@@ -151,7 +151,9 @@ export type SyncApprovalDecision = "accept" | "reject";
 
 export interface PairedDevice {
   id: string;
-  peer: { hostname: string; fingerprint: string; os: string; user: string };
+  /** `hostname` is what this device calls it; `own_name`, there only once the person named it here, is what it
+   * calls itself (ADR 0624). */
+  peer: { hostname: string; own_name?: string; fingerprint: string; os: string; user: string };
   workspace: string;
   remote_workspace: string;
   relay: string;
@@ -164,7 +166,12 @@ export interface PairedDevice {
   lets_peer_automode?: boolean;
   /** "Let <device> control this Dispatcher" (ADR 0610): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
-  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on. */
+  /** "Share my link name with <device>" (ADR 0625): off by default, the same on every pairing with the device. */
+  shares_link_name?: boolean;
+  /** "Take what I confirm on <device> as my own words" (ADR 0629): local, off by default, never synced; needs
+   * lets_peer_answer, and only for Ranyar. */
+  takes_peer_words?: boolean;
+  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on and asks for a PIN. */
   peer_satellite?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;
@@ -207,16 +214,25 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
 export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "lets_peer_automode"
-  | "lets_peer_dispatch" | "end" | "end_here" | "forget" | "remove";
+  | "lets_peer_dispatch" | "takes_peer_words" | "shares_link_name" | "end" | "end_here" | "forget" | "remove";
+
+const CONFIRMED: PairedDeviceAction[] = ["end", "end_here", "forget", "remove"];
 
 export async function controlPairedDevice(id: string, action: PairedDeviceAction, enabled?: boolean): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
     method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },
-    body: JSON.stringify(action === "enabled" || action === "lets_peer_answer" || action === "lets_peer_start"
-      || action === "lets_peer_automode" || action === "lets_peer_dispatch"
-      ? { action, enabled } : { action, confirm: true }),
+    body: JSON.stringify(CONFIRMED.includes(action) ? { action, confirm: true } : { action, enabled }),
   });
   if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not update paired device"));
+}
+
+/** Name a paired device on this device alone, in every pairing with it; "" shows its own name again (ADR 0624). */
+export async function renamePairedDevice(id: string, name: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },
+    body: JSON.stringify({ action: "name", name }),
+  });
+  if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not rename this device"));
 }
 
 export async function approveSync(

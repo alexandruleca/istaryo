@@ -68,6 +68,8 @@ export type UserTurn = {
   label?: string;
   /** A line under the bubble: how far a message got, where it came from. */
   meta?: React.ReactNode;
+  /** Offer Copy under the bubble (default false). */
+  copy?: boolean;
   at?: number | null;
 };
 

@@ -45,10 +45,10 @@ Your notes are listed on the left, newest first, with the one that is open besid
 ## Dictating
 
 Place the cursor in a Note and choose **Start dictation**, the round microphone under the text.
-In Ranyar, Android listens for one phrase per tap and may use its online service, as for [Talk](android.md#ask-a-laptop-search-chat-and-echo).
+In Ranyar it uses Android's speech recognizer, which may work through its online service, and listens until you stop it ([Dictate](android.md#dictate)).
 
 On the desktop, the microphone beside the [Chat](dashboard.md#chat) message box, and beside an agent's message box on the [Agents](agents/live.md) page, works the same way as in Notes.
-Use the desktop app or open the dashboard with `istaryo ui open` and follow these steps.
+For the desktop, use the desktop app or open the dashboard with `istaryo ui open` and follow these steps.
 
 1. If the speech model is missing, choose **Download Eek Whisper** to install it.
    The download needs about 787 MiB and [access to Eek Whisper](live-voice.md#dictation-in-notes-and-chat).

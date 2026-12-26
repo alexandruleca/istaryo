@@ -22,6 +22,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { authorName } from "./artifact-card";
+import { NamedAddress } from "./link-name";
 
 // Public links (ADR 0412). A link's address holds its key, so it lives only in
 // this page's memory: it comes from the answers to the person's POSTs and goes
@@ -105,6 +106,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
   const [host, setHost] = useState<ArtifactShareHost | null>(null);
   const [asking, setAsking] = useState(true);
   const [publishPreview, setPublishPreview] = useState(true);
+  const [named, setNamed] = useState(true);
   const [title, setTitle] = useState(() => Array.from(artifact.title.replace(/\s+/g, " ").trim()).slice(0, 100).join(""));
   const [description, setDescription] = useState(() => Array.from(
     artifact.description.replace(/\s+/g, " ").trim() || `View version ${version.number} of this Artifact in Istaryo.`
@@ -135,7 +137,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
     setError(null);
     try {
       const answer = await shareArtifactVersion(artifact.id, version.id, chosen, workspace,
-        publishPreview ? { title: title.trim(), description: description.trim() } : undefined);
+        publishPreview ? { title: title.trim(), description: description.trim() } : undefined, named);
       setCreated(answer.created);
       onAnswer(answer);
     } catch (e) {
@@ -198,6 +200,15 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
                     </>
                   ) : <p className="text-xs text-muted-foreground">Chats will show a generic Istaryo card.</p>}
                 </div>
+                {host.link_name && (
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Checkbox checked={named} onCheckedChange={setNamed} disabled={creating} />
+                      Put my link name in the address
+                    </label>
+                    <p><NamedAddress part={named ? host.link_name : ""} /></p>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <p id="share-expiry" className="text-sm font-medium">Expires after</p>
                   <ToggleGroup aria-labelledby="share-expiry" size="sm" variant="outline" value={[String(chosen)]} className="flex-wrap"

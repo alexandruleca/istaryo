@@ -62,8 +62,9 @@ function discussion(artifact: FakeArtifact, shown: FakeVersion) {
   return { artifact: artifact.id, version: shown.id, number: shown.number, open: comments.filter((c) => c.state === 'open').length, comments };
 }
 
-/** Opens Ranyar with these Artifacts on the phone; gives the writes the page sends to the local backend. */
-export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[]) {
+/** Opens Ranyar with these Artifacts on the phone, and `more` answers by their view's name; gives the writes the page
+ * sends to the local backend. */
+export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[], more: Record<string, unknown> = {}) {
   const writes: [string, Record<string, unknown>][] = [];
   const reads: Record<string, unknown>[] = [];
   const data: Record<string, unknown> = {
@@ -71,6 +72,7 @@ export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[]) {
     live: [], needs: [], board: [], history: [], core: [], skills: [], shares: [],
     artifacts: artifacts.map(card),
     'artifact-thumbnail': { type: null, image: null, missing: 'none yet' },
+    ...more,
   };
   await page.route('**/api/**', async (route) => {
     const req = route.request();
@@ -88,8 +90,9 @@ export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[]) {
     if (path === '/api/satellite/read/artifact') {
       reads.push(body);
       const artifact = artifacts.find((a) => a.id === body.id);
-      if (!artifact) return route.fulfill({ status: 400, json: { error: `No Artifact ${body.id}` } });
-      const shown = artifact.versions.find((v) => v.id === body.version) ?? artifact.versions[0];
+      if (!artifact) return route.fulfill({ status: 400, json: { error: `${body.id} is not on this device.` } });
+      const asked = artifact.versions.find((v) => v.id === body.version);
+      const shown = asked ?? artifact.versions[0];
       const path = body.path || entryOf(artifact, shown);
       const text = shown.files[path];
       if (text === undefined) return route.fulfill({ status: 400, json: { error: `v${shown.number} of ${artifact.id} has no file ${path}` } });
@@ -97,6 +100,7 @@ export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[]) {
         ...card(artifact), title: artifact.title, version: shown.id, path, files: Object.keys(shown.files), type: typeOf(path), image: null,
         text, comments: artifact.comments.filter((c) => c.version === shown.id).map((c) => c.text),
         versions: artifact.versions.map((v) => versionShape(artifact, v)), discussion: discussion(artifact, shown),
+        absent: body.version && !asked ? body.version : null,
       } });
     }
     return route.fulfill({ json: data[name] ?? {} });

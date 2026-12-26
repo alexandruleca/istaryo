@@ -2,6 +2,7 @@ package com.istaryo.satellite
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -67,6 +69,8 @@ class MainActivity : ComponentActivity() {
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
     private val echo = Echo(this, microphone)
+    private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
+        SystemClock::elapsedRealtime, ::keepScreenOn, ::deliver)
     private val picker = AttachmentPicker(this)
     private var pickerLocked = false
     // The theme the page said it shows, for Android's bars; null until it does.
@@ -144,6 +148,7 @@ class MainActivity : ComponentActivity() {
         door.stop()
         back.isEnabled = false
         echo.stop()
+        dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
         // A file callback belongs to this WebView. Keep it hidden and deny the
         // page's requests until a fresh unlock. A second stop closes it normally.
@@ -227,6 +232,7 @@ class MainActivity : ComponentActivity() {
     /** The PIN over the open page, which goes on behind the lock and shows again whatever the answer. */
     private fun askOverPage(reason: String?, change: Boolean, allowed: () -> Unit, denied: () -> Unit) {
         val accept = gate.request(allowed) ?: return denied()
+        dictation.stop(why = "Dictation stopped while Ranyar asked for your PIN.")
         window.insetsController?.hide(WindowInsets.Type.ime())
         showLock(LockScreen.State.LOCKED)
         back.isEnabled = true
@@ -343,10 +349,19 @@ class MainActivity : ComponentActivity() {
                     } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
                     } else if (message == "listen") {
-                        echo.listen(result)
+                        if (dictation.active) result.confirm(JSONObject().put("error", "Stop dictation before you talk to Echo.").toString())
+                        else echo.listen(result)
                     } else if (message == "speak" || message == "hush") {
-                        if (message == "speak" && value != null) echo.speak(value) else echo.hush()
+                        // An answer read aloud would be written down as the person's words.
+                        if (message == "speak" && value != null && !dictation.active) echo.speak(value) else echo.hush()
                         result.confirm("")
+                    } else if (message == "open-link") {
+                        result.confirm(openLink(value))
+                    } else if (message == "dictate") {
+                        dictate(result)
+                    } else if (message == "stop-dictation" && value != null) {
+                        result.confirm("")
+                        dictation.stop(value)
                     } else if (message == "scan") {
                         result.confirm("")
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -367,6 +382,8 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "stop-recording") {
                         startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
                         result.confirm("")
+                    } else if (message == "share-link") {
+                        result.confirm(shareLink(value))
                     } else result.cancel()
                     return true
                 }
@@ -379,6 +396,17 @@ class MainActivity : ComponentActivity() {
         }.also { frame.addView(it); it.loadUrl(url) }
     }
 
+    /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0628). */
+    private fun dictate(result: JsPromptResult) {
+        val token = UUID.randomUUID().toString()
+        result.confirm(token)
+        echo.hush()
+        dictation.start(token, if (RecorderService.holdsMicrophone) "Stop the recording before dictating." else null)
+    }
+
+    private fun keepScreenOn(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
     /** Copies a download into Downloads on a thread of its own: an hour of audio must not hold up the recorder or alarms. */
     private fun saveDownload(address: String, name: String, mime: String?) {
         val app = applicationContext
@@ -386,6 +414,13 @@ class MainActivity : ComponentActivity() {
             val saved = runCatching { Downloads.save(app, address, name, mime?.takeIf { it.isNotBlank() } ?: "audio/webm") }.isSuccess
             runOnUiThread { notice(if (saved) "Saved $name in Downloads." else "Could not save the audio. Try again.") }
         }, "istaryo-download").start()
+    }
+
+    /** Share on a link held down (ADR 0627): the person picks the app in Android's share sheet. What stopped it, or nothing. */
+    private fun shareLink(address: String?): String {
+        if (address == null || !PageLoads.shares(address)) return "Ranyar cannot share this link"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address), null))
+        return ""
     }
 
     /** The prompt is answered at once with a token, so the page goes on while the person
@@ -399,9 +434,11 @@ class MainActivity : ComponentActivity() {
         result.confirm(token)
         confirm(title, {
             replies.confirmed(token)
+            // Read here, not from the page: only this says that a PIN counts for what is sent (ADR 0629).
+            val pinAge = door.age
             val act = Runnable {
                 val response = try {
-                    Satellite.python(this).callAttr("confirmed_action", payload).toString()
+                    Satellite.python(this).callAttr("confirmed_action", payload, pinAge).toString()
                 } catch (_: Exception) {
                     """{"error":"Could not reach this agent."}"""
                 }
@@ -442,10 +479,23 @@ class MainActivity : ComponentActivity() {
         result.confirm(Updates.status(this))
     }
 
+    /** A web link the person tapped, in Android's browser; what stopped it, or nothing. The page itself never navigates (ADR 0553). */
+    private fun openLink(address: String?): String {
+        if (!PageLoads.leaves(address)) return "Ranyar cannot open this link"
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ""
+        } catch (_: ActivityNotFoundException) {
+            "No app on this device opens web links"
+        }
+    }
+
     /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */
     private fun record(payload: String, result: JsPromptResult) {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
+        if (dictation.active) return result.confirm("Stop dictation before you record a meeting.")
         val title = request.optString("title")
         val asked = title to result
         recordAsked = asked

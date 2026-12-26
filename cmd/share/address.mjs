@@ -30,11 +30,16 @@ export function pathRelay(suffix) {
   return relayOrigin('https://sync.' + suffix);
 }
 
+// The person's link name and its code may stand before the id (ADR 0625). They
+// are decoration: only the id and the key open a link. As public_link.py's.
+const named = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[a-z2-7]{6}$/;
+
 export function pathID(url, suffix) {
-  const match = /^\/([a-z2-7]{24})$/.exec(url.pathname);
-  if (!match || url.origin !== 'https://' + suffix || url.username || url.password ||
+  const match = /^\/(?:([a-z0-9-]{9,37})\/)?([a-z2-7]{24})$/.exec(url.pathname);
+  const name = match?.[1] && named.exec(match[1])?.[1];
+  if (!match || (match[1] && (!name || name.replaceAll('-', '').includes('istaryo'))) || url.origin !== 'https://' + suffix || url.username || url.password ||
       url.href.split('#')[0].includes('?')) throw Error('address');
-  return match[1];
+  return match[2];
 }
 
 function decodeKey(hash, path) {

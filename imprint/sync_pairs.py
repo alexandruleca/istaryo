@@ -16,7 +16,7 @@ import re
 import time
 from contextlib import contextmanager
 
-from . import config, private_store, satellite_summary
+from . import config, private_store, satellite, satellite_summary
 
 
 # The phone supplies this from its own registration at startup and on
@@ -26,6 +26,9 @@ _local_push = None
 # Installed by the Android host before any store is opened. Keep wrapping
 # at the SQLite boundary so updates, retries and revocation use it too.
 _secret_store = None
+
+# How long a name the person gives a paired device may be.
+NAME_CHARS = 64
 
 
 def set_secret_store(store) -> None:
@@ -90,7 +93,7 @@ def pairs(*, public=False):
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
     return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
-             'lets_peer_dispatch': False,
+             'lets_peer_dispatch': False, 'takes_peer_words': False, 'shares_link_name': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -102,6 +105,71 @@ def get(pair_id):
     if row is None:
         raise ValueError('Unknown pairing')
     return _loaded(row[0])
+
+
+def names() -> dict[str, str]:
+    """What this device calls each paired one, by fingerprint."""
+    peers = [pair.get('peer') or {} for pair in pairs(public=True)]
+    return {peer['fingerprint']: peer['hostname'] for peer in peers if peer.get('fingerprint') and peer.get('hostname')}
+
+
+def own_name(peer: dict) -> str:
+    """What a paired device calls itself. ``hostname`` is what this device
+    calls it: the same, until the person names it here (:func:`rename`).
+    A text that leaves this device says this one (ADR 0624)."""
+    return peer.get('own_name', peer.get('hostname')) or ''
+
+
+def _named(peer: dict, name: str) -> dict:
+    """``peer`` under the person's ``name`` for it, or its own when blank."""
+    own = own_name(peer)
+    peer = {key: value for key, value in peer.items() if key != 'own_name'}
+    return {**peer, 'hostname': name, 'own_name': own} if name else {**peer, 'hostname': own}
+
+
+def _tidy(name: str) -> str:
+    from . import sync_ws
+    return ' '.join(sync_ws._printable(name, len(name)).split())
+
+
+def rename(pair_id, name):
+    """Name the device of a pairing, on this device alone and in every
+    pairing with it. A blank name returns to the one it gives itself."""
+    if not isinstance(name, str):
+        raise ValueError('name must be text')
+    name = _tidy(name)
+    if len(name) > NAME_CHARS:
+        raise ValueError(f'A device name has at most {NAME_CHARS} characters')
+    with _database() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        records = _all(conn)
+        fingerprint = next((record['peer']['fingerprint'] for record in records if record['id'] == pair_id), None)
+        if fingerprint is None:
+            raise ValueError('Unknown pairing')
+        for record in records:
+            if record['peer']['fingerprint'] == fingerprint:
+                _put(conn, {**record, 'peer': _named(record['peer'], name)})
+    from . import live_link
+    live_link.recheck()  # the link takes the name and stays open
+
+
+def heard_name(fingerprint: str, name) -> str:
+    """Keep the name a device gave itself in an authenticated greeting, in
+    every pairing with it (ADR 0624). A name given here stays. Returns the
+    name kept, or "" for one that says nothing: blank, or the ``localhost``
+    of an Android device that was not asked for its own."""
+    name = _tidy(name)[:128] if isinstance(name, str) else ''
+    if not name or name == 'localhost':
+        return ''
+    if any(own_name(pair['peer']) != name for pair in pairs(public=True) if pair['peer']['fingerprint'] == fingerprint):
+        with _database() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            for record in _all(conn):
+                peer = record['peer']
+                if peer['fingerprint'] == fingerprint and own_name(peer) != name:
+                    key = 'own_name' if 'own_name' in peer else 'hostname'
+                    _put(conn, {**record, 'peer': {**peer, key: name}})
+    return name
 
 
 def _put(conn, record):
@@ -116,6 +184,13 @@ def save(record):
     with _database() as conn:
         conn.execute('BEGIN IMMEDIATE')
         for old in _all(conn):
+            if old['peer']['fingerprint'] == record['peer']['fingerprint'] and 'own_name' in old['peer']:
+                # Pairing again, or another workspace, keeps the name given here.
+                record = {**record, 'peer': _named(record['peer'], old['peer']['hostname'])}
+            if (old['peer']['fingerprint'] == record['peer']['fingerprint'] and old['state'] == 'active'
+                    and old.get('shares_link_name') is True):
+                # So does the switch that holds for the device, not for one pairing (ADR 0625).
+                record = {**record, 'shares_link_name': True}
             if (old['peer']['fingerprint'], old['workspace'], old['remote_workspace']) == (
                     record['peer']['fingerprint'], record['workspace'], record['remote_workspace']):
                 conn.execute('DELETE FROM pairs WHERE id = ?', (old['id'],))
@@ -239,6 +314,25 @@ def set_lets_peer_dispatch(pair_id, allowed):
     """"Let <device> control this Dispatcher" (ADR 0610): local consent, as
     :func:`set_lets_peer_answer`, and separate from it."""
     _set_grant(pair_id, 'lets_peer_dispatch', allowed)
+
+
+def set_takes_peer_words(pair_id, allowed):
+    """"Take what I confirm on <device> as my own words" (ADR 0629): local
+    consent, as :func:`set_lets_peer_answer`, which it needs beside it. Only
+    for a phone or tablet, whose app asks for the PIN that confirms."""
+    if allowed is True and not satellite.paired_with(get(pair_id)):
+        raise ValueError('Only what you confirm in Ranyar, the Android app, can count as your own words')
+    _set_grant(pair_id, 'takes_peer_words', allowed)
+
+
+def set_shares_link_name(pair_id, allowed):
+    """"Share my link name with <device>" (ADR 0625): this device's choice, as
+    :func:`set_lets_peer_answer`. The name belongs to no workspace, so it
+    holds for every pairing with that device."""
+    fingerprint = get(pair_id)['peer']['fingerprint']
+    for pair in pairs(public=True):
+        if pair['peer']['fingerprint'] == fingerprint and (pair['id'] == pair_id or pair['state'] == 'active'):
+            _set_grant(pair['id'], 'shares_link_name', allowed)
 
 
 def _set_grant(pair_id, grant, allowed):
@@ -366,9 +460,11 @@ async def exchange(channel, pair, peer, *, provider):
     pair = get(pair['id'])  # Management changes override the worker's snapshot.
     if peer['fingerprint'] != pair['peer']['fingerprint']:
         raise ValueError('Paired device identity changed; pair again explicitly')
+    from . import sync_ws
     active = pair['state'] == 'active' and pair['enabled']
     local = {'pair_id': pair['id'], 'state': pair['state'], 'enabled': active, 'workspace': pair['workspace'],
-             'ends_one': True}  # this release can end one pairing and keep the device's others
+             'ends_one': True,  # this release can end one pairing and keep the device's others
+             'name': sync_ws.get_device_identity().get('hostname')}  # as it is now, not as it was when they paired
     from . import satellite
     if satellite.enabled():
         # Said before anything else, so the other device never takes it for
@@ -407,6 +503,8 @@ async def exchange(channel, pair, peer, *, provider):
     update(pair['id'], last_seen=time.time(), last_error='', peer_paused=peer_paused, peer_satellite=peer_satellite)
     pair['peer_paused'] = peer_paused
     pair['peer_satellite'] = peer_satellite
+    # An older release sends no name here, but the provider reads one in its greeting.
+    heard_name(peer['fingerprint'], remote.get('name') or (peer.get('hostname') if provider else ''))
     if not active or peer_paused:
         return False
     # Revocation/pause must not depend on opening an index, compatible model
@@ -434,6 +532,10 @@ async def exchange(channel, pair, peer, *, provider):
         from .config_schema import resolve
         if resolve('sync.push')[0]:
             snapshot['web_push'] = own[1]
+    from . import person_link_name
+    shares_link_name = pair.get('shares_link_name') is True
+    if shares_link_name and pair['direction'] in ('both', 'send') and not peer_satellite:
+        snapshot['link_name'] = person_link_name.told()
     await channel.send(snapshot)
     remote_snapshot = await channel.recv(timeout=sync_delta.WAIT)
     local_digest = snapshot['digest']
@@ -455,6 +557,8 @@ async def exchange(channel, pair, peer, *, provider):
     if pair.get('peer_push') != peer_push:
         update(pair['id'], peer_push=peer_push)
         pair['peer_push'] = peer_push
+    if pair['direction'] in ('both', 'receive'):
+        person_link_name.hear(peer['fingerprint'], remote_snapshot.get('link_name'), shared_back=shares_link_name)
     # A satellite takes no memories, so nothing is left to it to tag.
     peer_tags = remote_snapshot.get('tagging') is True and 'satellite' not in pair['_extras']
     if pair.get('peer_tags') is not peer_tags:
@@ -478,7 +582,7 @@ async def exchange(channel, pair, peer, *, provider):
         _name_waiting_recordings()
     if capabilities.get('satellite') and 'satellites' not in pair['_extras']:
         # An older release would send its memories, facts and snapshots anyway.
-        name = peer.get('hostname') or 'The other device'
+        name = pair['peer'].get('hostname') or 'The other device'
         raise ValueError(f'{name} runs an Istaryo release that cannot sync with a satellite; update it')
     # Both endpoints must make the SAME decision. One side may have failed to
     # store/acknowledge an earlier transfer even though the other checkpointed.

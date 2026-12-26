@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/split-page";
 import { ArtifactLibraryView } from "@/components/artifacts/library";
 import { ArtifactViewer } from "@/components/artifacts/viewer";
 import { artifactHref } from "@/components/artifacts/artifact-card";
+import { LinkNameButton } from "@/components/artifacts/link-name";
 
 const DESCRIPTION = "What your agents made for you to look at: pages, documents, diagrams, mockups and code, each with every Version it had. They stay on this device and your paired devices, and open here in a sandbox.";
 
@@ -32,7 +33,8 @@ function Artifacts() {
   }
   return (
     <div className="mx-auto max-w-[96rem] pb-10">
-      <PageHeader title="Artifacts" count={count.total} description={DESCRIPTION} updating={count.updating} />
+      <PageHeader title="Artifacts" count={count.total} description={DESCRIPTION} updating={count.updating}
+        actions={<LinkNameButton />} />
       <div className="px-4 sm:px-8"><ArtifactLibraryView onCount={onCount} /></div>
     </div>
   );

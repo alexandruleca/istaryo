@@ -10,7 +10,8 @@ Nothing of a report is stored: links, reports and their state live in this proce
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
 its hosted sessions (ADR 0530); a ``prompt``, or a ``message`` to a hosted
-session, may carry files (ADR 0596). Under its grant "Let <device> start sessions
+session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
+message its PIN confirms, which counts only just after it (ADR 0629). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
 refuses an op it does not know, and the link stays.
 
@@ -64,13 +65,13 @@ import secrets
 import sqlite3
 import sys
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Awaitable, Callable
 
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import chat_replies, satellite, sync_ws
+from . import chat_replies, person_words, satellite, sync_ws
 from .chat_attachments import MAX_REQUEST, TOO_LARGE
 from .device import device_name
 from .message_paths import hidden_in
@@ -85,7 +86,8 @@ UPLOAD_FRAME_LIMIT = MAX_REQUEST + 1024  # room for the live-link request id and
 SOCKET_LIMIT = UPLOAD_FRAME_LIMIT + 16   # the sealed frame also carries its authentication tag
 REQUEST_TIMEOUT = 10.0
 UPLOAD_TIMEOUT = 60.0    # for a message with files: megabytes to send, and their text to read there
-FILE_OPS = ('prompt', 'message')  # what may carry files to an agent
+UPLOAD_RATE = 128 << 10  # what a phone counts on sending a second at least, about 1 Mbit/s
+FILE_OPS = ('prompt', 'message')  # what may carry files to an agent, and a phone's confirmation (ADR 0629)
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
@@ -119,14 +121,16 @@ class Refused(LinkError):
 
 @dataclass(frozen=True)
 class Plan:
-    """Where and how to meet one paired device. A change restarts its link."""
+    """Where and how to meet one paired device. A change restarts its link,
+    but for a change of its names, which the open link takes (ADR 0624)."""
 
     fingerprint: str
     room: str
     secret: str
     relay: str
     provider: bool
-    hostname: str
+    hostname: str = field(compare=False)  # what it calls itself: what it is told, and what records of its actions say
+    given: str = field(default='', compare=False)  # the person's name for it on this device
 
 
 @dataclass(frozen=True)
@@ -142,12 +146,13 @@ class Scope:
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
+    words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0629)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
                 'answers': sorted(self.answers), 'starts': sorted(self.starts), 'autos': sorted(self.autos),
-                'dispatches': sorted(self.dispatches)}
+                'dispatches': sorted(self.dispatches), 'words': sorted(self.words)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -155,7 +160,7 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    grants = ('answers', 'starts', 'autos', 'dispatches')
+    grants = ('answers', 'starts', 'autos', 'dispatches', 'words')
     for key in ('sends', 'receives', *grants):
         ids = value.get(key, [] if key in grants else None)  # an older release sends no grants
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
@@ -182,6 +187,7 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
     or forgotten gets none. What crosses it is narrowed further to the pairs
     the other device has on as well (``Link.workspaces``).
     """
+    from . import sync_pairs
     by_peer: dict[str, list[dict]] = {}
     for record in records:
         by_peer.setdefault(record['peer']['fingerprint'], []).append(record)
@@ -200,13 +206,18 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                                       and r.get('lets_peer_automode') is True),
                       dispatches=frozenset(r['id'] for r, policy in enabled
                                            if policy.send and r.get('lets_peer_dispatch') is True),
+                      # Only a phone's app asks for the PIN that confirms: any other device's claim counts for nothing.
+                      words=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
+                                      and r.get('takes_peer_words') is True and satellite.paired_with(r)),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
             continue
         first = active[0]
+        peer = first['peer']
         found[fingerprint] = (Plan(fingerprint, room_for(first), first['secret'], first['relay'], me < fingerprint,
-                                   sync_ws._printable(first['peer'].get('hostname') or fingerprint, 128)), scope)
+                                   sync_ws._printable(sync_pairs.own_name(peer) or fingerprint, 128),
+                                   given=peer['hostname'] if 'own_name' in peer else ''), scope)
     return found
 
 
@@ -277,6 +288,15 @@ def _compact(value) -> str:
 def action_timeout(body: dict) -> float:
     """How long to wait for the answer to an action on an agent."""
     return UPLOAD_TIMEOUT if body.get('attachments') else REQUEST_TIMEOUT
+
+
+def action_wait(body: dict) -> float:
+    """How long a phone waits for the answer to an action confirmed on it: with
+    files, the laptop's own allowance and their upload at UPLOAD_RATE."""
+    files = body.get('attachments')
+    sizes = [len(item['data']) for item in files if isinstance(item, dict) and isinstance(item.get('data'), str)] \
+        if isinstance(files, list) else []
+    return action_timeout(body) + sum(sizes) / UPLOAD_RATE
 
 
 def _upload(message: dict, size: int) -> bool:
@@ -355,33 +375,26 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
-def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '',
-                        peer_pairs: frozenset[str] = frozenset()) -> bool:
-    """Write what a live hello said, satellite or not, into this device's
-    records of every pair with that device, as a paired handshake would, so
-    the Dispatcher in any process leaves a satellite out before its first
-    sync completes (ADR 0511). Ask for an exchange on the two-way pairs
-    the satellite has open too. Return whether the authenticated greeting
-    supplied a name for an Android pairing saved as localhost."""
+def _remember_device(fingerprint: str, is_satellite: bool, name='',
+                     peer_pairs: frozenset[str] = frozenset()) -> str:
+    """Write what a live hello said, its name and satellite or not, into this
+    device's records of every pair with that device, as a paired handshake
+    would, so the Dispatcher in any process leaves a satellite out before its
+    first sync completes (ADR 0511). Ask for an exchange on the two-way pairs
+    the satellite has open too. Return the name, "" when it says nothing."""
     from . import sync_pairs
-    renamed = False
+    heard = ''
     try:
         for record in sync_pairs.pairs():
-            peer = record['peer']
-            if peer['fingerprint'] != fingerprint:
-                continue
-            if (is_satellite and peer.get('os') == 'android' and peer.get('hostname') == 'localhost'
-                    and hostname.strip() and hostname != 'localhost'):
-                sync_pairs.update(record['id'], peer_satellite=True, peer={**peer, 'hostname': hostname})
-                renamed = True
-            elif record.get('peer_satellite', False) is not is_satellite:
+            if record['peer']['fingerprint'] == fingerprint and record.get('peer_satellite', False) is not is_satellite:
                 sync_pairs.update(record['id'], peer_satellite=is_satellite)
+        heard = sync_pairs.heard_name(fingerprint, name)
         if is_satellite and peer_pairs and not satellite.enabled():
             sync_pairs.request_exchange(peer_pairs, satellite_hello=fingerprint)
     except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
-        print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
+        print(f'[imprint] live link could not keep what {fingerprint[:8]} said of itself: {error}',
               file=sys.stderr, flush=True)
-    return renamed
+    return heard
 
 
 def _take_claim(link: 'Link', body: dict) -> dict:
@@ -564,7 +577,30 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
-    return act(agent, op, body, link.plan.hostname, files=True)
+    # The one place that takes a message as confirmed by the person (ADR 0629): never by what the message says alone.
+    trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
+    claim, words = body.get('confirmed'), None
+    if trusted and op in FILE_OPS and isinstance(claim, dict):
+        # The phone has given up on one that comes later, and told the person so.
+        sent_at = link.marks.take(claim.get('mark'), action_wait(body))
+        if sent_at is None:
+            raise LinkError(person_words.LATE)
+        words = person_words.confirmed(claim, link.plan.hostname, sent_at,
+                                       lambda: _takes_words(link.identity['fingerprint'], link.plan.fingerprint, workspace))
+    return act(agent, op, body, link.plan.hostname, files=True, words=words)
+
+
+def _takes_words(me: str, fingerprint: str, workspace: str) -> bool:
+    """Whether this device takes that phone's messages in ``workspace`` as the person's own words now."""
+    from . import sync_pairs
+    found = plans(sync_pairs.pairs(), me).get(fingerprint)
+    return found is not None and any(pair in found[1].words and here == workspace for pair, here in found[1].sends)
+
+
+@handler('mark')
+async def _mark(link: 'Link', body: dict):
+    """What a phone names in the message it sends next, so that one held back on the way does not count (ADR 0629)."""
+    return {'mark': link.marks.give()}
 
 
 # Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0530).
@@ -585,14 +621,16 @@ def _hosted_session(agent: dict, op: str):
     return session
 
 
-def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -> dict:
+def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, words=None) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
     controller once the remote host checked it (ADR 0528).
     ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530).
     ``files``: whether ``source`` may send some with a message, as a paired
-    device may (ADR 0596). Those of any other are refused, never dropped."""
+    device may (ADR 0596). Those of any other are refused, never dropped.
+    ``words``: that the person confirmed a message or prompt on their phone
+    (ADR 0629), which only ``_act`` says; a ``confirmed`` in ``body`` counts for nothing here."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
@@ -610,7 +648,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         text = body.get('text')
         if not isinstance(text, str) and not attached:
             raise LinkError('Write a prompt first')
-        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source, files=attached)}
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source, files=attached, words=words)}
     if op == 'cancel':
         # As Stop and send now cancels: the requests it waits on are answered cancelled.
         return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
@@ -625,8 +663,11 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
             session = hosted.get(agent_id)
             if session.workspace != workspace:
                 raise LinkError('That agent is not shared with this device')
-            message = session.send(text, remote_device=source, files=attached)
-            copy = attachments.task_copy(message['text'], message.get('attachments', []), TEXT_CHARS)
+            message = session.send(text, remote_device=source, files=attached, words=words)
+            said = message['text']
+            if words is not None:   # the first line is for the agent it was sent to
+                said = f'From {source}: ' + said.removeprefix(words.line()).lstrip('\n')
+            copy = attachments.task_copy(said, message.get('attachments', []), TEXT_CHARS)
             task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}
@@ -634,7 +675,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
-                                                files=attached, card=agent_id)}
+                                                files=attached, card=agent_id, words=words)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
@@ -936,7 +977,7 @@ class Link:
     def __init__(self, plan: Plan, scope: Scope, identity: dict, *, report: Callable[[], dict] | None = None):
         self.plan, self.scope, self.identity, self._report = plan, scope, identity, report
         self.theirs: dict | None = None  # the other device's pairs, from its hello and later frames
-        self.name = plan.hostname
+        self.marks = person_words.Marks()  # for the messages a phone's PIN confirms (ADR 0629)
         self.online = False
         self.since = self.seen_at = self.report_at = None
         self.report: dict | None = None
@@ -969,6 +1010,11 @@ class Link:
         self._telling: asyncio.Task | None = None
         self._socket = None  # the last connection to the relay, closed once a session ends
 
+    @property
+    def name(self) -> str:
+        """What this device's pages and messages call the other one."""
+        return self.plan.given or self.plan.hostname
+
     def state(self) -> dict:
         # Grants use the sender's workspace names. Read marks belong to the
         # corresponding Board here, which may have a different name.
@@ -989,7 +1035,8 @@ class Link:
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
                 'automode_workspaces': sorted(self._granted('autos')),
-                'dispatch_workspaces': sorted(self._granted('dispatches'))}
+                'dispatch_workspaces': sorted(self._granted('dispatches')),
+                'words_workspaces': sorted(self._granted('words'))}
 
     @property
     def answer_workspaces(self) -> frozenset:
@@ -1157,15 +1204,13 @@ class Link:
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
-            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite,
-                                              peer['hostname'], pairs['sends'] & pairs['receives'])
-            if renamed and plan.hostname == 'localhost':
-                # Actions use the saved pair name. Keep this link on the updated plan.
-                self.plan = replace(plan, hostname=peer['hostname'])
+            heard = await asyncio.to_thread(_remember_device, plan.fingerprint, self.peer_satellite,
+                                            peer['hostname'] or theirs.get('name'), pairs['sends'] & pairs['receives'])
+            if heard:
+                self.plan = replace(self.plan, hostname=heard)  # still equal, so the link stays
             serves = theirs.get('serves')
             self.serves = frozenset(op for op in HOME_OPS if isinstance(serves, list) and op in serves)
             self._offered = tuple(hello.get('serves', ()))
-            self.name = sync_ws._printable(theirs.get('name') or self.name, 128)
             self.online, self.since, self.seen_at, self.error = True, time.time(), time.time(), ''
             self._sync_watch()
             self._announce()  # the pairs may have changed since the hello
@@ -1460,6 +1505,12 @@ class Link:
             return [part async for part in self.chat(body or {}, timeout)]
         if not self.online:
             raise LinkError(f'{self.name} is offline')
+        if op in FILE_OPS and body and isinstance(body.get('confirmed'), dict) and self._granted('words'):
+            began = time.monotonic()
+            answer = await self.request('mark', timeout=timeout)
+            mark = answer.get('mark') if isinstance(answer, dict) else None
+            body = {**body, 'confirmed': {**body['confirmed'], 'mark': mark}}
+            timeout -= time.monotonic() - began
         if op in FILE_OPS and body and body.get('attachments'):
             if not self.takes_files:  # an earlier release would deliver the text and drop them (ADR 0596)
                 raise Refused(f'{self.name} runs an earlier Istaryo, which takes no files with a message: update it')
@@ -1827,6 +1878,8 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] | None = None
                     if link is None:
                         link = _links[fingerprint] = Link(plan, scope, identity, report=report)
                         tasks[fingerprint] = asyncio.create_task(link.run())
+                    # Equal but for the names, the other device's and this one's, which may have changed.
+                    link.plan, link.identity = plan, identity
                     link.set_scope(scope)
                     link.want_watch(every is not None, every)
                 stopping = {task for task in stopping if not task.done()}

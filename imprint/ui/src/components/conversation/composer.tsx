@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip, Plus, Square } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Dictate } from "@/components/dictate";
+import { Dictate, type DictateProps } from "@/components/dictate";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useFollowLatest } from "./follow";
@@ -46,8 +46,10 @@ export type ComposerProps = {
   /** The draft's files, when the page keeps them (from useDraftFiles, given the same `attach`), to remove only
    * those a send took once it succeeded; the Composer then leaves them in the box after Send. */
   files?: DraftFiles;
-  /** The microphone: Dictate by default, the page's own control, or false for none. */
-  voice?: React.ReactNode | false;
+  /** The microphone that writes in the box: Dictate, or the phone's own. */
+  dictation?: React.ComponentType<DictateProps>;
+  /** The page's own control before it, as Ask's Talk. */
+  voice?: React.ReactNode;
   /** Starts dictation afresh when it changes, such as the open chat. */
   resetKey?: string | null;
   /** Empties the typed text when it changes: for a page that sends without Send, as Ask's Talk does (T-w81en).
@@ -105,8 +107,8 @@ function entersSend(event: React.KeyboardEvent) {
  * (with a mouse); a message may then be files alone. */
 export function Composer({
   onSend, onStop, running = false, sendWhileRunning = false, answering = false, value, onValueChange,
-  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, files: kept, voice,
-  resetKey, clearKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
+  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, files: kept,
+  dictation: Dictation = Dictate, voice, resetKey, clearKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
 }: ComposerProps) {
   const [own, setOwn] = useState("");
   const controlled = value !== undefined;
@@ -203,9 +205,8 @@ export function Composer({
           )}
           {model && <span className="min-w-0 truncate px-2 text-xs text-muted-foreground" title={model}>{model}</span>}
           <span className="flex-1" />
-          {voice === undefined
-            ? <Dictate key={resetKey ?? undefined} field={field} compact onActive={setDictating} buttonClassName={ROUND} />
-            : voice}
+          {voice}
+          <Dictation key={resetKey ?? undefined} field={field} compact onActive={setDictating} buttonClassName={ROUND} />
           {sends && (
             <Button type="submit" className={ROUND} disabled={!canSend} aria-label={answering ? "Send answer" : sendLabel}>
               <ArrowUp className="size-5" />

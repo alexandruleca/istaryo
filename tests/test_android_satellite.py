@@ -42,6 +42,8 @@ class SetupTests(unittest.TestCase):
             app.setup(folder, None, None, '', 'Kitchen tablet')
             self.assertEqual(os.environ['IMPRINT_DEVICE_NAME'], 'Kitchen tablet')
             self.assertEqual(device.device_name(), 'Kitchen tablet')
+            app.set_name('Hall tablet')  # renamed in Android's settings while the app runs
+            self.assertEqual(device.device_name(), 'Hall tablet')
             app.setup(folder, None)
             self.assertEqual(device.device_name(), 'localhost')
 
@@ -177,6 +179,23 @@ class DashboardTests(unittest.TestCase):
                 app.confirmed_action(json.dumps({'op': 'claim'}))
             send.assert_not_called()
 
+    def test_only_the_native_side_says_that_the_pin_confirmed_a_message(self):
+        """ADR 0629: what the page wrote about a confirmation never leaves the
+        phone, and only a message carries the PIN's age."""
+        claimed = {'agent': 'a', 'text': 'yes', 'confirmed': {'pin_age': 0}}
+        with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
+            def sent(op, *age):
+                app.confirmed_action(json.dumps({'op': op, 'fingerprint': 'laptop', 'body': claimed, 'pin_age': 1,
+                                                 'confirmed': {'pin_age': 1}}), *age)
+                return send.call_args.args[2]
+
+            for op in ('message', 'prompt'):
+                self.assertEqual(sent(op, 61500), {'agent': 'a', 'text': 'yes', 'confirmed': {'pin_age': 61.5}})
+                self.assertEqual(sent(op), {'agent': 'a', 'text': 'yes'})
+                self.assertEqual(sent(op, None), {'agent': 'a', 'text': 'yes'})
+            for op in ('answer', 'stop', 'cancel', 'start', 'automode'):
+                self.assertNotIn('confirmed', sent(op, 61500), op)
+
     def test_a_messages_files_wait_on_the_phone_until_its_confirmed_action_sends_them(self):
         """ADR 0602: the page stages a message's files on the phone's own server
         before Android asks; the confirmed action names them by id and count,
@@ -196,7 +215,7 @@ class DashboardTests(unittest.TestCase):
         reply, send = act('prompt', {'text': '', 'staged': staged}, {'return_value': {'prompt': {'state': 'sent'}}})
         self.assertEqual(reply, {'prompt': {'state': 'sent'}})
         body = {'agent': 'h1', 'text': '', 'attachments': [photo, note]}
-        send.assert_called_once_with('laptop', 'prompt', body, satellite_staged.wait(body))
+        send.assert_called_once_with('laptop', 'prompt', body, live_link.action_wait(body))
         # They went with it: the same action again sends nothing.
         reply, send = act('prompt', {'text': '', 'staged': staged})
         self.assertEqual(reply, {'error': satellite_staged.GONE})
@@ -269,8 +288,8 @@ class DashboardTests(unittest.TestCase):
         """Over the 10 s of other actions and the laptop's own 60 s: about three
         minutes at 1 Mbit/s for a message near the 16 MB limit."""
         near = {'text': 'x', 'attachments': [{'name': 'a.pdf', 'mime': 'application/pdf', 'data': 'A' * (15 << 20)}]}
-        self.assertGreaterEqual(satellite_staged.wait(near), live_link.UPLOAD_TIMEOUT + 120)
-        self.assertEqual(satellite_staged.wait({'text': 'x'}), live_link.REQUEST_TIMEOUT)
+        self.assertGreaterEqual(live_link.action_wait(near), live_link.UPLOAD_TIMEOUT + 120)
+        self.assertEqual(live_link.action_wait({'text': 'x'}), live_link.REQUEST_TIMEOUT)
 
     def test_start_options_are_asked_of_their_device_and_its_refusal_or_an_earlier_release_say_why(self):
         """ADR 0542: the start sheet's options come from the device that would
@@ -659,6 +678,20 @@ class DashboardTests(unittest.TestCase):
                          {'type': None, 'image': None, 'missing': 'No Artifact A-zzzzz'})
         self.assertEqual(self.request('/api/satellite/read/artifact-thumbnail', {'version': 'v1'})[0], 400)
 
+    def test_a_link_to_a_version_or_artifact_not_here_yet_shows_the_latest_or_says_so(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.', files={'index.html': '<p>Plans</p>'})
+        here, read = made['latest'], '/api/satellite/read/artifact'
+        view = self.api('read/artifact', id=made['id'], version='v0000000000')
+        self.assertEqual((view['version'], view['absent']), (here, 'v0000000000'))
+        self.assertIsNone(self.api('read/artifact', id=made['id'], version=here)['absent'])
+        # A file is read from the Version it is asked of, or not at all.
+        self.assertEqual(self.request(read, {'id': made['id'], 'version': 'v0000000000', 'path': 'index.html'})[0], 400)
+        status, body = self.request(read, {'id': 'A-zzzzz'})
+        self.assertEqual((status, json.loads(body)['error']),
+                         (400, 'A-zzzzz is not on this device. If its workspace syncs here, it opens after the next sync.'))
+        artifacts.delete(made['id'])
+        self.assertEqual(json.loads(self.request(read, {'id': made['id']})[1])['error'], f'Artifact {made["id"]} was deleted')
+
     def test_an_artifact_lists_its_versions_and_comments_with_author_time_version_and_spot(self):
         made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
                                 files={'index.html': '<p>Plans</p><p>Prices</p>'})
@@ -1030,6 +1063,13 @@ class PushAndUpdateTests(unittest.TestCase):
             self.assertEqual([p['name'] for p in self.api('read/status')['pairs']], ['Old box'])
             self.assertEqual(refused(id=studio['id'], action='sync'), 'Resume automatic sync with this device first')
             self.api('change/peer', id=studio['id'], action='enabled', enabled=True)
+            # A name for the laptop on this phone, which its pages show from then on.
+            self.api('change/peer', id=studio['id'], action='name', name='Desk')
+            self.assertEqual(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['peer'],
+                             {'fingerprint': 'studio', 'hostname': 'Desk', 'own_name': 'Studio PC', 'os': 'Windows', 'user': 'a'})
+            self.assertIn('Desk', [p['name'] for p in self.api('read/status')['pairs']])
+            self.assertIn('at most 64', refused(id=studio['id'], action='name', name='x' * 65))
+            self.api('change/peer', id=studio['id'], action='name', name='')
             # Forgetting and removing need the card's confirmation, as on the desktop.
             self.assertIn('confirmation', refused(id=studio['id'], action='forget'))
             self.api('change/peer', id=studio['id'], action='forget', confirm=True)
@@ -1428,7 +1468,7 @@ class RotationTests(unittest.TestCase):
             staged = satellite_staged.add({'attachments': [file]})
             app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': {'agent': 'a', 'staged': staged}}))
         body = {'agent': 'a', 'attachments': [file]}
-        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT + 4 / satellite_staged.UPLOAD_RATE)
+        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT + 4 / live_link.UPLOAD_RATE)
 
 
 class WorkerTests(unittest.TestCase):

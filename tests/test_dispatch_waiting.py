@@ -19,6 +19,7 @@ from imprint.tasks.actors import SYSTEM
 from test_dispatch_claims import _pair
 from test_dispatch_loop import LoopCase
 from test_dispatch_symptoms import BoardCase
+from wall_clock import next_tick
 
 AGENT = tasks.agent('conversation:asker', name='forge', client='codex')
 HOUR = 3600.0
@@ -286,7 +287,7 @@ class StillWaitingTests(WaitingCase):
         self.assertEqual(len(waiting.still(symptom)['rows']), 3)
         tasks.mark_user_read([row['id'] for row in real if row['kind'] == 'comment'], workspace='default')
         tasks.assign(given, remove=['user'], actor=tasks.USER)
-        time.sleep(0.002)
+        next_tick()
         tasks.move(reviewed, 'ready', actor=tasks.USER)
         self.assertIsNone(waiting.still(symptom))
 
@@ -345,10 +346,12 @@ class TwoDeviceTests(WaitingCase):
         self.ask(other)
         self.carry(self.task, other)
         [here] = self.due()
-        with self.there(), patch('imprint.tasks.store.time.time', return_value=time.time() - 1):
+        with self.there():
             theirs = waiting.reserve({**here, 'rows': [row for row in here['rows'] if row['task'] == self.task]},
                                      duration=600)
-        ours = waiting.reserve(here, duration=600)  # neither has heard of the other
+        # Neither has heard of the other. A second later, so theirs is first in Board order.
+        with patch('imprint.tasks.store.time.time', return_value=time.time() + 1):
+            ours = waiting.reserve(here, duration=600)
         self.assertEqual((len(theirs), len(ours)), (1, 2))
         self.bring(self.task)
         self.carry(self.task, other)
@@ -391,9 +394,10 @@ class TwoDeviceTests(WaitingCase):
         self.carry(self.task)
         [here] = self.due()
         self.assertEqual(len(here['rows']), 2)
-        with self.there(), patch('imprint.tasks.store.time.time', return_value=time.time() - 1):
+        with self.there():
             waiting.reserve({**here, 'rows': here['rows'][:1]}, duration=600)
-        ours = waiting.reserve(here, duration=600)
+        with patch('imprint.tasks.store.time.time', return_value=time.time() + 1):  # theirs is first in Board order
+            ours = waiting.reserve(here, duration=600)
         self.bring(self.task)
         kept, claims = waiting.keep_held(here, ours)
         self.assertIsNone(kept)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mic, Search, Share2, Type, VolumeX } from "lucide-react";
+import { AudioLines, Search, Share2, Type, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import {
   Composer, ConversationView, DEFAULT_LIMITS, type Attachment, type ConversationViewHandle, type OutgoingAttachment,
@@ -14,6 +14,7 @@ import type { LocalApi } from "@/lib/data-source";
 import type { MemoryNode, Tags } from "@/lib/types";
 import { groupByTime } from "@/lib/time-groups";
 import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
+import { AndroidDictate } from "./dictate";
 import { hint, PhoneSource, request, Save } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
@@ -304,7 +305,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   // The chat as the shared conversation view shows it: replies as Markdown
   // with their tool calls as rows (three or more in a row fold into one),
   // where each came from, and a cursor while one is written.
-  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content, attachments: turn.attachments } : {
+  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content, attachments: turn.attachments, copy: true } : {
     role: "assistant", steps: turn.steps, streaming: busy && i === turns.length - 1,
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
     analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,
@@ -323,7 +324,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
         { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
         { label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
       voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
-        title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><Mic className="size-5" /></Button>}
+        title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><AudioLines className="size-5" /></Button>}
+      dictation={AndroidDictate}
       footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
 }
 

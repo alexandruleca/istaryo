@@ -11,7 +11,7 @@ from test_projects import ProjectStoreTests
 
 def pair(workspace='default', **over):
     return {'id': 'pair-1', 'peer': {'fingerprint': 'f' * 64, 'name': 'buildbox'}, 'workspace': workspace,
-            'remote_workspace': 'default', 'state': 'active', 'enabled': True, **over}
+            'remote_workspace': 'default', 'direction': 'both', 'state': 'active', 'enabled': True, **over}
 
 
 class Channel:

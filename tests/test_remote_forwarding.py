@@ -280,7 +280,9 @@ class TwoDeviceForwardingTests(unittest.TestCase):
             (data / 'device_id.txt').write_text(me + '\n', encoding='utf-8')
             env = {key: value for key, value in os.environ.items()
                    if key not in ('IMPRINT_DISPATCH_RUN', 'IMPRINT_HOSTED_SESSION')}
-            self.env[me] = {**env, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default'}
+            # Each tells the other its name (ADR 0624), and both run on this computer.
+            self.env[me] = {**env, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default',
+                            'IMPRINT_DEVICE_NAME': identity(me)['hostname']}
             with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(data)}):
                 from imprint import config
                 config.register_workspace('private')

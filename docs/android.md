@@ -73,7 +73,7 @@ With an older one, the phone stops before anything is sent and says which device
 3. Check each device before approving the other one.
    The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
    The laptop shows the phone's device name in the approval prompt and on **Devices and sync**.
-   On most phones, you can find it under **Settings → About → Device name**.
+   On most phones, you can find it under **Settings → About → Device name**, and change it there: the laptop shows the new name after Ranyar next starts a sync ([names of paired devices](sync.md#names-of-paired-devices)).
    If the name is blank, Ranyar uses the manufacturer and model.
 4. Keep both apps open through the first exchange.
    **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
@@ -140,7 +140,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A phone keeps the short Home, without the memory.
 - **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0560](adr/0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
   From 768 px each pairing shows on the desktop's device card: the laptop's name, fingerprint and platform, its state, the workspaces, the relay, and its last sync with what moved.
-  Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
+  Its actions menu has **Sync now**, **Rename…** (a name for the laptop on this tablet alone), **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
   With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
@@ -176,6 +176,12 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  Those answers count as yours.
+  A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, beside **Let `<device>` answer my agents** ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+  It then holds for each message you send while your PIN counts, and the agent reads which phone sent it and when you entered the PIN.
+  The line under the message box says so before you send.
+  It reaches the sessions Istaryo hosts and Claude Code in a terminal; restart the Claude Code sessions that were open when you turned the switch on.
+  With the switch off, and in a terminal session of another client, do not count on a message as your approval ([what counts](threat-model.md#a-message-that-counts-as-approval)): type it in the terminal, or tell the agent to ask with a question you can answer here.
   **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
   A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
   A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
@@ -196,13 +202,18 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+- **Selecting and copying** work the same in **Ask** and in a session.
+  Hold a word to select it, drag its handles to extend it, and tap **Copy** in Android's toolbar.
+  The reply you select in stays as it is, and the page does not scroll, until you let the selection go; what was written meanwhile then shows ([ADR 0626](adr/0626-a-conversation-holds-still-what-the-person-has-selected.md)).
+  **Copy** under each message and reply copies the whole of it.
+  Hold a link, on any page, to open it, copy its address or share it with another app ([ADR 0627](adr/0627-a-long-press-on-a-link-in-ranyar-offers-to-open-copy-or-share-it.md)).
 - **Tokens**, in the sidebar and under **More** on a phone, is the desktop's [Tokens](agents/tokens.md) tab for the agents on your paired devices.
   It shows today, the last 7 days and the output tokens per second of the agents working now, 30 days by client, and the last 7 days by device, client and model.
   The phone runs no agents, so it adds up your paired devices' live reports as a laptop does, and reads them again every 15 seconds ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
   A device that is offline, or whose report is more than 30 seconds old, is listed with its last report time: the days it last sent still count, but it adds nothing to the live rate.
   A device whose release does not send token figures yet is listed as having none.
   On a phone the tables leave out the new and cached columns; tap a column of the chart for its day.
-- **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
+- **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, Echo's **Talk** and a microphone to [dictate](#dictate) the question; its **+** menu opens **Search** and **Shared**.
   Ask and an open chat take the width of the desktop's Chat column, with the desktop's conversation view and message box.
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
@@ -218,7 +229,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
-  Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
+  The microphone under the text [dictates](#dictate) at the cursor until you stop it.
   **Summarize** and **Tidy up** ask a laptop ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project, and **New recording** to [record a meeting](#record-a-meeting).
   Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
@@ -264,6 +275,20 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Open an older Version from **Versions** or the version menu by the title.
   Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
   The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
+
+### Links
+
+A link in a chat, an agent's session, a Task, a Note or a Comment opens where Ranyar can show it, since a laptop's dashboard address, such as `http://127.0.0.1:8420/artifacts/?id=A-r7k2m`, leads nowhere on the phone:
+
+- **An Artifact, a Task or a Note** opens on Ranyar's own page, an Artifact at the Version the link names.
+  An Artifact's **Back** returns to the chat, session or Task you came from.
+  When the Artifact has not reached the phone, the page says so; when only that Version is missing, it shows the latest one here and says so.
+- **A page both have**, such as the Board or **Needs you**, opens in Ranyar.
+- **Another address on the laptop**, such as its settings or a program you run there, does not open: Ranyar says that it opens on your laptop and offers to copy it.
+- **Any other `http` or `https` address** opens in your browser, or in the app Android opens it with, and Ranyar asks for [its PIN](#unlock) when you come back.
+
+The links of an Artifact written in Markdown work the same way; those of an HTML page, a deck or a canvas do not leave the sandbox it is shown in.
+An address in a visitor's Comment on an Artifact stays plain text.
 
 ### Start a session on a device
 
@@ -320,6 +345,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
+  It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
@@ -344,6 +370,35 @@ Then it asks for [your PIN](#unlock).
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
 **Shared**, in Ask's **+** menu, lists your shares and takes a web page or some text to send the same way ([page by page](#page-by-page)).
+
+## Dictate
+
+The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor.
+It works like a voice recorder ([ADR 0628](adr/0628-ranyar-dictates-through-pauses-until-the-person-stops-it.md)):
+
+1. Tap **Start dictation** and speak once the button turns red.
+   Allow the microphone the first time.
+2. Pause as long as you like.
+   Each phrase is written after you finish it, and you can type, move the cursor and scroll meanwhile.
+3. Tap **Stop dictation**.
+   The last words are still written.
+
+A message waits in its box until you tap **Send**, which is off while dictation listens.
+
+Dictation also ends when you leave the note or the page, when Ranyar locks or asks for your PIN, and when Android's recognizer keeps failing; Ranyar says why when it ends by itself.
+It does not start while a [recording](#record-a-meeting) runs, and while you dictate, Ranyar refuses a new recording and **Talk**, and does not read Echo's answers aloud.
+The screen stays on while you dictate.
+Ten minutes after your last words Android's own screen timeout counts again, so a dictation you forgot ends when the screen goes off.
+
+It uses Android's speech recognizer, as Talk does: on the phone when that has a speech pack for its language, otherwise perhaps through the recognizer's online service.
+Its limits are the recognizer's:
+
+- It listens in turns, and words said in the moment between two turns are lost.
+  Before Android 13, and with a recognizer that does not support longer sessions, a turn ends at each pause; otherwise after about five seconds of silence.
+  Pause for a moment before you go on.
+- Some recognizers play a sound at the start of each turn.
+- Words of a phrase you have not finished are lost when you leave the page or lock the phone; tap **Stop dictation** first to keep them.
+- Dictating for long uses more battery, and mobile data when the recognizer works online.
 
 ## Record a meeting
 

@@ -155,8 +155,9 @@ def recheck() -> None:
 
 def public(now: float | None = None) -> list[dict]:
     """For this device's own dashboard: who has it on, until when, and where."""
-    allowed = granted()
-    return [{'fingerprint': key, 'device': entry['device'], 'since': entry['since'], 'until': entry['until'],
+    from . import sync_pairs
+    allowed, names = granted(), sync_pairs.names()
+    return [{'fingerprint': key, 'device': names.get(key) or entry['device'], 'since': entry['since'], 'until': entry['until'],
              'workspaces': sorted(allowed.get(key, ()))}
             for key, entry in sorted(entries(now, allowed).items(), key=lambda item: item[1]['since'])]
 

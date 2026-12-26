@@ -10,9 +10,17 @@ package com.istaryo.satellite
 object PageLoads {
     const val MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
 
+    /** Whether the page may hand `url` to Android's share sheet: one web address, and nothing else. */
+    fun shares(url: String) = url.length <= 8192 && Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(url)
+
     /** Whether the WebView fetches `url`; anything else gets an empty answer. */
     fun loads(url: String, origin: String) = url.startsWith(origin) || url == MERMAID
 
     /** Whether a navigation stops: every one of the page itself, and a frame's anywhere but an Artifact's files. */
     fun stops(url: String, origin: String, mainFrame: Boolean) = mainFrame || !url.startsWith(origin.trimEnd('/') + "/artifact/")
+
+    /** Whether the page may hand `url` to Android's browser: a web address with a host, and no other scheme an app answers to. */
+    fun leaves(url: String?) = url != null && url.length <= 8192 && WEB.matches(url)
+
+    private val WEB = Regex("https?://[^/?#\\\\\\s]+[^\\s\\p{Cntrl}]*", RegexOption.IGNORE_CASE)
 }

@@ -14,7 +14,7 @@ import {
 import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
 import { agentAttach, useMessageDraft } from "@/components/agents/files";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
-import { arrives, noTurn, promptsTo, sent, stops } from "@/components/agents/remote-write";
+import { arrives, noTurn, ownWords, promptsTo, sent, stops } from "@/components/agents/remote-write";
 import { clientName } from "@/components/agents/format";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
 import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, NeedsYouRow, TaskDetails, TokenUse } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AndroidDictate } from "./dictate";
 import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
@@ -494,14 +495,14 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 
   return <>
     <ConversationView ref={view} scroll="page" scrollKey={peer.fingerprint + agent.id}
-      turns={agentTurns(trail.rows, { client: clientName(agent.client), message: m => <MessageMeta message={m} from="From this device" /> })}
+      turns={agentTurns(trail.rows, { client: clientName(agent.client), message: m => <MessageMeta message={m} from="From this device" />, copy: true })}
       now={now} label={`Conversation with ${name}`}
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
       composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
         running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
-        voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
+        dictation={AndroidDictate} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true, ownWords(agent, peer.words_workspaces))}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={() => void stopIt()} openTask={openTask} />
   </>;

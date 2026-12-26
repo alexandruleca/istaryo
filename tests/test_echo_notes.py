@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from imprint import chat, chat_analysis, config, organize, origin, person_notes as notes, read_api, recall, vectorstore as vs
 from test_chat_stream import LocalModel, call_chunk, llama_binding, remote_provider, text_chunk, tool
 from test_person_notes import Fixture
+from wall_clock import next_tick
 
 WORDS = 'Buy two bags of cement and ask Dan for the mixer on Saturday.'
 
@@ -21,6 +22,7 @@ class TakeNoteTests(Fixture):
     def test_voice_and_chat_write_what_was_said_and_hear_the_title(self):
         for voice in (True, False):
             with self.subTest(voice=voice):
+                next_tick()
                 said = take(title=f'Cement {voice}', voice=voice)
                 self.assertIn(f'"Cement {voice}"', said)
                 note = notes.get(notes.list_notes()['notes'][0]['id'])

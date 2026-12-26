@@ -18,7 +18,7 @@ import (
 //	imprint sync <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
 //	imprint sync join <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
 //	imprint sync export | import ...
-//	imprint sync watch | peers | enable | disable | forget | remove ...
+//	imprint sync watch | peers | enable | disable | rename | forget | remove ...
 func Sync(args []string) {
 	args = syncArgs(args)
 	projectDir := platform.FindProjectDir()
@@ -72,7 +72,7 @@ func syncArgs(args []string) []string {
 		return []string{"--help"}
 	}
 	switch args[0] {
-	case "join", "serve", "export", "import", "watch", "peers", "enable", "disable", "end", "forget", "remove", "-h", "--help":
+	case "join", "serve", "export", "import", "watch", "peers", "enable", "disable", "rename", "end", "forget", "remove", "-h", "--help":
 		return args
 	}
 	return append([]string{"join"}, args...)

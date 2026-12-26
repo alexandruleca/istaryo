@@ -3,6 +3,37 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.8.0
+
+### Ranyar: links, text and dictation
+
+- **Links open.** A link to an Artifact, a Task or a Note opens on Ranyar's own page, also when an agent gave the laptop's own address, such as `http://127.0.0.1:8420/…`. Any other web link opens in your browser. An address that only your laptop can open says so and offers to copy it ([links](android.md#links)).
+- **Select and copy text** in Ask and in agent sessions. The page no longer drops what you selected while a reply is still being written. Hold a link to open, copy or share it, and tap the copy icon under a message to take all of it.
+- **Dictation goes on until you stop it**, through pauses of any length, like a voice recorder. Each phrase is written at the cursor while you keep talking. The microphone is now in Ask and in the box that writes to an agent too, and nothing is sent until you tap **Send** ([dictate](android.md#dictate)).
+- **Talk** in Ask, where you ask aloud and hear the answer, has a new icon: sound waves.
+
+### Say yes to an agent from Ranyar
+
+- **What you send from Ranyar can count as your own words**, an approval such as "yes, merge it" included. Until now Claude Code told the agent that another session had written it, and the agent refused.
+- Turn it on on the laptop, under **Devices**: **Take what I confirm on `<device>` as my own words**, beside **Let `<device>` answer my agents**. It is off until you do, and only a phone or tablet with Ranyar can have it. Then restart the Claude Code sessions that were open.
+- It holds for each message you send within half an hour of entering Ranyar's PIN, while Ranyar stays on screen. The agent reads which device sent it and when you entered the PIN ([what counts as approval](threat-model.md#a-message-that-counts-as-approval)).
+- It works in Claude Code in a terminal and in sessions Istaryo hosts. Update Ranyar and the laptop first.
+
+### Your name in Public links
+
+- **Link name** at the top of the Artifacts page puts a name of your own in your Public links, such as `quentistaryo.com/ada-4k7m2x/…`, and shows how they will look. Six random characters tell your links from those of someone who picked the same name ([your name in links](artifacts.md#your-name-in-links)).
+- A switch for each paired computer uses the name there too, and **Share** can leave it out of one link.
+- Everyone who gets a link can read the name. New links carry it once the official relay supports names; until then the dialog says that they leave it out.
+
+### Name your paired devices
+
+- **Rename…** beside a paired device, on the desktop and in Ranyar, gives it a name that only this device shows ([names of paired devices](sync.md#names-of-paired-devices)).
+- A device whose own name changed in its settings now shows the new one on your other devices, without pairing again.
+
+### For relay operators
+
+- `--public-links-named-paths` announces that the official viewer reads names in links. Add it only after a viewer release that does is deployed ([names in links](public-link-viewer.md#names-in-links)).
+
 ## v1.7.0
 
 ### Ranyar asks for its own PIN

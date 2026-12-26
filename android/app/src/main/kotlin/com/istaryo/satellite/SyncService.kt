@@ -59,13 +59,18 @@ internal object Satellite {
         val app = context.applicationContext
         if (!Python.isStarted()) Python.start(AndroidPlatform(app))
         val bridge = Python.getInstance().getModule("istaryo_satellite")
-        val name = deviceName(Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME),
-            Build.MANUFACTURER, Build.MODEL)
-        bridge.callAttr("setup", context.filesDir.absolutePath, PairKeys(), AlarmHost(app), TimeZone.getDefault().id, name)
+        bridge.callAttr("setup", context.filesDir.absolutePath, PairKeys(), AlarmHost(app), TimeZone.getDefault().id,
+            nameNow(context))
         bridge.callAttr("set_push", Push.subscription(context))
         module = bridge
         return bridge
     }
+
+    /** The module for a sync, which tells the paired devices this device's name: the one in Android's settings now. */
+    fun syncing(context: Context): PyObject = python(context).also { it.callAttr("set_name", nameNow(context)) }
+
+    private fun nameNow(context: Context) =
+        deviceName(Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME), Build.MANUFACTURER, Build.MODEL)
 
     fun syncChannel(context: Context): String {
         val channel = NotificationChannel("sync", "Device sync", NotificationManager.IMPORTANCE_LOW)
@@ -104,7 +109,7 @@ class SyncService : Service() {
             .build())
         Satellite.executor.execute {
             try {
-                val module = Satellite.python(this)
+                val module = Satellite.syncing(this)
                 module.callAttr("foreground", true)
                 active = module
             } catch (error: Exception) {
@@ -128,7 +133,7 @@ class SyncService : Service() {
 
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result = try {
-        val finished = Satellite.python(applicationContext).callAttr("periodic", inputData.getInt(SECONDS, 120)).toBoolean()
+        val finished = Satellite.syncing(applicationContext).callAttr("periodic", inputData.getInt(SECONDS, 120)).toBoolean()
         if (finished || !inputData.getBoolean(RETRY, false)) Result.success() else Result.retry()
     } catch (error: Exception) {
         Log.w("Istaryo", "Periodic sync failed (${error.javaClass.simpleName})")

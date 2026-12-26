@@ -1,12 +1,10 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Mic } from "lucide-react";
-import { insertAtCaret } from "@/components/dictate";
 import { NotesView, useNotesQuery, type NotesQuery } from "@/components/notes/notes-view";
-import { Button } from "@/components/ui/button";
 import { ApiError, personHeaders, readNotePages, SENT_ON, type NoteList, type NoteVersion } from "@/lib/api";
 import { saveDrafts, type NoteStore } from "@/lib/note-draft";
+import { AndroidDictate } from "./dictate";
 import { LastExchange } from "./local";
 
 declare global {
@@ -91,57 +89,12 @@ function useLocalNotes({ view, searched, project, rows }: NotesQuery) {
   return { data: shown?.data, error: shown?.error, refresh };
 }
 
-/** Dictate through Android's speech recognizer: one phrase per tap, written at the cursor. Only the Android
- * host answers the `listen` prompt, and it holds the page until it has heard (as Ask's Talk does). */
-function AndroidDictate({ field, onActive }: {
-  field: React.RefObject<HTMLTextAreaElement | null>; onActive: (active: boolean) => void;
-}) {
-  const [listening, setListening] = useState(false);
-  const [error, setError] = useState("");
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (pending.current !== null) clearTimeout(pending.current);
-    onActive(false);
-  }, [onActive]);
-
-  function listen() {
-    if (pending.current !== null) return;
-    setError("");
-    setListening(true);
-    onActive(true);
-    // Let the status paint before the Android prompt holds the page.
-    pending.current = setTimeout(() => {
-      try {
-        if (!field.current?.getClientRects().length) return;
-        const answer = window.prompt("listen", "");
-        if (answer === null) return setError("Dictation needs Istaryo Ranyar, the Android app.");
-        const heard: { text?: string; error?: string } = JSON.parse(answer);
-        if (heard.error) setError(heard.error);
-        else if (heard.text?.trim()) insertAtCaret(field, heard.text.trim());
-        else setError("Nothing was heard. Try again.");
-      } catch {
-        setError("Nothing was heard. Try again.");
-      } finally {
-        pending.current = null;
-        setListening(false);
-        onActive(false);
-      }
-    }, 50);
-  }
-
-  return <div className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-    {listening && <span role="status">Listening…</span>}
-    {error && <span role="alert" className="text-balance">{error}</span>}
-    <Button type="button" aria-label="Start dictation" size="icon-lg" className="size-12 rounded-full shadow-sm"
-      disabled={listening} onClick={listen}><Mic className="size-5" /></Button>
-  </div>;
-}
-
-export function Notes() {
+/** `open` names the Note a link opened. */
+export function Notes({ open }: { open?: string }) {
   const filter = useNotesQuery();
   const list = useLocalNotes(filter);
   // It stays while another page is shown, where words of a Note that was left may still wait.
   useEffect(() => { window.ranyarSaveNotes = () => saveDrafts(true); }, []);
-  return <NotesView workspace="satellite" store={SATELLITE_NOTES} filter={filter} list={list}
+  return <NotesView workspace="satellite" store={SATELLITE_NOTES} filter={filter} list={list} wanted={open}
     projects={Object.keys(list.data?.projects ?? {})} dictation={AndroidDictate} headingLevel={2} />;
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectPageFrame, rendersWhileTyping } from './satellite-fixtures';
+import { dictation, expectPageFrame, rendersWhileTyping } from './satellite-fixtures';
 import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
@@ -72,6 +72,47 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+for (const width of [320, 360]) {
+  test(`dictation fills Ask's box beside Talk and is sent only by Send, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } },
+      [[event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'The tickets.' })]]);
+    const box = page.getByLabel('Message', { exact: true });
+    const host = dictation(page, dialog => dialog.accept('{"error":"Stop dictation before you talk to Echo."}'));
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    await host.listening();
+    await host.say('What should I pack');
+    await host.say('for Friday?');
+    await expect(box).toHaveValue('What should I pack for Friday?');
+    await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
+    // Nothing in the row is pushed out of the box or under its touch size.
+    for (const name of ['Add', 'Attach files', 'Talk', 'Stop dictation', 'Send message']) {
+      const at = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(at.x, name).toBeGreaterThanOrEqual(0);
+      expect(at.x + at.width, name).toBeLessThanOrEqual(width);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    // Talk needs the same microphone: Ranyar refuses it, and the draft stays.
+    await page.getByRole('button', { name: 'Talk' }).click();
+    await expect(page.getByText('Stop dictation before you talk to Echo.')).toBeVisible();
+    await page.getByRole('button', { name: 'Stop dictation' }).click();
+    expect(host.stopped).toEqual(host.started);
+    await host.end();
+    await expect(box).toHaveValue('What should I pack for Friday?');
+    expect(asked.filter(([op]) => op === 'chat')).toEqual([]);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByText('The tickets.')).toBeVisible();
+    expect(asked.filter(([op]) => op === 'chat')).toEqual([['chat', { message: 'What should I pack for Friday?' }]]);
+    // What ends it by itself is said in a toast: the box has no room for it.
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    await host.end('Stop the recording before dictating.');
+    await expect(page.getByText('Stop the recording before dictating.')).toBeVisible();
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    await page.evaluate(() => { document.querySelector('textarea')!.closest<HTMLElement>('form')!.hidden = true; });
+    await expect.poll(() => host.stopped.length).toBe(2);
+  });
+}
 
 test('typing a question renders the box alone, not the conversation above it (T-w81en)', async ({ page }) => {
   await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [

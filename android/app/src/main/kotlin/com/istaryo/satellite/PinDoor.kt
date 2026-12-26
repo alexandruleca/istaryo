@@ -21,6 +21,9 @@ internal class PinDoor(private val activity: Activity, private val again: () -> 
     /** Whether the last PIN still counts and nothing is being asked. */
     val open get() = asking == null && pin.open()
 
+    /** How long ago the PIN that counts now was entered, in ms; null when none does. */
+    val age get() = pin.age()
+
     /** The last PIN counts for nothing more. */
     fun leave() = pin.leave()
 

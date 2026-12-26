@@ -528,19 +528,12 @@ def runs_here(entry: dict) -> bool:
 
 
 def device_names() -> dict[str, str]:
-    """Paired devices by the hostnames their pairings give, keyed by fingerprint."""
-    names: dict[str, str] = {}
+    """Paired devices by the names this device shows for them, keyed by fingerprint."""
     try:
         from . import sync_pairs
-        for pair in sync_pairs.pairs(public=True):
-            peer = pair.get("peer") or {}
-            fingerprint = peer.get("fingerprint") or ""
-            hostname = peer.get("hostname") or ""
-            if fingerprint and hostname:
-                names.setdefault(fingerprint, hostname)
+        return sync_pairs.names()
     except (OSError, ValueError, sqlite3.Error):
-        pass  # a name is a courtesy; the lists still say the entry runs elsewhere
-    return names
+        return {}  # a name is a courtesy; the lists still say the entry runs elsewhere
 
 
 def owner_name(entry: dict, names: dict[str, str] | None = None) -> str:

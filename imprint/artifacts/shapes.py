@@ -26,10 +26,7 @@ def device_names() -> dict[str, str]:
         from .. import device, sync_pairs
         here = device.current()
         names[here['id']] = here['name']
-        for pair in sync_pairs.pairs(public=True):
-            peer = pair.get('peer')
-            if isinstance(peer, dict) and peer.get('id') and peer.get('name'):
-                names.setdefault(peer['id'], peer['name'])
+        names = {**sync_pairs.names(), **names}
     except Exception:
         pass  # names are a courtesy; ids still tell devices apart
     return names

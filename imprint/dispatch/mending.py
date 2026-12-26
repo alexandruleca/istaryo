@@ -336,11 +336,11 @@ def list_log(*, workspace: str | None = None, limit: int = 50, offset: int = 0) 
         _ensure_tables(conn)
         if workspace:
             rows = conn.execute(
-                'SELECT * FROM mend_log WHERE workspace = ? ORDER BY at DESC LIMIT ? OFFSET ?',
+                'SELECT * FROM mend_log WHERE workspace = ? ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?',
                 (workspace, limit, offset)).fetchall()
         else:
             rows = conn.execute(
-                'SELECT * FROM mend_log ORDER BY at DESC LIMIT ? OFFSET ?',
+                'SELECT * FROM mend_log ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?',
                 (limit, offset)).fetchall()
     return [dict(row) for row in rows]
 

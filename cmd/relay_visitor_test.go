@@ -90,7 +90,7 @@ func TestPathViewerPreview(t *testing.T) {
 		if err := s.configureViewer("https://"+api, []string{domain}, false); err != nil {
 			t.Fatal(err)
 		}
-		s.pathViewer = true
+		s.pathViewer, s.namedPaths = true, true
 		var err error
 		if s.blocks, err = loadShareBlocks(list); err != nil {
 			t.Fatal(err)
@@ -99,7 +99,7 @@ func TestPathViewerPreview(t *testing.T) {
 	resp := st.request("GET", api, "/health", nil)
 	defer resp.Body.Close()
 	var health map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || health["public_links_path_viewer"] != true {
+	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || health["public_links_path_viewer"] != true || health["public_links_named_paths"] != true {
 		t.Fatal(health, err)
 	}
 	card := sharePreview{"Știință <&>", "Public description", time.Now().Unix() + 3600}

@@ -99,7 +99,9 @@ class StoreTests(Fixture):
         edited = notes.update(note['id'], revision=1, title='  Kitchen   sink ', body=TEXT + '\r\nBring tape.')
         self.assertEqual((edited['title'], edited['titled_by'], edited['revision']), ('Kitchen sink', 'person', 2))
         self.assertEqual(edited['body'], TEXT + '\nBring tape.')
-        other = notes.create('Milk, eggs and bread for the week.')
+        # A second later: in one tick of a coarse clock, as Windows' is, the edit's stamp is the newer one.
+        with patch.object(notes.time, 'time', return_value=time.time() + 1):
+            other = notes.create('Milk, eggs and bread for the week.')
         listed = notes.list_notes()
         self.assertEqual([n['id'] for n in listed['notes']], [other['id'], note['id']])
         self.assertEqual((listed['total'], listed['projects']), (2, {'notes': 2}))

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,6 +8,7 @@ import type { ChatSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Conversation, type Answer } from "./conversation";
 import { FollowLatest } from "./follow";
+import { onSelection, selectedIn } from "./selection";
 import type { Turn } from "./types";
 
 /** How near the end still counts as reading the latest. */
@@ -72,7 +73,8 @@ export type ConversationViewHandle = {
 
 /** A conversation in ChatGPT's frame: one centred column that stays at the
  * latest turn while the reader is there and leaves them where they scrolled
- * otherwise, a Jump to latest button when they scrolled up, and the prompt
+ * otherwise (and still, while they have some of its text selected), a Jump
+ * to latest button when they scrolled up, and the prompt
  * that waits on them and the composer pinned at the bottom. Only the person's
  * own send (a Composer inside the view, or the handle's follow) and a new
  * scrollKey take them back to the latest turn: older history loading, or an
@@ -86,6 +88,8 @@ export function ConversationView({
   const scroller = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  // Something was written while the person had text selected, so the view did not follow it.
+  const behind = useRef(false);
   const [atEnd, setAtEnd] = useState(true);
 
   const toEnd = useCallback(() => {
@@ -98,6 +102,12 @@ export function ConversationView({
     toEnd();
   }, [toEnd]);
   useImperativeHandle(ref, () => ({ follow }), [follow]);
+  const stay = useCallback(() => {
+    if (!pinned.current) return;
+    behind.current = selectedIn(content.current);
+    if (!behind.current) toEnd();
+  }, [toEnd]);
+  useEffect(() => onSelection(() => { if (behind.current) stay(); }), [stay]);
 
   // Follow what the reader scrolls: the view's own box, or the page's.
   useLayoutEffect(() => {
@@ -120,18 +130,16 @@ export function ConversationView({
   }, [scrollKey]);
 
   // While the reader is at the end, what is written next stays in view.
-  useLayoutEffect(() => {
-    if (pinned.current) toEnd();
-  });
+  useLayoutEffect(stay);
 
   // So does what grows without a render, such as an image that loads in a turn.
   useLayoutEffect(() => {
     const column = content.current;
     if (!column || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => { if (pinned.current) toEnd(); });
+    const observer = new ResizeObserver(stay);
     observer.observe(column);
     return () => observer.disconnect();
-  }, [toEnd]);
+  }, [stay]);
 
   const jump = (
     <Button variant="outline" size="icon-sm" aria-label="Jump to latest"
