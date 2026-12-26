@@ -39,19 +39,20 @@ def wanted() -> bool:
 
 
 def _place(skills: str) -> dict:
-    """What the mod in that skills folder is told: Istaryo's data folder and the helper's command."""
-    from . import config
+    """What the mod in that skills folder is told: where the bells are and the helper's command."""
+    from . import config, person_words
     from .wsl_paths import windows_to_linux
-    data = str(config.get_data_dir().resolve())
+    data = config.get_data_dir().resolve()
+    bells = str(data / person_words.FOLDER)
     if located := windows_to_linux(skills):
         # The launcher setup wrote into the profile, whose hooks run through it too.
         launcher = f"{located[1].rsplit('/', 1)[0]}/imprint-wsl"
-        return {'data': data, 'windows': True, 'helper': [launcher, 'hook', 'person-words']}
+        return {'bells': bells, 'windows': True, 'helper': [launcher, 'hook', 'person-words']}
     python = Path(sys.executable)
     if python.name.lower() == 'pythonw.exe':
         python = python.with_name('python.exe')
-    return {'data': data, 'windows': False,
-            'helper': [str(python), str(Path(__file__).with_name('hook_entry.py').resolve()), 'person-words', data]}
+    return {'bells': bells, 'windows': False,
+            'helper': [str(python), str(Path(__file__).with_name('hook_entry.py').resolve()), 'person-words', str(data)]}
 
 
 def files(skills: str) -> dict[str, str]:
