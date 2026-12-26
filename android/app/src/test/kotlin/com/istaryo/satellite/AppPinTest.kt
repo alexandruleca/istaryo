@@ -69,6 +69,24 @@ class AppPinTest {
         assertFalse(pin.open())
     }
 
+    @Test fun whatIsSentUnderAPinSaysHowLongAgoItWasEntered() {
+        val pin = pin()
+        assertNull(pin.age())
+        pin.set("2468")
+        assertEquals(0L, pin.age())
+        clock += 29 * minute
+        assertEquals(29 * minute, pin.age())
+        clock += minute
+        assertNull(pin.age())
+        assertFalse(pin.enter("1111"))
+        assertNull(pin.age())
+        assertTrue(pin.enter("2468"))
+        clock += minute
+        assertEquals(minute, pin.age())
+        pin.leave()
+        assertNull(pin.age())
+    }
+
     @Test fun theEndOfTheAppEndsItToo() {
         pin().set("2468")
         assertFalse(pin().open())

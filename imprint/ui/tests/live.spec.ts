@@ -550,6 +550,41 @@ test("automode is a phone's own grant beside answering, and Live shows it on wit
   expect(ended).toEqual([{ fingerprint: 'pppppppp' }]);
 });
 
+// Own words (ADR 0624): what the person sends from a phone under its PIN counts as theirs only behind a switch of
+// its own, which needs answering on, and which a device without Ranyar never shows.
+test("what I confirm on a phone counts as my own words only behind its own switch", async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockLive(page, report(agents(), []));
+  const pair = (id: string, hostname: string, peer_satellite: boolean) => ({
+    id, peer: { hostname, fingerprint: id.repeat(2), os: 'android', user: 'user' }, peer_satellite,
+    workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
+    enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '',
+    lets_peer_answer: false, lets_peer_start: false, takes_peer_words: false,
+  });
+  const [pixel, buildbox] = [pair('pair2', 'Pixel', true), pair('pair3', 'buildbox', false)];
+  const actions: [string, boolean][] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers: [pixel, buildbox] } }));
+  await page.route('**/api/sync/peers/pair2', route => {
+    const body = route.request().postDataJSON();
+    actions.push([body.action, body.enabled]);
+    (pixel as Record<string, unknown>)[body.action] = body.enabled;
+    return route.fulfill({ json: { peers: [pixel, buildbox] } });
+  });
+  await page.goto('/agents/#live');
+  await expect(page.getByRole('switch', { name: 'Let buildbox answer my agents · default', exact: true })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /own words/ })).toHaveCount(1);
+  const words = page.getByRole('switch', { name: 'Take what I confirm on Pixel as my own words · default', exact: true });
+  await expect(words).toBeDisabled();
+  await expect(words).toHaveAttribute('title', 'Let Pixel answer your agents first');
+  await expect(page.getByText("A message you send there under Ranyar's PIN then counts as your approval.")).toBeVisible();
+  await page.getByRole('switch', { name: 'Let Pixel answer my agents · default', exact: true }).click();
+  await words.click();
+  await expect(words).toBeChecked();
+  await words.click();
+  await expect(words).not.toBeChecked();
+  expect(actions).toEqual([['lets_peer_answer', true], ['takes_peer_words', true], ['takes_peer_words', false]]);
+});
+
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;
 // polls while open, keeps what was loaded when the device goes offline, message box disabled until Task 4.
 async function mockRemoteConversation(page: Page) {

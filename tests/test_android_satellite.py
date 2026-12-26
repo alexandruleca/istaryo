@@ -177,6 +177,23 @@ class DashboardTests(unittest.TestCase):
                 app.confirmed_action(json.dumps({'op': 'claim'}))
             send.assert_not_called()
 
+    def test_only_the_native_side_says_that_the_pin_confirmed_a_message(self):
+        """ADR 0624: what the page wrote about a confirmation never leaves the
+        phone, and only a message carries the PIN's age."""
+        claimed = {'agent': 'a', 'text': 'yes', 'confirmed': {'pin_age': 0}}
+        with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
+            def sent(op, *age):
+                app.confirmed_action(json.dumps({'op': op, 'fingerprint': 'laptop', 'body': claimed, 'pin_age': 1,
+                                                 'confirmed': {'pin_age': 1}}), *age)
+                return send.call_args.args[2]
+
+            for op in ('message', 'prompt'):
+                self.assertEqual(sent(op, 61500), {'agent': 'a', 'text': 'yes', 'confirmed': {'pin_age': 61.5}})
+                self.assertEqual(sent(op), {'agent': 'a', 'text': 'yes'})
+                self.assertEqual(sent(op, None), {'agent': 'a', 'text': 'yes'})
+            for op in ('answer', 'stop', 'cancel', 'start', 'automode'):
+                self.assertNotIn('confirmed', sent(op, 61500), op)
+
     def test_a_messages_files_wait_on_the_phone_until_its_confirmed_action_sends_them(self):
         """ADR 0602: the page stages a message's files on the phone's own server
         before Android asks; the confirmed action names them by id and count,
