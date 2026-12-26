@@ -142,12 +142,13 @@ class Scope:
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
+    words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0624)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
                 'answers': sorted(self.answers), 'starts': sorted(self.starts), 'autos': sorted(self.autos),
-                'dispatches': sorted(self.dispatches)}
+                'dispatches': sorted(self.dispatches), 'words': sorted(self.words)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -155,7 +156,7 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    grants = ('answers', 'starts', 'autos', 'dispatches')
+    grants = ('answers', 'starts', 'autos', 'dispatches', 'words')
     for key in ('sends', 'receives', *grants):
         ids = value.get(key, [] if key in grants else None)  # an older release sends no grants
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
@@ -200,6 +201,9 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                                       and r.get('lets_peer_automode') is True),
                       dispatches=frozenset(r['id'] for r, policy in enabled
                                            if policy.send and r.get('lets_peer_dispatch') is True),
+                      # Only a phone's app asks for the PIN that confirms: any other device's claim counts for nothing.
+                      words=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
+                                      and r.get('takes_peer_words') is True and satellite.paired_with(r)),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
@@ -564,7 +568,11 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
-    return act(agent, op, body, link.plan.hostname, files=True)
+    from . import person_words
+    # The one place that takes a message as confirmed by the person (ADR 0624): never by what the message says alone.
+    trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
+    words = person_words.confirmed(body.get('confirmed'), link.plan.hostname) if trusted else None
+    return act(agent, op, body, link.plan.hostname, files=True, words=words)
 
 
 # Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0530).
@@ -585,14 +593,16 @@ def _hosted_session(agent: dict, op: str):
     return session
 
 
-def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -> dict:
+def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, words=None) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
     controller once the remote host checked it (ADR 0528).
     ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530).
     ``files``: whether ``source`` may send some with a message, as a paired
-    device may (ADR 0596). Those of any other are refused, never dropped."""
+    device may (ADR 0596). Those of any other are refused, never dropped.
+    ``words``: that the person confirmed a message or prompt on their phone
+    (ADR 0624), which only ``_act`` says; a ``confirmed`` in ``body`` counts for nothing here."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
@@ -610,7 +620,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         text = body.get('text')
         if not isinstance(text, str) and not attached:
             raise LinkError('Write a prompt first')
-        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source, files=attached)}
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source, files=attached, words=words)}
     if op == 'cancel':
         # As Stop and send now cancels: the requests it waits on are answered cancelled.
         return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
@@ -625,8 +635,11 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
             session = hosted.get(agent_id)
             if session.workspace != workspace:
                 raise LinkError('That agent is not shared with this device')
-            message = session.send(text, remote_device=source, files=attached)
-            copy = attachments.task_copy(message['text'], message.get('attachments', []), TEXT_CHARS)
+            message = session.send(text, remote_device=source, files=attached, words=words)
+            said = message['text']
+            if words is not None:   # the first line is for the agent it was sent to
+                said = f'From {source}: ' + said.removeprefix(words.line()).lstrip('\n')
+            copy = attachments.task_copy(said, message.get('attachments', []), TEXT_CHARS)
             task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}
@@ -634,7 +647,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
-                                                files=attached, card=agent_id)}
+                                                files=attached, card=agent_id, words=words)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
@@ -989,7 +1002,8 @@ class Link:
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
                 'automode_workspaces': sorted(self._granted('autos')),
-                'dispatch_workspaces': sorted(self._granted('dispatches'))}
+                'dispatch_workspaces': sorted(self._granted('dispatches')),
+                'words_workspaces': sorted(self._granted('words'))}
 
     @property
     def answer_workspaces(self) -> frozenset:

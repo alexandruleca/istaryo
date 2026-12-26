@@ -14,7 +14,7 @@ import {
 import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
 import { agentAttach, useMessageDraft } from "@/components/agents/files";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
-import { arrives, noTurn, promptsTo, sent, stops } from "@/components/agents/remote-write";
+import { arrives, noTurn, ownWords, promptsTo, sent, stops } from "@/components/agents/remote-write";
 import { clientName } from "@/components/agents/format";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -501,7 +501,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
         running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
-        voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
+        voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true, ownWords(agent, peer.words_workspaces))}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={() => void stopIt()} openTask={openTask} />
   </>;

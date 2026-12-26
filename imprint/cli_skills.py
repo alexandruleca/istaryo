@@ -26,7 +26,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import registry, registry_files, text_files
+from . import person_words_mod, registry, registry_files, text_files
 
 
 def _say(text: str = '') -> None:
@@ -51,6 +51,7 @@ def _report(report: dict, quiet: bool) -> None:
 def _apply(quiet: bool = False) -> int:
     try:
         report = registry_files.apply()
+        person_words_mod.settle_quietly()
     except Exception as error:  # noqa: BLE001 - reported to the user
         print(f'Skills and personas were not written to the clients: {error}', file=sys.stderr)
         return 1
@@ -220,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             return _reset(args.name)
         if args.command == 'apply':
             if args.if_needed and not registry_files.needed():
+                person_words_mod.settle_quietly()
                 return 0
             if args.json:
                 _say(json.dumps(registry_files.apply(), indent=2))

@@ -164,7 +164,10 @@ export interface PairedDevice {
   lets_peer_automode?: boolean;
   /** "Let <device> control this Dispatcher" (ADR 0610): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
-  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on. */
+  /** "Take what I confirm on <device> as my own words" (ADR 0624): local, off by default, never synced; needs
+   * lets_peer_answer, and only for Ranyar. */
+  takes_peer_words?: boolean;
+  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on and asks for a PIN. */
   peer_satellite?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;
@@ -207,13 +210,13 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
 export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "lets_peer_automode"
-  | "lets_peer_dispatch" | "end" | "end_here" | "forget" | "remove";
+  | "lets_peer_dispatch" | "takes_peer_words" | "end" | "end_here" | "forget" | "remove";
 
 export async function controlPairedDevice(id: string, action: PairedDeviceAction, enabled?: boolean): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
     method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },
     body: JSON.stringify(action === "enabled" || action === "lets_peer_answer" || action === "lets_peer_start"
-      || action === "lets_peer_automode" || action === "lets_peer_dispatch"
+      || action === "lets_peer_automode" || action === "lets_peer_dispatch" || action === "takes_peer_words"
       ? { action, enabled } : { action, confirm: true }),
   });
   if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not update paired device"));

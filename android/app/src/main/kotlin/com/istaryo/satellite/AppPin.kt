@@ -28,6 +28,10 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
     /** Whether the last PIN still counts. */
     fun open() = until?.let { now() < it } ?: false
 
+    /** How long ago the PIN that counts now was entered, in ms; null when none does. A message sent under it tells the
+     * laptop so, which can take it as the person's own words (ADR 0624). An age, since the clock may be wrong. */
+    fun age(): Long? = until?.let { it - OPEN_MS }?.let { now() - it }?.takeIf { it in 0 until OPEN_MS }
+
     /** The person left Ranyar: the next opening, share or action asks again. */
     fun leave() { until = null }
 

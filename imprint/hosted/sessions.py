@@ -391,18 +391,22 @@ class Session:
             return False, f'{self.client.label} is still starting: send images once it has started'
         return self.takes.get('image') is True, f'{self.client.label} takes no images here: send text or documents instead'
 
-    def send(self, text, *, now: bool = False, remote_device: str | None = None, files=None) -> dict:
+    def send(self, text, *, now: bool = False, remote_device: str | None = None, files=None, words=None) -> dict:
         """The person's message: sent at once when no turn runs, else kept for
         the turn's end; ``now`` cancels the running turn and sends it next.
         ``files`` are uploads as Chat takes them (ADR 0596): a message with one
-        that is refused is not sent, and nothing of it is kept."""
+        that is refused is not sent, and nothing of it is kept. ``words``: that
+        the person confirmed it on their phone (``person_words.Confirmed``,
+        ADR 0624), which its first line then says in place of the device's name."""
         text = _message(text, files=bool(files))
         with self._lock:
             self._open()   # before the work of reading its files
         # Off the lock: a document's text may take a while to read and redact.
         uploads = attachments.check(files, *self._images()) if files is not None else []
         infos = [upload.info for upload in uploads]
-        if remote_device:
+        if words is not None:
+            text = words.told(text)
+        elif remote_device:
             text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
         message = {'id': secrets.token_hex(6), 'text': text, 'sent_at': time.time()}
         if uploads:

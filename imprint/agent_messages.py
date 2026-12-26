@@ -21,11 +21,17 @@ is ``held`` (Claude Code may hold it for approval or refuse it; the two
 cannot be told apart), and one that could not be written is ``failed``;
 both go to the notice path.
 
+One the person confirmed with Ranyar's PIN goes first to Istaryo's mod in the
+session (``person_words``, ADR 0624), which submits it as the person's own
+words. Until its time is up the inbox and the notices leave it alone (state
+``person``, shown as waiting; ``inbox_at`` is when the time is up); then it goes
+as any other. That state only delays: it never makes a message confirmed.
+
 A message may come with files (ADR 0601). They are written where the session
 runs (``message_files``), and what tells the message lists their paths.
 
 A message's state is ``waiting`` until it is told, then ``delivered`` with
-how (``via``: ``reply``, ``tool``, ``prompt`` or ``inbox``) and when.
+how (``via``: ``reply``, ``tool``, ``prompt``, ``inbox`` or ``person``) and when.
 """
 
 from __future__ import annotations
@@ -162,7 +168,7 @@ def copy_to_task(board_session: str, workspace: str | None, text: str) -> str | 
 
 
 def send(board_session: str, text: str | None, *, remote_device: str | None = None,
-         expected_workspace: str | None = None, files=None, card: str | None = None) -> dict:
+         expected_workspace: str | None = None, files=None, card: str | None = None, words=None) -> dict:
     """Store the person's message to a running session and have its server
     tell it within seconds; a copy goes on the Task it holds. Refused, with
     the reason, when the text is empty or the session no longer runs here.
@@ -171,7 +177,10 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     session reads it, or whose path does not fit a notice beside the text, is
     not sent and leaves nothing. ``card`` is the Live card it was sent
     through, by which its files are fetched while that card stands for the
-    conversation (:func:`attachment`)."""
+    conversation (:func:`attachment`). ``words`` is what confirms that the
+    person sent it (``person_words.Confirmed``, which only ``live_link``
+    makes): a session with Istaryo's mod then gets it as their own words."""
+    from . import person_words
     if text is not None and not isinstance(text, str):
         raise ValueError('The message must be text')
     text = (text or '').strip()
@@ -185,6 +194,7 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
         raise LookupError(ENDED)
     workspace = _checked_workspace(board_session, session, remote_device, expected_workspace)
     uploads = _checked(files, board_session, session) if files is not None else []
+    plain = text
     if remote_device:
         text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
     message_id = uuid.uuid4().hex
@@ -195,18 +205,22 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
             # Preparing them can take a while.
             board_session, now = _still(board_session, session)
             workspace = _checked_workspace(board_session, now, remote_device, expected_workspace)
+        own = words is not None and tasks.client_id(session.get('client')) == 'claude-code'
+        modded = own and person_words.ready(board_session)
         message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
-                   'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
+                   'state': 'person' if modded else 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None,
+                   'note': person_words.NO_MOD if own and not modded else None,
                    'task': copy_to_task(board_session, workspace, _task_copy(text, kept)) if workspace else None,
                    'workspace': workspace, 'files': json.dumps(kept, ensure_ascii=False) if kept else None}
         with agent_activity.connection() as conn:
             # In one statement: a server that learns its conversation now has either
             # recorded it, or hands on this message afterwards (follow).
-            conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace, files) '
-                         "VALUES (?, COALESCE((SELECT board_session FROM agent_sessions WHERE 'process:' || id = ?), ?),"
-                         ' ?, ?, ?, ?, ?, ?)',
-                         (message_id, board_session, board_session, text, message['sent_at'], 'waiting', message['task'],
-                          workspace, message['files']))
+            conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, note, inbox_at, task, '
+                         "workspace, files) VALUES (?, COALESCE((SELECT board_session FROM agent_sessions WHERE "
+                         "'process:' || id = ?), ?), ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (message_id, board_session, board_session, text, message['sent_at'], message['state'],
+                          message['note'], message['sent_at'] + person_words.TAKE_SECONDS if modded else None,
+                          message['task'], workspace, message['files']))
             [[message['board_session']]] = conn.execute('SELECT board_session FROM agent_messages WHERE id = ?',
                                                         (message_id,)).fetchall()
             conn.commit()
@@ -214,6 +228,13 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
         if kept:
             message_files.discard(message_id)
         raise
+    if modded:
+        try:
+            person_words.offer(message['board_session'], message_id, _with_files(plain, message_files.told(kept)) if kept else plain,
+                               words)
+        except (OSError, ValueError) as error:
+            print(f'[imprint] the message goes as any other: {error}', file=sys.stderr, flush=True)
+            let_go(message_id)
     notices.poke([message['board_session']])
     return _view(message)
 
@@ -278,6 +299,8 @@ def _files(row) -> list[dict]:
 def _view(row) -> dict:
     """A message as the dashboard and paired devices see it: its files without their paths."""
     message = dict(row)
+    if message['state'] == 'person':
+        message['state'] = 'waiting'
     files = _files(message)
     del message['files']
     if files:
@@ -381,13 +404,15 @@ def recent(board_sessions: list[str], per_session: int = 3) -> dict[str, list[di
 
 def _waiting(board_session: str) -> list[dict]:
     """What the notice path should tell: every message not yet delivered,
-    except one out in Claude Code's inbox for less than :data:`INBOX_WAIT`."""
+    except one out in Claude Code's inbox for less than :data:`INBOX_WAIT` or
+    kept for Istaryo's mod there."""
     if not agent_activity._db_path().exists():
         return []
     with agent_activity.connection() as conn:
         rows = conn.execute("SELECT * FROM agent_messages WHERE board_session = ? AND state != 'delivered'"
-                            " AND NOT (state = 'inbox' AND inbox_at > ?) ORDER BY sent_at",
-                            (board_session, time.time() - INBOX_WAIT)).fetchall()
+                            " AND NOT (state = 'inbox' AND inbox_at > ?) AND NOT (state = 'person' AND inbox_at > ?)"
+                            ' ORDER BY sent_at',
+                            (board_session, time.time() - INBOX_WAIT, time.time())).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -433,12 +458,15 @@ def _settle(keys: list[str], session: str, via: str, at: float, *, workspace: st
 
 
 def _files_note(conn: sqlite3.Connection, message_id: str) -> str | None:
-    row = conn.execute('SELECT id, files FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
+    from .person_words import NO_MOD
+    row = conn.execute('SELECT id, files, note FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
     try:
         why = _unreachable(row) if row else None
     except OSError:   # it was told all the same
         return None
-    return f'Its files did not reach the agent. {why}' if why else None
+    if why:
+        return f'Its files did not reach the agent. {why}'
+    return NO_MOD if row and row['note'] == NO_MOD else None
 
 
 def mark(message_id: str, state: str, note: str | None = None) -> None:
@@ -450,6 +478,37 @@ def mark(message_id: str, state: str, note: str | None = None) -> None:
     with agent_activity.connection() as conn:
         conn.execute("UPDATE agent_messages SET state = ?, note = ? WHERE id = ? AND state != 'delivered'",
                      (state, note, message_id))
+        conn.commit()
+
+
+def hold(message_id: str, until: float) -> bool:
+    """Keep a message from the inbox and the notices until then, while Istaryo's
+    mod submits it (ADR 0624); False when it went one of those ways already."""
+    with agent_activity.connection() as conn:
+        held = conn.execute("UPDATE agent_messages SET inbox_at = ? WHERE id = ? AND state = 'person' AND inbox_at > ?",
+                            (until, message_id, time.time())).rowcount
+        conn.commit()
+    return bool(held)
+
+
+def let_go(message_id: str) -> None:
+    """Send a message kept for Istaryo's mod as any other, now."""
+    with agent_activity.connection() as conn:
+        conn.execute("UPDATE agent_messages SET state = 'waiting', inbox_at = NULL WHERE id = ? AND state = 'person'",
+                     (message_id,))
+        row = conn.execute('SELECT board_session FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
+        conn.commit()
+    if row:
+        notices.poke([row['board_session']])
+
+
+def in_own_words(message_id: str, at: float | None = None) -> None:
+    """The session's turn started on the message, submitted as the person's own
+    words (ADR 0624): delivered and seen so, also when it came another way first."""
+    at = at or time.time()
+    with agent_activity.connection() as conn:
+        conn.execute("UPDATE agent_messages SET state = 'delivered', via = 'person', delivered_at = ?, seen_at = ?, note = NULL"
+                     ' WHERE id = ?', (at, at, message_id))
         conn.commit()
 
 
@@ -518,8 +577,10 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
         return
     now = time.time() if now is None else now
     with agent_activity.connection() as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM agent_messages WHERE board_session = ? AND state IN"
-                                              " ('waiting', 'inbox') ORDER BY sent_at", (board_session,)).fetchall()]
+        # One kept for Istaryo's mod whose time is up goes as any other (ADR 0624).
+        rows = [dict(r) for r in conn.execute("SELECT * FROM agent_messages WHERE board_session = ? AND (state IN"
+                                              " ('waiting', 'inbox') OR (state = 'person' AND inbox_at <= ?)) ORDER BY sent_at",
+                                              (board_session, now)).fetchall()]
     if not rows:
         return
     path = _transcript(board_session)
@@ -533,13 +594,14 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
                 mark(message['id'], 'held', HELD_NOTE)
     if path is None:
         return  # Nothing to confirm a send by: the notice path tells them.
-    for message in (m for m in rows if m['state'] == 'waiting'):
+    for message in (m for m in rows if m['state'] in ('waiting', 'person')):
         with agent_activity.connection() as conn:
-            claimed = conn.execute("UPDATE agent_messages SET state = 'inbox', inbox_at = ? WHERE id = ? AND state = 'waiting'",
-                                   (now, message['id'])).rowcount
+            claimed = conn.execute("UPDATE agent_messages SET state = 'inbox', inbox_at = ? WHERE id = ? AND "
+                                   "(state = 'waiting' OR (state = 'person' AND inbox_at <= ?))",
+                                   (now, message['id'], now)).rowcount
             conn.commit()
         if not claimed:
-            continue  # A reply told it meanwhile.
+            continue  # A reply told it, or Istaryo's mod took it, meanwhile.
         try:
             claude_inbox.send(_told(message, _unreachable(message)), inbox)
         except (OSError, subprocess.SubprocessError, ValueError) as error:

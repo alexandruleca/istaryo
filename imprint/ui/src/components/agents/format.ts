@@ -53,12 +53,13 @@ export function whenInGroup(seconds: number, group: string, now: Date): string {
 export function messageState(message: AgentMessage): string {
   if (message.state === "delivered") {
     const told = message.via === "inbox" ? "Delivered as a peer message"
+      : message.via === "person" ? "Delivered as your own words"
       : message.via === "tool" ? "Told after its next tool call"
       : message.via === "prompt" ? "Told with its next prompt" : "Told on its next Istaryo reply";
-    return message.note ? `${told}. ${message.note}` : told;  // why its files did not reach the agent (ADR 0601)
+    return message.note ? `${told}. ${message.note}` : told;  // why its files did not reach the agent (ADR 0601), or why it is not your own words (ADR 0624)
   }
   if (message.state === "held") return "Held by Claude Code: approve it in the session. Also waiting for its next tool call";
   if (message.state === "refused") return "Refused by Claude Code's inbox. Waiting for its next tool call";
   if (message.state === "failed") return "Its inbox could not be reached. Waiting for its next tool call";
-  return "Waiting for its next tool call";
+  return message.note ? `Waiting for its next tool call. ${message.note}` : "Waiting for its next tool call";
 }
