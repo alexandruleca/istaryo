@@ -31,9 +31,9 @@ CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, chat TEXT NOT NULL, text T
 CREATE TABLE IF NOT EXISTS pieces(chat TEXT NOT NULL, message INTEGER NOT NULL, part INTEGER NOT NULL, file TEXT NOT NULL,
     text TEXT NOT NULL, vector BLOB, PRIMARY KEY(chat, message, part)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS long_chats(chat TEXT PRIMARY KEY, start INTEGER NOT NULL DEFAULT 0,
-    through INTEGER NOT NULL DEFAULT 0, inside INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', density REAL NOT NULL DEFAULT 0);
+    through INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', density REAL NOT NULL DEFAULT 0);
 '''
-_STATE = ('start', 'through', 'inside', 'notes', 'density')
+_STATE = ('start', 'through', 'notes', 'density')
 
 
 def _path():
@@ -85,18 +85,17 @@ def keep_only(chats) -> None:
 
 def state(chat: str) -> dict:
     """``start``: the first message the model still gets word for word. ``through``: how many messages the ``notes``
-    cover, and ``inside`` how many characters of the next. ``density``: characters a token in this chat, as the engine
-    counted them, 0 before it did."""
+    cover. ``density``: characters a token in this chat, as the engine counted them, 0 before it did."""
     with _open() as db:
         row = db.execute(f'SELECT {", ".join(_STATE)} FROM long_chats WHERE chat=?', (chat,)).fetchone()
-    return dict(zip(_STATE, row or (0, 0, 0, '', 0.), strict=True))
+    return dict(zip(_STATE, row or (0, 0, '', 0.), strict=True))
 
 
 def update(chat: str, **changes) -> None:
     with _open() as db:
-        now = db.execute(f'SELECT {", ".join(_STATE)} FROM long_chats WHERE chat=?', (chat,)).fetchone() or (0, 0, 0, '', 0.)
+        now = db.execute(f'SELECT {", ".join(_STATE)} FROM long_chats WHERE chat=?', (chat,)).fetchone() or (0, 0, '', 0.)
         values = {**dict(zip(_STATE, now, strict=True)), **changes}
-        db.execute(f'INSERT OR REPLACE INTO long_chats(chat, {", ".join(_STATE)}) VALUES(?,?,?,?,?,?)',
+        db.execute(f'INSERT OR REPLACE INTO long_chats(chat, {", ".join(_STATE)}) VALUES(?,?,?,?,?)',
                    (chat, *(values.pop(name) for name in _STATE)))
         if values:
             raise ValueError('Unknown part of a long chat')

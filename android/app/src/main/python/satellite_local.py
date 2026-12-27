@@ -36,15 +36,21 @@ SYSTEM = ("You are Istaryo's Chat, a friendly assistant on the person's own phon
 LONG = ('This chat is long: you see its newer part whole. After a message comes what a search of the older part found, for '
         'when the message is about something said there.')
 NOTES = 'Your notes on the older part:\n'
-WRITE_NOTES = ('Now write notes on this whole conversation for yourself, because you will soon see only its last part. '
-               'At most 350 words, in the language of the conversation: what the person wants, facts, names, numbers, '
-               'dates, decisions and open questions; for a file, its name and what it holds. Keep what your earlier notes '
-               'say when it still matters. Invent nothing, and write only the notes.')
+WRITE_NOTES = ('List what the person told and what they asked for in this part of the conversation, at most 8 lines. Every line is '
+               'one short sentence that begins with "The person" and keeps the names, numbers, places and dates as they were '
+               'said. What they told about themselves, their people, home, work and plans comes first. Leave out what the '
+               'assistant explained.')
 NOTE_TAKER = 'You keep the notes of a long conversation between a person and their assistant. Write only the notes.'
+# The answer is begun for it: asked for notes on a chat, a model this small often says it has no access to one.
+BEGUN = '- The person'
+SLICE, LINES = 5_000, 8  # characters of the chat it reads for so many lines: of more it notes less, or goes in circles
+SAID, ANSWERED = 700, 120  # characters of each message and of each answer in a slice
+LINES_TOKENS = 400
+NO_CIRCLES = {'dry_multiplier': .8, 'dry_allowed_length': 8}
 REPLY_TOKENS = 2048
 # Of 40 facts from the chat the model gave back 37 at 0.2 and 31 at the engine's usual 0.8.
 TEMPERATURE = .2
-NOTES_TOKENS = 700
+NOTES_TOKENS = 2_000
 SLACK = 512
 # Up to here the device's AI chip keeps the text's memory: beyond, it reads three times and writes four times slower.
 FAST = 65_536
@@ -54,7 +60,7 @@ TIMEOUT = 900  # seconds without a byte: a full window takes minutes to read
 SEARCH_TIMEOUT = 30
 BATCH = 32
 VECTORS_WAIT = 8  # seconds a question waits for vectors that are still missing; the rest is found by its words
-QUIET = 20  # seconds without a question before work that would push the chat out of the engine
+QUIET = 45  # seconds without a question before work that pushes the chat out of the engine
 
 
 class ModelError(Exception):
@@ -117,6 +123,13 @@ def _texts(row: dict) -> list[tuple[str, str]]:
         texts.append((info['name'], text) if text is not None else
                      ('', f"[{'image' if info['kind'] == 'image' else 'file'}: {info['name']}]"))
     return texts
+
+
+def _said(row: dict) -> str:
+    """A kept message in a slice for the notes: what the person said, and how the answer began."""
+    who, most = ('The person', SAID) if row['role'] == 'user' else ('The assistant', ANSWERED)
+    return '\n'.join(f'{who}{f" attached {name}" if name else ""}: {" ".join(text[:2 * most].split())[:most]}'
+                     for name, text in _texts(row))
 
 
 def _entry(row: dict) -> dict:
@@ -275,11 +288,11 @@ def _open(host, tokens: int):
         raise ModelError(str(getattr(error, 'getMessage', lambda: None)() or error)) from None
 
 
-def _ask(engine: dict, messages: list[dict], tokens: int = REPLY_TOKENS, hold=lambda connection: None):
+def _ask(engine: dict, messages: list[dict], tokens: int = REPLY_TOKENS, hold=lambda connection: None, **sampling):
     """Post the turn; return (connection, response), or the number of tokens it needs when the window is too small."""
     connection = _Connection(engine['socket'])
     body = {'messages': messages, 'max_tokens': tokens, 'temperature': TEMPERATURE, 'stream': True,
-            'return_progress': True, 'chat_template_kwargs': {'enable_thinking': False}}
+            'return_progress': True, 'chat_template_kwargs': {'enable_thinking': False}, **sampling}
     try:
         connection.connect()
         hold(connection)
@@ -410,67 +423,66 @@ class _Tending(threading.Thread):
         except Exception as error:
             logging.warning('A long chat was not tended (%s)', type(error).__name__)
 
-    def write(self, messages: list[dict], tokens: int) -> str:
-        """What the running engine answers, or '' when it holds too little for it."""
+    def answer(self, messages: list[dict], tokens: int, **sampling):
+        """Yield what the running engine answers: nothing when it holds too little for it."""
         window = 0 if self.stopped.is_set() else self.host.window()
         if not window:
             raise _Stopped
         engine = {**_open(self.host, window), 'window': window}
         self.host.rest()  # nobody waits: the screen may go off
-        answer = _ask(engine, messages, tokens, self.hold)
+        answer = _ask(engine, messages, tokens, self.hold, **sampling)
         if isinstance(answer, int):
-            return ''
-        words = []
+            return
         with contextlib.closing(answer[0]), answer[1] as response:
             for event in satellite_cloud._events(response):
                 self.host.touch()
-                words.append(satellite_cloud._text_of('server', event))
+                yield satellite_cloud._text_of('server', event)
         if self.stopped.is_set():  # broken off: half the notes would pass for all of them
             raise _Stopped
-        return ''.join(words).strip()
 
     def shorten(self, rows):
-        entries, kept = _entries(rows), satellite_recall.state(self.chat)
+        if self.host.window() > FAST:
+            return  # a long file is open: the chat gets shorter once the engine starts again
+        kept, entries = satellite_recall.state(self.chat), _entries(rows)
         fit = _Fit(self.host, kept, entries)
-        window = self.host.window()
-        holds = _held['chat'] == self.chat
-        start = _held['start'] if holds else kept['start']
-        full = fit.need(start) > fit.limit * 3 // 4
-        if holds and full and (kept['through'] >= start):
-            # The engine holds all that the notes must cover: it writes them without reading anything again.
-            notes = self.write([_system(kept, start), *entries[start:], {'role': 'user', 'content': WRITE_NOTES}], NOTES_TOKENS)
-            if notes:
-                satellite_recall.update(self.chat, notes=redact(notes), through=len(entries), inside=0)
-                if window <= FAST:
-                    start = max(start, fit.recent())
-                    satellite_recall.update(self.chat, start=start)
-                    self.warm(entries, start)
-        elif kept['through'] < kept['start'] and window <= FAST and not self.stopped.wait(QUIET):
-            self.catch_up(rows, kept, int(window // 2 * fit.density))
+        if _held['chat'] == self.chat and fit.need(_held['start']) > fit.limit * 3 // 4:
+            kept['start'] = max(_held['start'], fit.recent())
+            satellite_recall.update(self.chat, start=kept['start'])
+            self.warm(entries, kept['start'])
+        if kept['through'] < kept['start'] and not self.stopped.wait(QUIET):
+            self.note(rows, kept, int(NOTES_TOKENS * fit.density))
             self.warm(entries, kept['start'])
 
-    def catch_up(self, rows, kept, size):
-        """Notes on older messages the engine does not hold, a slice at a time. What it wrote stays when it is stopped."""
+    def note(self, rows, kept, room):
+        """Lines on the older messages, a slice at a time. What it wrote stays when it is stopped."""
         _held['chat'] = None
-        notes, through, inside = kept['notes'], kept['through'], kept['inside']
+        notes, through = kept['notes'].splitlines(), kept['through']
         while through < kept['start']:
-            text, room = [], size
-            while through < kept['start'] and room > 0:
-                said = ('The person: ' if rows[through]['role'] == 'user' else 'The assistant: ') + _entry(rows[through])['content']
-                text.append(said[inside:inside + room])
-                room -= len(text[-1])
-                inside += len(text[-1])
-                if inside >= len(said):
-                    through, inside = through + 1, 0
-            before = f'Your notes so far:\n{notes}\n\nWhat came next:\n\n' if notes else ''
-            notes = self.write([{'role': 'system', 'content': NOTE_TAKER},
-                                {'role': 'user', 'content': before + '\n\n'.join(text) + '\n\n' + WRITE_NOTES}], NOTES_TOKENS) or notes
-            satellite_recall.update(self.chat, notes=redact(notes), through=through, inside=inside)
+            text = []
+            while through < kept['start'] and sum(map(len, text)) < SLICE:
+                text.append(_said(rows[through]))
+                through += 1
+            words = ''
+            asked = f'Part of the conversation:\n\n{chr(10).join(text)}\n\n{WRITE_NOTES}'
+            with contextlib.closing(self.answer([{'role': 'system', 'content': NOTE_TAKER}, {'role': 'user', 'content': asked},
+                                                 {'role': 'assistant', 'content': BEGUN}], LINES_TOKENS, **NO_CIRCLES)) as answer:
+                for word in answer:
+                    words += word
+                    done = words.split('\n')[:-1]
+                    if len(done) >= LINES or len(set(done)) < len(done):
+                        break
+            if words.strip():
+                notes += redact(f'{BEGUN} {words.strip()}').splitlines()[:LINES]
+            notes = list(dict.fromkeys(line for line in notes if line.strip()))
+            while sum(len(line) + 1 for line in notes) > room:
+                del notes[0]  # the search still finds what it was about
+            satellite_recall.update(self.chat, notes='\n'.join(notes), through=through)
 
     def warm(self, entries, start):
         """Has the engine read the shortened chat now, not when the person waits for an answer."""
         _held['chat'] = None
-        self.write([_system(satellite_recall.state(self.chat), start), *entries[start:]], 1)
+        for _ in self.answer([_system(satellite_recall.state(self.chat), start), *entries[start:]], 1):
+            pass
         _held.update(chat=self.chat, start=start)
 
 
