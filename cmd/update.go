@@ -274,15 +274,7 @@ func updateArchive(inst installation, target *release.Release, currentVersion st
 		output.Warn("Could not add the " + CommandName + " command beside " + binPath + ": " + err.Error())
 	}
 
-	// Refresh ~/.local/bin/imprint symlink so `which imprint` still resolves.
-	userBin := filepath.Join(platform.HomeDir(), ".local", "bin", "imprint")
-	if err := os.MkdirAll(filepath.Dir(userBin), 0755); err == nil {
-		_ = os.Remove(userBin)
-		if err := os.Symlink(binPath, userBin); err == nil {
-			output.Success("Symlink refreshed: " + userBin + " → " + binPath)
-		}
-	}
-	setupCommandLinks(binPath)
+	refreshCommandLinks(platform.FindProjectDir(), binPath)
 
 	output.Success("Updated to " + target.TagName)
 
@@ -410,6 +402,23 @@ func finishMacPkgUpdate(cmds commands, binPath, tag string, releaseLock func()) 
 	output.Success("Updated to " + tag)
 	restartUI(cmds, binPath)
 	return nil
+}
+
+// refreshCommandLinks points ~/.local/bin at the updated binary, so `which
+// imprint` still resolves. An installation with a command of its own has none
+// there: those links are another installation's (ADR 0638).
+func refreshCommandLinks(project, binPath string) {
+	if scope, err := readScope(platform.DataDir(project)); err != nil || scope.command != "" {
+		return
+	}
+	userBin := filepath.Join(platform.HomeDir(), ".local", "bin", LegacyCommandName)
+	if err := os.MkdirAll(filepath.Dir(userBin), 0755); err == nil {
+		_ = os.Remove(userBin)
+		if err := os.Symlink(binPath, userBin); err == nil {
+			output.Success("Symlink refreshed: " + userBin + " → " + binPath)
+		}
+	}
+	setupCommandLinks(binPath)
 }
 
 // versionTag is the tag a `version` line names after the command's name,

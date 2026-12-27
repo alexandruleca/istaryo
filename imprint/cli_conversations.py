@@ -572,6 +572,20 @@ def held_folders(stores: list[tuple[str, str]]) -> list[dict]:
             row["learned"] = client_scope.allows_folder(row["folder"])
         except (OSError, ValueError):
             row["learned"] = False
+        row["clients"] = sorted(row["clients"])
+        # Chosen and compared outside the distribution, where a Linux path names nothing.
+        row["folder"] = native_path(row["folder"])
+    return together([list(held.values())])
+
+
+def together(stores: list[list[dict]]) -> list[dict]:
+    """The folders of several stores (``held_folders``) as one list, most used first."""
+    held: dict[str, dict] = {}
+    for row in (row for rows in stores for row in rows):
+        same = held.setdefault(os.path.normcase(row["folder"]), {**row, "clients": [], "conversations": 0, "last": 0.0})
+        same["clients"] = sorted({*same["clients"], *row["clients"]})
+        same["conversations"] += row["conversations"]
+        same["last"] = max(same["last"], row["last"])
     return sorted(held.values(), key=lambda row: (-row["conversations"], row["folder"].casefold()))
 
 
@@ -583,7 +597,7 @@ def show_folders(rows: list[dict]) -> None:
     width = len(str(len(rows)))
     for number, row in enumerate(rows, 1):
         when = time.strftime("%Y-%m-%d", time.localtime(row["last"]))
-        clients = ", ".join(CLIENTS[client] for client in sorted(row["clients"]))
+        clients = ", ".join(CLIENTS[client] for client in row["clients"])
         print(f"  {number:>{width}}. [{'x' if row['learned'] else ' '}] {row['folder']}"
               f"  {C_DIM}{row['conversations']} conversations, last {when}, {clients}{C_RESET}")
     print("\n  [x] is learned now.\n")
@@ -653,6 +667,8 @@ def main():
     parser.add_argument("--worktree-evidence", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--folders", action="store_true", help="list the folders conversations were held in; learn nothing")
     parser.add_argument("--choose", action="store_true", help="choose the only folders whose conversations are learned")
+    parser.add_argument("--held-folders", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--held", metavar="FILE", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.apply and not args.repair_worktrees:
@@ -664,15 +680,22 @@ def main():
         stored, skipped = index_transcript(args.transcript)
         print(f"  Stored {stored}, skipped {skipped} exchanges")
         return 0
-    if not args.store and not args.repair_worktrees and not args.worktree_evidence:
+    if not args.store and not args.repair_worktrees and not args.worktree_evidence and not args.held:
         parser.error("give --store or --transcript")
     for client, _ in args.store:
         if client not in CLIENTS:
             parser.error(f"unknown client {client!r}; expected one of {', '.join(CLIENTS)}")
     stores = [tuple(store) for store in args.store]
+    if args.held_folders:
+        try:
+            print(json.dumps(held_folders(stores)))
+        except ValueError as error:
+            parser.exit(2, f"{error}\n")
+        return 0
     if args.folders or args.choose:
         try:
-            rows = held_folders(stores)
+            # istaryo learn asks each store in its own path context and hands the lists over together.
+            rows = together(json.loads(Path(args.held).read_text(encoding="utf-8")) if args.held else [held_folders(stores)])
             if args.choose:
                 return choose_folders(rows)
             show_folders(rows)

@@ -1,5 +1,6 @@
 """One installation keeps to its own clients, Claude Code profile and folders
 (ADRs 0638, 0639), so a second one on the computer stays apart from it."""
+import io
 import json
 import os
 import subprocess
@@ -138,8 +139,21 @@ class TranscriptTests(ScopeFixture):
         config_schema.set_value('clients.only', 'claude-code')
         with patch.object(cli_desktop_learn, '_downloads_roots', return_value=[self.home]) as roots:
             result = cli_desktop_learn._scan_once([], verbose=False)
-        roots.assert_not_called()
-        self.assertEqual(result['scanned'], 0)
+            self.assertEqual(result['scanned'], 0)
+            # Named, but no folder is chosen yet: nothing is learned.
+            config_schema.set_value('clients.only', 'claude-code,claude-desktop')
+            config_schema.set_value('learn.folders', 'none')
+            cli_desktop_learn._scan_once([], verbose=False)
+            roots.assert_not_called()
+            config_schema.set_value('learn.folders', str(self.garden))
+            cli_desktop_learn._scan_once([], verbose=False)
+        roots.assert_called_once()
+
+    def test_a_limit_written_with_a_dot_is_an_error_not_no_limit(self):
+        (Path(config.get_data_dir()) / 'config.json').write_text(json.dumps({'learn.folders': str(self.garden)}), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'as one name'):
+            client_scope.folders()
+        self.assertFalse(cli_conversations.owned(self.conversation(self.personal, self.client)))
 
 
 class ChoosingTests(ScopeFixture):
@@ -172,6 +186,18 @@ class ChoosingTests(ScopeFixture):
         self.assertEqual(client_scope.folders(), (str(self.garden),))
         rows = cli_conversations.held_folders(self.stores)
         self.assertEqual([row['learned'] for row in rows], [True, False])
+
+    def test_the_folders_of_several_stores_are_one_list(self):
+        rows = cli_conversations.together([cli_conversations.held_folders([store]) for store in
+                                           [*self.stores, ('claude-code', str(self.personal))]])
+        self.assertEqual([(Path(row['folder']).name, row['conversations'], row['clients']) for row in rows],
+                         [('garden', 6, ['claude-code']), ('client', 2, ['claude-code']), ('other', 1, ['codex'])])
+        held = self.home / 'held.json'
+        held.write_text(json.dumps([rows[:1], rows[1:]]), encoding='utf-8')
+        with patch.object(sys, 'argv', ['learn', '--held', str(held), '--choose']), patch('sys.stdin', io.StringIO('1\n')), \
+                patch('builtins.print'):
+            self.assertEqual(cli_conversations.main(), 0)
+        self.assertEqual(client_scope.folders(), (str(self.garden),))
 
     def test_enter_and_none(self):
         config_schema.set_value('learn.folders', str(self.garden))

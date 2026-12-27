@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -59,12 +61,12 @@ func TestAnInstallationWithoutLimitsReachesEveryClient(t *testing.T) {
 	}
 }
 
-func TestScopeIsReadFromNestedDottedAndEnvironmentSettings(t *testing.T) {
+func TestScopeIsReadFromNestedAndEnvironmentSettings(t *testing.T) {
 	_, _, work := scopeHome(t)
 	quoted, _ := json.Marshal(work)
 	for name, content := range map[string]string{
 		"nested": `{"clients": {"only": "claude, codex", "claude_home": ` + string(quoted) + `}, "command": {"name": "istaryo-work"}, "ui": {"port": 8430}}`,
-		"dotted": "\ufeff" + `{"clients.only": ["claude-code", "codex"], "clients.claude_home": ` + string(quoted) + `, "command.name": "istaryo-work", "ui.port": "8430"}`,
+		"listed": "\ufeff" + `{"clients": {"only": ["claude-code", "codex"], "claude_home": ` + string(quoted) + `}, "command": {"name": "istaryo-work"}, "ui": {"port": "8430"}}`,
 	} {
 		scope, err := readScope(scopeConfig(t, content))
 		if err != nil || !slices.Equal(scope.clients, []string{"claude-code", "codex"}) || scope.claudeHome != work || scope.command != "istaryo-work" || scope.uiPort != 8430 {
@@ -88,9 +90,23 @@ func TestALimitThatCannotBeReadIsAnErrorNotNoLimit(t *testing.T) {
 		`{"clients": {"only": "claude-cod"}}`, `{"clients": {"only": 7}}`, `{"clients": {"only": [7]}}`,
 		`{"clients": {"claude_home": "relative/profile"}}`, `{"clients": {"claude_home": 7}}`,
 		`{"command": {"name": "Two Words"}}`, `{"ui": {"port": 0}}`, `{"ui": {"port": "x"}}`,
+		// The Python runtime reads no name with a dot, so these would hold only here.
+		`{"clients.only": "claude-code"}`, `{"clients.claude_home": ""}`, `{"command.name": "istaryo-work"}`, `{"learn.folders": "none"}`,
 	} {
 		if scope, err := readScope(scopeConfig(t, content)); err == nil {
 			t.Fatalf("%s accepted as %+v", content, scope)
+		}
+	}
+}
+
+func TestTheDashboardOpensOnItsPortWhenALimitCannotBeRead(t *testing.T) {
+	scopeHome(t)
+	for content, want := range map[string]int{
+		`{"ui": {"port": 8430}, "clients": {"only": "claude-cod"}}`: 8430, `{"ui": {"port": "x"}}`: defaultUIPort, `{`: defaultUIPort,
+	} {
+		t.Setenv("IMPRINT_DATA_DIR", scopeConfig(t, content))
+		if got := dashboardPort(t.TempDir()); got != want {
+			t.Fatalf("%s opens on %d, not %d", content, got, want)
 		}
 	}
 }
@@ -150,6 +166,43 @@ func TestLearningLeavesOutOtherClientsAndTheirWSLProfiles(t *testing.T) {
 	groups, _ := learnStores(project)
 	if len(groups) != 1 || !slices.Equal(groups[0].stores, [][2]string{{"claude-code", personal}}) {
 		t.Fatalf("stores %+v", groups)
+	}
+}
+
+func TestAComputerWithoutAStoreOfTheClientsInScopeHasNothingToLearnFrom(t *testing.T) {
+	scopeHome(t)
+	t.Setenv("IMPRINT_CLIENTS_ONLY", "claude-desktop")
+	if groups, problems := learnStores(t.TempDir()); len(groups) != 0 || len(problems) != 0 {
+		t.Fatalf("stores %+v, %v", groups, problems)
+	}
+}
+
+func TestAnUpdateLeavesTheCommandsOfAnotherInstallationAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the links are made on Linux and macOS")
+	}
+	home, _, _ := scopeHome(t)
+	links := filepath.Join(home, ".local", "bin")
+	project := filepath.Join(home, "second")
+	binary := filepath.Join(project, "bin", LegacyCommandName)
+	for _, dir := range []string{links, filepath.Dir(binary)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{LegacyCommandName, CommandName} {
+		if err := errors.Join(os.WriteFile(filepath.Join(project, "bin", name), nil, 0o755), os.Symlink("/first/bin/"+name, filepath.Join(links, name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for content, want := range map[string]string{`{"command": {"name": "istaryo-work"}}`: "/first/bin/imprint", `{`: "/first/bin/imprint", `{}`: binary} {
+		t.Setenv("IMPRINT_DATA_DIR", scopeConfig(t, content))
+		_ = os.Remove(filepath.Join(links, LegacyCommandName))
+		_ = os.Symlink("/first/bin/imprint", filepath.Join(links, LegacyCommandName))
+		refreshCommandLinks(project, binary)
+		if got, _ := os.Readlink(filepath.Join(links, LegacyCommandName)); got != want {
+			t.Fatalf("%s: imprint runs %s, not %s", content, got, want)
+		}
 	}
 }
 

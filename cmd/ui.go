@@ -198,7 +198,7 @@ func uiStart(args []string, dashboardSecret string) {
 		output.Fail("Python venv not found — run 'istaryo setup' first")
 	}
 
-	port := parsePort(args, requireScope(projectDir).uiPort)
+	port := parsePort(args, dashboardPort(projectDir))
 	extra := stripPort(args)
 
 	running, logFH, err := uiStartLog(dataDir)
@@ -395,7 +395,7 @@ func uiOpen(args []string) {
 	// Open the shell before waiting for Python. Electron owns its service and
 	// displays startup progress; an explicitly started daemon stays independent.
 	if port == 0 {
-		port = requireScope(projectDir).uiPort
+		port = dashboardPort(projectDir)
 		if ok && uiHealthy(st.Port) {
 			port = st.Port
 		}

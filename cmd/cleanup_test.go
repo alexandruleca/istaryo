@@ -118,7 +118,7 @@ func TestCleanupWSLJournalRetriesAndPreservesForeignBridge(t *testing.T) {
 	if err := applyWSLProfile(p, bp, "codex", local, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installWSLCommand(p, bp, local, func(string) error { return nil }); err != nil {
+	if _, err := installWSLCommand(p, bp, LegacyCommandName, local, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if state, err := installWSLAlias(project, p, local, func(string) error { return nil }); err != nil || state != aliasLinked {

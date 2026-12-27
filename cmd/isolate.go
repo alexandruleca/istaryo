@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,21 +21,23 @@ Binds this installation to one Claude Code profile, before setup connects it.
 Without options it shows what the installation may reach.
 
   --claude-home DIR     The only Claude Code profile it connects to and learns from
-  --clients LIST        The only clients, comma-separated (default: claude-code)
+  --clients LIST        The only clients, comma-separated (at first claude-code)
   --command NAME        Shell command for this installation, in place of istaryo and imprint
   --port-offset N       Added to every port, a multiple of 10: 10 gives 8430, 8431, 6343 and 6344
   --allow-other-workspaces
                         Let an agent name another workspace (by default a session keeps to its own)
   --allow-unassigned-folders
                         Let sessions in a folder you gave no workspace use the active one
-                        (by default Istaryo stays out of them)`
+                        (by default Istaryo stays out of them)
+
+Run again, it keeps the clients, command and ports you do not name.`
 
 // isolateOptions is one `istaryo isolate` run.
 type isolateOptions struct {
 	claudeHome string
-	clients    []string
-	command    string
-	offset     int
+	clients    []string // nil when not named
+	command    string   // "" when not named
+	offset     int      // -1 when not named
 	lock       bool
 	required   bool
 }
@@ -57,6 +60,9 @@ func Isolate(args []string) {
 	if os.Getenv("IMPRINT_DISPATCH_RUN") != "" {
 		output.Fail("A Dispatched session cannot change what this installation may reach")
 	}
+	if err := options.keepClients(dataDir); err != nil {
+		output.Fail(err.Error())
+	}
 	if err := connectedElsewhere(platform.FindProjectDir(), options); err != nil {
 		output.Fail(err.Error())
 	}
@@ -64,7 +70,10 @@ func Isolate(args []string) {
 		output.Fail(err.Error())
 	}
 	output.Success("Wrote " + filepath.Join(dataDir, "config.json"))
-	for _, port := range isolatePorts(options.offset) {
+	for _, port := range isolatePorts(max(options.offset, 0)) {
+		if options.offset < 0 {
+			break // the ports are the ones it had, perhaps in use by this installation itself
+		}
 		if !portFree(port.value) {
 			output.Warn(fmt.Sprintf("Port %d (%s) is in use now; choose another --port-offset if that is not this installation", port.value, port.key))
 		}
@@ -73,7 +82,7 @@ func Isolate(args []string) {
 }
 
 func parseIsolate(args []string) (isolateOptions, error) {
-	options := isolateOptions{clients: []string{"claude-code"}, lock: true, required: true}
+	options := isolateOptions{offset: -1, lock: true, required: true}
 	for i := 0; i < len(args); i++ {
 		name, value, inline := strings.Cut(args[i], "=")
 		if name == "--allow-other-workspaces" && !inline {
@@ -128,6 +137,31 @@ func parseIsolate(args []string) (isolateOptions, error) {
 	return options, nil
 }
 
+// keepClients gives a run that names no clients the ones config.json already
+// has, at first Claude Code alone.
+func (o *isolateOptions) keepClients(dataDir string) error {
+	if o.clients != nil {
+		return nil
+	}
+	config, err := readInstallConfig(dataDir)
+	if err != nil {
+		return fmt.Errorf("%w; fix it first", err)
+	}
+	if values, ok := config["clients"].(map[string]any); ok && values["only"] != nil {
+		names, err := scopeList(values["only"], ",")
+		if err == nil {
+			o.clients, err = clientNames(names)
+		}
+		if err != nil {
+			return fmt.Errorf("clients.only: %w; name the clients with --clients", err)
+		}
+	}
+	if o.clients == nil {
+		o.clients = []string{"claude-code"}
+	}
+	return nil
+}
+
 type isolatePort struct {
 	key   string
 	value int
@@ -159,12 +193,19 @@ func connectedElsewhere(project string, options isolateOptions) error {
 		if !connected {
 			continue
 		}
-		stays := (installScope{clients: options.clients}).allows(c.name)
-		if stays && c.name == "claude-code" {
-			stays = sameFolder(platform.ClaudeConfigDir(), options.claudeHome)
-		}
-		if !stays {
+		if !(installScope{clients: options.clients}).allows(c.name) {
 			return fmt.Errorf("this installation is connected to %s, which these limits leave out. Run istaryo disconnect first", c.label)
+		}
+	}
+	// The shell may name the new profile while the installation is connected to
+	// the default one, so each profile's own entry counts.
+	for _, r := range claudeCodeRegistrations() {
+		entry, err := registeredEntry(r)
+		if err != nil {
+			return fmt.Errorf("could not check Claude Code: %w", err)
+		}
+		if home := filepath.Dir(r.hooks); entry != nil && belongsToRuntime(entry, project) && !sameFolder(home, options.claudeHome) {
+			return fmt.Errorf("this installation is connected to the Claude Code profile %s, which these limits leave out. Run istaryo disconnect claude-code first", home)
 		}
 	}
 	return nil
@@ -172,7 +213,8 @@ func connectedElsewhere(project string, options isolateOptions) error {
 
 // writeIsolation sets the scope in config.json and keeps every other setting.
 // Folders already chosen to learn from stay chosen; otherwise none is, so
-// nothing is learned before the person chooses (ADR 0639).
+// nothing is learned before the person chooses (ADR 0639). The command and the
+// ports change only when the run names them.
 func writeIsolation(dataDir string, options isolateOptions) error {
 	config, err := readInstallConfig(dataDir)
 	if err != nil {
@@ -198,19 +240,24 @@ func writeIsolation(dataDir string, options isolateOptions) error {
 		value any
 	}{
 		{"clients.only", strings.Join(options.clients, ",")}, {"clients.claude_home", options.claudeHome},
-		{"command.name", options.command}, {"workspace.locked", options.lock}, {"workspace.required", options.required},
+		{"workspace.locked", options.lock}, {"workspace.required", options.required},
 	}
-	for _, port := range isolatePorts(options.offset) {
+	add := func(key string, value any) {
 		settings = append(settings, struct {
 			key   string
 			value any
-		}{port.key, port.value})
+		}{key, value})
+	}
+	if options.command != "" {
+		add("command.name", options.command)
+	}
+	if options.offset >= 0 {
+		for _, port := range isolatePorts(options.offset) {
+			add(port.key, port.value)
+		}
 	}
 	if chosen, _ := learnFolders(config); chosen == "" {
-		settings = append(settings, struct {
-			key   string
-			value any
-		}{"learn.folders", "none"})
+		add("learn.folders", "none")
 	}
 	for _, setting := range settings {
 		if err := set(setting.key, setting.value); err != nil {
@@ -244,6 +291,24 @@ func learnFolders(config map[string]any) (string, bool) {
 	return strings.Join(items, "; "), true
 }
 
+// limitOn is whether a yes or no under "workspace" limits this installation, as
+// the Python runtime reads it: what is neither counts as yes.
+func limitOn(config map[string]any, env, name string) bool {
+	raw, set := os.LookupEnv(env)
+	if !set {
+		if _, dotted := config["workspace."+name]; dotted {
+			return true
+		}
+		values, _ := config["workspace"].(map[string]any)
+		found, ok := values[name]
+		if !ok {
+			return false
+		}
+		raw = fmt.Sprint(found)
+	}
+	return !slices.Contains([]string{"0", "false", "off", "no", ""}, strings.ToLower(strings.TrimSpace(raw)))
+}
+
 func showScope(dataDir string) {
 	scope, err := readScope(dataDir)
 	if err != nil {
@@ -267,13 +332,13 @@ func showScope(dataDir string) {
 	}
 	values, _ := config["workspace"].(map[string]any)
 	locked, others := "an agent may name another", "use the active workspace"
-	if values["locked"] == true {
+	if limitOn(config, "IMPRINT_WORKSPACE_LOCKED", "locked") {
 		locked = "each session keeps to its own"
 		if reaches, _ := values["reaches"].(string); reaches != "" {
 			locked += ", with exceptions (istaryo workspace access)"
 		}
 	}
-	if values["required"] == true {
+	if limitOn(config, "IMPRINT_WORKSPACE_REQUIRED", "required") {
 		others = "Istaryo stays out until you give one a workspace (istaryo workspace use)"
 	} else if name, _ := values["unassigned"].(string); name != "" {
 		others = "use the workspace " + name

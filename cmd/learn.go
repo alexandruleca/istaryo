@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -164,8 +165,8 @@ for p, c in sorted(s['by_project'].items(), key=lambda x: -x[1]):
 
 func isFolderChoice(arg string) bool { return arg == "--folders" || arg == "--choose" }
 
-// learnFolderChoice lists the folders this computer's conversations were held
-// in, or lets the person choose the only ones to learn from (ADR 0639). It
+// learnFolderChoice lists the folders the conversations of this computer and its
+// WSL profiles were held in, or lets the person choose the only ones to learn from (ADR 0639). It
 // learns nothing, so it takes no lock and cannot be queued.
 func learnFolderChoice(option string) {
 	projectDir := platform.FindProjectDir()
@@ -173,13 +174,47 @@ func learnFolderChoice(option string) {
 	if !platform.FileExists(venvPython) {
 		output.Fail("Python venv not found — run 'istaryo setup' first")
 	}
-	local := conversationStores{stores: localStores(requireScope(projectDir))}
-	child := runner.Python(venvPython, append(local.learnArgs(), option),
-		append([]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, local.pathContext()...)...)
-	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := child.Run(); err != nil {
+	env := []string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}
+	groups, problems := learnStores(projectDir)
+	held := []json.RawMessage{}
+	for _, group := range groups {
+		// Each in its own path context: a WSL conversation names Linux folders.
+		child := runner.Python(venvPython, append(group.learnArgs(), "--held-folders"), append(env, group.pathContext()...)...)
+		child.Stderr = os.Stderr
+		rows, err := child.Output()
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", group.label, err))
+			continue
+		}
+		held = append(held, json.RawMessage(rows))
+	}
+	for _, problem := range problems {
+		output.Warn("Not listed: " + problem)
+	}
+	if err := showHeldFolders(venvPython, env, held, option); err != nil {
 		output.Fail("Could not list the folders: " + err.Error())
 	}
+}
+
+// showHeldFolders lists the folders of all stores together, or lets the person
+// choose among them. They go through a file, since the answer is on standard input.
+func showHeldFolders(python string, env []string, held []json.RawMessage, option string) error {
+	rows, err := json.Marshal(held)
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp("", "istaryo-folders-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(rows)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	child := runner.Python(python, []string{"-m", "imprint.cli_conversations", "--held", file.Name(), option}, env...)
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return child.Run()
 }
 
 // Gather the working-directory evidence in each client's path context before
@@ -268,8 +303,7 @@ func localStores(scope installScope) [][2]string {
 // are returned as problems instead of stopping the others.
 func learnStores(project string) ([]conversationStores, []string) {
 	scope := requireScope(project)
-	local := conversationStores{label: "this computer", stores: localStores(scope)}
-	groups := []conversationStores{local}
+	groups := []conversationStores{{label: "this computer", stores: localStores(scope)}}
 	records, err := readWSLRegistrations(project)
 	if err != nil {
 		return groups, []string{"WSL profiles: " + err.Error()}
@@ -303,7 +337,10 @@ func learnStores(project string) ([]conversationStores, []string) {
 			groups[i].stores = append(groups[i].stores, store)
 		}
 	}
-	reachable := []conversationStores{groups[0]}
+	var reachable []conversationStores
+	if len(groups[0].stores) > 0 { // none when the clients in scope keep no conversations here
+		reachable = append(reachable, groups[0])
+	}
 	for _, g := range groups[1:] {
 		mounts, err := runWSL(wslArgs(g.distribution, g.user, "sh", "-c", wslDriveMounts)...)
 		if err != nil {

@@ -306,6 +306,10 @@ def _scan_once(extra_paths: list[str], *, verbose: bool = True) -> dict:
     limited = only is not None or client_scope.folders() is not None
     apps = {"claude": "claude-desktop", "chatgpt": "chatgpt-desktop"}
     learned = {origin for origin, app in apps.items() if app in (only or ())} if limited else {*apps, "unknown"}
+    if client_scope.folders() == ():
+        learned = set()
+    if not learned:
+        print(f"  {C_YELLOW}No export is learned: this installation learns only {client_scope.describe()}{C_RESET}", flush=True)
     roots = _downloads_roots() if learned else []
     for p in extra_paths:
         path = Path(p).expanduser()

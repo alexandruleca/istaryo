@@ -45,14 +45,26 @@ func readScope(dataDir string) (installScope, error) {
 		if raw, set := os.LookupEnv(env); set {
 			return raw, true
 		}
-		if found, ok := config[group+"."+name]; ok {
-			return found, true
-		}
 		if values, ok := config[group].(map[string]any); ok {
 			found, ok := values[name]
 			return found, ok
 		}
 		return nil, false
+	}
+	// First, so that the dashboard opens on its own port when a limit cannot be read.
+	if raw, set := value("IMPRINT_UI_PORT", "ui", "port"); set {
+		port, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(raw)))
+		if err != nil || port < 1 || port > 65535 {
+			return scope, errors.New("ui.port: expected a whole number from 1 to 65535")
+		}
+		scope.uiPort = port
+	}
+	// The Python runtime reads a setting only inside its group, so a limit
+	// spelled with a dot would hold here and not there.
+	for _, key := range []string{"clients.only", "clients.claude_home", "command.name", "learn.folders"} {
+		if _, dotted := config[key]; dotted {
+			return scope, dottedLimit(key)
+		}
 	}
 	if raw, set := value("IMPRINT_CLIENTS_ONLY", "clients", "only"); set {
 		names, err := scopeList(raw, ",")
@@ -79,14 +91,23 @@ func readScope(dataDir string) (installScope, error) {
 			return scope, errors.New("command.name: expected lowercase letters, digits and hyphens, starting with a letter")
 		}
 	}
-	if raw, set := value("IMPRINT_UI_PORT", "ui", "port"); set {
-		port, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(raw)))
-		if err != nil || port < 1 || port > 65535 {
-			return scope, errors.New("ui.port: expected a whole number from 1 to 65535")
-		}
-		scope.uiPort = port
-	}
 	return scope, nil
+}
+
+func dottedLimit(key string) error {
+	group, name, _ := strings.Cut(key, ".")
+	return fmt.Errorf(`config.json holds %q as one name; write it as {%q: {%q: …}}`, key, group, name)
+}
+
+// dashboardPort is the port this installation's dashboard opens on. Settings
+// that cannot be read do not keep the dashboard, where they can be fixed, from
+// opening.
+func dashboardPort(project string) int {
+	scope, err := readScope(platform.DataDir(project))
+	if err != nil {
+		output.Warn("Some settings cannot be read: " + err.Error())
+	}
+	return scope.uiPort
 }
 
 func scopeList(raw any, separator string) ([]string, error) {

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,7 +30,7 @@ func TestIsolateBindsAFreshInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := filepath.Join(t.TempDir(), "data")
-	if err := writeIsolation(data, options); err != nil {
+	if err := errors.Join(options.keepClients(data), writeIsolation(data, options)); err != nil {
 		t.Fatal(err)
 	}
 	config := readTestConfig(t, data)
@@ -53,12 +54,60 @@ func TestIsolateKeepsOtherSettingsAndTheFoldersChosen(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "garden")
 	quoted, _ := json.Marshal(folder)
 	data := scopeConfig(t, `{"tagger": {"llm": true}, "learn": {"folders": `+string(quoted)+`}, "ui": {"mode": "advanced"}, "qdrant.port": 7000}`)
-	if err := writeIsolation(data, isolateOptions{claudeHome: personal, clients: []string{"claude-code"}, lock: true}); err != nil {
+	if err := writeIsolation(data, isolateOptions{claudeHome: personal, clients: []string{"claude-code"}, offset: 0, lock: true}); err != nil {
 		t.Fatal(err)
 	}
 	config := readTestConfig(t, data) // a dotted key left behind would not fit this type
 	if config["tagger"]["llm"] != true || config["ui"]["mode"] != "advanced" || config["learn"]["folders"] != folder || config["qdrant"]["port"] != 6333.0 {
 		t.Fatalf("config %v", config)
+	}
+}
+
+func TestIsolateAgainKeepsWhatItIsNotToldToChange(t *testing.T) {
+	_, personal, work := scopeHome(t)
+	data := scopeConfig(t, `{"clients": {"only": "claude-code,codex"}, "command": {"name": "istaryo-work"}, "ui": {"port": 8430}, "qdrant": {"port": 7000}}`)
+	run := func(args ...string) map[string]map[string]any {
+		t.Helper()
+		options, err := parseIsolate(append(args, "--claude-home", work))
+		if err == nil {
+			err = options.keepClients(data)
+		}
+		if err == nil {
+			err = writeIsolation(data, options)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readTestConfig(t, data)
+	}
+	config := run()
+	if config["clients"]["only"] != "claude-code,codex" || config["command"]["name"] != "istaryo-work" || config["ui"]["port"] != 8430.0 || config["qdrant"]["port"] != 7000.0 {
+		t.Fatalf("config %v", config)
+	}
+	config = run("--clients", "codex", "--port-offset", "20")
+	if config["clients"]["only"] != "codex" || config["command"]["name"] != "istaryo-work" || config["ui"]["port"] != 8440.0 || config["qdrant"]["port"] != 6353.0 {
+		t.Fatalf("config %v", config)
+	}
+	broken := isolateOptions{claudeHome: personal}
+	if err := broken.keepClients(scopeConfig(t, `{"clients": {"only": "claude-cod"}}`)); err == nil {
+		t.Fatalf("a client that does not exist became %v", broken.clients)
+	}
+}
+
+func TestIsolateShowsALimitAsTheRuntimeReadsIt(t *testing.T) {
+	os.Unsetenv("IMPRINT_WORKSPACE_LOCKED")
+	for content, want := range map[string]bool{
+		`{}`: false, `{"workspace": {}}`: false, `{"workspace": {"locked": false}}`: false, `{"workspace": {"locked": "off"}}`: false,
+		`{"workspace": {"locked": true}}`: true, `{"workspace": {"locked": "yes"}}`: true, `{"workspace": {"locked": "maybe"}}`: true, `{"workspace.locked": false}`: true,
+	} {
+		config, err := readInstallConfig(scopeConfig(t, content))
+		if err != nil || limitOn(config, "IMPRINT_WORKSPACE_LOCKED", "locked") != want {
+			t.Fatalf("%s is not %v, %v", content, want, err)
+		}
+	}
+	t.Setenv("IMPRINT_WORKSPACE_LOCKED", "true")
+	if !limitOn(map[string]any{}, "IMPRINT_WORKSPACE_LOCKED", "locked") {
+		t.Fatal("the environment is not read")
 	}
 }
 
@@ -108,6 +157,11 @@ func TestIsolateRefusesWhileConnectedToWhatItLeavesOut(t *testing.T) {
 	if err := connectedElsewhere(project, isolateOptions{claudeHome: work, clients: only}); err == nil {
 		t.Fatal("moved to another profile while connected to the first")
 	}
+	t.Setenv("CLAUDE_CONFIG_DIR", work) // the usual shell for the profile it moves to
+	if err := connectedElsewhere(project, isolateOptions{claudeHome: work, clients: only}); err == nil {
+		t.Fatal("the shell's profile hid the one it is connected to")
+	}
+	os.Unsetenv("CLAUDE_CONFIG_DIR")
 	if err := connectedElsewhere(project, isolateOptions{claudeHome: personal, clients: []string{"codex"}}); err == nil {
 		t.Fatal("left out a client it is connected to")
 	}

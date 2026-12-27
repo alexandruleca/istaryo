@@ -222,7 +222,9 @@ Then run `istaryo setup`, and use the command you named in a new terminal.
 `istaryo isolate` without options shows what the installation may reach.
 
 Setup refuses a client you left out, and stops when it cannot read these limits.
-To move an installation to another profile, run `istaryo disconnect` first.
+Run `isolate` again to change them; the clients, command and ports you do not name stay as they are.
+To move an installation to another profile, run `istaryo disconnect` first, then `isolate`, which refuses while a profile you leave out is still connected.
+A client registered in WSL gets the command you named there too.
 
 What the two still share:
 

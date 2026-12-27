@@ -1083,7 +1083,7 @@ def _load_config() -> dict:
     except OSError as e:
         raise ConfigFileError(f"cannot read {p}: {e}") from e
     try:
-        cfg = json.loads(text)
+        cfg = json.loads(text.removeprefix("\ufeff"))  # Windows PowerShell writes a byte order mark
     except json.JSONDecodeError as e:
         raise ConfigFileError(f"{p} is not valid JSON ({e})") from e
     if not isinstance(cfg, dict):
@@ -1323,7 +1323,12 @@ def resolve_strict(key: str) -> Any:
     s = SETTINGS_BY_KEY[key]
     raw, where = os.environ.get(s.env), s.env
     if raw is None:
-        raw, found = _get_nested(page_reading.once("strict-settings", _load_config), key)
+        cfg = page_reading.once("strict-settings", _load_config)
+        # Lookups never read a name with a dot, so a limit written so would silently not hold.
+        if key in cfg:
+            group, name = key.split(".", 1)
+            raise ValueError(f'{_config_path()} holds "{key}" as one name; write it as {{"{group}": {{"{name}": …}}}}')
+        raw, found = _get_nested(cfg, key)
         if not found:
             return s.default
         where = f"{key} in {_config_path()}"
