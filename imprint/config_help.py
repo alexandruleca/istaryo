@@ -12,7 +12,7 @@ Settings no code reads say so.
 HELP: dict[str, dict[str, str]] = {
     # ── Embeddings ───────────────────────────────────────────────────────
     "model.name": {
-        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. \"ggml-org/embeddinggemma-2-GGUF\" is EmbeddingGemma 2: about half the size, stronger on code and weaker on other text, and it needs no other setting. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
+        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. \"ggml-org/embeddinggemma-2-GGUF\" is EmbeddingGemma 2: about half the size, stronger on code and weaker on other text, and it needs no other setting. On Windows it runs only with a GPU. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
         "example": "\"Qwen/Qwen3-Embedding-0.6B-GGUF\", the default: reset to it after trying another model, then switch to a fresh workspace and reindex.",
     },
     "model.revision": {

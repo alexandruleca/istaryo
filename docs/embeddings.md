@@ -10,7 +10,7 @@ Its vectors then match the Q8_0 GGUF's: on 48 real conversation memories, a mean
 So a Mac and a GGUF device share one embedding identity and keep each other's vectors.
 Releases before this fix read the vector at the chat template's `<|im_end|>`, with a mean cosine of 0.48 to the GGUF's; those vectors are retired.
 
-On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.38). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
+On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.38; 0.3.36 on Windows without a GPU, [ADR 0658](adr/0658-windows-without-a-gpu-keeps-llama-cpp-python-0-3-36.md)). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
 
 ## MLX memory
 
@@ -72,7 +72,7 @@ On Windows and Linux, other models need a GGUF that llama.cpp runs as an embeddi
 
 ## EmbeddingGemma 2
 
-On Windows and Linux, one setting chooses [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) instead of Qwen3-Embedding-0.6B:
+On Linux, and on Windows with a GPU that llama.cpp can use, one setting chooses [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) instead of Qwen3-Embedding-0.6B:
 
 ```bash
 istaryo config set model.name ggml-org/embeddinggemma-2-GGUF

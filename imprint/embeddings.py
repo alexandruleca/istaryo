@@ -139,6 +139,8 @@ def _load_model(download: bool) -> None:
             print("istaryo: MLX Metal is unavailable; embedding on the CPU", file=sys.stderr)
         _record_accelerator("MLX GPU (Apple Silicon)" if _on_gpu else "MLX CPU")
         return
+    from . import _llama_compat
+    _llama_compat.check_family(config.MODEL_FAMILY)
     path = _model_file(download)
     from . import model_profiles as profiles
     pinned = profiles.pinned_embedding(config.MODEL_NAME)

@@ -38,6 +38,13 @@ for build in onnx-cuda onnx-directml onnx-rocm; do
 done
 ```
 
+Before pinning a new llama.cpp wheel, check that upstream did not build it for newer processors than most people have ([ADR 0658](adr/0658-windows-without-a-gpu-keeps-llama-cpp-python-0-3-36.md)).
+Unpack it and count the AVX-512 instructions, which must be 0:
+
+```bash
+objdump -d --no-show-raw-insn llama_cpp/lib/ggml-cpu.dll | grep -c '%zmm'   # libggml-cpu.so on Linux
+```
+
 Setup installs a GPU build with `base` and `cpu` and uv's `--excludes` naming `onnxruntime`, so the CPU build that faster-whisper requires is left out and the venv keeps one ONNX Runtime ([ADR 0032](adr/0032-one-onnx-runtime-per-environment.md)). AMD publishes `onnxruntime-migraphx` only at `repo.radeon.com/rocm/manylinux/rocm-rel-<ROCm version>/`, one wheel per ROCm release and none on PyPI. `requirements/onnx-rocm.json` pins the cp312 wheel's URL and SHA-256 per ROCm release (`7.2.0` for the `rocm-rel-7.2` folder); add a release by downloading its wheel and recording its digest. Older ROCm releases only have `onnxruntime_rocm` builds of ONNX Runtime 1.21–1.22, whose ROCm provider upstream has since removed, and are not pinned. Keep every NVIDIA pin in `onnx-cuda.txt` at a version with both win_amd64 and manylinux x86_64 wheels.
 
 The base interpreter is managed Python 3.12. Apple Silicon installs the hash-locked MLX packages in `requirements/mlx.lock.txt` for macOS 14+. Refresh that lock with `MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile --python-version 3.12 --python-platform aarch64-apple-darwin --generate-hashes -c requirements/base.lock.txt -c requirements/cpu.lock.txt requirements/mlx.txt -o requirements/mlx.lock.txt`. Linux and Windows use the existing llama.cpp locks. [ADR 0404](adr/0404-apple-silicon-models-run-on-mlx.md)

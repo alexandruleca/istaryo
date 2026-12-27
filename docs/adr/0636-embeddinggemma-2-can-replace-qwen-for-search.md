@@ -3,8 +3,9 @@ title: ADR 0636 — EmbeddingGemma 2 can replace Qwen for search
 description: One setting chooses EmbeddingGemma 2's text model, pinned and worded as its card asks, on llama-cpp-python 0.3.38; Qwen3-Embedding-0.6B stays the default.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
+- Amended by: [ADR 0658](0658-windows-without-a-gpu-keeps-llama-cpp-python-0-3-36.md) — Windows without a GPU stays on 0.3.36, and does not offer this model
 - Related: [ADR 0035](0035-prebuilt-llama-wheels-and-chat-provisioning.md), [ADR 0086](0086-embeddings-run-on-llama-cpp-without-cuda.md), [ADR 0358](0358-a-verified-embedding-gguf-is-hashed-again-only-when-it-changes.md), [ADR 0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md), [docs/embeddings.md](../embeddings.md#embeddinggemma-2)
 
 ## Context

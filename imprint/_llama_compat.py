@@ -43,6 +43,20 @@ def apply() -> None:
     _PATCHED = True
 
 
+def check_family(family: str) -> None:
+    """Say so before a download when the installed llama.cpp is too old for the
+    embedding model: Windows without a GPU runs 0.3.36, and EmbeddingGemma 2
+    needs 0.3.37 (ADR 0658)."""
+    if family != "embeddinggemma2":
+        return
+    from llama_cpp import __version__ as version
+
+    if tuple(map(int, version.split(".")[:3])) < (0, 3, 37):
+        raise RuntimeError(
+            f"EmbeddingGemma 2 cannot run here: it needs llama-cpp-python 0.3.37, and this device has {version}, "
+            "the build for Windows without a GPU. Go back to the default model with: istaryo config reset model.name")
+
+
 def read_whole_vectors(model) -> None:
     """Make ``model.embed`` read vectors at the width the model gives them.
 

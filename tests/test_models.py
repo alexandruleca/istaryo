@@ -251,6 +251,7 @@ with patch('imprint.mlx_runtime.enabled', return_value=False):
             model = MagicMock()
             model.tokenize.return_value = [0]
             with self.subTest(file), patch.object(embeddings, '_model', None), patch.object(embeddings, '_on_gpu', False), \
+                    patch.dict(sys.modules, llama_cpp=types.SimpleNamespace(__version__='0.3.38')), \
                     patch.object(embeddings, '_specials', 0), patch.object(embeddings, '_pooling', return_value=0), \
                     patch.object(embeddings, '_model_file', return_value=Path('/models') / file), \
                     patch('imprint.downloads.verify_once') as verify, \
@@ -261,6 +262,16 @@ with patch('imprint.mlx_runtime.enabled', return_value=False):
                     verify.assert_called_once_with(Path('/models') / file, model_profiles.GEMMA2_SHA256)
                 else:
                     verify.assert_not_called()
+
+    def test_a_llama_cpp_too_old_for_it_says_so_before_a_download(self):
+        """Windows without a GPU stays on 0.3.36 (ADR 0658)."""
+        self.family(MODEL_NAME=model_profiles.GEMMA2_REPO)
+        with patch.object(embeddings, '_model', None), \
+                patch.dict(sys.modules, llama_cpp=types.SimpleNamespace(__version__='0.3.36')), \
+                patch.object(embeddings, '_model_file') as download, \
+                self.assertRaisesRegex(RuntimeError, 'EmbeddingGemma 2 cannot run here.*config reset model.name'):
+            embeddings._load()
+        download.assert_not_called()
 
     def test_vectors_are_read_at_the_width_the_model_gives_them(self):
         from imprint import _llama_compat
@@ -294,7 +305,8 @@ class LocalHelperTests(unittest.TestCase):
         formatter_module.Jinja2ChatFormatter = MagicMock()
         with tempfile.TemporaryDirectory() as directory, patch.dict(local_llm._models, {}, clear=True), \
              patch.dict('sys.modules', {'llama_cpp': llama, 'llama_cpp.llama_chat_format': formatter_module}), \
-             patch('imprint._llama_compat.apply'), patch('imprint.llama_runtime._quiet_logs'):
+             patch('imprint._llama_compat.apply'), patch('imprint.llama_runtime._quiet_logs'), \
+             patch('imprint.llama_runtime._start'):
             first = local_llm.load(Path(directory) / 'model.gguf', 8192, 0)
             second = local_llm.load(Path(directory) / 'model.gguf', 8192, 0)
             self.assertIs(first, second)

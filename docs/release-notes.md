@@ -56,8 +56,8 @@ description: Changes to expect when upgrading Istaryo.
 - On Windows, conversations with a path beyond 260 characters are learned too.
 - A purged conversation leaves nothing behind.
 - Setup follows `CLAUDE_CONFIG_DIR`, and creates no PowerShell profile where scripts may not run.
-- [EmbeddingGemma 2](embeddings.md#embeddinggemma-2) can replace Qwen for search on Windows and Linux. Qwen stays the default.
-- Setup updates llama.cpp, so the first start after the update takes longer.
+- [EmbeddingGemma 2](embeddings.md#embeddinggemma-2) can replace Qwen for search on Linux, and on Windows with a GPU. Qwen stays the default.
+- Setup updates llama.cpp, except on Windows without a GPU, so the first start after the update takes longer.
 
 Only the lights were tried in a real home. Echo's voices, the conversation, Echo over other apps, the heating, the music and the new phrase were tested with automated tests and in a browser, not yet on a phone or tablet.
 
