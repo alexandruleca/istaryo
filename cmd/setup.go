@@ -779,10 +779,16 @@ func setupBackend() backendPaths {
 		imprintBin, _ = filepath.Abs(imprintBin)
 		imprintBin = canonicalBinary(imprintBin)
 	}
-	setupShellAlias(LegacyCommandName, imprintBin)
-	setupShellAlias(CommandName, aliasBinary(imprintBin))
-	setupCommandLinks(imprintBin)
-	installLauncher(projectDir, imprintBin)
+	if name := requireScope(projectDir).command; name != "" {
+		// An installation with a command of its own leaves istaryo and
+		// imprint to another one on this computer (ADR 0638).
+		setupShellAlias(name, aliasBinary(imprintBin))
+	} else {
+		setupShellAlias(LegacyCommandName, imprintBin)
+		setupShellAlias(CommandName, aliasBinary(imprintBin))
+		setupCommandLinks(imprintBin)
+		installLauncher(projectDir, imprintBin)
+	}
 
 	// ── Dashboard UI (pre-built static export) ─────────────────
 	// The Next.js dashboard is pre-built and shipped as static HTML/CSS/JS
@@ -819,7 +825,8 @@ func installedBackend() backendPaths {
 // SetupClaudeCode wires the Imprint MCP server into Claude Code: registers
 // the server, adds permissions, installs hooks (SessionStart reminder +
 // PreToolUse block on Read/Grep until search is called), and writes the
-// managed Imprint section into ~/.claude/CLAUDE.md.
+// managed Imprint section into CLAUDE.md, all in one Claude Code profile
+// (platform.ClaudeConfigDir, ADR 0638).
 func SetupClaudeCode(backend func() backendPaths) {
 	output.Info("Checking for Claude Code CLI...")
 	if claudePath, ok := runner.Exists("claude"); ok {

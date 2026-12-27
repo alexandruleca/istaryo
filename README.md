@@ -232,11 +232,13 @@ istaryo enable [target]    # re-wire MCP + hooks + start server
                            #   target: claude-code | claude-desktop | chatgpt-desktop | cursor | codex | copilot | cline | opencode | grok | openclaw | all
 istaryo disable            # disconnect managed clients, strip hooks/rules, stop services (data preserved)
 istaryo download           # fetch the search model and the database once, also while network.offline is on
+istaryo isolate            # bind this installation to one Claude Code profile, or show what it may reach
 istaryo clients [--json]   # clients Istaryo connects to, and whether each is connected
 istaryo connect [client]   # register the installed runtime with clients (MCP + hooks + rules); installs and starts nothing
 istaryo disconnect [client]  # unregister clients, incl. their recorded WSL profiles; stops nothing
 istaryo ingest <path>      # index project source files (directory or single file)
 istaryo learn              # index Claude Code, Codex, Cursor, Copilot, Cline, OpenCode + Grok conversations (incl. WSL profiles) + memory files
+istaryo learn --choose     # choose the only folders whose conversations are learned (--folders lists them)
 istaryo learn --desktop    # also ingest Claude Desktop / ChatGPT Desktop export zips from Downloads
 istaryo ingest-url <url>   # fetch URL(s), extract content, and index (html/pdf/etc)
 istaryo refresh <dir>      # re-index only changed files (SHA256-based)

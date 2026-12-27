@@ -25,7 +25,13 @@ import (
 //	imprint learn --desktop    # also index new desktop-app export zips
 //	imprint learn --watch      # poll-loop the desktop scanner (implies --desktop)
 //	imprint learn --path DIR   # add an extra scan root (repeatable)
+//	imprint learn --folders    # list the folders conversations were held in
+//	imprint learn --choose     # choose the only folders to learn from
 func Learn(args []string) {
+	if len(args) == 1 && isFolderChoice(args[0]) {
+		learnFolderChoice(args[0])
+		return
+	}
 	args, run := queueOptions("learn", args)
 	if !run {
 		return
@@ -156,6 +162,26 @@ for p, c in sorted(s['by_project'].items(), key=lambda x: -x[1]):
 	fmt.Println()
 }
 
+func isFolderChoice(arg string) bool { return arg == "--folders" || arg == "--choose" }
+
+// learnFolderChoice lists the folders this computer's conversations were held
+// in, or lets the person choose the only ones to learn from (ADR 0639). It
+// learns nothing, so it takes no lock and cannot be queued.
+func learnFolderChoice(option string) {
+	projectDir := platform.FindProjectDir()
+	venvPython, dataDir := platform.VenvPython(projectDir), platform.DataDir(projectDir)
+	if !platform.FileExists(venvPython) {
+		output.Fail("Python venv not found — run 'istaryo setup' first")
+	}
+	local := conversationStores{stores: localStores(requireScope(projectDir))}
+	child := runner.Python(venvPython, append(local.learnArgs(), option),
+		append([]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, local.pathContext()...)...)
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := child.Run(); err != nil {
+		output.Fail("Could not list the folders: " + err.Error())
+	}
+}
+
 // Gather the working-directory evidence in each client's path context before
 // letting the repair move any memory. Conflicting source keys across contexts
 // can then be detected together, and an unreadable store stops the apply.
@@ -220,6 +246,17 @@ func (g conversationStores) pathContext() []string {
 	return []string{"IMPRINT_WSL_DISTRO=" + g.distribution, "IMPRINT_WSL_MOUNTS=" + g.mounts, "IMPRINT_WSL_HOME=" + g.home}
 }
 
+// localStores are this computer's conversations of the clients in scope.
+func localStores(scope installScope) [][2]string {
+	var stores [][2]string
+	for _, c := range clients {
+		if c.store != nil && scope.allows(c.name) {
+			stores = append(stores, [2]string{c.name, c.store()})
+		}
+	}
+	return stores
+}
+
 // learnStores lists the client stores Imprint is integrated with: this
 // computer's store of each client whose conversations are learned
 // (client.store), then each profile registered for WSL with the store in the
@@ -230,12 +267,8 @@ func (g conversationStores) pathContext() []string {
 // only says what there is to remove. Registrations that cannot be learned
 // are returned as problems instead of stopping the others.
 func learnStores(project string) ([]conversationStores, []string) {
-	local := conversationStores{label: "this computer"}
-	for _, c := range clients {
-		if c.store != nil {
-			local.stores = append(local.stores, [2]string{c.name, c.store()})
-		}
-	}
+	scope := requireScope(project)
+	local := conversationStores{label: "this computer", stores: localStores(scope)}
 	groups := []conversationStores{local}
 	records, err := readWSLRegistrations(project)
 	if err != nil {
@@ -246,6 +279,9 @@ func learnStores(project string) ([]conversationStores, []string) {
 	for _, r := range records {
 		if r.Unfinished {
 			continue // setup did not finish: the profile counts as disconnected, not as a store to learn
+		}
+		if !scope.allows(r.Target) {
+			continue
 		}
 		dir, err := wslStoreDir(r.Profile, r.Target)
 		if err != nil || !validDistro(r.Profile.Distribution) || !validLinuxPath(dir) {

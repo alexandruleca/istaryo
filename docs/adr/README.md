@@ -117,6 +117,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0444](0444-notes-sync-by-which-edits-each-device-has-seen.md) **Notes sync by which edits each device has seen.** Paired devices exchange Notes in their exact words; each Note carries when each device last edited it, so only words the other device never saw become a version, and deleting one for good reaches every device without deleting words it never saw.
 - [ADR 0458](0458-the-keeper-remembers-when-a-notes-searchable-copy-went-missing.md) **The keeper remembers when a Note's searchable copy went missing.** A device stores the first check's time so the hour between checks can span restarts.
 - [ADR 0133](0133-strong-placements-apply-by-themselves.md) **Strong placements apply by themselves.** A catch-all source that names exactly one project's registered folder, or one distinctive project name at least twice and no other, early in what it says, moves without review and can be undone; every other placement waits. Amended by [ADR 0136](0136-review-pages-use-paged-tabs-and-decisions-reopen.md) (Move back, and its undo).
+- [ADR 0639](0639-only-conversations-held-in-chosen-folders-are-learned.md) **Only conversations held in chosen folders are learned.** `learn.folders` lists them, `none` learns nothing; a conversation that was ever outside them, or records no folder, is left out by indexing, extraction and summaries alike. `istaryo learn --choose` picks from the folders found.
 ### Embeddings, local models and chat
 
 - [ADR 0010](0010-qwen-defaults-and-explicit-reindex.md) **Qwen defaults and explicit reindex.** Qwen defaults, collection encoding identity, explicit reindex and shared bounded helper. Amended by [ADR 0049](0049-llama-gpu-offload-through-vulkan-wheels.md) (classification grammar), [ADR 0086](0086-embeddings-run-on-llama-cpp-without-cuda.md) (default export and device) and [ADR 0358](0358-a-verified-embedding-gguf-is-hashed-again-only-when-it-changes.md) (checksum verified once per unchanged file). Amended by [ADR 0405](0405-reindex-apple-silicon-workspaces-in-place.md) (Apple Silicon MLX upgrade path) and [ADR 0421](0421-paired-devices-on-different-embedding-profiles-re-embed-what-they-receive.md) (sync re-embeds another profile's memories).
@@ -252,6 +253,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0630](0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) **Agents read connected services through Istaryo's own MCP server.** The person signs in to Gmail, Google Calendar or an MCP server by its address once on a device; one core tool, `connectors`, lists and calls the tools marked as reading, Istaryo's own OAuth client keeps the sign-in in the keychain, and what a connector returns is not learned. Amended by [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) (one workspace or all).
 - [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) **A connector belongs to one workspace until the person shares it with all.** The agents of the workspace a connector was added in use it, or those of every workspace once the person turns on **Shared with all workspaces**; a session in a project cannot name another workspace, names are unique on the computer, each Google account has its own client, and deleting a workspace signs its connectors out first.
 - [ADR 0637](0637-istaryo-can-be-kept-off-the-internet.md) **Istaryo can be kept off the internet.** With `network.offline`, Istaryo's own processes look up no name and connect only to this computer; `istaryo download` fetches the search model and the database.
+- [ADR 0638](0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md) **An installation can be bound to chosen clients and one Claude Code profile.** `clients.only`, `clients.claude_home`, `command.name` and `ui.port`, set by `istaryo isolate`, keep two installations on a computer apart; limits that cannot be read stop setup and learning.
 
 ### The Board
 
@@ -1356,6 +1358,8 @@ Every record in number order. *Date* is when the decision was made.
 | [0635](0635-romanian-personal-numbers-are-redacted.md) | 2026-12-27 | Accepted | Romanian personal numbers are redacted |
 | [0636](0636-embeddinggemma-2-can-replace-qwen-for-search.md) | 2026-12-27 | Accepted | EmbeddingGemma 2 can replace Qwen for search |
 | [0637](0637-istaryo-can-be-kept-off-the-internet.md) | 2026-12-27 | Accepted | Istaryo can be kept off the internet |
+| [0638](0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md) | 2026-12-27 | Accepted | An installation can be bound to chosen clients and one Claude Code profile |
+| [0639](0639-only-conversations-held-in-chosen-folders-are-learned.md) | 2026-12-27 | Accepted | Only conversations held in chosen folders are learned |
 
 ## How to write and maintain ADRs
 

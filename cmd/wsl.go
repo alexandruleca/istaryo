@@ -1117,6 +1117,9 @@ func WSL(args []string) {
 			output.Success("Removed the selected WSL bridge; memories and other integrations are preserved")
 			return
 		}
+		if scope := requireScope(project); !scope.allows(*target) {
+			output.Fail(*target + " is not one of this installation's clients (" + strings.Join(scope.clients, ", ") + "); see istaryo isolate")
+		}
 		bp := backendPaths{ProjectDir: project, VenvPython: platform.VenvPython(project), DataDir: platform.DataDir(project)}
 		if *python != "" {
 			bp.VenvPython = *python

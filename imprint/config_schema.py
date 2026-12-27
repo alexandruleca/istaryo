@@ -67,6 +67,52 @@ def device_index(raw: Any) -> str:
     return value if value == "auto" else str(int(value))
 
 
+# The clients `clients.only` may name: the CLI's client table (cmd/dispatch.go).
+CLIENT_NAMES = ("claude-code", "claude-desktop", "chatgpt-desktop", "cursor", "codex", "copilot", "cline", "opencode",
+                "grok", "openclaw")
+NO_FOLDER = "none"  # `learn.folders` before any folder is chosen
+
+
+def client_names(raw: Any) -> str:
+    """Comma-separated clients, or empty for every client."""
+    names = [name for item in _items(raw, ",") if (name := item.lower())]
+    if unknown := sorted(set(names) - set(CLIENT_NAMES)):
+        raise ValueError(f"unknown client {', '.join(unknown)}; expected {', '.join(CLIENT_NAMES)}")
+    return ",".join(dict.fromkeys(names))
+
+
+def absolute_folder(raw: Any) -> str:
+    """A folder's full path, or empty."""
+    value = str(raw).strip()
+    if not value:
+        return ""
+    value = os.path.expanduser(value)
+    if not os.path.isabs(value):
+        raise ValueError(f"expected a folder's full path, not {value!r}")
+    return os.path.normpath(value)
+
+
+def learn_folders(raw: Any) -> str:
+    """Folders' full paths separated by semicolons, ``none``, or empty for every folder."""
+    items = _items(raw, ";")
+    if [item.lower() for item in items] == [NO_FOLDER]:
+        return NO_FOLDER
+    return ";".join(dict.fromkeys(absolute_folder(item) for item in items))
+
+
+def _items(raw: Any, separator: str) -> list[str]:
+    values = raw if isinstance(raw, (list, tuple)) else str(raw).split(separator)
+    return [item for value in values if (item := str(value).strip())]
+
+
+def command_name(raw: Any) -> str:
+    """A shell command's name, or empty for istaryo and imprint."""
+    value = str(raw).strip()
+    if value and not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", value):
+        raise ValueError("expected lowercase letters, digits and hyphens, starting with a letter")
+    return value
+
+
 def fallback_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 5, 600)
 
@@ -848,6 +894,17 @@ SETTINGS: list[Setting] = [
     Setting("network.offline", "IMPRINT_NETWORK_OFFLINE", False, bool,
             "Refuse every connection from Istaryo to anything outside this computer; processes already running need a restart"),
 
+    # ── This installation's reach (ADRs 0638, 0639) ───────────
+    # `istaryo isolate` sets them together, before setup connects a client.
+    Setting("clients.only", "IMPRINT_CLIENTS_ONLY", "", client_names,
+            "The only clients this installation connects to and learns from, comma-separated (empty: every client found)"),
+    Setting("clients.claude_home", "IMPRINT_CLAUDE_HOME", "", absolute_folder,
+            "The Claude Code profile folder this installation belongs to (empty: CLAUDE_CONFIG_DIR, else ~/.claude)"),
+    Setting("learn.folders", "IMPRINT_LEARN_FOLDERS", "", learn_folders,
+            "The only folders whose conversations are learned, separated by semicolons; none learns nothing (empty: every folder)"),
+    Setting("command.name", "IMPRINT_COMMAND_NAME", "", command_name,
+            "The shell command setup defines for this installation (empty: istaryo and imprint)"),
+
     # ── Workspace selection (ADR 0072) ────────────────────────
     # A project's .imprint/workspace.json, approved on this device, or its
     # roots choose a session's workspace. This covers the rest: desktop app
@@ -894,6 +951,8 @@ SETTINGS: list[Setting] = [
     # ── Dashboard (ADR 0182, 0183) ────────────────────────────
     # Presentation only: both dashboards read and write the same settings and
     # data. The API settles ui.mode once per installation (ui_mode.settle).
+    Setting("ui.port", "IMPRINT_UI_PORT", 8420, port,
+            "Loopback port the dashboard opens on when none is named (1 to 65535)"),
     Setting("ui.mode", "IMPRINT_UI_MODE", "simple", str,
             "The dashboard this device shows: simple, with the everyday pages and choices in plain words, or advanced, with every page and setting",
             choices=(Choice("simple", "Simple", "The everyday pages, a short list of settings, plain words"),
@@ -1030,6 +1089,7 @@ def write_config(cfg: dict) -> None:
             pass
         raise
     page_reading.forget("settings")
+    page_reading.forget("strict-settings")
     if board_device.enabled() != before:
         board_device.changed()
 
@@ -1211,7 +1271,7 @@ def resolve_strict(key: str) -> Any:
     s = SETTINGS_BY_KEY[key]
     raw, where = os.environ.get(s.env), s.env
     if raw is None:
-        raw, found = _get_nested(_load_config(), key)
+        raw, found = _get_nested(page_reading.once("strict-settings", _load_config), key)
         if not found:
             return s.default
         where = f"{key} in {_config_path()}"

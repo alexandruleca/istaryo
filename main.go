@@ -16,7 +16,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Before anything reads or starts a client: this installation's own
+	// Claude Code profile, not the shell's (ADR 0638).
+	cmd.BindClaudeHome()
+
 	switch os.Args[1] {
+	case "isolate":
+		cmd.Isolate(os.Args[2:])
 	case "setup":
 		// `imprint setup`              → all (try every detected host)
 		// `imprint setup <target>`     → dispatch to a single handler
@@ -151,6 +157,8 @@ Usage:
   istaryo profile set <cpu|gpu|auto>   Swap profile (cpu: CPU build; gpu/auto: GPU build when llama.cpp finds a GPU); reinstalls deps via uv
   istaryo ingest <path>      Index project source files (directory or single file)
   istaryo learn              Index coding-client conversations (incl. WSL profiles) + memory files
+  istaryo learn --folders    List the folders conversations were held in; learn nothing
+  istaryo learn --choose     Choose the only folders whose conversations are learned
   istaryo learn --repair-worktrees [--apply]  Preview or apply worktree conversation project repairs
   istaryo ingest-url <url>   Fetch URL(s), extract content, and index (html/pdf/etc)
   istaryo refresh <dir>      Re-index only files that changed since last index
@@ -193,6 +201,8 @@ Usage:
   istaryo disable            Disconnect managed clients and stop services (data preserved)
   istaryo enable [target]    Re-wire MCP + hooks + start server (target: %[1]s)
   istaryo download           Fetch the search model and the database once, also while network.offline is on
+  istaryo isolate [--claude-home DIR] [--clients LIST] [--command NAME] [--port-offset N]
+                             Bind this installation to one Claude Code profile, before setup; shows the limits without options
   istaryo clients [--json]   List the AI clients Istaryo connects to and whether each is connected
   istaryo connect [client]   Register the installed runtime with clients (MCP server, hooks, instructions);
                                installs and starts nothing (client: %[1]s)

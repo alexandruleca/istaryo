@@ -297,8 +297,16 @@ def _scan_once(extra_paths: list[str], *, verbose: bool = True) -> dict:
           ],
         }
     """
+    from . import client_scope
     from .workspace_policy import path_allowed
-    roots = _downloads_roots()
+    # An export holds an account's every conversation and names no folder, so
+    # it is learned when its app is a client named for this installation, or
+    # when nothing limits what it learns (ADRs 0638, 0639).
+    only = client_scope.clients()
+    limited = only is not None or client_scope.folders() is not None
+    apps = {"claude": "claude-desktop", "chatgpt": "chatgpt-desktop"}
+    learned = {origin for origin, app in apps.items() if app in (only or ())} if limited else {*apps, "unknown"}
+    roots = _downloads_roots() if learned else []
     for p in extra_paths:
         path = Path(p).expanduser()
         if not path_allowed(str(path)):
@@ -339,7 +347,7 @@ def _scan_once(extra_paths: list[str], *, verbose: bool = True) -> dict:
                 task.advance(skipped=1)
                 continue
             origin = _zip_has_conversations_json(zip_path)
-            if not origin:
+            if origin not in learned:
                 task.advance(skipped=1)
                 continue
             if verbose:

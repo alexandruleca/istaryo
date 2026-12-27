@@ -5,18 +5,16 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
+from .. import config
 from .deck import every_file
 from .state import version_of
 from .store import get_file, reading, state_of, states, uid_of, workspace_name
 
 
-DASHBOARD = 'http://127.0.0.1:8420/artifacts/'
-
-
 def link(state: dict, version: dict | str | None = None, workspace: str | None = None) -> str:
     """The dashboard's link to an Artifact, which follows its latest Version,
     or to one Version, which never moves."""
-    url = f'{DASHBOARD}?id={quote(state["id"])}'
+    url = f'{config.dashboard_url()}/artifacts/?id={quote(state["id"])}'
     if version:
         url += f'&v={quote(version["id"] if isinstance(version, dict) else version)}'
     if workspace and workspace != 'default':
