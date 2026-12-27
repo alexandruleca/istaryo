@@ -31,7 +31,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
 /** The model on this device (ADR 0634). `window` is the most tokens that fit in its memory now, 0 for none. */
-type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; first: boolean; window: number; error: string | null };
+type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; kept: number; first: boolean; window: number; error: string | null };
 type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
@@ -140,7 +140,8 @@ function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | nu
         <Button variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
       </div> : <div><Button variant="outline" className="min-h-10" onClick={() => setAsked(true)}>Remove</Button></div>}
     </> : <div className="grid gap-1.5">
-      <div><Button className="min-h-10" onClick={() => act("download")}>Download, {gigabytes(state.bytes)}</Button></div>
+      <div><Button className="min-h-10" onClick={() => act("download")}>{state.kept
+        ? `Go on, ${Math.floor(100 * state.kept / state.bytes)} % of ${gigabytes(state.bytes)} done` : `Download, ${gigabytes(state.bytes)}`}</Button></div>
       <p className={hint}>Over Wi-Fi only. It goes on in the background, and where it stopped after a break.</p>
     </div>}
   </section>;

@@ -76,6 +76,8 @@ internal object ModelProcessor {
 class LocalModel internal constructor(private val context: Context) {
     private val folder = File(context.noBackupFilesDir, "model")
     internal val file = File(folder, ModelFile.NAME)
+    /** What a download that has not finished has so far. */
+    private val part = File(folder, ModelFile.NAME + ".part")
     private val socket = File(context.filesDir, "model.sock")
     private val prefs = context.getSharedPreferences("model", Context.MODE_PRIVATE)
     private val program = File(context.applicationInfo.nativeLibraryDir, "libllama-server.so")
@@ -90,16 +92,19 @@ class LocalModel internal constructor(private val context: Context) {
     @Volatile internal var working: (Boolean) -> Unit = {}
 
     /** Whether this build and this processor can run it at all. */
-    private val able by lazy { program.canExecute() && runCatching { ModelProcessor.fits(File("/proc/cpuinfo").readText()) }.getOrDefault(false) }
+    private val able by lazy {
+        program.canExecute() && File(VENDOR, "libOpenCL.so").isFile &&
+            runCatching { ModelProcessor.fits(File("/proc/cpuinfo").readText()) }.getOrDefault(false)
+    }
 
     internal val installed get() = file.length() == ModelFile.BYTES
 
     private fun freeMb(): Int = ActivityManager.MemoryInfo()
         .also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.let { (it.availMem shr 20).toInt() }
 
-    /** What the page and Python show: {"able","title","bytes","installed","downloading","first","window","error"}. */
+    /** What the page and Python show: {"able","title","bytes","installed","downloading","kept","first","window","error"}. */
     fun state(): String = JSONObject().put("able", able).put("title", ModelFile.TITLE).put("bytes", ModelFile.BYTES)
-        .put("installed", installed).put("downloading", progress ?: JSONObject.NULL)
+        .put("installed", installed).put("downloading", progress ?: JSONObject.NULL).put("kept", part.length())
         .put("first", prefs.getBoolean(FIRST, true))
         // What it already holds comes back when a larger window opens.
         .put("window", ModelWindow.largest(freeMb() + held()) ?: 0)
@@ -158,8 +163,9 @@ class LocalModel internal constructor(private val context: Context) {
         stoppedForMemory = false
         val libraries = context.applicationInfo.nativeLibraryDir
         val engine = ProcessBuilder(listOf(program.path, "-m", file.path, "--host", socket.path, "-np", "1", "-t", "6", "--no-ui", "--jinja", "-fit", "off") +
-            ModelWindow.arguments(next, chip)).redirectErrorStream(true).redirectOutput(File("/dev/null")).apply {
-            environment()["LD_LIBRARY_PATH"] = libraries
+            ModelWindow.arguments(next, chip)).redirectErrorStream(true).apply {
+            // The engine links to the device's OpenCL library, though it draws on it for nothing here.
+            environment()["LD_LIBRARY_PATH"] = "$libraries:$VENDOR"
             environment()["ADSP_LIBRARY_PATH"] = libraries
             environment()["GGML_HEXAGON_NDEV"] = "2"
         }.start()
@@ -167,14 +173,32 @@ class LocalModel internal constructor(private val context: Context) {
         window = next
         used = SystemClock.elapsedRealtime()
         watch(engine)
+        val words = Words(engine)
         val until = SystemClock.elapsedRealtime() + START_MS
         while (engine.isAlive && SystemClock.elapsedRealtime() < until) {
-            if (healthy()) return true.also { Log.i(TAG, "The model started with $next tokens${if (chip) " on the AI chip" else ""}") }
+            if (healthy()) {
+                words.started()
+                Log.i(TAG, "The model started with $next tokens${if (chip) " on the AI chip" else ""}")
+                return true
+            }
             Thread.sleep(100)
         }
-        Log.w(TAG, "The model did not start${if (chip) " on the AI chip" else ""}")
         close()
+        Log.w(TAG, "The model did not start${if (chip) " on the AI chip" else ""}: ${words.last()}")
         return false
+    }
+
+    /** Reads what the engine prints, which would otherwise fill its pipe and stop it. Only the last line before
+     * it started is kept, to say why it did not; nothing it prints about a chat is. */
+    private class Words(engine: Process) {
+        @Volatile private var started = false
+        @Volatile private var line = ""
+        private val reader = Thread({
+            runCatching { engine.inputStream.bufferedReader().forEachLine { if (!started && it.isNotBlank()) line = it.take(300) } }
+        }, "model-words").apply { isDaemon = true; start() }
+
+        fun started() { started = true; line = "" }
+        fun last(): String { reader.join(500); return line }
     }
 
     /** Stops the engine when memory runs low, before Android has to, and when nobody asked for a while. */
@@ -223,7 +247,6 @@ class LocalModel internal constructor(private val context: Context) {
     /** Downloads the file, going on where an earlier try stopped, and keeps it only when its SHA-256 matches. */
     internal fun download(stopped: () -> Boolean) {
         folder.mkdirs()
-        val part = File(folder, ModelFile.NAME + ".part")
         val space = folder.usableSpace
         if (space < ModelFile.BYTES - part.length() + SPACE) throw ModelRefused("Not enough space: the model needs 1.2 GB, and some to spare.")
         val digest = Releases.sha256()
@@ -273,6 +296,7 @@ class LocalModel internal constructor(private val context: Context) {
 
     internal companion object {
         const val TAG = "Istaryo"
+        private const val VENDOR = "/vendor/lib64"
         private const val FIRST = "first"
         private const val ERROR = "error"
         private const val NO_CHIP = "no-chip"

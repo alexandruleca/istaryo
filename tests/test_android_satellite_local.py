@@ -58,7 +58,7 @@ class Host:
 
     def __init__(self, path, **state):
         self.path, self.opened, self.touched, self.why, self.refuses, self.rested = path, [], 0, None, None, 0
-        self.values = {'able': True, 'title': 'Test model', 'bytes': 10, 'installed': True, 'downloading': None,
+        self.values = {'able': True, 'title': 'Test model', 'bytes': 10, 'installed': True, 'downloading': None, 'kept': 0,
                        'first': True, 'window': 65536, 'error': None, **state}
 
     def state(self):

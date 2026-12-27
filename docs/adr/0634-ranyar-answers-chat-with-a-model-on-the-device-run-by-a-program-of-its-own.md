@@ -41,7 +41,7 @@ A first try at the full window without a check of the free memory ended in a ker
   The answer then says to close other apps.
   The engine also stops when Ranyar closes, when Android asks for memory, and after five idle minutes.
 - **The AI chip is tried first, then the processor.**
-  A processor without the instructions the engine is built with is not offered the model at all.
+  A device without the processor instructions the engine is built with, or without the graphics library it links to, is not offered the model at all.
 - **A laptop that is reachable still answers**, with the person's memory.
   Without one, the model answers once it is there; a person who also has a provider chooses which of the two comes first, and pictures go to the provider.
 - **Every message is redacted first**, as for any other model, and the reply says it came from this device without the person's memory.
@@ -79,4 +79,5 @@ A first try at the full window without a check of the free memory ended in a ker
 - `tests/test_android_satellite_local.py` runs the turn against a stand-in engine on a Unix socket: redaction, the larger window, the file text a second question still finds, a stopped reply, an engine that breaks off, and who answers.
 - Playwright covers the card at phone and tablet width.
 - The table above was measured on the tablet; the rows up to 65k on the AI chip ran inside an app, the others from a shell.
+- In a test copy of Ranyar on the tablet, the file downloaded, paused and resumed, a question and a follow-up were answered on the AI chip, and 2.2 GB came back on leaving Ranyar.
 - Not measured: another Snapdragon, a device without an AI chip the engine knows, and an 8 GB phone.

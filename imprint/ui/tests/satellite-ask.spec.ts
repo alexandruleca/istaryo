@@ -567,7 +567,7 @@ test("Ask's turns: calls end by name, a reply's words gather, and an opened chat
   expect(reply()).toEqual({ role: 'assistant', content: '', steps: [], notes: [] });
 });
 
-const model = { able: true, title: 'Qwen3.5 2B', bytes: 1214873856, installed: false, downloading: null, first: true, window: 65536, error: null };
+const model = { able: true, title: 'Qwen3.5 2B', bytes: 1214873856, installed: false, downloading: null, kept: 0, first: true, window: 65536, error: null };
 
 for (const width of [360, 900]) {
   test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0634)`, async ({ page }) => {
@@ -579,7 +579,7 @@ for (const width of [360, 900]) {
       const action = dialog.defaultValue();
       if (action) sent.push(action);
       if (action === 'download') state = { ...state, downloading: 0 };
-      else if (action === 'cancel') state = { ...state, downloading: null };
+      else if (action === 'cancel') state = { ...state, downloading: null, kept: 607436928 };
       else if (action === 'remove') state = { ...model };
       else if (action === 'first' || action === 'last') state = { ...state, first: action === 'first' };
       else if (state.downloading === 0) state = { ...state, downloading: 607436928 };
@@ -595,11 +595,9 @@ for (const width of [360, 900]) {
     await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
     await expect(card.getByText('50 % of 1.2 GB')).toBeVisible();
     await card.getByRole('button', { name: 'Pause' }).click();
-    await expect(card.getByRole('button', { name: 'Download, 1.2 GB' })).toBeVisible();
-
-    await card.getByRole('button', { name: 'Download, 1.2 GB' }).click();
+    await card.getByRole('button', { name: 'Go on, 50 % of 1.2 GB done' }).click();
     await expect(card.getByRole('progressbar')).toBeVisible();
-    state = { ...state, downloading: null, installed: true };  // the host has finished and checked the file
+    state = { ...state, downloading: null, kept: 0, installed: true };  // the host has finished and checked the file
     await expect(card.getByText('It can hold about 49,000 words at once with the memory free now.')).toBeVisible();
     await expect(page.getByText('Qwen3.5 2B on this device answers without your memory', { exact: false })).toBeVisible();
     await card.getByLabel('Who answers without a laptop').selectOption('OpenAI');
