@@ -1,7 +1,10 @@
 package com.istaryo.satellite
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 
 /** Firebase must be ready before FCM wakes the app for a message (ADR 0513). */
 class IstaryoApp : Application() {
@@ -44,6 +47,10 @@ class IstaryoApp : Application() {
         super.onCreate()
         Push.startFirebase(this)
         screen.watch(this)
+        // Android says so when the person comes back past the lock screen; behind it nothing asks the PIN's cover.
+        registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = pin.locked()
+        }, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
 }
 

@@ -41,6 +41,7 @@ The scanner for a share code is part of Ranyar, so coming back from it does not 
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
 **Change PIN**, under **Devices → Unlocking**, asks for the old one first.
+A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps) for half an hour.
 Fingerprints and faces do not open Ranyar.
 While it is locked, Ranyar shows Istaryo's mark with its arches running outward, and the keypad.
 In a low, wide window the keypad stands beside the mark; an attached keyboard works too.
@@ -509,7 +510,7 @@ Then say "Listen Echo" and what you want in one go, or say it alone, wait for th
 | "Listen Echo, never mind" | Nothing. |
 
 Lights, heating and timers are all Echo does without your PIN, and it does them for anyone it hears.
-On an unlocked screen Echo comes [over the app you use](#echo-over-other-apps), and asks for the PIN there before it answers anything else.
+On an unlocked screen Echo comes [over the app you use](#echo-over-other-apps), and asks for the PIN there before it answers anything else, unless you entered it in the last half hour.
 With the screen locked or off it only speaks, and music or another question waits in memory for two minutes until you unlock Ranyar.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
@@ -539,8 +540,9 @@ Choose how it shows in **Devices → Echo over other apps**:
 | Stage | On the whole screen, with the words like subtitles. |
 
 - **Lights, heating and timers need no PIN.** For anything else, music included, tap **Enter PIN**, and Echo answers the question you asked.
+- **One PIN lasts half an hour,** wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
 - **The keyboard button** opens **Ask** in Ranyar, to type instead.
-- **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word, and then needs the PIN again.
+- **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word.
 
 Gestures differ between devices: usually you hold the power button, or swipe up from a lower corner.
 Echo comes over other apps on Android 13 and later, once Ranyar may use the microphone.

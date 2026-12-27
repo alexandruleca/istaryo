@@ -22,6 +22,9 @@ internal class PinDoor(private val context: Context, private val elsewhere: (() 
     /** Whether the last PIN still counts and nothing is being asked. */
     val open get() = asking == null && pin.open()
 
+    /** The same for Echo over other apps, which the PIN covers longer. */
+    val openForEcho get() = asking == null && pin.openForEcho()
+
     val asks get() = asking != null
 
     /** How long ago the PIN that counts now was entered, in ms; null when none does. */
