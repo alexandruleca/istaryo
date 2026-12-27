@@ -71,6 +71,13 @@ class CliTasksTests(unittest.TestCase):
                 self.run_cli(*args)
         self.assertEqual(self.run_cli('history', task, '--json').stdout, before)
 
+    def test_a_peer_question_is_asked_and_answered(self):
+        task = json.loads(self.run_cli('create', 'Read the export', '--json').stdout)['id']
+        [asked] = json.loads(self.run_cli('comment', task, 'Which reader?', '--to', 'ada', '--ask', '--json').stdout)['asks']
+        self.assertIn('[1 Peer question open]', self.run_cli('list').stdout)
+        done = json.loads(self.run_cli('comment', task, 'The new one.', '--answers', asked['id'][:8], '--json').stdout)
+        self.assertEqual(done['asks'][0]['answer']['text'], 'The new one.')
+
     def test_mistakes_exit_nonzero_with_the_reason(self):
         done = self.run_cli('create', 'No criteria', '--ready', ok=False)
         self.assertEqual(done.returncode, 1)

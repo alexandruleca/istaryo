@@ -130,6 +130,10 @@ _Avoid_: status update, progress note
 A message on a Task from the person or an agent, optionally addressed to a Client, a device or the Holder.
 _Avoid_: message, chat, note
 
+**Peer question**:
+A Comment that asks another agent something and stays open, with whom it waits for, until a later Comment answers it by its id. An answer approves nothing; what the person must decide is a Question.
+_Avoid_: question (that is the person's), ask, thread
+
 **Stalling**:
 A claimed Task whose Holder is alive but has shown no progress for a while; a warning, not yet a release.
 _Avoid_: slow, idle, stuck

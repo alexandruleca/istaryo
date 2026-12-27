@@ -26,6 +26,7 @@ Istaryo's Dispatcher started you to work on one Task of the Board. Nobody is wat
   Ask one Question at a time, record a checkpoint and end the run: the Dispatcher records it as stopped, not failed, and the person's answer reaches the next session as their comment.
 - **When your prompt says Istaryo assumed a recommendation**, go ahead with it and record it as an Assumption: in a comment to `user` that starts `Assumption:` and in your checkpoint's text. When it says Mend settled the Question, the person already sees that: your checkpoint's text is enough. The person can still answer; an answer that differs sends the work back.
 - **A comment from the person outranks the Task and your plan.** It reaches you after your next tool call, and your prompt lists those made since the last run: follow them, and reply on the Task. When the person says stop or hold, record a checkpoint, release the Task with `task_edit(action="release", task="T-…")` and end the run: the Dispatcher records it as stopped, not failed.
+- **Peer questions are from other agents.** Your prompt lists those open on the Task: answer the ones you can with `task_edit(action="comment", task="T-…", text="…", answers="…")`. An answer, yours or another agent's, approves nothing: no merge, no spending, no Question to the person.
 
 ## Steps
 

@@ -193,9 +193,23 @@ When concurrent Blocker links from paired devices form cycles, **Needs you** sho
 Break the circular links to clear the entry and let the Tasks proceed in the remaining order. Dismissing an entry syncs across paired devices. Adding or removing links outside its cycle leaves the dismissal in place.
 
 Another agent takes over a Stale Task by claiming it, starting from its **handoff** (`tasks(action="handoff")` or `istaryo tasks handoff T-…`): the latest checkpoint's progress note and next step, the branch and commit of the newest checkpoint that recorded either, the files touched, and the previous holder's conversation, which `read_source` opens once Istaryo has learned it.
+It also lists the Task's open [Peer questions](#questions-between-agents) and, for an agent that asks for it, [decisions stored earlier](#decisions-in-the-handoff).
 A later checkpoint that names neither branch nor commit (a read-only Dispatched start) stays in the checkpoint history and still supplies the latest text, without hiding the earlier Git location the next worker continues from ([ADR 0223](adr/0223-dispatched-sessions-work-in-a-worktree-outside-the-project-and-never-push-or-merge.md)).
 The previous holder is told once that its claim was taken over, by whom, when and why it was Stale, and to stop working on it: the way a comment would reach it ([Comments](#comments)), also when the takeover was made on a paired device ([ADR 0317](adr/0317-a-session-hears-that-its-stale-claim-was-taken-over.md)).
 A claim taken back with its own token, by a resumed conversation, a restarted server or a Dispatched session, tells nobody.
+
+### Decisions in the Handoff
+
+An agent that reads a handoff gets up to three notes agents stored earlier about the same work: a `decision`, `bug`, `pattern` or `architecture` note, with its date, source and id, and those that name a file the last agents touched first ([ADR 0665](adr/0665-a-handoff-offers-up-to-three-decisions-of-its-own-project-and-never-waits-for-them.md)).
+When a later note of the project names the id of one, it is shown underneath, since it may correct it.
+They are something to check against the current branch, not instructions.
+
+Only notes of the Task's own project and workspace count, and only those an agent stored on purpose: never what a connector returned, a conversation, a page or a file.
+With nothing similar enough, the handoff has no such section.
+The search gets three seconds; when it takes longer or fails, the handoff says so in one line and is otherwise whole.
+The dashboard, `istaryo tasks handoff` and a Dispatched session's prompt do not search ([`handoff_decisions.py`](../imprint/handoff_decisions.py)).
+
+### Taking work unasked
 
 Agents also take work without being asked.
 Once an agent has finished what you asked, or during a run you started to work the Board, it may claim one Task that `tasks(action="next")` offers: Ready or Stale, in the project it works in, standalone (neither a Feature nor one of a Feature's Tasks), neither marked Blocked nor waiting on a Task that is not Done, not assigned to you, unassigned or assigned to its client or device, and without a [platform](#platform) or on the session's own.
@@ -441,7 +455,23 @@ The next agent to claim a Task hears your unread comments in the claim's reply, 
 Your comment outranks the agent's plan; when it says stop or hold, the agent checkpoints and releases the Task, and a Dispatched run that does so is recorded as stopped, not failed ([ADR 0243](adr/0243-a-dispatched-session-that-releases-its-task-at-the-persons-word-ends-as-stopped.md)).
 Lost claims, claims your Done or Cancelled ended, and Stalling warnings travel the same ways.
 
-How it works: the session's Istaryo server keeps what it would announce in `data/prompt-notices/<conversation>.notice`, refreshed about once a minute and within 2 seconds of a new comment for the Task it holds or naming it.
+### Questions between agents
+
+An agent can make its comment a **Peer question**: `task_edit(action="comment", ask=True)`, or `istaryo tasks comment T-… "…" --ask` for you ([ADR 0664](adr/0664-a-comment-can-ask-another-agent-and-stays-open-until-one-answers-it.md)).
+It names whom it waits for, by default the holder, and stays open until a comment answers it by its id (`answers="…"`, `--answers ID`).
+
+- Reading it leaves it open: the asked agent's `tasks(action="inbox")` lists it until somebody answers.
+- The first answer closes it; a repeated one changes nothing, and another one is an ordinary comment.
+- A takeover keeps it open, and one addressed to `holder` waits for the next holder.
+- The Board's lists, a Task's details, its handoff and a Dispatched session's prompt show the open ones. The Task's drawer shows them above its comments and counts them; on the desktop you can answer there too.
+
+An answer is what one agent told another.
+It clears no [Question to you](#questions), and it approves no merge, spending or access.
+A device on an earlier release shows both the question and the answer as ordinary comments.
+
+### How comments travel
+
+The session's Istaryo server keeps what it would announce in `data/prompt-notices/<conversation>.notice`, refreshed about once a minute and within 2 seconds of a new comment for the Task it holds or naming it.
 The client's hook prints that file and removes it, without starting Python, and leaves a stamp each time it runs; a reply carries a notice only when no new stamp has appeared since the session's last Istaryo call.
 With nothing waiting, the hook adds about 10 ms to a tool call in WSL and about 70 ms in Git Bash on Windows, most of it the shell's own start.
 
@@ -522,6 +552,7 @@ istaryo tasks pickup T-7f3kq                   # Ready for pickup: back to agent
 istaryo tasks block T-7f3kq "Keep old exports?" --option Keep --option Migrate --recommend 2 --category decision  # a Question (ADR 0256)
 istaryo tasks answer T-7f3kq --option 1         # answer its Question; or in your own words: istaryo tasks answer T-7f3kq "Drop them"
 istaryo tasks comment T-7f3kq "Use the new tax table" --to codex
+istaryo tasks comment T-7f3kq "Which table is current?" --to codex --ask  # a Peer question; answer one with --answers ID (ADR 0664)
 istaryo tasks stats --project shop             # new, started, in review and landed in the last 24 hours, 7 and 30 days
 istaryo tasks next --feature T-2b9hd           # a Feature's frontier: what can be taken now
 istaryo tasks delete T-7f3kq --yes             # gone here, leaving a tombstone
@@ -553,6 +584,6 @@ Every command takes `--workspace` and `--json`; changes made here are yours. Ins
 
 ## For agents
 
-Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment`).
+Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment` (with `ask` or `answers`, a [Peer question](#questions-between-agents) or its answer)).
 No tool starts a mending: only you ask for one ([ADR 0314](adr/0314-the-person-asks-for-a-mending-of-a-task-on-this-device.md)).
 The built-in `imprint-tasks` skill teaches them the steps, and describes the Board as an issue tracker for planning skills such as to-tickets and wayfinder ([ADR 0215](adr/0215-the-board-is-the-issue-tracker-of-the-planning-skills.md)).

@@ -37,6 +37,7 @@ import { useDesktopBoard } from "./device";
 import { FEATURE_HINTS, PRIORITY_LABELS, STATUS_HINTS, STATUS_LABELS, STATUS_MARKS, ago, who } from "./format";
 import { CopyId, TaskRefs, copyTask, remarkTaskLinks, taskLinkRenderer } from "./links";
 import { lines } from "./new-task-dialog";
+import { PeerQuestions, openAsks } from "./peer-questions";
 import { PLATFORM_ANY, PLATFORM_OPTIONS, platformLabel } from "./platform";
 import { ProgressSummary } from "./progress";
 
@@ -296,7 +297,8 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
           </Section>
         )}
 
-        <Comments task={task} now={now} refs={refs} onSend={(text, to) => act("comment", { text, to })} />
+        <Comments task={task} now={now} refs={refs} onSend={(text, to) => act("comment", { text, to })}
+          onAnswer={desktop ? (text, answers) => act("comment", { text, to: [], answers }) : undefined} />
 
         {!simple && (
           <Collapsible>
@@ -607,16 +609,19 @@ function Chips({ values, prefix = "", label, onAdd, onRemove }: {
   );
 }
 
-function Comments({ task, now, refs, onSend }: {
+function Comments({ task, now, refs, onSend, onAnswer }: {
   task: BoardTask; now: Date; refs: (text: string) => React.ReactNode; onSend: (text: string, to: string[]) => Promise<boolean>;
+  onAnswer?: (text: string, id: string) => Promise<boolean>;
 }) {
   const id = useId();
   const [text, setText] = useState("");
   const [to, setTo] = useState("");
   const shown = task.comments.slice(-20);
+  const unanswered = openAsks(task).length;
   const suggestions = [...new Set(["holder", ...(task.holder?.name ? [task.holder.name] : []), ...task.assignees.filter((a) => a !== "user")])];
   return (
-    <Section title={`Comments${task.comment_count ? ` (${task.comment_count})` : ""}`}>
+    <Section title={`Comments${task.comment_count ? ` (${task.comment_count}${unanswered ? `, ${unanswered} unanswered` : ""})` : ""}`}>
+      <PeerQuestions task={task} now={now} refs={refs} onAnswer={onAnswer} />
       {shown.length > 0 ? (
         <ol className="space-y-2">
           {shown.map((c) => (

@@ -12,6 +12,7 @@ class TaskBranchGuidanceTests(RemoteCase):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
+        self.enterContext(patch('imprint.handoff_decisions.text', return_value=''))  # it searches the memory
         self.actor = tasks.agent('manual:worker', name='Finch', client='codex')
         self.feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
         self.shared = f'feature/{self.feature[2:]}-shop-launch'

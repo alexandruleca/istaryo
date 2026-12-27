@@ -7,10 +7,11 @@ import re
 import sqlite3
 
 from ..sqlite_rows import fetch
-from .actors import _who
+from . import asks
+from .actors import _actor, _who
 from .changes import _change
 from .claims import take_unseen
-from .store import _event, _reading
+from .store import _append, _event, _project, _reading, _state, _uid, _writing
 from .validation import ASSIGNEES, TEXT_CHARS, _redacted, _text
 from .view import _View, _view
 
@@ -93,9 +94,11 @@ DISPATCH_ROLES = ('work', 'review', 'refine', 'land', 'deploy', 'shepherd', 'lan
 
 
 def comment(task: str, text: str, *, to=(), actor: dict | None = None, workspace: str | None = None,
-            dispatch: dict | None = None, check=None) -> dict:
+            dispatch: dict | None = None, check=None, ask: bool = False, answers: str | None = None) -> dict:
     """Comment on a Task, optionally addressed; ``@name`` in the text
-    addresses too, outside Markdown code and unless ``/`` follows it. ``dispatch`` tags Imprint's own note at the end of a
+    addresses too, outside Markdown code and unless ``/`` follows it.
+    ``ask`` makes it a Peer question, open until a comment ``answers`` it by
+    its id (ADR 0664). ``dispatch`` tags Imprint's own note at the end of a
     Dispatched run: ``{'run', 'role', 'outcome', 'started'}``, and
     ``'counted': False`` for a failure outside the Task (ADR 0255), which
     every paired device counts (ADR 0234). A Land deployment can carry its
@@ -104,9 +107,53 @@ def comment(task: str, text: str, *, to=(), actor: dict | None = None, workspace
     data = {'text': text, 'to': _addresses(to, text)}
     if dispatch is not None:
         data['dispatch'] = _dispatch_tag(dispatch, actor)
+    elif ask or answers:
+        return _peer(task, data, ask=ask, answers=answers, actor=actor, workspace=workspace)
     state = _change(task, 'comment', data, actor, workspace, check)
     _poke(state, data['to'], workspace)
     return state
+
+
+def _peer(task: str, data: dict, *, ask: bool, answers: str | None, actor: dict | None,
+          workspace: str | None) -> dict:
+    """Write a Peer question or an answer to one (ADR 0664). A question goes
+    to agents, by default whoever holds the Task; an answer also goes to
+    whoever asked. A retry of either adds nothing."""
+    actor = _actor(actor)
+    if actor['kind'] == 'system':
+        raise PermissionError('Only agents and the person ask and answer Peer questions')
+    with _writing(workspace) as conn:
+        uid = _uid(conn, task)
+        state = _state(conn, uid)
+        if answers:
+            asked = asks.find(state, answers)
+            data['answers'] = asked['id']
+            asker = asks.asker(asked)
+            if asker and asker not in data['to'] and not asks.same_writer(asked['by'], actor):
+                data['to'] = [*data['to'], asker]
+        if ask:
+            data['ask'] = True
+            _check_question(state, data, actor)
+        if not asks.repeated(state, data, actor):
+            _append(conn, uid, 'comment', data, actor)
+            _project(conn, uid)
+        view = _view(conn)
+    shown = view.public(view.by_uid[uid])
+    _poke(shown, data['to'], workspace)
+    return shown
+
+
+def _check_question(state: dict, data: dict, actor: dict) -> None:
+    """Address a new Peer question to the holder unless it names someone, and
+    refuse one no other agent would hear."""
+    if 'user' in data['to']:
+        raise ValueError('A Peer question is for agents. Ask the person with action "block", options and a category')
+    data['to'] = data['to'] or ['holder']
+    holder = state['holder']
+    if data['to'] == ['holder'] and holder and holder['session'] == actor.get('session'):
+        raise ValueError(f"You hold {state['id']}: name in to the agent you ask")
+    if len(asks.open_in(state)) >= asks.OPEN_MAX and not asks.repeated(state, data, actor):
+        raise ValueError(f"{state['id']} has {asks.OPEN_MAX} Peer questions open: answer some first")
 
 
 def _poke(state: dict, to: list[str], workspace: str | None) -> None:
@@ -189,9 +236,11 @@ def _comment_rows(conn: sqlite3.Connection, view: _View) -> list[tuple[dict, dic
 
 
 def _inbox_item(event: dict, state: dict) -> dict:
+    data = event['data']
+    peer = {key: data[key] for key in ('ask', 'answers') if data.get(key)}  # a Peer question, or an answer to one
     return {'id': event['id'], 'task': state['id'], 'title': state['title'], 'project': state.get('project'),
-            'text': event['data'].get('text', ''), 'to': event['data'].get('to', []), 'by': _who(event),
-            'at': event['recorded_at']}
+            'text': data.get('text', ''), 'to': data.get('to', []), 'by': _who(event),
+            'at': event['recorded_at'], **peer}
 
 
 def _unread(reader: str, wanted, mark: bool, workspace: str | None, limit: int | None = INBOX) -> list[dict]:
@@ -223,6 +272,26 @@ def inbox(session: str, *, name: str | None = None, client: str | None = None, d
 
 
 ENDED = ('done', 'cancelled')
+
+
+def open_asks(session: str, *, name: str | None = None, client: str | None = None, device: str | None = None,
+              workspace: str | None = None) -> list[dict]:
+    """The Peer questions still waiting for this session's answer, read or
+    not, oldest first: those addressed to it, on Tasks not ended. One to
+    ``holder`` waits for whoever holds the Task now, so a takeover passes it on."""
+    with _reading(workspace) as conn:
+        if conn is None:
+            return []
+        view = _view(conn)
+        found = []
+        for state in view.by_uid.values():
+            waiting = asks.open_in(state) if state['status'] not in ENDED else []
+            holder = state['holder'] if waiting and not view.claim(state)[1] else None
+            found += [{**{key: asked[key] for key in ('id', 'text', 'to', 'by', 'at')}, 'ask': True,
+                       'task': state['id'], 'title': state['title'], 'project': state.get('project')}
+                      for asked in waiting if asked['by'].get('session') != session
+                      and _addressed(asked['to'], holder, session, name, client, device)]
+    return sorted(found, key=lambda item: item['at'])
 
 
 def _for_user(event: dict, state: dict, view: _View) -> bool:

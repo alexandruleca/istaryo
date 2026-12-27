@@ -378,7 +378,8 @@ async def change(task_id: str, action: str, request: Request):
         elif action == 'append':
             state = tasks.append(task_id, str(body.get('text') or ''))
         elif action == 'comment':
-            state = tasks.comment(task_id, str(body.get('text') or ''), to=_list(body, 'to'))
+            state = tasks.comment(task_id, str(body.get('text') or ''), to=_list(body, 'to'),
+                                  ask=body.get('ask') is True, answers=str(body.get('answers') or ''))
             # Replying reads what was written to the person on this Task (ADR 0241).
             unread = [c['id'] for c in tasks.user_inbox(mark=False) if c['task'] == state['id']]
             if unread:
