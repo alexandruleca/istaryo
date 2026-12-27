@@ -474,7 +474,7 @@ With several that fit, Echo asks which, or say "all the fans".
 These need the unlocked app, as [music](#music) does.
 If you connected your home before Ranyar knew these devices, tap **Change what Ranyar may use** in **Devices → Lights** to share them.
 
-Echo leaves a plug or a blind alone when its name speaks of a door, a gate, a lock, an alarm or a garage, because it may open one.
+Echo leaves a plug or a blind alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, because it may open a way in.
 Ranyar does not ask Google for kettles, cooktops, water valves and sprinklers either.
 
 ### Ask Echo

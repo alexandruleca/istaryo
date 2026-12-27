@@ -27,7 +27,7 @@ A command comes from whoever the microphone hears, a television included, and sp
   - Ranyar does not register locks, doors, garage doors, gates, alarm systems, doorbells, cameras, water valves, sprinklers, car chargers, kettles, cooktops and heaters.
     Google's library then never shows it one.
 - **What a plug or a blind is called counts too.**
-  One named after a door, a gate, a lock, an alarm or a garage may open one, so Echo leaves it alone and says why.
+  One named after a door, a gate, a lock, an alarm or a garage, or that stands in a garage, may open one, so Echo leaves it alone and says why.
 - **Only in the unlocked app,** or while the PIN counts, as music.
   That covers questions too: whether somebody moves in the hall is nothing to tell a stranger.
 - **Fixed rules on the device match the words,** as for lights.
@@ -35,6 +35,7 @@ A command comes from whoever the microphone hears, a television included, and sp
   A room alone means its lights.
   With several devices that fit, Echo asks which.
 - **What the words do not find goes on.**
+  A question or a start with more words than the device, such as "how long does a turkey take in the oven", goes to Chat.
   "I found no light called TV" ended the search before.
   Now another kind of device may have that name, and only when none has does Echo say what it did not find.
 - **Echo says that something is done only after the device took it.**

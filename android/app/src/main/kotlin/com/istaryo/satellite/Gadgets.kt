@@ -63,8 +63,9 @@ internal data class Gadget(
     /** Many homes call each of them "Fan". Of a washing machine or a vacuum there is mostly one. */
     override val called get() = if (room != null && !kind.works && kind !in setOf(Kind.TV, Kind.VACUUM) && bare(name, kind.words).isEmpty()) "$room ${name.lowercase()}" else name
 
-    /** A plug or a blind that opens a door, by its name: Ranyar leaves it alone. */
-    val guards get() = LightOrder.key(name).let { words -> words.any { it in GUARDS } || bare(name, kind.words) == setOf("garage") }
+    /** A plug or a blind that may open a way in, by its name or because it is in a garage: Ranyar leaves it alone. */
+    val guards get() = kind in setOf(Kind.PLUG, Kind.COVER, Kind.OTHER) &&
+        (LightOrder.key(name).any { it in GUARDS || it in GARAGE } || LightOrder.key(room.orEmpty()).any { it in GARAGE })
 
     /** What it tells about itself. */
     fun said(): String = when {
@@ -82,7 +83,8 @@ internal data class Gadget(
     } ?: "$called does not tell."
 
     companion object {
-        private val GUARDS = setOf("door", "doors", "gate", "gates", "lock", "locks", "alarm", "alarms", "siren", "opener")
+        private val GUARDS = setOf("door", "doors", "doorway", "gate", "gates", "gateway", "lock", "locks", "alarm", "alarms", "siren", "opener", "entrance", "entry", "hatch")
+        private val GARAGE = setOf("garage", "garages", "carport")
         private fun minutes(count: Int): String = when {
             count == 1 -> "one minute"
             count < 60 -> "$count minutes"
@@ -120,7 +122,9 @@ internal class GadgetOrder private constructor(
     private val guess: Boolean = false,
 ) : HomeOrder {
     private val every = target.any { it in EVERY }
-    override val sure get() = kind != null && !guess && !(act == null && kind.senses)
+    /** A question or a start with more words than the device: "how long does a turkey take in the oven". */
+    private val loose = (act == null || act == Act.START || act == Act.PAUSE) && kind != null && bare(target, kind.words + PLACE).isNotEmpty()
+    override val sure get() = kind != null && !guess && !loose && !(act == null && kind.senses)
 
     override fun with(text: String): HomeOrder? {
         val words = LightOrder.plain(text)
@@ -154,7 +158,7 @@ internal class GadgetOrder private constructor(
         return if (jobs.isEmpty()) LightPlan.Say(left) else LightPlan.Work(jobs, left)
     }
 
-    private fun lost(text: String) = if (guess || (act == null && kind!!.senses)) null else LightPlan.Lost(text)
+    private fun lost(text: String) = if (guess || loose || (act == null && kind!!.senses)) null else LightPlan.Lost(text)
 
     /** Without a word for its kind, only a device's own name means it, never its room. */
     private fun byName(gadgets: List<Gadget>): List<Gadget> {
@@ -170,7 +174,7 @@ internal class GadgetOrder private constructor(
     private fun tell(gadget: Gadget): Any {
         val name = gadget.called
         return when {
-            gadget.guards -> "$name sounds like a door, a lock or an alarm, so I leave it alone."
+            gadget.guards -> "$name may open or guard a way in, so I leave it alone."
             gadget.kind.works -> "I can say what $name is doing, but not start or stop it."
             act!! !in gadget.takes -> when (act) {
                 Act.ON, Act.OFF -> "$name cannot be turned on or off from here."
@@ -262,6 +266,8 @@ internal class GadgetOrder private constructor(
                 val kind = kindOf(named)
                 return when {
                     LightOrder.key(named).isEmpty() || named.size > NAMES -> null
+                    // "Open the note about the TV".
+                    kind != null && kind != Kind.COVER && act in setOf(Act.OPEN, Act.CLOSE) -> null
                     // "Open the garage", which only a word for a blind makes one.
                     kind == null && act in setOf(Act.OPEN, Act.CLOSE) && named.any { it in ENTRY } -> null
                     else -> GadgetOrder(act, value, named, kind)

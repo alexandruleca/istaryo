@@ -30,6 +30,7 @@ Three things make that more than a list:
 - **It carries a key.** The laptop answers a second try with the first one's answer and does nothing twice.
   An earlier release does not read the key: there a message that may have arrived waits for the person.
 - **It says that it waited.** After more than a minute the agent reads when it was written and when it came, and that it answers nothing asked or done since.
+  To a laptop with an earlier release, the phone writes that line into the text itself.
 - **It counts as the person's own words for half an hour from the PIN, not from the message.**
   That is known to the app's process only and ends with it. Later, the message goes as one from this device, which approves nothing, and Ranyar shows that beside it.
 - **After a day it does not go by itself.**

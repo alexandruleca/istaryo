@@ -52,6 +52,7 @@ Asked to add a reminder, a model says that it did.
 
 - Chat no longer needs the laptop's model, only its search, which is quick on a small laptop.
 - Memories leave the laptop for the server without the laptop's owner choosing it there: whoever holds the paired, unlocked phone could read them in Search already.
+- A private address means another machine on another network. A phone away from home sends the question, the memories and the server's key to whatever answers there; the switch and an `https` address avoid it.
 - The rules may miss a request to do something. The server then says that it cannot, instead of doing it.
 - A laptop with an earlier release sends short snippets only, so answers know less until it is updated.
 

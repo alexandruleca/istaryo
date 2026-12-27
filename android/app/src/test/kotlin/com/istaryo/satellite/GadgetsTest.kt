@@ -98,8 +98,16 @@ class GadgetsTest {
         for (text in listOf("open the garage door", "open the garage door blind", "turn on the gate opener", "turn on the gate opener plug", "turn on the garage plug", "turn on all the plugs", "open the blinds"))
             assertTrue(text, plan(text, listOf(door, gate, garage)).let { it == null || (it is LightPlan.Say && "leave it alone" in it.text) || it is LightPlan.Ask })
         tells("turn on all the plugs", Job(tree, Act.ON), gadgets = listOf(gate, tree))
-        assertEquals("Christmas tree is on. Gate opener sounds like a door, a lock or an alarm, so I leave it alone.",
+        assertEquals("Christmas tree is on. Gate opener may open or guard a way in, so I leave it alone.",
             (plan("turn on all the plugs", listOf(gate, tree)) as LightPlan.Work).said(emptyList()))
+        // Named after what it is made of, or only by its room.
+        for ((name, room) in listOf("Garage roller shutter" to "Outside", "Garage shutters" to null, "Shutter" to "Garage", "Roller" to "Double garage", "Entrance shutter" to "Hall", "Shutter door" to "Shed")) {
+            val shutter = Gadget("24", name, room, Kind.COVER, moved, percent = 0)
+            for (text in listOf("open the ${name.lowercase()}", "open the shutter", "open all the blinds", "set the shutter to 100 percent", "open the ${room?.lowercase()} shutter"))
+                assertTrue("$text: $name in $room", (plan(text, listOf(shutter)) as? LightPlan.Work) == null)
+            assertEquals("open all the blinds", listOf(Job(blinds, Act.OPEN)), (plan("open all the blinds", listOf(blinds, shutter)) as LightPlan.Work).jobs)
+        }
+        assertNull((plan("turn on plug 3", listOf(Gadget("25", "Plug 3", "Garage", Kind.PLUG, switched))) as? LightPlan.Work))
     }
 
     @Test fun speedsAndTemperatures() {
@@ -146,8 +154,11 @@ class GadgetsTest {
     @Test fun otherQuestionsGoToChat() {
         for (text in listOf("is anyone working on the release", "is the build done", "how is the weather", "how long is the flight to Paris", "how humid is it in Singapore", "what is Codex doing",
             "is the deployment running", "when is the meeting done", "is there water on Mars", "how is the air in Delhi", "is there someone I should call", "close the pull request", "open the last note",
+            "how long does a turkey take in the oven", "start a story about a robot", "play the video of the robot vacuum", "how long is the warranty of the dishwasher", "open the note about the TV",
+            "close the task about the fan", "is the invoice for the oven done", "pause the story about the vacuum", "what is the best robot doing",
             "run the tests", "stop the agent", "play some jazz", "set the study to 40 percent", "what is a vacuum", "make a plan", "is the shop open", "continue"))
-            assertNull(text, plan(text))
+            for (gadgets in listOf(all, listOf(tree))) assertNull(text, plan(text, gadgets))
+        for (text in listOf("how long does a turkey take in the oven", "start a story about a robot")) assertEquals(text, false, GadgetOrder.of(text)?.sure ?: false)
     }
 
     @Test fun whatDidNotAnswerIsNamed() {

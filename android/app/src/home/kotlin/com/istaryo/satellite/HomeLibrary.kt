@@ -247,8 +247,9 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     override fun gadgets(then: (Result<List<Gadget>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
-            // A light or a speaker is no plug, and a purifier that measures the air is no sensor.
-            if (light() != null || has(SpeakerDevice)) null else others.firstOrNull { (type, _) -> has(type) }?.let { (type, kind) -> gadget(type(type).first(), kind, room) }
+            // The first kind it has: a purifier that measures the air is no sensor. A lamp or a speaker is no plug, but a television may be a speaker too.
+            others.firstOrNull { (type, _) -> has(type) }?.takeUnless { (_, kind) -> kind in setOf(Kind.PLUG, Kind.OTHER) && (light() != null || has(SpeakerDevice)) }
+                ?.let { (type, kind) -> gadget(type(type).first(), kind, room) }
         }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} other devices: ${found.groupingBy { it.kind }.eachCount()}") }
     }
 

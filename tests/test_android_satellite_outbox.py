@@ -112,6 +112,17 @@ class OutboxTests(unittest.TestCase):
         [left] = outbox.waiting()
         self.assertEqual((left['text'], left['state']), ('may have arrived', 'unsure'))
 
+    def test_an_earlier_laptop_reads_in_the_text_that_it_waited(self):
+        self.peer['waiting'] = False
+        self.write('yes, do it')
+        self.write('soon', agent='a2')
+        self.clock += 20 * 3600
+        self.back()
+        outbox.deliver()
+        first, _ = self.texts()
+        self.assertRegex(first, r'^\[Istaryo: the person wrote this in Ranyar on ".+" at .+ it answers nothing you asked .+\]\nyes, do it$')
+        self.assertFalse(self.bodies()[0].keys() & {'confirmed', 'waited'})
+
     def test_a_refusal_holds_back_what_follows_until_the_person_takes_it_back(self):
         first = self.write('one')['waiting']
         self.write('two')

@@ -144,8 +144,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Ranyar does not register locks, doors, garage doors, gates, alarm systems, cameras, valves, kettles or cooktops, so Google's library never hands it one.
   What Echo hears is matched to a device by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
-  Plugs, fans, air conditioners, televisions, blinds, vacuums and every sensor need the unlocked app, and never follow "Listen Echo" on a locked one.
-  A plug or a blind may still open something that Google does not know of: Echo leaves it alone when its name speaks of a door, a gate, a lock, an alarm or a garage, in English only, so do not share one with Ranyar under another name.
+  Plugs, fans, air conditioners, televisions, blinds, vacuums and every sensor but those for temperature need the unlocked app, and never follow "Listen Echo" on a locked one.
+  A plug or a blind may still open something that Google does not know of: Echo leaves it alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, in English only, so do not share one with Ranyar under another name.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
   Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
   That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
@@ -156,6 +156,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   With each question in Chat or Echo it gets up to 8 memories that a laptop found, redacted there, so whoever runs or reads that server reads them.
   That is on by itself only for an address on a private network; for any other the person turns it on beside a warning, and a company's provider never gets one.
   On a private network the address may be plain `http`, so others on that network can read the question and the memories.
+  Such an address means another machine on another network: away from home, whatever answers there gets the question, the memories and the server's key.
+  Turn the switch off, or use an `https` address, on a phone that joins networks you do not trust.
   Text in a memory can mislead the answer but do nothing: the server has no tools, and nothing it writes is acted on.
 - **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
   Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.

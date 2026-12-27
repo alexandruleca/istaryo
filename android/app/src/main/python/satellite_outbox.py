@@ -31,7 +31,7 @@ import secrets
 import threading
 import time
 
-from imprint import config, live_link, person_words, sync_pairs
+from imprint import config, device, live_link, person_words, sync_pairs
 
 OUTBOX = 'agent-outbox.json'
 KEEP = person_words.WAIT_SECONDS
@@ -188,6 +188,9 @@ def _body(item: dict, peer: dict | None, *, first: bool = False) -> dict:
     age = _pin_age(item)
     if reads and not first:
         body['waited'] = _waited(item)
+    elif not first and _waited(item) > person_words.NOTICED:
+        # An earlier release does not say so, and "yes" must not answer what the agent asked since.
+        body['text'] = person_words.late(device.device_name(), item['text'], _waited(item), time.time())
     # An earlier release would say that a message which waited was sent just now.
     if age is not None and (reads or first):
         body['confirmed'] = {'pin_age': max(age, body.get('waited', 0.0))}
