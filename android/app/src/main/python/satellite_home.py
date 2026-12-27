@@ -74,25 +74,27 @@ def opening() -> None:
     _opened = time.monotonic()
 
 
-def meet(reports: bool = False) -> None:
+def meet(reports: bool = False, keeper: str = '') -> None:
     """Wait for a laptop as long as the links are still opening, and with
     ``reports`` for what the laptops that are up say about their agents.
+    ``keeper``, the laptop that has the chat, is awaited rather than the one the person chose.
     Echo's window opens the links only as it shows, moments before its first question."""
     asked = time.monotonic()
     if reports:
         live_link.want()
     if asked < _opened + JOIN_WAIT and not any(p['enabled'] and p['state'] == 'active' for p in sync_pairs.pairs()):
         return
-    while _joining(asked, reports):
+    while _joining(asked, reports, keeper):
         time.sleep(.1)
 
 
-def _joining(asked: float, reports: bool) -> bool:
+def _joining(asked: float, reports: bool, keeper: str) -> bool:
     now, found, peers = time.monotonic(), _home_of('chat'), live_link.peers()
     if not found:
         return now < _opened + JOIN_WAIT
-    chosen = resolve('sync.home_device')[0]
-    if found[0] != chosen and any(p['fingerprint'] == chosen for p in peers) and now < _opened + PREFERRED_WAIT:
+    chosen = keeper or resolve('sync.home_device')[0]
+    if (found[0] != chosen and now < _opened + PREFERRED_WAIT
+            and any(p['fingerprint'] == chosen and not p.get('online') for p in peers)):
         return True
     return reports and now < asked + REPORT_WAIT and any(p.get('online') and p.get('report') is None for p in peers)
 
@@ -671,15 +673,17 @@ def chat(body: dict, keys, model=None):
     ``notice`` lines, the reply's ``token`` parts and its ``tool`` calls,
     each followed by a ``tool_done``, or one ``error``.
     ``retry`` asks again the question whose reply failed, which the chat
-    then keeps once."""
+    then keeps once. ``or_new`` begins another chat when the named one is
+    out of reach."""
     files = chat_attachments.unpack(body)
     message = body.get('message', '')
     kept, retry = _chat_ref(body.get('chat')), body.get('retry') is True
+    or_new = body.get('or_new') is True
     if not message.strip() and (files or (retry and kept)):
         message = ''
     else:
         message = _text(message, 'a message', QUERY_CHARS * 4)
-    return _chat(message, kept, keys, model, retry, body.get('attachments'), files)
+    return _chat(message, kept, keys, model, retry, body.get('attachments'), files, or_new)
 
 
 _PROGRESS = {'analysis': 'Thinking…'}
@@ -769,9 +773,17 @@ def _from_here(chat_id: str, message: str, rows: list[dict], model, files):
         yield {'type': 'error', 'error': str(error)}
 
 
-def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments, files):
+def _reachable(kept: dict) -> bool:
+    if kept['where'] == 'phone':
+        return _phone_chat(kept['id']) is not None
+    return any(p['fingerprint'] == kept['device'] and p.get('online') for p in live_link.peers())
+
+
+def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments, files, or_new: bool = False):
     """Continue where the chat is kept. Pick one answerer before saving the question."""
-    meet()
+    meet(keeper=kept['device'] if kept and kept['where'] == 'home' else '')
+    if or_new and kept and not _reachable(kept):
+        kept = None
     body = {'message': message}
     if attachments:
         body['attachments'] = attachments

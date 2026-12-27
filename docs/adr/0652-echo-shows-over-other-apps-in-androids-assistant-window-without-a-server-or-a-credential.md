@@ -7,7 +7,9 @@ description: Echo comes as a card, a stage or beside the app in use, which the p
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, on Android 13 and later
 - Amends: [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) — on an unlocked screen Echo answers over the app in use, and the assistant's gesture no longer opens Talk
-- Amended by: [ADR 0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) — what the PIN opens outlives the window
+- Amended by:
+  - [ADR 0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) — what the PIN opens outlives the window
+  - [ADR 0668](0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md) — so does the chat
 - Related: [ADR 0650](0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md) (the conversation), [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) (when the PIN is asked), [ADR 0632](0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md) (the floating button), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

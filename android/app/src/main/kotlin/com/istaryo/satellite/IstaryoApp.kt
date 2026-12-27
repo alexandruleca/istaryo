@@ -14,6 +14,9 @@ class IstaryoApp : Application() {
     /** The lights of the Google home the person connected, if any (ADR 0645). */
     internal val lights by lazy { Lights.of(this) }
 
+    /** What Echo's windows over other apps were about, while the PIN counts (ADR 0668). */
+    internal val echoTalk by lazy { EchoTalk(shows = { pin.openForEcho() }) }
+
     /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }
 
@@ -49,7 +52,10 @@ class IstaryoApp : Application() {
         screen.watch(this)
         // Android says so when the person comes back past the lock screen; behind it nothing asks the PIN's cover.
         registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = pin.locked()
+            override fun onReceive(context: Context, intent: Intent) {
+                pin.locked()
+                echoTalk.clear()
+            }
         }, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
 }

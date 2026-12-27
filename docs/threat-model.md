@@ -168,6 +168,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   In that time whoever takes the unlocked device, or speaks near it, can have chats and memories read aloud, have a speaker play music, and add a Note, a reminder or a Task.
   They still cannot open Ranyar, share into the person's memory or act on an agent.
   Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
+  While that half hour counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
   The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.

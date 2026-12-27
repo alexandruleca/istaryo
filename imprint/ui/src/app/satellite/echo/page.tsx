@@ -3,10 +3,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { Keyboard, Lock, Mic, MicOff, X } from "lucide-react";
 import { aloud, spoken } from "../sentences";
-import { EchoButton, talkState, useTalk, Wave, type Talk } from "../talk";
+import { EchoButton, talkState, useTalk, Wave, type Said, type Talk } from "../talk";
 import "./echo.css";
 
-type Turn = { you: string; echo: string; locked?: boolean };
+type Turn = Said & { locked?: boolean };
 /** A line of Chat's answer to question `number`, or its end (EchoAnswers.kt). */
 type Told = { number: number; line?: string; done?: true; error?: string | null };
 
@@ -83,7 +83,7 @@ export default function EchoOverApps() {
   }, [resting, locked]);
 
   if (problem) return <div className="echo-over" data-place="card"><section className="panel"><p role="alert" className="echo">{problem}</p></section></div>;
-  return talk ? <Overlay talk={talk} turns={turns} locked={locked} /> : <div className="echo-over" />;
+  return talk ? <Overlay talk={talk} turns={talk.last ? [talk.last, ...turns] : turns} locked={locked} /> : <div className="echo-over" />;
 }
 
 function Overlay({ talk, turns, locked }: { talk: Talk; turns: Turn[]; locked: boolean }) {
@@ -94,16 +94,18 @@ function Overlay({ talk, turns, locked }: { talk: Talk; turns: Turn[]; locked: b
   // What is being said now, else the question that was answered last.
   const you = words || last?.you;
   const echo = words ? "" : spoken(last?.echo ?? "");
+  // Said in the window before this one.
+  const old = !words && !!last && last === talk.last ? " old" : "";
   const bubble = { "data-covers": place === "beside" || undefined };
   const before = place === "beside" ? words ? last : turns.at(-2) : undefined;
-  const old = before && !before.locked && <>
+  const above = before && !before.locked && <>
     <p className="you old" {...bubble}>{before.you}</p><p className="echo old" {...bubble}>{spoken(before.echo)}</p>
   </>;
   const said = <>
-    {old}
-    {you && <p className="you" {...bubble}><span className="sr-only">You said: </span>{you}</p>}
+    {above}
+    {you && <p className={"you" + old} {...bubble}><span className="sr-only">You said: </span>{you}</p>}
     {phase === "thinking" && !echo ? <p className="echo" {...bubble}><span className="dots" aria-label="Echo is thinking"><i /><i /><i /></span></p>
-      : echo && <p className="echo" {...bubble}>{echo}</p>}
+      : echo && <p className={"echo" + old} {...bubble}>{echo}</p>}
     {locked && !words && <button type="button" className="pin" {...bubble} onClick={() => native("echo-unlock")}><Lock aria-hidden />Enter PIN</button>}
   </>;
   const state = <span role="status" className="state"><Wave on={phase === "listening" && !muted} />{talkState(talk)}</span>;

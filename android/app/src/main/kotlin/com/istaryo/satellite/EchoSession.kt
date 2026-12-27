@@ -38,7 +38,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
     private val app = context.applicationContext as IstaryoApp
     private val main = Handler(Looper.getMainLooper())
     private val voice by lazy { Voice(context) }
-    private val answers = EchoAnswers(context, ::deliver)
+    private val answers by lazy { EchoAnswers(context, app.echoTalk, ::deliver) }
     private val conversation by lazy {
         Conversation(OpenEars(context), voice.speaks(), ::order, { ms, run -> main.postDelayed(run, ms) },
             SystemClock::elapsedRealtime, ::stayOn, ::deliver, QUIET_MS)
@@ -148,8 +148,13 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
     }
 
     /** What Echo does without the PIN (ADR 0647), and music while the PIN counts (ADR 0655). */
-    private fun order(text: String, begins: () -> Boolean, then: (String?) -> Unit) =
+    private fun order(text: String, begins: () -> Boolean, then: (String?) -> Unit) {
+        if (EchoTalk.over(text)) {
+            app.echoTalk.clear()
+            return then("All right, a new conversation.")
+        }
         app.lights.hear(text, unlocked = door.openForEcho, begins) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
+    }
 
     private fun openRanyar(action: QuickAction) {
         kept?.let(ListenEcho.asked::keep)
@@ -233,7 +238,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
                 token = UUID.randomUUID().toString()
                 main.post(::begin)
                 voice.prepare()
-                return JSONObject().put("token", token).put("place", place.id).put("look", Look.chosen(context).id).toString()
+                return JSONObject().put("token", token).put("place", place.id).put("look", Look.chosen(context).id)
+                    .put("last", app.echoTalk.last() ?: JSONObject.NULL).toString()
             }
             "tap" -> conversation.tap()
             "mute", "unmute" -> conversation.mute(action == "mute")

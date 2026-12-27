@@ -150,8 +150,8 @@ class PhoneCase(unittest.TestCase):
         self.assertEqual(response.status, status, data)
         return data
 
-    def chat(self, message, chat=None, retry=False, attachments=None):
-        body = {'message': message}
+    def chat(self, message, chat=None, retry=False, attachments=None, **more):
+        body = {'message': message, **more}
         if attachments is not None:
             body['attachments'] = attachments
         if chat is not None:
@@ -253,6 +253,33 @@ class MeetTests(PhoneCase):
             with patch.object(satellite_home, 'PREFERRED_WAIT', .5), self.joins(.1, 'other'):
                 satellite_home.meet()
                 self.assertEqual(satellite_home.home('chat'), 'Other')
+
+    def test_a_kept_chat_goes_on_at_its_laptop_or_begins_anew_when_that_is_away(self):
+        kept = {'where': 'home', 'id': 'c1', 'device': 'other'}
+        reply = [{'type': 'chat', 'id': 'c2'}, {'type': 'token', 'text': 'Aye.'}, {'type': 'done'}]
+
+        def turn(online, or_new):
+            peers = [{'fingerprint': 'fp', 'name': 'Laptop', 'online': True}, {'fingerprint': 'other', 'name': 'Other', 'online': online}]
+            satellite_home.opening()
+            with patch.object(satellite_home, 'PREFERRED_WAIT', .3), patch.object(live_link, 'peers', return_value=peers), \
+                    self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=lambda *a, **kw: iter(reply)) as asked:
+                events = self.chat('And the second one?', chat=kept, or_new=or_new)
+            return asked.call_args.args[0].get('chat'), asked.call_args.kwargs['device'], [e for e in events if e['type'] == 'chat']
+        self.assertEqual(turn(online=True, or_new=True), ('c1', 'other', []))
+        chat, device, named = turn(online=False, or_new=True)
+        self.assertEqual((chat, device, named[0]['id'], named[0]['device']), ('', 'fp', 'c2', 'fp'))
+        # Ranyar's own page keeps the chat the person opened, and says that its laptop is away.
+        self.assertEqual(turn(online=False, or_new=False), ('c1', 'other', []))
+
+    def test_the_laptop_that_has_the_chat_is_awaited(self):
+        began = time.monotonic()
+
+        def peers():
+            return [{'fingerprint': 'fp', 'name': 'Laptop', 'online': True}, {'fingerprint': 'other', 'name': 'Other', 'online': time.monotonic() > began + .4}]
+        with patch.object(live_link, 'peers', side_effect=peers), self.online('chat'):
+            satellite_home.opening()
+            self.assertLess(self.timed(satellite_home.meet)[1], .3)
+            self.assertGreaterEqual(self.timed(lambda: satellite_home.meet(keeper='other'))[1], .2)
 
     def test_agents_are_told_once_the_laptop_has_said_what_they_do(self):
         began, report = time.monotonic(), {'agents': [{'id': 'a', 'name': 'Durin', 'state': 'needs_answer'}]}

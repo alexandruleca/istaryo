@@ -51,6 +51,49 @@ class EchoSessionTest {
         assertNull(EchoLine.chat("not JSON"))
     }
 
+    private var clock = 5_000_000L
+    private var counts = true
+    private val talk = EchoTalk({ counts }) { clock }
+    private fun said(question: String, vararg lines: String) { talk.asked(question); lines.forEach(talk::heard) }
+    private val joined = """{"type":"chat","where":"home","id":"c1","device":"d1"}"""
+
+    @Test fun theNextWindowGoesOnWithTheConversation() {
+        assertNull(talk.last())
+        said("What did we decide?", joined, """{"type":"token","text":"Two "}""", """{"type":"status","text":"Thinking"}""", """{"type":"token","text":"gates."}""")
+        assertEquals("c1", talk.chat()!!.getString("id"))
+        assertEquals(listOf("What did we decide?", "Two gates."), talk.last()!!.run { listOf(getString("you"), getString("echo")) })
+        clock += AppPin.OPEN_MS - 1
+        talk.asked("And the second?")
+        clock += AppPin.OPEN_MS - 1
+        assertEquals("each question starts the half hour again", "c1", talk.chat()!!.getString("id"))
+        clock += 1
+        assertNull(talk.chat())
+        assertNull(talk.last())
+    }
+
+    @Test fun withoutThePinNothingIsShownAndTheChatIsNotLost() {
+        said("What did we decide?", joined, """{"type":"token","text":"Two gates."}""")
+        counts = false
+        assertNull(talk.last())
+        counts = true
+        assertEquals("Two gates.", talk.last()!!.getString("echo"))
+        talk.clear()  // The device was locked.
+        assertNull(talk.last())
+        assertNull(talk.chat())
+    }
+
+    @Test fun anAnswerThatFailedDoesNotHoldTheNextQuestionToItsChat() {
+        said("What did we decide?", joined, """{"type":"error","error":"That chat is no longer there"}""")
+        assertNull(talk.chat())
+        said("What did we decide?", joined, """{"type":"token","text":"Two"}""", """{"type":"error","error":"The laptop went away"}""")
+        assertEquals("c1", talk.chat()!!.getString("id"))
+    }
+
+    @Test fun thePersonCanBeginAnother() {
+        for (text in listOf("Start over", "Echo, let's start over please", "new conversation", "start a new chat", "Forget this conversation.")) assertTrue(text, EchoTalk.over(text))
+        for (text in listOf("start over the coffee machine", "what is new", "new", "is there a new chat", "start a timer")) assertEquals(text, false, EchoTalk.over(text))
+    }
+
     @Test fun echosOwnAnswerAndTheServersDoorAreRead() {
         assertEquals("Two agents work.", EchoLine.said("""{"said":"Two agents work."}"""))
         assertNull(EchoLine.said("""{"said":null}"""))

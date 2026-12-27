@@ -6,10 +6,10 @@ import { spoken } from './satellite-fixtures';
 const PLACES = ['card', 'stage', 'beside'] as const;
 const LONG = 'Two are working. A third one waits for you: may it delete the old export folder? It asked twenty minutes ago.';
 
-async function open(page: Page, place: string, reply?: (message: string) => string) {
+async function open(page: Page, place: string, reply?: (message: string) => string, last: object | null = null) {
   const requests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api')) requests.push(request.url()); });
-  const echo = spoken(page, { token: 't1', place }, reply);
+  const echo = spoken(page, { token: 't1', place, last }, reply);
   await page.goto('/satellite/echo/');
   const over = page.locator(`.echo-over[data-place=${place}]`);
   await expect(over).toBeVisible();
@@ -52,6 +52,23 @@ for (const place of PLACES) for (const [width, height] of [[360, 740], [740, 360
     expect(echo.requests).toEqual([]);  // It has no server: Ranyar asks for it.
   });
 }
+
+for (const place of PLACES) test(`${place} goes on with what the window before was about`, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const echo = await open(page, place, undefined, { you: 'What are my agents doing?', echo: '**Two** are working.' });
+  await expect(echo.over.getByRole('status')).toHaveText('Listening');
+  await expect(echo.over.getByText('What are my agents doing?')).toBeVisible();
+  await expect(echo.over.getByText('Two are working.')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/goes-on-${place}.png`, omitBackground: true });
+  // Read aloud when it was said, so it is only shown now.
+  expect(echo.said).toEqual([]);
+  const next = await echo.ask('Which ones?');
+  await echo.line(next, { type: 'token', text: 'The gate and the forge.' });
+  await echo.line(next, null);
+  await expect(echo.over.getByText('The gate and the forge.')).toBeVisible();
+  // Beside keeps the question before in sight, as between any two; the others show one at a time.
+  await expect(echo.over.getByText('Two are working.')).toHaveCount(place === 'beside' ? 1 : 0);
+});
 
 test('what Ranyar did already is shown and said, and asks nobody', async ({ page }) => {
   const echo = await open(page, 'card');

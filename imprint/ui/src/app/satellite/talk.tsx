@@ -18,8 +18,13 @@ export type Place = "card" | "stage" | "beside";
 /** Hands the next sentences of an answer to Echo's voice. */
 export type Say = (text: string, last: boolean) => void;
 
+/** A question and its answer. */
+export type Said = { you: string; echo: string };
+
 export type Talk = {
   token: string; phase: TalkPhase; words: string; muted: boolean; look: string; place: Place;
+  /** What the window before was about, where this one goes on with it (EchoTalk.kt). */
+  last: Said | null;
   /** How loud Echo speaks now, 0 to 1. */
   energy: () => number;
   tap: () => void; mute: () => void; end: () => void;
@@ -34,7 +39,7 @@ export function useTalk({ answer, interrupted, failed }: {
   answer: (question: string, said: string | null, say: Say, number: number) => void; interrupted: () => void;
   failed: (why: string) => void;
 }): { talk: Talk | null; start: () => boolean } {
-  const [on, setOn] = useState<{ token: string; look: string; place: Place } | null>(null);
+  const [on, setOn] = useState<Pick<Talk, "token" | "look" | "place" | "last"> | null>(null);
   const [phase, setPhase] = useState<TalkPhase>("listening");
   const [words, setWords] = useState("");
   const [muted, setMuted] = useState(false);
@@ -78,16 +83,16 @@ export function useTalk({ answer, interrupted, failed }: {
   const start = () => {
     const told = host("start");
     if (!told) { failed("Echo needs Istaryo Ranyar, the Android app."); return false; }
-    const { token, error, look, place } = JSON.parse(told) as { token?: string; error?: string; look?: string; place?: Place };
+    const { token, error, look, place, last } = JSON.parse(told) as { error?: string } & Partial<Talk>;
     if (!token) { failed(error || "Echo could not listen. Try again."); return false; }
     setPhase("listening");
     setWords("");
     setMuted(false);
-    setOn({ token, look: look ?? "echo", place: place ?? "card" });
+    setOn({ token, look: look ?? "echo", place: place ?? "card", last: last ?? null });
     return true;
   };
   const talk = on && {
-    token: on.token, phase, words, muted, look: on.look, place: on.place, energy,
+    ...on, phase, words, muted, energy,
     tap: () => { host("tap"); },
     mute: () => { host(muted ? "unmute" : "mute"); setMuted(!muted); },
     end: () => { setOn(null); interrupted(); },
