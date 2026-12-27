@@ -82,7 +82,17 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
 
     override fun onHide() {
         super.onHide()
-        val view = web ?: return  // Ranyar opened instead.
+        close()
+    }
+
+    /** Android may end a session that still shows. */
+    override fun onDestroy() {
+        close()
+        super.onDestroy()
+    }
+
+    private fun close() {
+        val view = web ?: return  // Ranyar opened instead, or it is closed already.
         web = null
         shown = null
         token = null

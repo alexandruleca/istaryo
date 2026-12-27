@@ -3,6 +3,57 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.10.0
+
+### Ranyar: talk with Echo
+
+- **Talk is a conversation now.** Echo listens, answers aloud and listens again until you say goodbye. It waits when you pause in the middle of a sentence, and speaking over it stops it ([talk with Echo](android.md#talk-with-echo)).
+- **Echo has its face in Ranyar,** beside the conversation on a tablet and above it on a phone. Choose Echo, Iris or Kai in **Devices → Echo's voice**.
+- **Echo comes over the app you use.** Make Ranyar Android's default assistant, and the assistant's gesture brings Echo as a card, on the whole screen or in the corner beside the app. Pick one in **Devices → Echo over other apps** ([over other apps](android.md#echo-over-other-apps)).
+- **"Listen Echo" calls it from across the room** while the device charges. It is off until you turn it on ([Listen Echo](android.md#listen-echo)).
+- **Its own voices** speak English and Romanian on the device, once you download them: 399 MB, over Wi-Fi ([Echo's voices](android.md#echos-voices)). Until then it speaks in Android's voice.
+- **Ask what is going on:** what your agents do, what needs you, what is due and what you decided. Echo can also take a note, set a reminder and add a Task ([ask Echo](android.md#ask-echo)).
+- **When it cannot do something, it says so** instead of claiming that it did.
+
+### Your Google Home
+
+- **Lights by voice.** Connect Google Home in **Devices**, then say "turn off the kitchen lights" or "dim the bedroom to 40 percent" ([lights](android.md#lights)).
+- Until Google has approved Ranyar, only the accounts on its test list can connect.
+- Your words are matched to a device by fixed rules on the phone or tablet, never by a model.
+
+### Chat without a laptop
+
+- **A model on the phone or tablet itself** can answer Chat while no laptop is reachable, also without a network. It is a download of 1.3 GB ([on this device](android.md#chat-without-a-laptop)).
+- **Long chats stay whole.** The model reads the newer part word for word, notes on the older one, and the older messages that fit your question.
+
+### "Listen Echo" instead of "Hey Echo" on the computer too
+
+- The phrase changed everywhere, so that Echo no longer answers to words meant for another assistant. If you had it on, it stays on with the new phrase.
+
+### Artifacts
+
+- **The library opens faster:** it loads in pages, on the desktop and in Ranyar.
+- **Artifacts nothing changed for 30 days move to an Archive.** Nothing is deleted. Pinned ones, those with an open Comment and those with a live Public link stay where they are ([the Artifacts page](artifacts.md#the-artifacts-page)).
+
+### Privacy and separate setups
+
+- **Romanian personal numbers (CNP) are hidden** before anything is stored or sent to a model. For what was stored before, run `istaryo scrub --apply` ([what the rules find](redaction.md#what-the-rules-find)).
+- **Keep Istaryo off the network** with `istaryo config set network.offline true` ([offline](installation.md#keep-istaryo-offline)).
+- **Two installations on one computer** stay apart, each with its own client profile, command and ports ([two installations](installation.md#two-installations-on-one-computer)).
+- **Use Istaryo only where you say:** in folders with a workspace, or learn only the folders you choose ([workspaces](workspaces.md#use-istaryo-only-where-you-say)). A session can also be locked to its workspace.
+- The database no longer sends usage statistics.
+
+### Smaller changes
+
+- Conversations are learned a minute after the agent's last reply, with much less work for the computer.
+- On Windows, conversations with a path beyond 260 characters are learned too.
+- A purged conversation leaves nothing behind.
+- Setup follows `CLAUDE_CONFIG_DIR`, and creates no PowerShell profile where scripts may not run.
+- [EmbeddingGemma 2](embeddings.md#embeddinggemma-2) can replace Qwen for search on Windows and Linux. Qwen stays the default.
+- Setup updates llama.cpp, so the first start after the update takes longer.
+
+Echo's voices, the conversation and Echo over other apps were tested in a browser and with automated tests, not yet for long on a phone or tablet.
+
 ## v1.9.1
 
 ### Ranyar: a floating button over other apps
