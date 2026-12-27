@@ -100,7 +100,14 @@ jobs:
             echo '::notice::ANDROID_FIREBASE_CONFIG is not set, so this APK has no FCM: phones get push through UnifiedPush or poll.'
           fi
           export FIREBASE_CONFIG
-          cid=$(docker create -u root -w /work -e VERSION_NAME -e VERSION_CODE -e FIREBASE_CONFIG "$ANDROID_IMAGE" bash scripts/android-build-apk.sh)
+          # Google's Home library, for the lights, is not public: a volume on the host has it (ADR 0633).
+          HOME_LIBRARY=()
+          if docker volume inspect istaryo-google-home >/dev/null 2>&1; then
+            HOME_LIBRARY=(-v istaryo-google-home:/home-sdk:ro -e HOME_SDK=/home-sdk)
+          else
+            echo '::warning::The host has no istaryo-google-home volume, so this APK has no Google Home lights.'
+          fi
+          cid=$(docker create -u root -w /work "${HOME_LIBRARY[@]}" -e VERSION_NAME -e VERSION_CODE -e FIREBASE_CONFIG "$ANDROID_IMAGE" bash scripts/android-build-apk.sh)
           docker cp . "$cid:/work"
           [ -z "$FIREBASE_CONFIG" ] || docker cp "$FIREBASE/google-services.json" "$cid:$FIREBASE_CONFIG"
           docker start -a "$cid"

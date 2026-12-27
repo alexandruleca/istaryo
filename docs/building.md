@@ -190,7 +190,7 @@ How the job signs, and why a release waits for the APK, is [ADR 0517](adr/0517-o
 
 1. It runs `tests/test_android_release.py` and the sync core's satellite tests (`test_satellite`, `test_satellite_sync`), the code the app bundles.
 2. `scripts/android_release.py version` turns the release's version into the APK's version name and code, and fails on a version it cannot encode.
-3. In the image `cimg/android:2026.12.1`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any signing secret; only the [Firebase configuration](#firebase-configuration) can enter it.
+3. In the image `cimg/android:2026.12.1`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any signing secret; only the [Firebase configuration](#firebase-configuration) and [Google's Home library](#google-home-library) can enter it.
    uv 0.13.6, checked against `requirements/runtime-manifest.json`, installs the Python 3.13 that Chaquopy compiles with.
    The Gradle 9.4.1 wrapper runs the app's JVM unit tests (`testArm64DebugUnitTest`, in `android/app/src/test`) and `assembleArm64Release` with `-PistaryoUnsignedRelease=true` and the version.
    Before packaging, Gradle downloads Node 22 and runs `npm ci` and the dashboard's static export in `imprint/ui`, whose satellite page the app serves.
@@ -252,6 +252,21 @@ FCM needs the Firebase project's client configuration in the APK ([ADR 0520](adr
 The build step writes it to a file only its user can read, copies it into the build container only, and removes it when the step ends; Gradle gets it as `-PistaryoFirebaseConfig`.
 It is not a signing secret, and the signing container never sees it.
 Without it, the job prints a notice and builds the APK without FCM. Phones then use UnifiedPush or polling.
+
+### Google Home library
+
+The [lights](android.md#lights) need Google's Home library, which may not be downloaded without a Google sign-in, so neither the repository nor a build step has its address ([ADR 0633](adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+The build container reads it from the Docker volume `istaryo-google-home` on the runner's host, when there is one, and `scripts/android-build-apk.sh` checks each file against `android/home-sdk.sha256` before Gradle gets it as `-PistaryoHomeSdk`.
+Without the volume the job warns and builds the APK without lights.
+
+To fill it, copy the unpacked library to the host and run there:
+
+```bash
+docker volume create istaryo-google-home
+docker run --rm -v istaryo-google-home:/to -v "$PWD/maven:/from:ro" alpine:3.22 cp -r /from/com /to/
+```
+
+For a new version of the library, change the version in `android/app/build.gradle.kts`, write the new sums and fill the volume again.
 
 ### Test builds
 

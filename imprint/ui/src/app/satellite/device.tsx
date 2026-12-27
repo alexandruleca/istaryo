@@ -273,8 +273,8 @@ function Lights() {
     </>}
     {state.problem && <p role="alert">{state.problem}</p>}
     <p className={hint}>
-      Ranyar asks Google for lights and light switches only, never for locks, doors or cameras. What you say is matched to a
-      light on this device; Google gets the change alone. {state.on
+      Ranyar asks Google for lights and light switches only, never for locks, doors or cameras. Your words are matched to a
+      light on this device, and Google Home gets only the change. {state.on
         ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
         : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
     </p>

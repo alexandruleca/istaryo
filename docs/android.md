@@ -346,9 +346,43 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
   It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
+  What you say about [your lights](#lights) is done on the device instead.
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
+
+### Lights
+
+Echo can turn the lights of your Google Home on and off and dim them, without a laptop ([ADR 0633](adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+It is off until you connect your home.
+
+1. In **Devices → Lights**, tap **Connect Google Home**.
+2. In Google's own screen, choose your account and the home Ranyar may use.
+   Ranyar then asks for its PIN and shows your lights by room.
+
+Until Google has approved Ranyar, only accounts on its test list can connect.
+The card shows only in a build with [Google's library](https://github.com/alexandruleca/istaryo/blob/main/android/README.md#google-home), as each release has, and needs Google Play services on the device.
+
+Then tap **Talk** and name a light or a room:
+
+| You say | What happens |
+| --- | --- |
+| "Turn off the kitchen lights" | Every light in the room Kitchen goes off. |
+| "Turn on the desk lamp" | That light goes on. |
+| "Dim the bedroom lights to 40 percent" | Those that can be dimmed go to 40%; Echo names the others. |
+| "Turn off all the lights" | All of them go off. |
+
+Echo says what it did, and which lights did not answer.
+When your words match no light, or several, it says so and changes nothing.
+"Turn off the lights" without a room asks which ones.
+It takes commands in English.
+Anything that is not such a command, such as a question about your lights, goes to Chat as before.
+
+The answer shows in Ask, and no chat keeps it.
+
+Ranyar asks Google for lights and light switches only, so it never sees your locks, doors, cameras or plugs.
+**Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
+To take back Google's permission as well, remove Ranyar from your Google Account's connections.
 
 ### Chat without a laptop
 

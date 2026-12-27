@@ -39,6 +39,18 @@ Without the file, the APK builds and runs with FCM off, using UnifiedPush and po
 The release job reads the file from the `ANDROID_FIREBASE_CONFIG` repository secret.
 For tests, `-PistaryoPushGateway=URL` replaces the gateway (`https://push.quentistaryo.com`), and in debug builds only, `-PistaryoDebugReleasesApi=URL` replaces the GitHub releases API.
 
+## Google Home
+
+The lights ([ADR 0633](../docs/adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)) use Google's Home APIs for Android 1.12, which Google offers only behind a sign-in, so the library stays out of this repository.
+
+1. Download `home.android.sdk_1_12_0.zip` from [Google's Home APIs](https://developers.home.google.com/apis/android/sdk) and unpack it outside the repository, or in the ignored `data/` folder.
+2. Name the unpacked folder, the one that holds `com/`, with `-PistaryoHomeSdk=DIR`, or with `istaryo.homeSdk=DIR` in `local.properties`.
+3. In a Google Cloud project, set up the [OAuth consent screen](https://console.cloud.google.com/auth/branding) with your test accounts, and create an Android OAuth client with the app's package and the SHA-1 of the certificate that signs it.
+   Google finds the client by those two, so nothing of it enters the build.
+
+The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights.
+The release job takes the library from a Docker volume on its host ([building](../docs/building.md#google-home-library)).
+
 ## Pair with a laptop
 
 Use an Android 11 or newer device with a screen lock and a laptop running a [satellite-capable build](../docs/sync.md#automatic-sync-between-paired-devices).

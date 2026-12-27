@@ -139,6 +139,13 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only the [floating button](android.md#floating-button), with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
+- **Lights** ([ADR 0633](adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+  Off until the person connects a Google Home in Google's own consent screen.
+  Ranyar registers lights and light switches only, so Google's library never hands it a lock, a door or a camera.
+  What Echo hears is matched to a light by fixed rules on the device, so neither a model nor text from a chat or a page can change a light: only the native code that opened the microphone calls them.
+  Whoever holds the phone with Ranyar open can turn the lights on and off.
+  Google Home gets which light changed and when, not the words; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
+  Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
