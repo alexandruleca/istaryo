@@ -18,7 +18,8 @@ from imprint import config, embeddings, offline, qdrant_runner
 ROOT = Path(__file__).resolve().parents[1]
 PRELUDE = '''
 import asyncio, json, os, socket, sys, threading, urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer
 from imprint import offline
 import httpx
 OUT = '192.0.2.1'
@@ -28,9 +29,10 @@ class Page(BaseHTTPRequestHandler):
         self.send_response(200); self.end_headers(); self.wfile.write(b'here')
     def log_message(self, *args): pass
 
-server = HTTPServer(('127.0.0.1', 0), Page)
+# Not HTTPServer, which looks its own name up: that takes macOS half a minute.
+server = TCPServer(('127.0.0.1', 0), Page)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-PORT = server.server_port
+PORT = server.server_address[1]
 
 def said(call):
     try:
@@ -77,10 +79,17 @@ class GuardTests(OfflineFixture):
             from websockets.asyncio.client import connect
             async with connect(f'ws://{OUT}:9', proxy=None): pass
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            socket.socket(socket.AF_INET6).close()
+            v6 = {
+                'socket v6': said(lambda: socket.socket(socket.AF_INET6).connect(('2001:db8::1', 9))),
+                'mapped': said(lambda: socket.socket(socket.AF_INET6).connect(('::ffff:192.0.2.1', 9))),
+            }
+        except OSError:  # A computer without IPv6 has no such way out.
+            v6 = {}
         print(json.dumps({
+            **v6,
             'socket': said(lambda: socket.create_connection((OUT, 9), 5)),
-            'socket v6': said(lambda: socket.socket(socket.AF_INET6).connect(('2001:db8::1', 9))),
-            'mapped': said(lambda: socket.socket(socket.AF_INET6).connect(('::ffff:192.0.2.1', 9))),
             'connect_ex': said(lambda: socket.socket().connect_ex((OUT, 9))),
             'udp': said(lambda: udp.sendto(b'x', (OUT, 9))),
             'name': said(lambda: socket.getaddrinfo('example.com', 443)),
@@ -143,12 +152,12 @@ class GuardTests(OfflineFixture):
             os.environ.update(http_proxy=f'http://127.0.0.1:{PORT}', https_proxy=f'localhost:{PORT}', no_proxy='')
             async def web():
                 async with httpx.AsyncClient() as client: return (await client.get('http://192.0.2.1/')).text
-            other = HTTPServer(('127.0.0.1', 0), Page); threading.Thread(target=other.serve_forever, daemon=True).start()
+            other = TCPServer(('127.0.0.1', 0), Page); threading.Thread(target=other.serve_forever, daemon=True).start()
             print(json.dumps({
                 'urllib': said(lambda: urllib.request.urlopen('http://192.0.2.1/', timeout=5).read().decode()),
                 'httpx': said(lambda: httpx.get('http://192.0.2.1/', timeout=5).text),
                 'async httpx': said(lambda: asyncio.run(web())),
-                'beside it': said(lambda: socket.create_connection(('127.0.0.1', other.server_port), 5)),
+                'beside it': said(lambda: socket.create_connection(('127.0.0.1', other.server_address[1]), 5)),
             }))
         ''', IMPRINT_NETWORK_OFFLINE='true')
         self.assertEqual(ways, {'urllib': 'refused', 'httpx': 'refused', 'async httpx': 'refused', 'beside it': 'connected'})
@@ -178,7 +187,7 @@ class GuardTests(OfflineFixture):
 class DownloadTests(OfflineFixture):
     def test_the_model_is_not_asked_for_and_one_already_here_is_used(self):
         with patch.object(config, 'get_data_dir', return_value=self.data), patch.object(offline, 'active', return_value=True), \
-                patch.object(embeddings, 'hf_hub_download') as hub:
+                patch.object(config, 'MODEL_FILE', 'model.gguf'), patch.object(embeddings, 'hf_hub_download') as hub:
             with self.assertRaisesRegex(embeddings.ModelNotDownloaded, 'istaryo download'):
                 embeddings._model_file(download=True)
             with patch.object(offline, 'active', return_value=False):
