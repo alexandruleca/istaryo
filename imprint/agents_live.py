@@ -1042,7 +1042,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             for agent in bare:
                 agent['task'] = _task(_holding(agent, boards), None)
         return {'agents': agents, 'prompts': unmatched}
-    from . import remote_control
+    from . import remote_control, session_children
+    session_children.attach(agents)  # who started whom, as the clients report it (ADR 0661)
     remote_control.attach(agents, {s['id']: s['remote_conversation'] for s in sessions if 'remote_conversation' in s})
     device = actors._device()
     others = [{'name': t['holder'].get('name'), 'client': t['holder'].get('client'), 'device': t['holder'].get('device'),
@@ -1133,6 +1134,7 @@ def _remote_agent(agent) -> dict | None:
     Another release may send fields this one does not know or lacks some:
     an agent without an id, a known state or an activity is left out, and a
     field of another type is emptied, so another device never breaks the page."""
+    from . import session_children
     if not isinstance(agent, dict) or not isinstance(agent.get('id'), str) or not 0 < len(agent['id']) <= 200:
         return None
     activity = agent.get('activity')
@@ -1178,7 +1180,7 @@ def _remote_agent(agent) -> dict | None:
             'activity': doing, 'question': _short(agent.get('question')), 'task': task,
             'dispatched': dispatched if isinstance(dispatched, dict) else None, 'actions': actions, 'tokens': tokens,
             'transcript': agent.get('transcript') is not False, 'messages': messages,
-            'prompts': _records(agent.get('prompts'))}
+            'prompts': _records(agent.get('prompts')), **session_children.validated(agent)}
 
 
 def waiting(now: float | None = None, *, report: dict | None = None) -> dict:
@@ -1301,6 +1303,7 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
             learned.update(source_snapshots.learned([k for k in keys.values() if k], workspace))
         except Exception:  # noqa: BLE001 - a missing snapshot database means nothing is learned yet
             pass
+    cards = []
     for session in sessions:
         board = boards[session['id']]
         run = next((r for r in runs if (conversations[session['id']] and r.get('conversation') == conversations[session['id']])
@@ -1333,6 +1336,10 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
                 'output': session.get('tokens_out') or 0}
         key = keys[session['id']]
         session['conversation'] = {'source': key, 'project': learned[key]} if key in learned else None
+        cards.append({'id': session['id'], 'client': _client(session.get('client')), 'name': session.get('agent_name'),
+                      'workspace': session.get('workspace'), 'board_session': board, 'dispatched': {'run': run.get('id')} if run else None})
+    from . import session_children
+    session_children.attach_history(sessions, cards)
     return sessions
 
 

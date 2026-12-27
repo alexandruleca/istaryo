@@ -26,6 +26,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - its name, client and model, and how long it has run;
   - what it is doing and for how long: Editing *file*, Building, Testing, Running *command*, Reading code, Searching the web, Searching or Saving to Istaryo, Updating the Board, Delegating or Thinking, else Waiting for you (15 minutes after its turn ends), then Idle;
   - the Task it holds, as Working on, Reviewing or Taking over, with its last checkpoint's next step;
+  - who started it, when that was another session or the Dispatcher, and the sub-agents it started ([below](#who-started-a-session));
   - its context in use (with a bar where the client reports its window, as Codex does), its tokens in one line (all input with its cached share, and output; the split and thinking in the tooltip), and its last three actions.
 - Every Live card shows a Task only if the session holds it on the Board of the card's current workspace ([ADR 0251](../adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
   A card without a workspace shows no Task.
@@ -189,6 +190,19 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - In the simple dashboard, Live has token figures behind **Details**.
   It has **Sessions you start here** and **New session** too, with the same form and panel ([ADR 0297](../adr/0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md)).
   `istaryo rc start <client> [folder]` opens **New session** on the dashboard with the client, the folder's project and remote control filled in, and the person's Start there starts it; where the terminal holds the dashboard's secret, as in a container, the command starts it itself ([hosted sessions](hosted-cursor.md)).
+
+## Who started a session
+
+A card and a row of History say who started the session, as its client reports it, and list the session right after that one when both show ([ADR 0661](../adr/0661-each-token-use-is-recorded-once-with-the-session-and-task-it-belongs-to.md)).
+
+- Claude Code, Codex and OpenCode report the sub-agents a session starts.
+  Such a session shows how many it started, and theirs, with the tokens they used; click it for the last eight by type.
+- **Started by an unknown session** means that the client says another session started it, and not which.
+  Cursor and Grok never say, which a session's panel in History tells.
+  Istaryo does not guess from a folder, a time or a Task.
+- The relation is only shown.
+  It gives no control over a session and moves no claim.
+- [`session_children.py`](../../imprint/session_children.py) answers it from `data/usage.sqlite3`, which [`usage_collect.py`](../../imprint/usage_collect.py) fills from new bytes of the transcripts once a minute, with [`usage_log.py`](../../imprint/usage_log.py) for each client's format.
 
 ## Token use
 

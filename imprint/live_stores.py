@@ -41,7 +41,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import NamedTuple
 
-from . import agent_activity, client_database, grok_sessions, opencode_sessions
+from . import agent_activity, client_database, grok_sessions, opencode_sessions, session_log
 
 CLIENTS = ('grok', 'opencode')
 WAIT = 0.15               # how long one request waits for what is being read
@@ -174,9 +174,32 @@ class _OpenCode(_Source):
                     self._taken[name] = state
                 else:
                     done = False
+            done = self._take_children(conn, tables) and done
         self.sessions = listed
         if failure:
             raise failure
+        return done
+
+    def _take_children(self, conn, tables) -> bool:
+        """What the sub-agents used since the servers started (ADR 0661);
+        False when another process is writing it. One that cannot be read
+        takes nothing from the conversations."""
+        done = True
+        for session in opencode_sessions._sessions(conn, tables, children=True) if 'session_v2' in tables and self.folders else []:
+            name, state = session['id'], (session['updated'], session['busy'], session['idle'])
+            if (used(session) < min(self.folders.values()) or not opencode_sessions.SESSION_ID.match(name)
+                    or self._taken.get(name) == state and not opencode_sessions.running(session)):
+                continue
+            conn.allow()
+            reader = self._readers.get(name) or self._readers.setdefault(name, opencode_sessions.Session(self.database, name, child=True))
+            try:
+                taken = reader.update(conn, tables, session, wait=False)
+            except Exception as error:  # noqa: BLE001 - OpenCode's format is its own
+                session_log.unread(f'what the OpenCode sub-agent {name} used', error)
+                taken = True  # and not again until it changes
+            if taken:
+                self._taken[name] = state
+            done = done and taken
         return done
 
     def path_of(self, name: str) -> str | None:

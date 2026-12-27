@@ -70,3 +70,27 @@ test('History filters by project and agent alongside the text filter', async ({ 
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect.poll(() => asked.at(-1)?.get('project')).toBeNull();
 });
+
+test('History puts a session under the one that started it and says when that is unknown', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const top = session({ id: 'top', agent_name: 'grimforge', parent: { state: 'person' }, last_seen: now - 3700,
+    children: { count: 1, tokens: 42_000, last_at: now - 3700, recent: [{ id: 'c2', label: 'explore', last_at: now - 3700, tokens: 42_000, session: 'kid' }] } });
+  const rows = [
+    session({ id: 'kid', agent_name: 'anvil', parent: { state: 'known', relation: 'child', conversation: 'c1', session: 'top', name: 'grimforge' } }),
+    session({ id: 'cur', agent_name: 'slate', client: 'cursor', parent: { state: 'unreported' }, children: null }),
+    top,
+  ];
+  await page.route(/\/api\/agents\?/, route => route.fulfill({ json: { running: [], sessions: rows, next: null, total: 3, clients: [],
+    options: { projects: [], agents: [] } } }));
+  await page.route(/\/api\/agents\/[^/]+\/calls/, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2);
+    return route.fulfill({ json: { session: { ...rows.find(r => r.id === id), parent: undefined, children: undefined }, calls: [] } });
+  });
+  await page.goto('/agents/#history');
+  const listed = page.locator('li').filter({ has: page.locator('[data-row]') });
+  await expect(listed).toHaveText([/slate/, /grimforge/, /anvil[\s\S]*Started by grimforge/]);
+  await listed.nth(1).getByRole('button', { name: '1 sub-agent · 42k tokens' }).click();
+  await expect(listed.nth(1).getByRole('list', { name: 'Its sub-agents' })).toContainText('explore');
+  await listed.nth(0).locator('[data-row]').click();
+  await expect(page.getByRole('dialog')).toContainText('Unknown: Cursor does not report it');
+});

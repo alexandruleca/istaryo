@@ -1348,3 +1348,35 @@ test('the conversation panel leaves a reader who scrolled up where they are, wit
   await expect.poll(fromEnd).toBeLessThan(48);
   await expect(panel.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0);
 });
+
+// Who started whom (ADR 0661): read from the client, never from a folder.
+const started = { count: 3, tokens: 1_250_000, last_at: now - 60, recent: [
+  { id: 'c1/a1', label: 'code-reviewer', last_at: now - 60, tokens: 900_000, session: null },
+  { id: 'c1/a2', label: null, last_at: now - 600, tokens: 350_000, session: null }] };
+const family = () => report([
+  agent({ id: 'other', name: 'quill', state: 'waiting', parent: { state: 'person' }, children: { count: 0, tokens: 0, last_at: null, recent: [] } }),
+  agent({ id: 'child', name: 'anvil', state: 'waiting', parent: { state: 'known', relation: 'child', conversation: 'c1', session: 'top', name: 'grimforge' } }),
+  agent({ id: 'lost', name: 'cinder', client: 'codex', state: 'waiting', parent: { state: 'unknown' } }),
+  agent({ id: 'top', name: 'grimforge', parent: { state: 'person' }, children: started }),
+  agent({ id: 'cur', name: 'slate', client: 'cursor', state: 'idle', parent: { state: 'unreported' }, children: null }),
+]);
+
+for (const layout of ['Cards', 'List'] as const) {
+  test(`Live lists a session under the one that started it (${layout})`, async ({ page }) => {
+    await base(page, { mode: 'advanced', tutorials: false });
+    await mockLive(page, family());
+    await page.goto('/agents/');
+    await page.getByRole('button', { name: layout, exact: true }).click();
+    const cards = page.locator('[data-agent]');
+    await expect(cards).toHaveCount(5);
+    // Waiting agents come first; the child follows its parent though it waits, and the folder says nothing.
+    expect(await cards.evaluateAll(all => all.map(c => c.getAttribute('data-agent')))).toEqual(['other', 'lost', 'top', 'child', 'cur']);
+    await expect(page.locator('[data-agent=child] [data-parent]')).toHaveText('Started by grimforge');
+    await expect(page.locator('[data-agent=lost] [data-parent]')).toHaveText('Started by an unknown session');
+    for (const id of ['other', 'top', 'cur']) await expect(page.locator(`[data-agent=${id}] [data-parent]`)).toHaveCount(0);
+    const top = page.locator('[data-agent=top]');
+    await top.getByRole('button', { name: '3 sub-agents · 1.3M tokens' }).click();
+    await expect(top.getByRole('list', { name: 'Its sub-agents' }).getByRole('listitem')).toHaveText([/code-reviewer.*900k/, /Sub-agent.*350k/, 'and 1 more']);
+    await expect(page.locator('[data-agent=other]')).not.toContainText('sub-agent');
+  });
+}

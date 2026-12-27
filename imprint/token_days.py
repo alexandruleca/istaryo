@@ -10,7 +10,7 @@ import time
 from collections import Counter, deque
 from datetime import date, timedelta
 
-from . import agent_activity
+from . import agent_activity, usage_collect
 from .page_reading import page_reading
 from .redaction import rule_spans
 from .sqlite_rows import fetch
@@ -44,6 +44,7 @@ class Day:
         if path in self.counted:
             return
         self.counted.add(path)
+        usage_collect.note(path, client, session)
         # An unknown workspace counts here but can never match a shared workspace.
         model = state.model
         if not isinstance(model, str) or not 0 < len(model) <= 128 or not model.isprintable() or rule_spans(model):
@@ -164,6 +165,10 @@ async def run() -> None:
             await asyncio.to_thread(meter, time.time())
         except Exception as error:  # Retry the unfinished pass next minute.
             print(f'[imprint] token meter failed: {type(error).__name__}', file=sys.stderr, flush=True)
+        try:
+            await asyncio.to_thread(usage_collect.collect)
+        except Exception as error:  # noqa: BLE001 - nothing was saved of what failed, so the next pass reads it again
+            print(f'[imprint] token attribution failed: {type(error).__name__}', file=sys.stderr, flush=True)
         await asyncio.sleep(60)
 
 

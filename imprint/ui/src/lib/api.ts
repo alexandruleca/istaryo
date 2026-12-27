@@ -1417,6 +1417,18 @@ export function connectSSE(onUpdate: (version: number) => void): EventSource {
 // ── Agents (ADR 0117) ──────────────────────────────────────────
 
 /** One MCP server process: the session of one client. */
+/** Who started a session, as its client reports it (ADR 0661). `known` names the parent's conversation, and its session
+ * where this device lists it; `unknown`: its client says another session started it, not which; `unreported`: its client
+ * never says; `person`: no other session. Null until its transcript was read. It gives no control over the session. */
+export type SessionParent = {
+  state: "person" | "known" | "unknown" | "unreported" | "dispatcher"; relation?: "child" | "fork" | null;
+  conversation?: string; session?: string; name?: string | null; run?: string;
+};
+/** The sub-agents a session started, and theirs: the last ones used, first (ADR 0661). Null where that is not known. */
+export type SessionChildren = {
+  count: number; tokens: number; last_at: number | null;
+  recent: { id: string; label: string | null; last_at: number | null; tokens: number; session: string | null }[];
+};
 export type AgentSession = {
   id: string; pid: number; client: string | null; client_version: string | null;
   directory: string | null; workspace: string | null;
@@ -1429,6 +1441,7 @@ export type AgentSession = {
   project?: string; tasks?: string[]; outcome?: string | null; dispatched_role?: string | null; model?: string | null;
   tokens?: { new_input: number; cached_input: number; output: number } | null;
   conversation?: { source: string; project: string } | null;
+  parent?: SessionParent | null; children?: SessionChildren | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
   /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0530). */
@@ -1521,6 +1534,7 @@ export type LiveAgent = {
   task: { id: string; title: string; status: TaskStatus; role: "working" | "reviewing" | "taking-over" | "refining";
     stalling: boolean; next: string | null; checkpoint_at: number | null } | null;
   dispatched: { run: string; role: string | null } | null;
+  parent?: SessionParent | null; children?: SessionChildren | null;
   actions: LiveAction[]; tokens: LiveTokens | null; transcript: boolean; last_call_at: number | null;
   /** The person's last messages to it, oldest first (ADR 0245). */
   messages?: AgentMessage[];

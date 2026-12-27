@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/split-page";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { clientName, folderName, isHosted, plural, sessionLength, whenInGroup } from "@/components/agents/format";
 import { ContinueHosted, HostedPanel } from "@/components/agents/hosted";
+import { StartedBy, SubAgents, underParents } from "@/components/agents/lineage";
 import { LoadMore } from "@/components/agents/load-more";
 import { BoardView } from "@/components/agents/board/board";
 import { FeaturesView } from "@/components/agents/board/features";
@@ -275,7 +276,7 @@ function SessionsView() {
                   Running now <span className="font-normal text-muted-foreground tabular-nums">{data.running.length}</span>
                 </h2>
                 <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-success/30">
-                  {data.running.map((s) => <SessionRow key={s.id} session={s} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
+                  {underParents(data.running).map((s) => <SessionRow key={s.id} session={s} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
                     onReopened={(id) => { setHostedId(id); void retry(); }} />)}
                 </ul>
               </section>
@@ -317,7 +318,7 @@ function SessionsView() {
                           </span>
                         </h3>
                         <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-                          {g.items.map((s) => <SessionRow key={s.id} session={s} group={g.key} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
+                          {underParents(g.items).map((s) => <SessionRow key={s.id} session={s} group={g.key} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
                             onReopened={(id) => { setHostedId(id); void retry(); }} />)}
                         </ul>
                       </section>
@@ -423,6 +424,8 @@ function SessionRow({ session: s, group, now, onOpen, onRead, onReopened }: {
           {s.tokens && <span title="New input, cached input and output tokens">{" · "}{tokens(s.tokens.new_input + s.tokens.cached_input + s.tokens.output)} tokens</span>}
           {s.last_tool && <span className="hidden md:inline">{" · last "}<span className="font-mono">{s.last_tool}</span></span>}
         </span>
+        <StartedBy parent={s.parent} client={s.client} />
+        <SubAgents started={s.children} now={now} className="relative z-10 mt-0.5" />
         {(tasks.length > 0 || s.conversation || hosted || s.continuable) && (
           <span className="relative z-10 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {tasks.length > 0 && <SessionTasks tasks={tasks} />}
