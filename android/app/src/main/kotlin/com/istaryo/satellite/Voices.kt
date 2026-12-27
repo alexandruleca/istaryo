@@ -49,6 +49,8 @@ internal object VoiceThreads {
  * downloads them. The engine is loaded for speech and gives its half gigabyte back after a while without any. */
 internal class Voices(private val context: Context) {
     val files = OptionalDownload(context, "voices", "Echo's voices", VoiceFiles.ALL)
+    /** Lets the person hear a look. */
+    private val sample by lazy { Voice(context) }
     private val main = Handler(Looper.getMainLooper())
     private val rest = Runnable { Satellite.background.execute(::close) }
     private var engine: Supertonic? = null
@@ -108,14 +110,14 @@ internal class Voices(private val context: Context) {
     }
 
     /** Answers the page's prompt "voices": an empty value reads the state. */
-    fun card(action: String?, listen: (Look) -> Unit): String {
+    fun card(action: String?): String {
         val (what, which) = (action.orEmpty() + ":").split(':')
         when (what) {
             "download" -> files.start()
             "cancel" -> files.cancel()
             "remove" -> { files.remove(); Satellite.background.execute(::close) }
             "look" -> Look.of(which)?.let { Look.choose(context, it) }
-            "listen" -> Look.of(which)?.let(listen)
+            "listen" -> Look.of(which)?.let { sample.speak(context.getString(R.string.look_sample, it.title), it) }
         }
         return files.state().put("licence", VoiceFiles.LICENCE).put("look", Look.chosen(context).id)
             .put("looks", JSONArray(Look.entries.map { JSONObject().put("id", it.id).put("title", it.title).put("says", it.says) })).toString()

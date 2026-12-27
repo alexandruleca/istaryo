@@ -59,9 +59,6 @@ internal class Echo(private val activity: ComponentActivity, private val microph
     /** Read an answer aloud, replacing whatever is being read. */
     fun speak(text: String) = voice.speak(text)
 
-    /** Let the person hear a look's voice; without Echo's own voices, Android's. */
-    fun sample(look: Look) = voice.speak(activity.getString(R.string.look_sample, look.title), look)
-
     fun hush() = voice.hush()
 
     /** The Activity left the screen: close the microphone and the voice. */
