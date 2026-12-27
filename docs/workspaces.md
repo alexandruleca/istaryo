@@ -286,6 +286,23 @@ Every chat in that Project then passes the workspace. ChatGPT Desktop runs local
 
 Which clients start their server in your project folder is listed in [ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md): Claude Code, Codex and VS Code with Copilot do; Claude Desktop does not; Cursor's is undocumented and Cline's is its extension host's, so their sessions may count as having no project.
 
+### Keep a session in its workspace
+
+An agent can name another workspace in a tool call, for example when you ask it to look something up there.
+To rule that out, lock workspaces:
+
+```bash
+istaryo config set workspace.locked true
+```
+
+A call that names another workspace is then refused before it reads or changes anything, `use_workspace` cannot move the session, and the session is not told which other workspaces exist.
+A session keeps the workspace [its folder uses](#which-workspace-a-directory-uses); you change that with `istaryo workspace use` or in the dashboard.
+Sessions already open follow the change on their next call.
+
+The lock covers Istaryo's tools.
+An agent that may run any command can still read files on this computer, including Istaryo's data folder, or run `istaryo` itself, so also deny it those in the client's permission settings.
+See [ADR 0640](adr/0640-a-locked-session-uses-only-its-own-workspace.md).
+
 ## Copy, move and share a workspace
 
 `istaryo migrate` transfers memories between workspaces by project, topic or exact source, keeping their vectors, so both workspaces need the same embedding profile. It moves by default. `--copy` leaves the source untouched, which is how you curate a workspace to share without taking anything out of your own:

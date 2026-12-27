@@ -912,6 +912,8 @@ SETTINGS: list[Setting] = [
     Setting("workspace.unassigned", "IMPRINT_UNASSIGNED_WORKSPACE", "", str,
             "Workspace for agent sessions outside an assigned project, such as desktop app chats (empty: the active workspace)",
             choices=_workspaces),
+    Setting("workspace.locked", "IMPRINT_WORKSPACE_LOCKED", False, bool,
+            "Refuse an agent's call that names a workspace other than its session's own"),
 
     # ── Device sync (ADR 0177) ────────────────────────────────
     Setting("sync.push", "IMPRINT_SYNC_PUSH", True, bool,

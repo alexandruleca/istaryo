@@ -35,7 +35,7 @@ func TestIsolateBindsAFreshInstallation(t *testing.T) {
 	config := readTestConfig(t, data)
 	for key, want := range map[string]any{
 		"clients.only": "claude-code", "clients.claude_home": work, "command.name": "istaryo-work", "learn.folders": "none",
-		"ui.port": 8430.0, "artifacts.port": 8431.0, "qdrant.port": 6343.0, "qdrant.grpc_port": 6344.0,
+		"workspace.locked": true, "ui.port": 8430.0, "artifacts.port": 8431.0, "qdrant.port": 6343.0, "qdrant.grpc_port": 6344.0,
 	} {
 		group, name, _ := strings.Cut(key, ".")
 		if got := config[group][name]; got != want {
@@ -53,7 +53,7 @@ func TestIsolateKeepsOtherSettingsAndTheFoldersChosen(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "garden")
 	quoted, _ := json.Marshal(folder)
 	data := scopeConfig(t, `{"tagger": {"llm": true}, "learn": {"folders": `+string(quoted)+`}, "ui": {"mode": "advanced"}, "qdrant.port": 7000}`)
-	if err := writeIsolation(data, isolateOptions{claudeHome: personal, clients: []string{"claude-code"}}); err != nil {
+	if err := writeIsolation(data, isolateOptions{claudeHome: personal, clients: []string{"claude-code"}, lock: true}); err != nil {
 		t.Fatal(err)
 	}
 	config := readTestConfig(t, data) // a dotted key left behind would not fit this type
@@ -88,8 +88,8 @@ func TestIsolateRefusesWhatItCannotHonour(t *testing.T) {
 			t.Fatalf("%v accepted as %+v", args, options)
 		}
 	}
-	options, err := parseIsolate([]string{"--claude-home", personal, "--clients", "claude,codex"})
-	if err != nil || !slices.Equal(options.clients, []string{"claude-code", "codex"}) {
+	options, err := parseIsolate([]string{"--claude-home", personal, "--clients", "claude,codex", "--allow-other-workspaces"})
+	if err != nil || options.lock || !slices.Equal(options.clients, []string{"claude-code", "codex"}) {
 		t.Fatalf("%+v, %v", options, err)
 	}
 }

@@ -16,7 +16,7 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from . import board_device, client_session, config
+from . import board_device, client_scope, client_session, config
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
@@ -87,6 +87,13 @@ In a desktop chat, pass the named workspace explicitly on Istaryo calls.
 """ + _ARTIFACT_GUIDANCE
 
 
+_LOCKED = """
+Workspaces are locked on this device, whatever is said above: this session
+uses its own only. Leave `workspace` out of every call and do not call
+use_workspace; a call that names another workspace is refused.
+"""
+
+
 def _with_core_memories(instructions: str) -> str:
     """The user's approved guidelines for this session's folder, after the
     instructions (ADR 0129, ADR 0143). Every client that honours the
@@ -119,6 +126,8 @@ def _instructions(client: str | None = None) -> str:
     does not load from its own folders (ADR 0170). Without a client name
     every one is listed."""
     instructions = _with_core_memories(_with_device(_CORE_INSTRUCTIONS if _core_tool_profile else _MCP_INSTRUCTIONS))
+    if client_scope.workspace_locked():
+        instructions = instructions.rstrip('\n') + _LOCKED
     try:
         from . import skills_tool
         block = skills_tool.index(client)
@@ -425,6 +434,41 @@ class _CursorHost(Middleware):
 
 
 mcp.add_middleware(_CursorHost())
+
+
+def _outside(tool: str, args: dict) -> str:
+    """The refusal of a call that leaves the session's workspace while
+    workspaces are locked (ADR 0640), or ''.
+
+    A Cursor host serves several conversations, so its call is checked against
+    the workspace recorded for its own conversation, and one that could not be
+    identified has none."""
+    asked = args.get('name' if tool == 'use_workspace' else 'workspace')
+    if not asked or not client_scope.workspace_locked():
+        return ''
+    if client_session.cursor_host():
+        call = _cursor_call.get()
+        own = call.workspace if call and call.notices else None
+    else:
+        own = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
+    if asked == own:
+        return ''
+    return (f"Refused: sessions here are kept in their own workspace{f' ({own})' if own else ''}, and this call named "
+            'another. Nothing was read or changed. Leave the workspace out to use your own. Only the person can '
+            'change which workspace a folder uses: tell them if the task needs another, and do not look for '
+            'another way to reach it.')
+
+
+class _WorkspaceLock(Middleware):
+    """Refuse a call that names another workspace, before any tool runs
+    (ADR 0640). It follows ``_CursorHost``, which settles whose call it is."""
+
+    async def on_call_tool(self, context, call_next):
+        refusal = _outside(context.message.name, context.message.arguments or {})
+        return _CursorHost._reply(refusal) if refusal else await call_next(context)
+
+
+mcp.add_middleware(_WorkspaceLock())
 
 
 class _HookCall(Middleware):

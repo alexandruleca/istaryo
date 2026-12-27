@@ -665,6 +665,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "The shell command setup defines for this installation. Empty (the default) defines istaryo and imprint. With two installations on one computer, name at least one of them, or each setup takes the command over from the other. Setup writes it to your shell profile; the earlier name stays there until you remove it.",
         "example": "\"istaryo-work\": beside a personal installation that keeps the name istaryo.",
     },
+    "workspace.locked": {
+        "help": "Keep each agent session in its own workspace. A tool call that names another workspace is refused before it reads or changes anything, use_workspace included, and the session is not told which other workspaces exist. The session's workspace is the one its folder is assigned to; you still change that in the dashboard or with `istaryo workspace`. Off (the default), an agent may search another workspace when you ask. It limits Istaryo's tools, not the agent's other ones: an agent that may run any command can still read this computer's files, so also deny it Istaryo's data folder in the client's own permissions.",
+        "example": "true: so a session on a family project cannot look into the workspace that holds client work.",
+    },
     "workspace.unassigned": {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",

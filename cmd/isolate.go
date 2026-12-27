@@ -22,7 +22,9 @@ Without options it shows what the installation may reach.
   --claude-home DIR     The only Claude Code profile it connects to and learns from
   --clients LIST        The only clients, comma-separated (default: claude-code)
   --command NAME        Shell command for this installation, in place of istaryo and imprint
-  --port-offset N       Added to every port, a multiple of 10: 10 gives 8430, 8431, 6343 and 6344`
+  --port-offset N       Added to every port, a multiple of 10: 10 gives 8430, 8431, 6343 and 6344
+  --allow-other-workspaces
+                        Let an agent name another workspace (by default a session keeps to its own)`
 
 // isolateOptions is one `istaryo isolate` run.
 type isolateOptions struct {
@@ -30,6 +32,7 @@ type isolateOptions struct {
 	clients    []string
 	command    string
 	offset     int
+	lock       bool
 }
 
 // Isolate binds this installation to one Claude Code profile and the clients
@@ -66,9 +69,13 @@ func Isolate(args []string) {
 }
 
 func parseIsolate(args []string) (isolateOptions, error) {
-	options := isolateOptions{clients: []string{"claude-code"}}
+	options := isolateOptions{clients: []string{"claude-code"}, lock: true}
 	for i := 0; i < len(args); i++ {
 		name, value, inline := strings.Cut(args[i], "=")
+		if name == "--allow-other-workspaces" && !inline {
+			options.lock = false
+			continue
+		}
 		if name != "--claude-home" && name != "--clients" && name != "--command" && name != "--port-offset" {
 			return options, fmt.Errorf("unknown option %s", args[i])
 		}
@@ -183,7 +190,7 @@ func writeIsolation(dataDir string, options isolateOptions) error {
 		value any
 	}{
 		{"clients.only", strings.Join(options.clients, ",")}, {"clients.claude_home", options.claudeHome},
-		{"command.name", options.command},
+		{"command.name", options.command}, {"workspace.locked", options.lock},
 	}
 	for _, port := range isolatePorts(options.offset) {
 		settings = append(settings, struct {
@@ -250,11 +257,16 @@ func showScope(dataDir string) {
 	} else if folders == "none" {
 		folders = "none chosen yet (istaryo learn --choose)"
 	}
+	locked := "an agent may name another"
+	if values, ok := config["workspace"].(map[string]any); ok && values["locked"] == true {
+		locked = "each session keeps to its own"
+	}
 	fmt.Println()
 	fmt.Printf("  Data:            %s\n", dataDir)
 	fmt.Printf("  Clients:         %s\n", or(strings.Join(scope.clients, ", "), "every client found"))
 	fmt.Printf("  Claude profile:  %s\n", or(scope.claudeHome, "not bound: CLAUDE_CONFIG_DIR, else ~/.claude"))
 	fmt.Printf("  Learns from:     %s\n", folders)
+	fmt.Printf("  Workspaces:      %s\n", locked)
 	fmt.Printf("  Command:         %s\n", or(scope.command, "istaryo, imprint"))
 	fmt.Printf("  Dashboard:       http://127.0.0.1:%d\n", scope.uiPort)
 	fmt.Println()

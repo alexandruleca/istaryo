@@ -118,6 +118,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0458](0458-the-keeper-remembers-when-a-notes-searchable-copy-went-missing.md) **The keeper remembers when a Note's searchable copy went missing.** A device stores the first check's time so the hour between checks can span restarts.
 - [ADR 0133](0133-strong-placements-apply-by-themselves.md) **Strong placements apply by themselves.** A catch-all source that names exactly one project's registered folder, or one distinctive project name at least twice and no other, early in what it says, moves without review and can be undone; every other placement waits. Amended by [ADR 0136](0136-review-pages-use-paged-tabs-and-decisions-reopen.md) (Move back, and its undo).
 - [ADR 0639](0639-only-conversations-held-in-chosen-folders-are-learned.md) **Only conversations held in chosen folders are learned.** `learn.folders` lists them, `none` learns nothing; a conversation that was ever outside them, or records no folder, is left out by indexing, extraction and summaries alike. `istaryo learn --choose` picks from the folders found.
+- [ADR 0640](0640-a-locked-session-uses-only-its-own-workspace.md) **A locked session uses only its own workspace.** With `workspace.locked`, one check ahead of every MCP tool refuses a call that names another workspace, `use_workspace` included, and the session is not told which others exist.
 ### Embeddings, local models and chat
 
 - [ADR 0010](0010-qwen-defaults-and-explicit-reindex.md) **Qwen defaults and explicit reindex.** Qwen defaults, collection encoding identity, explicit reindex and shared bounded helper. Amended by [ADR 0049](0049-llama-gpu-offload-through-vulkan-wheels.md) (classification grammar), [ADR 0086](0086-embeddings-run-on-llama-cpp-without-cuda.md) (default export and device) and [ADR 0358](0358-a-verified-embedding-gguf-is-hashed-again-only-when-it-changes.md) (checksum verified once per unchanged file). Amended by [ADR 0405](0405-reindex-apple-silicon-workspaces-in-place.md) (Apple Silicon MLX upgrade path) and [ADR 0421](0421-paired-devices-on-different-embedding-profiles-re-embed-what-they-receive.md) (sync re-embeds another profile's memories).
@@ -1360,6 +1361,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0637](0637-istaryo-can-be-kept-off-the-internet.md) | 2026-12-27 | Accepted | Istaryo can be kept off the internet |
 | [0638](0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md) | 2026-12-27 | Accepted | An installation can be bound to chosen clients and one Claude Code profile |
 | [0639](0639-only-conversations-held-in-chosen-folders-are-learned.md) | 2026-12-27 | Accepted | Only conversations held in chosen folders are learned |
+| [0640](0640-a-locked-session-uses-only-its-own-workspace.md) | 2026-12-27 | Accepted | A locked session uses only its own workspace |
 
 ## How to write and maintain ADRs
 

@@ -13,7 +13,7 @@ from imprint import hook_entry, session_learn, workspace_policy as policy
 from test_workspace_directories import Fixture
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPE_ENV = ('IMPRINT_CLIENTS_ONLY', 'IMPRINT_CLAUDE_HOME', 'IMPRINT_LEARN_FOLDERS',
+SCOPE_ENV = ('IMPRINT_CLIENTS_ONLY', 'IMPRINT_CLAUDE_HOME', 'IMPRINT_LEARN_FOLDERS', 'IMPRINT_WORKSPACE_LOCKED',
              'IMPRINT_UI_PORT', 'CLAUDE_CONFIG_DIR', 'IMPRINT_WSL_DISTRO')
 
 
@@ -109,6 +109,7 @@ class TranscriptTests(ScopeFixture):
         with self.assertRaises(ValueError):
             client_scope.refuses_transcript(path)
         self.assertFalse(cli_conversations.owned(path))
+        self.assertTrue(client_scope.workspace_locked())
         with patch.object(cli_conversations, 'store_transcripts') as read, patch('builtins.print'):
             self.assertEqual(cli_conversations.learn([('claude-code', str(self.personal))]), 1)
         read.assert_not_called()
