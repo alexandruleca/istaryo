@@ -43,7 +43,7 @@ def main() -> int:
     try:
         detector = wake.Detector(wake.verify())
     except Exception:  # noqa: BLE001 — a missing or damaged model, or a broken runtime
-        emit({"error": "The wake model is missing or damaged. Turn “Hey Echo” off and on again."})
+        emit({"error": "The wake model is missing or damaged. Turn “Listen Echo” off and on again."})
         return 1
     emit({"ready": True})
     for line in iter(lambda: sys.stdin.buffer.readline(MAX_LINE + 1), b""):

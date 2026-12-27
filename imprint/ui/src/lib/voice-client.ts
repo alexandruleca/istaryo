@@ -31,7 +31,7 @@ export type VoiceSnapshot = {
   microphoneSettings: boolean;
   mode: VoiceMode; held: boolean; workspace: string;
   preparation: VoicePreparation | null;
-  /** This conversation was started by "Hey Echo" and ends after quiet (ADR 0137). */
+  /** This conversation was started by "Listen Echo" and ends after quiet (ADR 0137). */
   wake: boolean;
   /** Recent questions and answers, oldest first, queued ones included. */
   turns: VoiceTurn[];
@@ -133,7 +133,7 @@ export async function openVoiceMicrophone(device: string) {
 // This is intentionally separate from the acoustic model; see live-voice.md.
 export class VoiceGate {
   static readonly maxFrames = 1490;
-  constructor(private readonly pauseFrames = 30) {}
+  constructor(private readonly pauseFrames = 30, private readonly leadFrames = 12) {}
   noise = .003;
   onset = 0;
   silence = 0;
@@ -150,7 +150,7 @@ export class VoiceGate {
     let began = false;
     if (!this.active) {
       this.pre.push(frame);
-      if (this.pre.length > 12) this.pre.shift();
+      if (this.pre.length > this.leadFrames) this.pre.shift();
       this.onset = voiced ? this.onset + 1 : 0;
       if (!voiced) this.noise = Math.min(.02, this.noise * .98 + rms * .02);
       if (this.onset >= (speaking ? 7 : 5)) {
@@ -281,7 +281,7 @@ export class VoiceClient {
   /** The session's voice effect, as the API reports it when the session is ready. */
   private effect: string | null = null;
   private engine: "chat" | "lfm" = "chat";
-  /** A conversation "Hey Echo" started (ADR 0137): hands-free with the microphone
+  /** A conversation "Listen Echo" started (ADR 0137): hands-free with the microphone
    * on for its duration, ending after `idle` ms of quiet once Echo has replied. */
   private wakeSession: { idle: number; mode: VoiceMode; timer?: ReturnType<typeof setTimeout> } | null = null;
   /** Called once when a wake-started conversation ends by itself or is stopped. */
@@ -343,7 +343,7 @@ export class VoiceClient {
     this.update({ wake: false, mode: session.mode });
     this.onWakeEnd?.(reason);
   }
-  /** "Hey Echo" (ADR 0137): an open conversation carries on hands-free with the
+  /** "Listen Echo" (ADR 0137): an open conversation carries on hands-free with the
    * microphone on; otherwise a new one starts that way. */
   wakeUp(engine: "chat" | "lfm", idleSeconds: number) {
     if (!this.snapshot.connected) { void this.start(engine, { wake: { idleSeconds } }); return; }
@@ -376,7 +376,7 @@ export class VoiceClient {
       this.snapshot = { ...this.snapshot, mode: "handsfree", wake: true };
     }
     this.update({ phase: "connecting", elsewhere: false,
-      detail: options.wake ? "Heard “Hey Echo” · getting ready…" : options.resume ? "Picking up your conversation…" : "Preparing audio…" });
+      detail: options.wake ? "Heard “Listen Echo” · getting ready…" : options.resume ? "Picking up your conversation…" : "Preparing audio…" });
     try {
       this.context = new AudioContext();
       let audioTimer: ReturnType<typeof setTimeout> | undefined;

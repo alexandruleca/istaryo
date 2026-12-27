@@ -14,7 +14,7 @@ The memory engine is **Istaryo Imprint** on first mention in a text, then Imprin
 _Avoid_: calling the whole product Imprint
 
 **Echo**:
-Istaryo's assistant umbrella: Chat, voice, "Hey Echo", Reminders, Recordings and transcription, and the orb.
+Istaryo's assistant umbrella: Chat, voice, "Listen Echo", Reminders, Recordings and transcription, and the orb.
 _Avoid_: treating Echo as a separate product
 
 **Forge**:

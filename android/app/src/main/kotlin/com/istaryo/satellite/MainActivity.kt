@@ -278,8 +278,8 @@ class MainActivity : ComponentActivity() {
                         Satellite.executor.execute { server.callAttr("close") }
                     } else {
                         dashboard = server
-                        // Asked with "Hey Echo" while Ranyar was locked: its answer comes first.
-                        if (HeyEcho.asked.waits) target = QuickAction.TALK.target
+                        // Asked with "Listen Echo" while Ranyar was locked: its answer comes first.
+                        if (ListenEcho.asked.waits) target = QuickAction.TALK.target
                         showDashboard(url + (target?.let { "&open=$it" } ?: ""))
                         target = null
                         unlocked()
@@ -389,8 +389,8 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "lights") {
                         if (value == "connect") startActivity(Intent(this@MainActivity, LightsActivity::class.java))
                         result.confirm(lights.card(value))
-                    } else if (message == "hey-echo") {
-                        result.confirm(heyEcho(value))
+                    } else if (message == "listen-echo") {
+                        result.confirm(listenEcho(value))
                     } else if (message == "model") {
                         result.confirm(model.card(value))
                     } else if (message == "record" && value != null) {
@@ -510,16 +510,16 @@ class MainActivity : ComponentActivity() {
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
 
-    /** The Hey Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
-    private fun heyEcho(action: String?): String {
-        if (action == "on" || action == "off") HeyEcho.turn(this, action == "on")
-        if (action == "on" || action == "microphone") microphone.use { HeyEchoService.follow() }
+    /** The Listen Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
+    private fun listenEcho(action: String?): String {
+        if (action == "on" || action == "off") ListenEcho.turn(this, action == "on")
+        if (action == "on" || action == "microphone") microphone.use { ListenEchoService.follow() }
         if (action == "assistant") try {
             startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
         } catch (_: ActivityNotFoundException) {
             notice("Android offers no choice of assistant on this device.")
         }
-        return HeyEcho.card(this)
+        return ListenEcho.card(this)
     }
 
     private fun update(action: String?, result: JsPromptResult) {

@@ -9,7 +9,7 @@ import org.json.JSONObject
  * question, the page asks Chat, and text-to-speech reads the answer. What it
  * hears about the person's lights is done here instead (ADR 0645). The
  * microphone opens only when the person taps Talk, and closes when they stop
- * speaking; "Hey Echo" is [HeyEchoService]'s. */
+ * speaking; "Listen Echo" is [ListenEchoService]'s. */
 internal class Echo(private val activity: ComponentActivity, private val microphone: Microphone, private val lights: () -> Lights) {
     private var heard: JsPromptResult? = null
     private val recognizer = SystemRecognizer(activity)
@@ -19,8 +19,8 @@ internal class Echo(private val activity: ComponentActivity, private val microph
      * the text is Echo's own answer, about the lights, and then there is nothing to ask Chat. */
     fun listen(result: JsPromptResult) {
         if (heard != null) return result.cancel()
-        // Already asked aloud, with "Hey Echo".
-        HeyEcho.asked.take()?.let { return result.confirm(JSONObject().put("text", it).toString()) }
+        // Already asked aloud, with "Listen Echo".
+        ListenEcho.asked.take()?.let { return result.confirm(JSONObject().put("text", it).toString()) }
         heard = result
         hush()
         microphone.use { granted ->

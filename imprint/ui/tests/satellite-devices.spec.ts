@@ -338,20 +338,20 @@ test('a build without lights shows no Lights card', async ({ page }) => {
 });
 
 for (const width of [360, 900]) {
-  test(`the Hey Echo card leads through the microphone, the assistant and the charger, at ${width} px`, async ({ page }) => {
+  test(`the Listen Echo card leads through the microphone, the assistant and the charger, at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const asked: string[] = [];
     let state = { available: true, on: false, assistant: false, microphone: false, charging: false, listening: false, problem: '' };
     await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
     page.on('dialog', async dialog => {
-      if (dialog.message() !== 'hey-echo') return dialog.dismiss();
+      if (dialog.message() !== 'listen-echo') return dialog.dismiss();
       const action = dialog.defaultValue();
       if (action !== 'status') asked.push(action);
       if (action === 'on' || action === 'off') state = { ...state, on: action === 'on', listening: false };
       await dialog.accept(JSON.stringify(state));
     });
     await page.goto('/satellite/#dashboard=unlock&open=page:devices');
-    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Hey Echo', exact: true }) });
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Listen Echo', exact: true }) });
     await expect(card).toContainText('for anyone it hears');
     await expect(card.getByRole('button')).toHaveCount(0);
     await card.getByRole('switch').click();
@@ -363,7 +363,7 @@ for (const width of [360, 900]) {
     state = { ...state, assistant: true };
     await expect(card).toContainText('once this device charges');
     state = { ...state, charging: true, listening: true };
-    await expect(card).toContainText('Hey Echo, set a timer for ten minutes');
+    await expect(card).toContainText('Listen Echo, set a timer for ten minutes');
     await expectTouchTargets(card);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     state = { ...state, on: false, listening: false, problem: 'Android has no English speech pack on this device yet.' };
@@ -373,11 +373,11 @@ for (const width of [360, 900]) {
   });
 }
 
-test('a device that cannot hear the phrase by itself shows no Hey Echo card', async ({ page }) => {
+test('a device that cannot hear the phrase by itself shows no Listen Echo card', async ({ page }) => {
   await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
-  page.on('dialog', dialog => dialog.message() === 'hey-echo'
+  page.on('dialog', dialog => dialog.message() === 'listen-echo'
     ? dialog.accept('{"available":false,"on":false,"assistant":false,"microphone":false,"charging":true,"listening":false,"problem":""}') : dialog.dismiss());
   await page.goto('/satellite/#dashboard=unlock&open=page:devices');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Hey Echo', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Listen Echo', exact: true })).toHaveCount(0);
 });

@@ -186,7 +186,8 @@ class ReplyTests(Fixture):
 
     def test_reminder_intent_comes_from_the_current_request(self):
         for said in ['Remember that we decided to keep orders in Postgres.',
-                     'Remember this: the API supports TLS 1.3.', 'Please remember my preferred editor is Vim.']:
+                     'Remember this: the API supports TLS 1.3.', 'Please remember my preferred editor is Vim.',
+                     'Listen, Echo, remember that we ship on Fridays.']:
             self.assertTrue(chat._remember_fact(said), said)
         for said in ['Remind me tomorrow at 9 to call Dan', 'Remember to call Dan at 3pm',
                      'Remember that Dan needs a call tomorrow', 'Remember that the review starts at 3',

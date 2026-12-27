@@ -31,7 +31,7 @@ class LightsTest {
     @Test fun aCommandTurnsOneLightOnOrOff() {
         change("Turn on the desk lamp", null, desk)
         change("turn the desk lamp off.", 0, desk)
-        change("Hey Echo, please switch off the porch light", 0, porch)
+        change("Listen Echo, please switch off the porch light", 0, porch)
         change("Could you turn on the porch light for me please", null, porch)
         change("Porch light off", 0, porch)
         change("turn on the light in the office", null, desk)

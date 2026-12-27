@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { API_BASE } from "./api-base";
 
-/** "Hey Echo" (ADR 0137) as the desktop app reports it. `listening` is true
+/** "Listen Echo" (ADR 0137) as the desktop app reports it. `listening` is true
  * exactly while its hidden listener window exists; every indicator uses it. */
 export type WakeView = {
   enabled: boolean;
@@ -15,7 +15,7 @@ export type WakeView = {
   /** Why the microphone could not be used, until the user turns it on again. */
   problem: string;
   checking: boolean;
-  /** When "Hey Echo" was last heard (ms), for the orb's pulse. */
+  /** When "Listen Echo" was last heard (ms), for the orb's pulse. */
   heard: number;
 };
 
@@ -41,7 +41,7 @@ function clockTime(ms: number) {
 /** One line for the state, or "" while it is off. */
 export function wakeSummary(view: WakeView | null) {
   if (!view?.enabled) return "";
-  if (view.listening) return "Listening for “Hey Echo”";
+  if (view.listening) return "Listening for “Listen Echo”";
   if (view.reason === "blocked") return view.problem || "Can't use the microphone";
   if (view.reason === "paused") return `Paused until ${clockTime(view.pausedUntil)}`;
   return PAUSED[view.reason] || "Paused";

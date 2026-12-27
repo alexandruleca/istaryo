@@ -28,7 +28,7 @@ class Order(NamedTuple):
 
 # ── From a sentence to an action ─────────────────────────────
 
-_POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|so|um|uh|well|right|alright|and|oh|yeah|please|quick(?:ly)?|echo|now|actually|"
+_POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|listen[\s,]+echo|so|um|uh|well|right|alright|and|oh|yeah|please|quick(?:ly)?|echo|now|actually|"
                      r"would you mind|(?:can|could|would|will) you(?: please| just| quickly)?|i(?:'d| would) like (?:you )?to|i (?:want|need) you to|"
                      r"do me a favou?r(?: and)?|go ahead and|just|let's|lets)[\s,]+)+", re.I)
 _TAIL = re.compile(r"(?:[\s,]+(?:please|thanks|thank you|will you|would you|okay|ok))+[\s.!?]*$", re.I)

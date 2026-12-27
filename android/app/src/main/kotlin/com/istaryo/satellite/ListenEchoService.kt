@@ -40,14 +40,14 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Listens for "Hey Echo" while the device charges (ADR 0647). Android keeps it bound while Ranyar is the default
+/** Listens for "Listen Echo" while the device charges (ADR 0647). Android keeps it bound while Ranyar is the default
  * assistant, and lets only such a service open the microphone from the background; its notification says so.
  *
  * [Ear] finds speech in the sound. Android's own recognizer, on the device, writes down the first words of each burst,
  * and what does not begin with the phrase is forgotten. Without Ranyar's PIN, Echo sets a timer or changes the lights
  * and nothing else: any other question waits, in memory, until Ranyar is unlocked. */
 @SuppressLint("NewApi") // The manifest enables it from Android 13 on.
-class HeyEchoService : VoiceInteractionService() {
+class ListenEchoService : VoiceInteractionService() {
     private lateinit var audio: AudioManager
     private lateinit var voice: Voice
     private var ear: Ear? = null
@@ -110,21 +110,21 @@ class HeyEchoService : VoiceInteractionService() {
         audio.unregisterAudioRecordingCallback(recordings)
     }
 
-    private fun wanted() = ready && HeyEcho.on(this) && HeyEcho.available(this) && HeyEcho.microphone(this) && HeyEcho.charging(this)
+    private fun wanted() = ready && ListenEcho.on(this) && ListenEcho.available(this) && ListenEcho.microphone(this) && ListenEcho.charging(this)
 
     /** Something it depends on may have changed. */
     private fun review() {
         if (!wanted()) return rest()
         if (listening) return
         try {
-            startService(Intent(this, HeyEchoService::class.java))
+            startService(Intent(this, ListenEchoService::class.java))
         } catch (error: IllegalStateException) {
-            Log.w(TAG, "\"Hey Echo\" could not start (${error.javaClass.simpleName})")
+            Log.w(TAG, "\"Listen Echo\" could not start (${error.javaClass.simpleName})")
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == OFF) HeyEcho.turn(this, false)
+        if (intent?.action == OFF) ListenEcho.turn(this, false)
         if (!wanted()) rest() else if (!listening) try {
             startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             listening = true
@@ -132,7 +132,7 @@ class HeyEchoService : VoiceInteractionService() {
             others = audio.activeRecordingConfigurations.isNotEmpty()
             listen()
         } catch (error: RuntimeException) {
-            Log.w(TAG, "\"Hey Echo\" could not stay (${error.javaClass.simpleName})")
+            Log.w(TAG, "\"Listen Echo\" could not stay (${error.javaClass.simpleName})")
             rest()
         }
         return START_NOT_STICKY
@@ -152,7 +152,7 @@ class HeyEchoService : VoiceInteractionService() {
     private fun listen() {
         if (!listening || others || ear != null) return
         val made = Ear.open(::heard) ?: return failed()
-        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "istaryo:hey-echo")
+        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "istaryo:listen-echo")
             .apply { acquire() }
         ear = made
         made.start()
@@ -210,7 +210,7 @@ class HeyEchoService : VoiceInteractionService() {
                     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                         recognizer.triggerModelDownload(request())
                         problem = "Android has no English speech pack on this device yet. Allow its download, then turn this on again."
-                        HeyEcho.turn(this@HeyEchoService, false)
+                        ListenEcho.turn(this@ListenEchoService, false)
                     }
                     // Its last words were the partial ones.
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> judge(next, over = true)
@@ -218,7 +218,7 @@ class HeyEchoService : VoiceInteractionService() {
                         Log.w(TAG, "The recognizer stopped (error $error)")
                         judge(next, over = true)
                         recognizer.destroy()
-                        if (this@HeyEchoService.recognizer === recognizer) this@HeyEchoService.recognizer = null
+                        if (this@ListenEchoService.recognizer === recognizer) this@ListenEchoService.recognizer = null
                     }
                 }
             }
@@ -243,7 +243,7 @@ class HeyEchoService : VoiceInteractionService() {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")  // The phrase and the commands are English.
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf("Hey Echo", "Echo"))
+        .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf("Listen Echo", "Echo"))
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Ear.RATE)
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -306,32 +306,32 @@ class HeyEchoService : VoiceInteractionService() {
     /** What to say meanwhile; nothing when Ranyar is open already and answers itself. */
     private fun open(question: String): String {
         val app = application as IstaryoApp
-        HeyEcho.asked.keep(question)
+        ListenEcho.asked.keep(question)
         startActivity(QuickAction.intent(this, QuickAction.TALK))
         return if (app.screen.visible && app.pin.open()) "" else "Unlock Ranyar, and I will answer."
     }
 
     private fun notification(): Notification {
-        val channel = NotificationChannel(CHANNEL, getString(R.string.hey_echo_channel), NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL, getString(R.string.listen_echo_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        val off = PendingIntent.getService(this, 0, Intent(this, HeyEchoService::class.java).setAction(OFF), PendingIntent.FLAG_IMMUTABLE)
+        val off = PendingIntent.getService(this, 0, Intent(this, ListenEchoService::class.java).setAction(OFF), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.hey_echo_on))
-            .setContentText(getString(R.string.hey_echo_on_text))
+            .setContentTitle(getString(R.string.listen_echo_on))
+            .setContentText(getString(R.string.listen_echo_on_text))
             .setShowWhen(false)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null as Icon?, getString(R.string.hey_echo_turn_off), off).build())
+            .addAction(Notification.Action.Builder(null as Icon?, getString(R.string.listen_echo_turn_off), off).build())
             .build()
     }
 
     companion object {
         private const val TAG = "Istaryo"
         private const val ID = 5
-        private const val CHANNEL = "hey-echo"
-        private const val OFF = "com.istaryo.satellite.HEY_ECHO_OFF"
+        private const val CHANNEL = "listen-echo"
+        private const val OFF = "com.istaryo.satellite.LISTEN_ECHO_OFF"
         private const val RESUME_MS = 700L
         private const val LAST_WORDS_MS = 2_500L
         private const val QUESTION_MS = 7_000L
@@ -339,7 +339,7 @@ class HeyEchoService : VoiceInteractionService() {
         private const val RETRY_MS = 60_000L
 
         private val main = Handler(Looper.getMainLooper())
-        private var running: HeyEchoService? = null
+        private var running: ListenEchoService? = null
 
         /** The notification shows, whether or not another app holds the microphone just now. */
         var listening = false

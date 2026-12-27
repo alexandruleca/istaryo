@@ -150,7 +150,7 @@ test('explicit OS consent preserves denied/restricted/unknown states and only ma
   assert.equal(microphoneSettingsURL('darwin'), 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
 });
 
-test('the hidden "Hey Echo" listener gets the microphone on /wake only, and /wake gives it to no other window', () => {
+test('the hidden "Listen Echo" listener gets the microphone on /wake only, and /wake gives it to no other window', () => {
   const origin = 'http://127.0.0.1:8420';
   const listener = { webContents: { getURL: () => `${origin}/wake/` } };
   const dashboard = { webContents: { getURL: () => `${origin}/wake/` } };

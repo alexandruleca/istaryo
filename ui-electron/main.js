@@ -957,7 +957,7 @@ ipcMain.on('launcher-record', (event, value) => {
 });
 ipcMain.on('launcher-record-stop', event => { if (trustedLauncher(event) || trustedHalo(event)) stopRecorder(); });
 
-// "Hey Echo" (ADR 0137). While the user's choice, the app and the moment allow,
+// "Listen Echo" (ADR 0137). While the user's choice, the app and the moment allow,
 // a hidden window listens; every indicator (the orb's ear dot, the dashboard's
 // top-bar chip, the tray line) follows whether that window exists.
 const WAKE_PAGE = () => `${UI_ORIGIN}/wake/`;
@@ -1042,14 +1042,14 @@ function wakeMenu() {
   return [{ label: wakeLabel(wakeView()), enabled: false },
     wake.intent.pausedUntil > Date.now() ? { label: 'Resume listening', click: () => controlWake('resume') }
       : { label: 'Pause listening for 1 hour', click: () => controlWake('pause') },
-    { label: 'Turn off “Hey Echo”', click: () => controlWake('off') }, { type: 'separator' }];
+    { label: 'Turn off “Listen Echo”', click: () => controlWake('off') }, { type: 'separator' }];
 }
 function trustedWakeListener(event) {
   return wakeListening() && wake.win.webContents === event.sender
     && (!event.senderFrame || event.senderFrame === event.sender.mainFrame)
     && listenerPage(event.sender.getURL(), UI_ORIGIN);
 }
-// On "Hey Echo", Echo appears without taking focus and starts at once; the
+// On "Listen Echo", Echo appears without taking focus and starts at once; the
 // rest of the sentence follows as its first question. Afterwards Echo goes
 // back where it was: folded, closed or open.
 async function startWakeSession(id) {
@@ -1144,7 +1144,7 @@ function trayMenu(activity) {
     recorder.phase === 'recording' ? { label: 'Stop recording', click: stopRecorder }
       : { label: 'New recording…', enabled: recorder.phase === 'idle' && phase === 'ready', click: newRecording },
     { label: 'Float Echo', accelerator: SHORTCUT, click: recoverCompanion },
-    ...(wake.intent.enabled ? [] : [{ label: 'Turn on “Hey Echo”…', enabled: phase === 'ready',
+    ...(wake.intent.enabled ? [] : [{ label: 'Turn on “Listen Echo”…', enabled: phase === 'ready',
       click: () => openDashboardAt('/voice/?wake=on') }]),
     { label: 'Floating button', type: 'checkbox', checked: orbEnabled, enabled: phase === 'ready',
       click: item => void setFloatingOrb(item.checked) },
@@ -1211,7 +1211,7 @@ function openAgents(task = null) {
 }
 
 // Pages the main process may open the dashboard at: a recording starts
-// there after its consent box, "Hey Echo" after its explanation.
+// there after its consent box, "Listen Echo" after its explanation.
 const DASHBOARD_PAGES = new Set(['/recordings/', '/voice/?wake=on']);
 function openDashboardAt(page) {
   if (!DASHBOARD_PAGES.has(page) || phase !== 'ready' || !win || win.isDestroyed()) return;
@@ -1254,7 +1254,7 @@ function refreshTray(force = false) {
   if (!tray) return;
   const record = readActivity(dataDir);
   const activity = record ? describeActivity(record) : '';
-  // The tray also says whether Imprint is listening for "Hey Echo" (ADR 0137).
+  // The tray also says whether Imprint is listening for "Listen Echo" (ADR 0137).
   const listening = wakeLabel(wakeView());
   const waiting = waitingLabel();
   const key = JSON.stringify([activity, listening, recorder.phase, wake.intent.enabled, orbEnabled, phase, waiting]);
@@ -1675,7 +1675,7 @@ app.whenReady().then(() => {
     return audioPermission(contents, permission, details, UI_ORIGIN, [win, companionWin], wake.win)
       && (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('microphone') === 'granted');
   });
-  // Listening for "Hey Echo" pauses while the screen is locked or the computer
+  // Listening for "Listen Echo" pauses while the screen is locked or the computer
   // sleeps, and on battery when the user chose that (ADR 0137).
   system.onBattery = powerMonitor?.isOnBatteryPower?.() === true;
   const power = (name, change) => powerMonitor?.on?.(name, (...args) => { change(...args); reconcileWake(); });

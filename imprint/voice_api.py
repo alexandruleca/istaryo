@@ -1434,7 +1434,7 @@ async def stream(websocket: WebSocket):
             await websocket.close()
 
 
-# ── "Hey Echo" (ADR 0137) ─────────────────────────────────────────────────
+# ── "Listen Echo" (ADR 0137) ─────────────────────────────────────────────────
 # The desktop app's hidden listener sends the first 2 s of each burst of speech
 # here; a low-priority worker process answers yes or no. Probes stay in memory.
 WAKE_PROBE_TEXT = 4 * ((44 + int(wake.PROBE_SECONDS * wake.RATE) * 2 + 2) // 3)
@@ -1651,7 +1651,7 @@ async def create_wake_session(request: Request):
     except (ValueError, AttributeError):
         raise HTTPException(400, "Invalid wake session request") from None
     if not wake.installed():
-        raise HTTPException(409, "Turn on “Hey Echo” to download its model first")
+        raise HTTPException(409, "Turn on “Listen Echo” to download its model first")
     return {"token": wake_sessions.issue(origin, battery), "expires_in": 30}
 
 

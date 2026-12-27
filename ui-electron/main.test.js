@@ -431,7 +431,7 @@ test('the tray shows the running job: tooltip, first menu line and, on macOS, th
   assert.equal(h.calls.title, '');
 });
 
-test('the tray offers what the orb does: a recording, Echo, "Hey Echo" and the floating button', async () => {
+test('the tray offers what the orb does: a recording, Echo, "Listen Echo" and the floating button', async () => {
   const h = harness({ alreadyUp: true, floatingOrb: false }); await settle();
   const dashboard = h.windows[1], sent = [];
   dashboard.webContents.send = (name, value) => sent.push([name, value]);
@@ -445,7 +445,7 @@ test('the tray offers what the orb does: a recording, Echo, "Hey Echo" and the f
   item('New recording…').click();
   assert.equal(dashboard.visible, true);
   assert.ok(sent.some(([name, page]) => name === 'dashboard-goto' && page === '/recordings/'));
-  item('Turn on “Hey Echo”…').click();
+  item('Turn on “Listen Echo”…').click();
   assert.ok(sent.some(([name, page]) => name === 'dashboard-goto' && page === '/voice/?wake=on'));
   const report = phase => ({ phase, id: 'r1', title: 'Weekly', project: 'meetings', startedAt: 1000, others: true, error: '' });
   h.emit('recorder-state', dashboard, report('recording'));
@@ -1264,7 +1264,7 @@ test('staying on a page whose link was opened keeps the dashboard; a load that f
   assert.equal(dashboard.destroyed, true);
 });
 
-// "Hey Echo" (ADR 0137): the hidden listener and everything that shows it.
+// "Listen Echo" (ADR 0137): the hidden listener and everything that shows it.
 const WAKE_ON = JSON.stringify({ enabled: true, pausedUntil: 0, battery: 'listen' });
 const listener = h => h.windows.find(window => window.url === `${ORIGIN}/wake/` && !window.destroyed);
 const wakeWrites = h => h.calls.filter(call => call[0] === 'write' && call[1] === 'wake.json.tmp').map(call => JSON.parse(call[2]));
@@ -1283,8 +1283,8 @@ test('a chosen wake word listens from a hidden, unthrottled window, and the tray
   assert.equal(ear.options.skipTaskbar, true);
   assert.equal(h.invoke('voice-wake-state', dashboard).listening, true);
   assert.equal(dashboard.sent.filter(([name]) => name === 'wake-state').at(-1)[1].listening, true);
-  assert.equal(h.calls.tooltip, 'Istaryo · Listening for “Hey Echo”');
-  assert.deepEqual(plain(h.calls.menu.slice(0, 3).map(item => item.label)), ['Listening for “Hey Echo”', 'Pause listening for 1 hour', 'Turn off “Hey Echo”']);
+  assert.equal(h.calls.tooltip, 'Istaryo · Listening for “Listen Echo”');
+  assert.deepEqual(plain(h.calls.menu.slice(0, 3).map(item => item.label)), ['Listening for “Listen Echo”', 'Pause listening for 1 hour', 'Turn off “Listen Echo”']);
   // Only the listener window's /wake page gets the microphone, and its consent step.
   const allowed = contents => new Promise(resolve => h.calls.request(contents, 'media', resolve, { mediaType: 'audio' }));
   assert.equal(await allowed(ear.webContents), true);
@@ -1330,7 +1330,7 @@ test('listening stops for recordings, Echo conversations, lock, sleep and a paus
   h.power.emit('thermal-state-change', {}, 'critical'); expect(false, 'critical heat');
   h.power.emit('thermal-state-change', {}, 'fair'); expect(true, 'cooler');
   h.emit('wake-control', dashboard, 'pause'); expect(false, 'paused for an hour');
-  assert.match(h.calls.tooltip, /“Hey Echo” paused until \d\d:\d\d/);
+  assert.match(h.calls.tooltip, /“Listen Echo” paused until \d\d:\d\d/);
   assert.ok(wakeWrites(h).at(-1).pausedUntil > Date.now() + 59 * 60 * 1000);
   assert.equal(h.calls.menu.find(item => item.label === 'Resume listening') !== undefined, true);
   h.emit('wake-control', dashboard, 'resume'); expect(true, 'resumed');
@@ -1352,7 +1352,7 @@ test('on battery it keeps listening unless the user chose to pause there, and te
   assert.deepEqual(plain(ear.sent.at(-1)), ['wake-listener-config', { battery: false }]);
 });
 
-test('"Hey Echo" shows Echo without focus, hands it the question, then puts it back where it was', async () => {
+test('"Listen Echo" shows Echo without focus, hands it the question, then puts it back where it was', async () => {
   const h = harness({ alreadyUp: true, wakeFile: WAKE_ON }); await settle();
   const dashboard = h.windows[1];
   await h.invoke('voice-set-companion', dashboard, true);

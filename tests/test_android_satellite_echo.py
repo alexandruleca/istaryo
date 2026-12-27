@@ -36,6 +36,7 @@ ADDS = [
     ('nudge me in twenty minutes about the oven', ('reminder', 'the oven', 'in twenty minutes')),
     ("don't let me forget to water the plants every friday", ('reminder', 'water the plants', 'every friday')),
     ('remind me to pay the rent', ('reminder', 'pay the rent', '')),
+    ('Listen Echo, remind me to pay the rent', ('reminder', 'pay the rent', '')),
 ]
 NOW = datetime(2026, 12, 27, 10, 15)  # a Sunday
 TIMES = {

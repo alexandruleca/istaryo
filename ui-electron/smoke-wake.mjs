@@ -1,6 +1,6 @@
-// "Hey Echo" (ADR 0137) in real Electron with the real dashboard bundle, a
+// "Listen Echo" (ADR 0137) in real Electron with the real dashboard bundle, a
 // disposable profile that has chosen it, a fixture API, and Chromium's fake
-// microphone playing a recording of "Hey Echo, what did we decide yesterday?"
+// microphone playing a recording of "Listen Echo, what did we decide yesterday?"
 // (macOS `say`; elsewhere a synthetic burst). Checks that the hidden listener
 // window runs and the orb shows its ear, that a wake shows Echo without focus
 // and hands it the question, that Echo goes back once the conversation ends
@@ -45,7 +45,7 @@ function wav(samples) {
 async function speech() {
   const spoken = path.join(profile, 'spoken.wav');
   if (process.platform === 'darwin' && spawnSync('say', ['-v', 'Samantha', '-o', spoken, '--file-format=WAVE', '--data-format=LEI16@16000',
-    'Hey Echo, what did we decide yesterday?']).status === 0) {
+    'Listen Echo, what did we decide yesterday?']).status === 0) {
     const file = await fs.readFile(spoken);
     const at = file.indexOf('data'), length = file.readUInt32LE(at + 4);
     const pcm = file.subarray(at + 8, at + 8 + length);
@@ -176,7 +176,7 @@ server.on('upgrade', (request, socket) => {
 
 let app, origin;
 try {
-  // The user chose "Hey Echo" on this device earlier.
+  // The user chose "Listen Echo" on this device earlier.
   await fs.writeFile(path.join(profile, 'wake.json'), JSON.stringify({ enabled: true, pausedUntil: 0, battery: 'listen' }));
   ({ app, origin } = await launchSmoke(profile, server, [
     '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}`,
@@ -206,7 +206,7 @@ try {
   assert.equal(ear.visible, false, 'the listener is never shown');
   await orb.locator('.orb-ear[data-state=listening]').waitFor();
 
-  // "Hey Echo, what did we decide yesterday?" wakes Echo beside the orb, without focus.
+  // "Listen Echo, what did we decide yesterday?" wakes Echo beside the orb, without focus.
   const listening = Date.now();
   const echo = await until(async () => { const w = await windowAt('/companion/'); return w?.visible && w; }, 'Echo to wake', 45000);
   console.log(`Echo showed ${((Date.now() - listening) / 1000).toFixed(1)} s after the listener was found (the speech starts 1 s into the recording)`);

@@ -14,20 +14,20 @@ import android.speech.SpeechRecognizer
 import kotlin.math.sqrt
 import org.json.JSONObject
 
-/** "Hey Echo" (ADR 0647): whether the person wants it, and what Android still needs for it. [HeyEchoService] listens. */
+/** "Listen Echo" (ADR 0647): whether the person wants it, and what Android still needs for it. [ListenEchoService] listens. */
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.
-internal object HeyEcho {
+internal object ListenEcho {
     /** What the person asked aloud, until Ranyar is unlocked and its page takes it. */
     val asked = Asked(SystemClock::elapsedRealtime)
 
-    private fun prefs(context: Context) = context.getSharedPreferences("hey-echo", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences("listen-echo", Context.MODE_PRIVATE)
 
     /** Off until the person turns it on. */
     fun on(context: Context) = prefs(context).getBoolean("on", false)
 
     fun turn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("on", on).apply()
-        HeyEchoService.follow()
+        ListenEchoService.follow()
     }
 
     /** Android's own recognizer on the device reads the sound Ranyar hands it, from Android 13. */
@@ -42,10 +42,10 @@ internal object HeyEcho {
     fun charging(context: Context) = (context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
 
-    /** The page's Hey Echo card. */
+    /** The page's Listen Echo card. */
     fun card(context: Context): String = JSONObject().put("available", available(context)).put("on", on(context))
         .put("assistant", assistant(context)).put("microphone", microphone(context)).put("charging", charging(context))
-        .put("listening", HeyEchoService.listening).put("problem", HeyEchoService.problem).toString()
+        .put("listening", ListenEchoService.listening).put("problem", ListenEchoService.problem).toString()
 
     /** One question, kept in memory for as long as it takes to unlock. */
     class Asked(private val clock: () -> Long) {
@@ -126,25 +126,21 @@ internal class SoundGate {
     }
 }
 
-/** "Hey Echo" in what a recognizer heard, by the desktop's rules (imprint/wake.py): a greeting, then Echo, within the
- * first four words. Recognizers write Echo as "Ecco" or "Gecko", or run the two together. From across a room a soft
- * "Hey" is often lost, so Echo as the very first word counts too. */
+/** "Listen Echo" in what a recognizer heard, by the desktop's rules (imprint/wake.py): it begins with "listen", then
+ * Echo, which recognizers also write as "Ecco" or "Eko" (ADR 0650). */
 internal object WakePhrase {
-    private val GREETINGS = setOf("hey", "hay", "hi", "hai", "high", "ok", "okay", "hello", "he", "here", "there")
-    private val NAME = Regex("^(?:g?e|i|a)(?:c|cc|ch|k|kk|ck|kh)o(?:s|es|'s)?$")
-    private val ALONE = Regex("^e(?:ch|cc|k|kk)o$")
-    private val MERGED = Regex("^(?:hey|hay|hi|he|hai|here)[eai]?(?:cho|cco|co|ko|kko|cko|kho)$")
+    private val NAME = Regex("^e(?:ch|cc|k|kk)o$")
     private val WORD = Regex("[a-z']+", RegexOption.IGNORE_CASE)
     private val NOTHING = setOf("stop", "cancel", "never mind", "nevermind", "nothing", "be quiet", "quiet", "thanks", "thank you")
 
     /** What follows the phrase in [text], or null without the phrase. */
     fun after(text: String): String? {
-        val words = WORD.findAll(text).take(4).map { it.value.lowercase() to it.range.last + 1 }.toList()
-        val first = words.firstOrNull() ?: return null
-        val end = if (MERGED.matches(first.first) || ALONE.matches(first.first)) first else words.zipWithNext().firstOrNull { (greeting, name) ->
-            greeting.first in GREETINGS && NAME.matches(name.first)
-        }?.second ?: return null
-        return text.substring(end.second).trimStart(' ', ',', '.', ';', ':', '!', '?', '-', '—').trim().take(2_000)
+        val words = WORD.findAll(text).take(3).toList()
+        val heard = words.map { it.value.lowercase() }
+        if (heard.size < 2 || heard[0] != "listen" || !NAME.matches(heard[1])) return null
+        // "Listen, a co-worker called you" may be written "Listen Echo worker called you".
+        if (heard.getOrNull(2) in setOf("worker", "workers")) return null
+        return text.substring(words[1].range.last + 1).trimStart(' ', ',', '.', ';', ':', '!', '?', '-', '—').trim().take(2_000)
     }
 
     /** The person wants nothing more. */

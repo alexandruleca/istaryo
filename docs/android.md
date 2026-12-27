@@ -316,7 +316,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
-- It listens for ["Hey Echo"](#hey-echo) only where you turned that on, and only while the device charges; otherwise the microphone opens when you tap.
+- It listens for ["Listen Echo"](#listen-echo) only where you turned that on, and only while the device charges; otherwise the microphone opens when you tap.
 - It cannot record calls held in other apps, such as the phone app, Meet, Zoom or Teams, because Android does not let apps record their audio: record those calls on the laptop.
 
 ## Ask a laptop: search, Chat and Echo
@@ -408,31 +408,31 @@ It takes these in English; anything else goes to Chat as before.
 
 Typed in Chat, the same questions are looked up only when the [model on this device](#chat-without-a-laptop) would answer, and typed words add nothing.
 
-### Hey Echo
+### Listen Echo
 
-Say "Hey Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
+Say "Listen Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md), [ADR 0650](adr/0650-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
 It is off until you turn it on, works on Android 13 and later, and listens only while the device charges.
 
-1. In **Devices → Hey Echo**, turn on **Listen for "Hey Echo" while this device charges** and allow the microphone.
+1. In **Devices → Listen Echo**, turn on **Listen for "Listen Echo" while this device charges** and allow the microphone.
 2. Tap **Choose the assistant**, open **Default digital assistant app** and choose Ranyar.
    Android lets only its default assistant listen while you use other apps.
 3. Put the device on its charger.
    A notification says that Ranyar listens, and Android shows its microphone sign.
 
-Then say "Hey Echo" and what you want in one go, or say it alone, wait for the sound and ask:
+Then say "Listen Echo" and what you want in one go, or say it alone, wait for the sound and ask:
 
 | You say | What happens |
 | --- | --- |
-| "Hey Echo, turn off the kitchen lights" | [Your lights](#lights) change, and Echo says so. |
-| "Hey Echo, set a timer for ten minutes" | The device's clock app keeps the timer. |
-| "Hey Echo, what is on my Board today?" | Echo asks you to unlock Ranyar, then answers in **Ask**, aloud too. |
-| "Hey Echo, never mind" | Nothing. |
+| "Listen Echo, turn off the kitchen lights" | [Your lights](#lights) change, and Echo says so. |
+| "Listen Echo, set a timer for ten minutes" | The device's clock app keeps the timer. |
+| "Listen Echo, what is on my Board today?" | Echo asks you to unlock Ranyar, then answers in **Ask**, aloud too. |
+| "Listen Echo, never mind" | Nothing. |
 
 Lights and timers are all Echo does without your PIN, and it does them for anyone it hears.
 Any other question waits in memory for two minutes until you unlock Ranyar, and is then asked as if you had tapped **Talk**.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
-Speak after a short pause: Ranyar looks for the phrase in the first words after a silence.
+Speak after a short pause and begin with the phrase: Ranyar looks for it only in the first words after a silence.
 
 What it hears is checked on the device by Android's own on-device recognizer.
 Ranyar keeps the words only while it looks for the phrase, never writes them down or logs them, and sends nothing before the phrase.

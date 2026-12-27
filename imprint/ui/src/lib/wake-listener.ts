@@ -10,7 +10,8 @@ export type WakeReport =
   | { type: "question"; id: number; text: string }
   | { type: "error"; kind: "microphone" | "model" | "service"; message?: string };
 
-const PROBE_FRAMES = 100; // the first 2.0 s of a burst, its 240 ms pre-roll included
+const PROBE_FRAMES = 100; // the first 2.0 s of a burst, its lead included
+const LEAD_FRAMES = 25;   // 0.5 s: a soft "Listen" may pass before the gate opens (ADR 0650)
 const SHORTEST = 15;      // bursts under 0.3 s are not speech worth checking
 const SENSITIVITY = .016;
 
@@ -18,7 +19,7 @@ type Burst = { id: number; quiet: number; probed: boolean; woke: boolean; frames
 
 class Blocked extends Error {}
 
-/** The desktop app's hidden "Hey Echo" listener. The energy gate keeps silence
+/** The desktop app's hidden "Listen Echo" listener. The energy gate keeps silence
  * in this page; only the first 2 s of each burst of speech goes to the local
  * API's wake worker, which answers yes or no. After a yes, the rest of that
  * burst is transcribed and handed to Echo; the listener then stops checking. */
@@ -27,7 +28,7 @@ export class WakeListener {
   private stream?: MediaStream;
   private nodes: AudioNode[] = [];
   private socket?: WebSocket;
-  private gate = new VoiceGate();
+  private gate = new VoiceGate(undefined, LEAD_FRAMES);
   private id = 0;
   private current: Burst | null = null;
   private waiting: Burst | null = null;

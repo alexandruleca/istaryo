@@ -55,7 +55,7 @@ internal class Voice(private val context: Context) {
     companion object {
         private const val LAST = "echo-last"
 
-        /** Ranyar reads aloud somewhere, so "Hey Echo" does not listen to it. */
+        /** Ranyar reads aloud somewhere, so "Listen Echo" does not listen to it. */
         @Volatile var speaking = false
             private set
     }

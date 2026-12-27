@@ -190,7 +190,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
         private val JOINS = setOf("in", "on", "at", "of", "by", "near", "over", "under")
         private val SWITCH = setOf("switch", "switches")
         private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
-        private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
+        private val HELLO = setOf("hey", "hi", "ok", "okay", "listen", "echo", "please", "now", "and", "then", "just")
         private val ASK = setOf("can", "could", "will", "would")
         private fun words(text: String) = Spoken.words(text.replace("%", " percent ").replace("per cent", "percent", ignoreCase = true))
 

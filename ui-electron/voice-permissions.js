@@ -16,7 +16,7 @@ function voicePage(value, origin) {
 function microphonePage(value, origin) {
   return voicePage(value, origin) || onPage(value, origin, DICTATION_PAGES);
 }
-// The hidden "Hey Echo" listener (ADR 0137) is the one window whose page is
+// The hidden "Listen Echo" listener (ADR 0137) is the one window whose page is
 // /wake; that page gets the microphone only in that window.
 function listenerPage(value, origin) {
   return onPage(value, origin, ['/wake']);

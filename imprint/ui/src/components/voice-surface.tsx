@@ -145,7 +145,7 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [looks, setLooks] = useState<ConfigChoice[]>([]);
   const setup = useVoiceSetup();
-  // "Hey Echo" (ADR 0137): the desktop app's choice and state, and Turn on's steps.
+  // "Listen Echo" (ADR 0137): the desktop app's choice and state, and Turn on's steps.
   const wake = useWakeState();
   const [wakeSheet, setWakeSheet] = useState(false);
   const [wakeBattery, setWakeBattery] = useState(false);
@@ -208,7 +208,7 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
     }).catch(() => { setAvatar("echo"); setSaveChats(true); });
     const requested = compact ? null : new URLSearchParams(location.search).get("chat");
     if (requested) void getChatSession(requested).then(chat => { if (chat?.id) setChosenChat({ id: chat.id, title: chat.title }); }).catch(() => {});
-    // In the floating Echo, "Hey Echo" starts a conversation and hands over its
+    // In the floating Echo, "Listen Echo" starts a conversation and hands over its
     // question; when that conversation ends by itself, Echo goes back where it was.
     const voiceClient = client.current;
     const started = new Set<number>(), asked = new Set<number>();
@@ -256,7 +256,7 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
   const devices = useAudioDevices(optionsOpen, voice.microphone);
   const ready = setup.state ? setup.state.installed && setup.state.supported && !setup.state.busy
     && !["error", "blocked", "cancelled"].includes(setup.state.stage) : runtime?.installed && runtime.supported;
-  // The tray's Turn on "Hey Echo"… (ADR 0174) arrives as /voice/?wake=on, or as an event when this
+  // The tray's Turn on "Listen Echo"… (ADR 0174) arrives as /voice/?wake=on, or as an event when this
   // page is open already; either way the explanation comes first, as from the switch.
   const [wakeAsked, setWakeAsked] = useState(false);
   useEffect(() => {
@@ -270,14 +270,14 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
     window.addEventListener("imprint-wake-setup", ask);
     return () => window.removeEventListener("imprint-wake-setup", ask);
   }, [compact]);
-  // Asked from the tray, the sheet opens once Echo is set up and while "Hey Echo" is off.
+  // Asked from the tray, the sheet opens once Echo is set up and while "Listen Echo" is off.
   const wakeSheetOpen = wakeSheet || (wakeAsked && desktop && !!ready && !wake?.enabled);
   const active = voice.connected || voice.phase === "connecting";
   // Echo is answering, has questions waiting, or is reading an answer aloud.
   const busy = voice.connected && (replying(voice) || voice.phase === "speaking");
   const actions: TurnActions = { retry: id => client.current?.retry(id), replay: id => client.current?.replay(id),
     withdraw: id => client.current?.withdraw(id), answer: (question, text) => client.current?.answer(question, text) };
-  /** Turn on "Hey Echo": after the explanation, the OS consent step (ADR 0069), then
+  /** Turn on "Listen Echo": after the explanation, the OS consent step (ADR 0069), then
    * the one-time model download, then the desktop app starts listening (ADR 0137). */
   async function turnOnWake() {
     const api = window.electronAPI, platform = api?.platform;
@@ -310,7 +310,7 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
       setWakeSheet(false);
       setWakeAsked(false);
     } catch (error) {
-      setWakeError(error instanceof Error ? error.message : "“Hey Echo” could not be turned on.");
+      setWakeError(error instanceof Error ? error.message : "“Listen Echo” could not be turned on.");
     } finally { setWakeBusy(null); }
   }
   function closeWakeSheet() {
@@ -429,8 +429,8 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
               <small>Remembered on this device. Starting a conversation turns the microphone on, after the system allows it; push-to-talk stays silent until you hold it.</small>
               {voice.mode === "handsfree" && <label>Speech threshold <input type="range" aria-label="Speech detection threshold" min="8" max="60" defaultValue="16" onChange={event => { if (client.current) client.current.sensitivity = +event.target.value / 1000; }}/><small>Raise if room noise interrupts</small></label>}
               <label className="voice-check voice-wake-switch"><Switch checked={!!wake?.enabled} disabled={!desktop || !ready || wakeBusy !== null}
-                onCheckedChange={on => { if (!on) { void window.electronAPI?.setWake?.({ enabled: false }); return; } setOptionsOpen(false); setWakeError(""); setWakeSheet(true); }}/>Listen for “Hey Echo”</label>
-              <small className="voice-wake-status" role="status">{!desktop ? "“Hey Echo” needs the Istaryo desktop app." : !ready ? "Set up Echo first."
+                onCheckedChange={on => { if (!on) { void window.electronAPI?.setWake?.({ enabled: false }); return; } setOptionsOpen(false); setWakeError(""); setWakeSheet(true); }}/>Listen for “Listen Echo”</label>
+              <small className="voice-wake-status" role="status">{!desktop ? "“Listen Echo” needs the Istaryo desktop app." : !ready ? "Set up Echo first."
                 : wake?.enabled ? wakeSummary(wake) : "Off. Turn it on to wake Echo by voice."}</small>
               {desktop && wake?.enabled && <div className="voice-option-actions">
                 {wake.reason === "paused" ? <Button variant="ghost" onClick={() => window.electronAPI?.controlWake?.("resume")}>Resume listening</Button>
@@ -463,7 +463,7 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
       <div className="voice-halo" aria-hidden="true"/>
       {avatar && <EchoAvatar phase={voice.phase} energy={energy} model={avatar} compact={compact}/>}
       <div className="voice-caption"><span className={`voice-dot ${active ? "active" : ""}`}/><span>{voice.phase === "idle" ? "ECHO · LOCAL VOICE COMPANION" : voice.detail}</span></div>
-      {voice.wake && <p className="voice-wake-caption" role="status">Heard “Hey Echo” · ends after {idleSeconds} s of quiet or when you say “stop”</p>}
+      {voice.wake && <p className="voice-wake-caption" role="status">Heard “Listen Echo” · ends after {idleSeconds} s of quiet or when you say “stop”</p>}
     </div>
     <div className="voice-control-area">
       {!ready ? compact && <VoiceSetup setup={setup} compact/> : <>
@@ -512,15 +512,15 @@ export function VoiceSurface({ compact = false }: { compact?: boolean }) {
     <Dialog open={wakeSheetOpen} onOpenChange={open => { if (!open) closeWakeSheet(); }}>
       <DialogContent className="voice-wake-sheet">
         <DialogHeader>
-          <DialogTitle>Listen for “Hey Echo”?</DialogTitle>
-          <DialogDescription>Say “Hey Echo” and your question, and Echo answers without a click.</DialogDescription>
+          <DialogTitle>Listen for “Listen Echo”?</DialogTitle>
+          <DialogDescription>Say “Listen Echo” and your question, and Echo answers without a click.</DialogDescription>
         </DialogHeader>
         {/* Only this part scrolls: in Echo's small window the title and the buttons stay in view. */}
         <div className="voice-wake-body">
           <ul className="voice-wake-points">
             <li>The microphone stays on while the Istaryo app runs. The Istaryo button shows a dot, and your system shows its microphone indicator, the whole time.</li>
             <li>When you speak, the first two seconds are checked on this computer by a small speech model, then discarded. Nothing is stored or sent anywhere.</li>
-            <li>After “Hey Echo”, the rest of what you say becomes your question. Echo listens hands-free until {idleSeconds} seconds of quiet or until you say “stop”. Like any conversation with Echo, it is saved as text in Chat history unless you turn that off in Companion settings.</li>
+            <li>After “Listen Echo”, the rest of what you say becomes your question. Echo listens hands-free until {idleSeconds} seconds of quiet or until you say “stop”. Like any conversation with Echo, it is saved as text in Chat history unless you turn that off in Companion settings.</li>
             <li>Listening pauses during recordings, Echo conversations, screen lock and sleep. Pause it or turn it off from the button, the tray or the top bar.</li>
             <li>Turning it on downloads a 78 MB English speech model once.</li>
           </ul>

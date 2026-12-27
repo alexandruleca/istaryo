@@ -102,7 +102,7 @@ GROUPS: tuple[Group, ...] = (
         Item("echo-save", "Keep conversations in Chat",
              "What you and Echo said is saved as text in Chat on this computer. The sound is never saved.",
              key="voice.save_conversations"),
-        Item("echo-wait", "How long Echo waits after “Hey Echo”",
+        Item("echo-wait", "How long Echo waits after “Listen Echo”",
              "After answering, Echo listens this long for a follow-up before it goes away.",
              options=(
                  Option("10 seconds", "", {"voice.wake.idle_seconds": 10}),
@@ -110,7 +110,7 @@ GROUPS: tuple[Group, ...] = (
                  Option("30 seconds", "If you often pause to think", {"voice.wake.idle_seconds": 30}),
                  Option("1 minute", "", {"voice.wake.idle_seconds": 60}),
              ), desktop=True),
-        Item("echo-devices", "Microphone, speaker and “Hey Echo”",
+        Item("echo-devices", "Microphone, speaker and “Listen Echo”",
              "Chosen on Echo's own page, under Companion settings.", link="/voice/", link_label="Open Echo"),
     ), advanced=(("settings-voice", "Voice"),)),
     Group("recordings", "Recordings", "Meetings and calls you record, and audio files you add.", (

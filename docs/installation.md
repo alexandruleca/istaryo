@@ -445,7 +445,7 @@ The dashboard server is restarted under whoever started it: the desktop app or `
 ### Updating from a release named Imprint
 
 Releases up to v0.75 named the desktop app Imprint.
-An update renames it Istaryo and keeps the rest: the installation folder, your data, the desktop app's profile (`imprint-ui`, with its window positions and "Hey Echo" settings) and the app identifiers that the operating system keys permissions and notifications to ([ADR 0434](adr/0434-the-desktop-app-is-named-istaryo-and-keeps-its-identity.md)).
+An update renames it Istaryo and keeps the rest: the installation folder, your data, the desktop app's profile (`imprint-ui`, with its window positions and "Listen Echo" settings) and the app identifiers that the operating system keys permissions and notifications to ([ADR 0434](adr/0434-the-desktop-app-is-named-istaryo-and-keeps-its-identity.md)).
 
 - **Windows installer.** The installation stays in `%LOCALAPPDATA%\Programs\Imprint`, and Apps & features lists it as Istaryo.
   The update adds the Start menu folder **Istaryo** and removes the shortcuts the earlier release made: **Imprint**, **Repair Imprint** and **Uninstall Imprint** in the Start menu folder **Imprint**, and **Imprint** on the desktop.

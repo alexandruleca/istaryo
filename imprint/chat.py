@@ -501,7 +501,7 @@ TOOLS["take_note"] = Tool(
 
 def _remember_fact(message: str) -> bool:
     """Classify the request before the clock, history or model can supply a time."""
-    request = re.match(r"\s*(?:(?:hey\s+)?echo[,\s]+)?(?:please\s+)?remember\s+(?:that|this|my|our|the)\b",
+    request = re.match(r"\s*(?:(?:(?:hey|listen)[,\s]+)?echo[,\s]+)?(?:please\s+)?remember\s+(?:that|this|my|our|the)\b",
                        message, re.I)
     if not request:
         return False

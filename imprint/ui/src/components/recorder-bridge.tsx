@@ -30,7 +30,7 @@ export function RecorderBridge() {
     return () => clearInterval(timer);
   }, [recorder.phase]);
 
-  // The tray's New recording… and Turn on "Hey Echo"… open these pages (ADR 0174).
+  // The tray's New recording… and Turn on "Listen Echo"… open these pages (ADR 0174).
   useEffect(() => window.electronAPI?.onDashboardGoto?.((page) => {
     if (page !== "/recordings/" && page !== "/voice/?wake=on") return;
     router.push(page);
