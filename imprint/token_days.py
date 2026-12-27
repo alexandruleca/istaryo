@@ -10,7 +10,7 @@ import time
 from collections import Counter, deque
 from datetime import date, timedelta
 
-from . import agent_activity
+from . import agent_activity, usage_collect
 from .page_reading import page_reading
 from .redaction import rule_spans
 from .sqlite_rows import fetch
@@ -41,6 +41,7 @@ class Day:
         self.rows: dict[tuple[str, str, str], dict] = {}
 
     def include(self, path: str, state, session: dict, client: str) -> None:
+        usage_collect.note(path, client, session)
         if path in self.counted:
             return
         self.counted.add(path)
@@ -159,11 +160,16 @@ def meter(now: float) -> None:
 
 
 async def run() -> None:
+    from . import task_usage
     while True:
         try:
             await asyncio.to_thread(meter, time.time())
         except Exception as error:  # Retry the unfinished pass next minute.
             print(f'[imprint] token meter failed: {type(error).__name__}', file=sys.stderr, flush=True)
+        try:
+            await asyncio.to_thread(task_usage.meter)
+        except Exception as error:  # noqa: BLE001 - nothing was saved of what failed, so the next pass reads it again
+            print(f'[imprint] token attribution failed: {type(error).__name__}', file=sys.stderr, flush=True)
         await asyncio.sleep(60)
 
 

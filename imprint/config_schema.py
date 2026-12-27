@@ -201,6 +201,10 @@ def research_seconds(raw):
     return _bounded_integer(raw, 10, 3600)
 
 
+def budget_warn_percent(raw: Any) -> int:
+    return _bounded_integer(raw, 1, 100)
+
+
 # The Dispatcher's limits (ADR 0220), bounded so a typo cannot start hundreds of sessions.
 DISPATCH_LIMITS = {
     'dispatch.concurrency': (0, 8),
@@ -829,6 +833,8 @@ SETTINGS: list[Setting] = [
     Setting("tasks.autonomy",         "IMPRINT_TASKS_AUTONOMY",         "ready", str,
             "What agents take unasked: off, stale (Stale Tasks only) or ready (Ready and Stale); a workspace can choose its own",
             choices=(Choice("ready", "Ready and Stale"), Choice("stale", "Stale only"), Choice("off", "Off"))),
+    Setting("tasks.budget_warn_percent", "IMPRINT_TASKS_BUDGET_WARN_PERCENT", 80, budget_warn_percent,
+            "Percent of a Task's budget at which you are told, once (1 to 100); a budget is set in the Task's drawer"),
 
     # ── The Dispatcher (ADRs 0220, 0222) ──────────────────────
     Setting("dispatch.concurrency",         "IMPRINT_DISPATCH_CONCURRENCY",         1,  dispatch_concurrency,

@@ -23,20 +23,29 @@ from .sqlite_rows import fetch
 
 STOPPED, ALREADY_ENDED, REFUSED, FAILED = OUTCOMES = ('stopped', 'already_ended', 'refused', 'failed')
 KEEP_DAYS = 90
+IN_USE = 600   # seconds since a sub-agent last wrote, while it may still run: no client records its end
 SETTLE = 2.0
 BY_PERSON = 'was stopped by the person'
 _SAID = {STOPPED: 'the run ended', ALREADY_ENDED: 'the run had already ended', REFUSED: 'nothing was stopped',
          FAILED: 'the run still goes on'}
 
 
-def children(run: dict) -> list[dict]:
-    """The sessions known to have been started by this run's session, which end
-    with it: ``{'id', 'name', 'client', 'task'}`` each. None are recorded yet."""
-    return []
+def children(run: dict) -> list[dict] | None:
+    """The sub-agents this run's session started that were in use lately, which
+    end with it: ``{'id', 'name', 'client', 'task'}`` each, the name being the
+    sub-agent's type. None when that is not known here."""
+    from . import session_children
+    session = run.get('conversation') or run.get('session')
+    started = session_children.children_of(session, fresh=False) if session else None
+    if started is None:
+        return None
+    since = time.time() - IN_USE
+    return [{'id': child['id'], 'name': child['label'], 'client': child['client'], 'task': None}
+            for child in started if (child['last_at'] or 0) >= since]
 
 
 def shown(run: dict) -> dict:
-    """What a Live card says of its Dispatched run."""
+    """What a Live card says of its Dispatched run; ``children`` None: not known."""
     return {'run': run['id'], 'role': run.get('role'), 'children': children(run)}
 
 

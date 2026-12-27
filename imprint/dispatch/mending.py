@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import closing
 
-from .. import landing, tasks
+from .. import landing, task_budgets, tasks
 from ..device import current
 from ..tasks import mend as board_mend
 from ..tasks.actors import SYSTEM
@@ -399,9 +399,9 @@ def due(workspace: str, *, choices: list[str] | None = None) -> list[dict]:
 
     Skips symptoms already mended while their facts are unchanged, Tasks that
     already have an unfinished Dispatched session on this device, Tasks left
-    to another device (``left_elsewhere``), and Tasks whose own project has no
-    folder here. Device symptoms stay on this device. Last comes what waits
-    for the person (``waiting``), one project's at a time.
+    to another device (``left_elsewhere``), Tasks held at their budget (ADR
+    0663), and Tasks whose own project has no folder here. Device symptoms
+    stay on this device. Last comes what waits for the person (``waiting``), one project's at a time.
     """
     if ROLE not in store.roles(workspace):
         return []
@@ -427,7 +427,7 @@ def due(workspace: str, *, choices: list[str] | None = None) -> list[dict]:
                 state = tasks.get(task_id, workspace=workspace)
             except LookupError:
                 continue
-            if departed(symptom, state) or left_elsewhere(state, workspace):
+            if departed(symptom, state) or left_elsewhere(state, workspace) or task_budgets.held(state, workspace):
                 continue
         folder = project_for(symptom, workspace, state)
         if not folder:

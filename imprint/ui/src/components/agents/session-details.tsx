@@ -13,8 +13,10 @@ import { getAgentCalls, renameAgent, type AgentCall, type AgentSession } from "@
 import { groupByTime } from "@/lib/time-groups";
 import { cn } from "@/lib/utils";
 import { clientName, folderName, ms, plural, sessionLength } from "./format";
+import { SubAgents, startedBy } from "./lineage";
 import { LoadMore } from "./load-more";
 import { StatusDot } from "./status";
+import { EstimateNote } from "./tokens/estimate";
 
 const PAGE = 100;
 const POLL_MS = 3000;
@@ -72,6 +74,7 @@ export function SessionDetails({ session: initial }: { session: AgentSession }) 
     }
   }
 
+  const parent = s.parent ?? initial.parent;
   const groups = calls ? groupByTime(calls, (c) => c.started_at * 1000, { now }) : [];
   const stats: [string, React.ReactNode][] = [
     ["Calls", s.calls.toLocaleString()],
@@ -105,9 +108,12 @@ export function SessionDetails({ session: initial }: { session: AgentSession }) 
           <dt className="text-muted-foreground">Folder</dt><dd className="font-mono text-xs leading-5 break-all">{s.directory ?? "—"}</dd>
           {s.workspace && <><dt className="text-muted-foreground">Workspace</dt><dd>{s.workspace}</dd></>}
           <dt className="text-muted-foreground">Started</dt><dd className="tabular-nums">{absoluteTime(s.started_at)}</dd>
+          {parent !== undefined && <><dt className="text-muted-foreground">Started by</dt><dd>{startedBy(parent, s.client, true)}</dd></>}
           {!s.connected && s.ended_at && <><dt className="text-muted-foreground">Ended</dt><dd className="tabular-nums">{absoluteTime(s.ended_at)}</dd></>}
           <dt className="text-muted-foreground">Process</dt><dd className="tabular-nums">{s.pid}</dd>
         </dl>
+        <SubAgents started={s.children ?? initial.children} now={now} />
+        <EstimateNote estimate={(s.usage ?? initial.usage)?.estimate} plans={undefined} />
         {error && (
           <Alert variant="destructive">
             <AlertDescription>Could not load calls: {error}</AlertDescription>

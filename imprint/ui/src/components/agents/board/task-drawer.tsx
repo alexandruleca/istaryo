@@ -42,6 +42,7 @@ import { TaskIssueLines } from "./issue";
 import { PLATFORM_ANY, PLATFORM_OPTIONS, platformLabel } from "./platform";
 import { ProgressSummary } from "./progress";
 import { ReviewEvidence } from "./review-evidence";
+import { TaskCost } from "./task-cost";
 
 const PRIORITIES: TaskPriority[] = ["P0", "P1", "P2", "P3"];
 const NO_FEATURE = "__none__";
@@ -302,6 +303,8 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
             )}
           </Section>
         )}
+
+        {desktop && !simple && <TaskCost task={task} now={now} onOpenTask={onOpenTask} />}
 
         <Comments task={task} now={now} refs={refs} onSend={(text, to) => act("comment", { text, to })}
           onAnswer={desktop ? (text, answers) => act("comment", { text, to: [], answers }) : undefined} />

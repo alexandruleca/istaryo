@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/split-page";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { clientName, folderName, isHosted, plural, sessionLength, whenInGroup } from "@/components/agents/format";
 import { ContinueHosted, HostedPanel } from "@/components/agents/hosted";
+import { StartedBy, SubAgents, underParents } from "@/components/agents/lineage";
 import { LoadMore } from "@/components/agents/load-more";
 import { BoardView } from "@/components/agents/board/board";
 import { FeaturesView } from "@/components/agents/board/features";
@@ -21,6 +22,8 @@ import { LiveView, openTask, tokens } from "@/components/agents/live";
 import { HostedTaskLauncher } from "@/components/agents/hosted";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { MendLogView } from "@/components/agents/mend";
+import { UsageByTask } from "@/components/agents/tokens/by-task";
+import { coverage, dollars } from "@/components/agents/tokens/estimate";
 import { TokensView } from "@/components/agents/tokens/view";
 import { Switch } from "@/components/ui/switch";
 import { TaskLink } from "@/components/agents/board/links";
@@ -78,7 +81,7 @@ export default function AgentsPage() {
         {tab === "features" && <FeaturesView />}
         {tab === "history" && <SessionsView />}
         {tab === "mend" && <MendLogView />}
-        {tab === "tokens" && <TokensView />}
+        {tab === "tokens" && <><TokensView /><UsageByTask onOpenTask={openTask} /></>}
       </div>
       {/* Work on this from any Task card or drawer on the page (ADR 0297). */}
       <HostedTaskLauncher />
@@ -275,7 +278,7 @@ function SessionsView() {
                   Running now <span className="font-normal text-muted-foreground tabular-nums">{data.running.length}</span>
                 </h2>
                 <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-success/30">
-                  {data.running.map((s) => <SessionRow key={s.id} session={s} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
+                  {underParents(data.running).map((s) => <SessionRow key={s.id} session={s} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
                     onReopened={(id) => { setHostedId(id); void retry(); }} />)}
                 </ul>
               </section>
@@ -317,7 +320,7 @@ function SessionsView() {
                           </span>
                         </h3>
                         <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-                          {g.items.map((s) => <SessionRow key={s.id} session={s} group={g.key} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
+                          {underParents(g.items).map((s) => <SessionRow key={s.id} session={s} group={g.key} now={now} onOpen={() => setOpen(s)} onRead={() => read(s)}
                             onReopened={(id) => { setHostedId(id); void retry(); }} />)}
                         </ul>
                       </section>
@@ -421,8 +424,15 @@ function SessionRow({ session: s, group, now, onOpen, onRead, onReopened }: {
           {s.errors > 0 && <span className="text-destructive">{" · "}{plural(s.errors, "error")}</span>}
           {" · "}<span title={s.connected ? "Running for" : "Ran for"}>{sessionLength(s, now)}</span>
           {s.tokens && <span title="New input, cached input and output tokens">{" · "}{tokens(s.tokens.new_input + s.tokens.cached_input + s.tokens.output)} tokens</span>}
+          {s.usage?.estimate && s.usage.estimate.usd !== null && (
+            <span title={`Estimated at API prices for ${coverage(s.usage.estimate)} of its tokens, sub-agents included. Not a bill.`}>
+              {" · est. "}{s.usage.estimate.unpriced.length > 0 && "from "}{dollars(s.usage.estimate.usd)}
+            </span>
+          )}
           {s.last_tool && <span className="hidden md:inline">{" · last "}<span className="font-mono">{s.last_tool}</span></span>}
         </span>
+        <StartedBy parent={s.parent} client={s.client} />
+        <SubAgents started={s.children} now={now} className="relative z-10 mt-0.5" />
         {(tasks.length > 0 || s.conversation || hosted || s.continuable) && (
           <span className="relative z-10 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {tasks.length > 0 && <SessionTasks tasks={tasks} />}

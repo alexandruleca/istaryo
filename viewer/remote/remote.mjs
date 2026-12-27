@@ -883,9 +883,9 @@ async function sendMessage(entry, agent) {
 /** The sessions known to end with a run; a device on an earlier release names none, and nothing is said. */
 function endsWith(children) {
   if (!children) return '';
-  if (!children.length) return 'Istaryo knows of no session it started. ';
+  if (!children.length) return 'It used no sub-agent in the last 10 minutes. ';
   const names = children.map(child => [child.name || clientName(child.client), child.task && `on ${child.task}`].filter(Boolean).join(' '));
-  return `Sessions it started end with it: ${names.join(', ')}. `;
+  return `Sub-agents it started end with it: ${names.join(', ')}. `;
 }
 
 async function stopRun(entry, agent) {

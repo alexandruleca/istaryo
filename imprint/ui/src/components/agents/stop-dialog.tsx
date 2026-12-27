@@ -37,10 +37,10 @@ function AskFirst({ title, children, action, open, onOpenChange, onStop }: {
   );
 }
 
-/** Ask before a Dispatched run ends (ADR 0220): it names the sessions known to end with it. `children` is
- * undefined where the device that runs it is on a release that does not say. */
+/** Ask before a Dispatched run ends (ADR 0220): it names the sub-agents in use lately, which end with it. `known` is
+ * null or undefined where that is not known: its client does not report them, or the device's release does not say. */
 export function StopRunDialog({ name, task, known, on, open, onOpenChange, stop, onStopped }: {
-  name: string; task?: string | null; known: RunChild[] | undefined; on?: string; open: boolean; onOpenChange: (open: boolean) => void;
+  name: string; task?: string | null; known: RunChild[] | null | undefined; on?: string; open: boolean; onOpenChange: (open: boolean) => void;
   stop: () => Promise<{ outcome?: StopOutcome }>; onStopped: () => void;
 }) {
   return (
@@ -53,15 +53,15 @@ export function StopRunDialog({ name, task, known, on, open, onOpenChange, stop,
       <p>This Dispatched run ends{on ? ` on ${on}` : ""}, with everything its client started. Its worktree stays{task ? `, and ${task} goes back to the Board` : ""}.</p>
       {known && known.length > 0 && (
         <div>
-          <p>{known.length === 1 ? "The session it started ends with it:" : `The ${known.length} sessions it started end with it:`}</p>
-          <ul className="mx-auto mt-1 w-fit list-disc pl-5 text-left sm:mx-0" aria-label="Sessions that end with it">
+          <p>{known.length === 1 ? "The sub-agent it started ends with it:" : `The ${known.length} sub-agents it started end with it:`}</p>
+          <ul className="mx-auto mt-1 w-fit list-disc pl-5 text-left sm:mx-0" aria-label="Sub-agents that end with it">
             {known.map((child) => (
               <li key={child.id}>{child.name || clientName(child.client)}{child.name ? ` (${clientName(child.client)})` : ""}{child.task ? ` on ${child.task}` : ""}</li>
             ))}
           </ul>
         </div>
       )}
-      {known?.length === 0 && <p>Istaryo knows of no session it started.</p>}
+      {known?.length === 0 && <p>It used no sub-agent in the last 10 minutes.</p>}
       <p>Other sessions in the same folder keep running.</p>
     </AskFirst>
   );

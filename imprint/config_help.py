@@ -487,6 +487,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "What agents take from the Board without being asked, once they have finished what you asked: ready lets them take a Ready Task, or a Stale one to finish, in the project they work in; stale lets them take only Stale ones; off leaves every Task until you point an agent at it. They never take one assigned to you, one assigned to another client or device, or one that waits on another Task. A workspace can choose its own with istaryo tasks autonomy. ready by default.",
         "example": "stale: to let agents finish abandoned work but start nothing new by themselves.",
     },
+    "tasks.budget_warn_percent": {
+        "help": "How much of a Task's budget may be used before you are told, in percent. A budget is off until you set one in the Task's drawer, in tokens or in dollars estimated at API prices, and counts what this device's agents used for the Task. Each budget gives one comment, addressed to you. 80 by default; 100 tells you at the limit.",
+        "example": "50: to hear when a Task is halfway through its budget.",
+    },
     # ── The Dispatcher ───────────────────────────────────────────────────
     "agents.hosted_max": {
         "help": "How many sessions you started from Live (New session) may run at once on this device, in Cursor, Grok, OpenCode, Claude Code and Codex together. Istaryo runs each one and you talk to it in its panel, which says what confines it. The Dispatcher's limits do not count them. 4 by default; 0 starts none.",

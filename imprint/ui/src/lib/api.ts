@@ -1417,6 +1417,18 @@ export function connectSSE(onUpdate: (version: number) => void): EventSource {
 // ── Agents (ADR 0117) ──────────────────────────────────────────
 
 /** One MCP server process: the session of one client. */
+/** Who started a session, as its client reports it (ADR 0661). `known` names the parent's conversation, and its session
+ * where this device lists it; `unknown`: its client says another session started it, not which; `unreported`: its client
+ * never says; `person`: no other session. Null until its transcript was read. It gives no control over the session. */
+export type SessionParent = {
+  state: "person" | "known" | "unknown" | "unreported" | "dispatcher"; relation?: "child" | "fork" | null;
+  conversation?: string; session?: string; name?: string | null; run?: string;
+};
+/** The sub-agents a session started, and theirs: the last ones used, first (ADR 0661). Null where that is not known. */
+export type SessionChildren = {
+  count: number; tokens: number; last_at: number | null;
+  recent: { id: string; label: string | null; last_at: number | null; tokens: number; session: string | null }[];
+};
 export type AgentSession = {
   id: string; pid: number; client: string | null; client_version: string | null;
   directory: string | null; workspace: string | null;
@@ -1429,6 +1441,9 @@ export type AgentSession = {
   project?: string; tasks?: string[]; outcome?: string | null; dispatched_role?: string | null; model?: string | null;
   tokens?: { new_input: number; cached_input: number; output: number } | null;
   conversation?: { source: string; project: string } | null;
+  parent?: SessionParent | null; children?: SessionChildren | null;
+  /** What it and its sub-agents used, with an estimate at API prices (ADRs 0661, 0662); null where nothing was recorded. */
+  usage?: UsageFigures | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
   /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0530). */
@@ -1520,8 +1535,10 @@ export type LiveAgent = {
   question?: string | null; since?: number | null;
   task: { id: string; title: string; status: TaskStatus; role: "working" | "reviewing" | "taking-over" | "refining";
     stalling: boolean; next: string | null; checkpoint_at: number | null } | null;
-  /** Its Dispatched run, with the sessions known to end with it (undefined from a device on an earlier release). */
-  dispatched: { run: string; role: string | null; children?: RunChild[] } | null;
+  /** Its Dispatched run, with the sub-agents that end with it (null: not known; undefined from a device on an earlier release). */
+  dispatched: { run: string; role: string | null; children?: RunChild[] | null } | null;
+  /** Who started it, and the sub-agents it started (ADR 0661). */
+  parent?: SessionParent | null; children?: SessionChildren | null;
   /** What it announced that it plans to change in its checkout, and the other sessions that announced the same (ADR 0666). */
   editing?: { files: string[]; until: number | null;
     overlaps: { name: string | null; client: string | null; task: string | null; first: boolean; files: string[] }[] } | null;
@@ -1701,6 +1718,59 @@ export type TokensReport = {
 /** Token use by day, client and model on this device and its linked devices, and the output rate now. */
 export function getTokens() {
   return fetchAPI<TokensReport>("/api/agents/tokens");
+}
+
+export type UsageRole = "refine" | "work" | "rework" | "review" | "landing" | "mend";
+export type UsageReason = "no_task" | "several_tasks" | "shared_session" | "unknown_parent" | "not_yet";
+/** Input, cache reads and writes, and output, added up and apart (ADR 0661). `cache_write`: writes whose kind the client does not say. */
+export type UsageFigures = {
+  tokens: number; estimate: UsageEstimate;
+  counts: Record<"input" | "cache_read" | "cache_write_5m" | "cache_write_1h" | "cache_write" | "output" | "thinking", number>;
+};
+/** What tokens cost at the API prices of the day `checked` (ADR 0662), never a bill. `usd` is null when none of them has a
+ * price, and `coverage` is the share that has one. */
+export type UsageEstimate = {
+  usd: number | null; coverage: number | null; checked: string;
+  unpriced: { model: string | null; why: "model" | "tier" | "size" | "cache_write" | "thinking"; tokens: number }[];
+};
+/** A subscription a client reports for this use. */
+export type UsagePlan = { client: string; plan: string };
+/** Work whose use is not known: the client reports none, its transcript was not found, or it still runs. */
+export type MissingUsage = { role: UsageRole; client: string; why: "not_reported" | "not_found" | "running"; count: number };
+type UsageCounted = { counted_at: number | null; stale: boolean };
+type MaybeFigures = UsageFigures | { tokens: null; counts: null; estimate: null };
+/** What the person lets a Task use on this device (ADR 0663). `used` and `share` are null when nothing it can count was recorded. */
+export type TaskBudget = {
+  unit: "tokens" | "usd"; amount: number; pause: boolean; warned_at: number | null;
+  used: number | null; share: number | null; reached: boolean; warn_percent: number;
+};
+/** What a Task, or a Feature with its Tasks, used on this device. Null tokens: nothing was recorded, which is not zero. */
+export type TaskUsage = MaybeFigures & UsageCounted & {
+  task: string; workspace: string;
+  roles: (MaybeFigures & { role: UsageRole; failed: number; missing: MissingUsage[] })[];
+  missing: MissingUsage[]; elsewhere: number; plans: UsagePlan[]; tasks: (MaybeFigures & { id: string; title: string })[];
+  /** Null while it has none; left out for a Feature. */
+  budget?: TaskBudget | null;
+};
+/** A workspace's last days on this device: `assigned` and `unassigned` add up to the total. */
+export type WorkspaceUsage = UsageFigures & UsageCounted & {
+  workspace: string; days: number; plans: UsagePlan[]; assigned: UsageFigures;
+  tasks: (UsageFigures & { id: string | null; title: string | null })[]; more_tasks: number;
+  unassigned: (UsageFigures & { why: UsageReason })[]; models: (UsageFigures & { model: string | null })[]; unplaced: number;
+};
+/** What a Task used on this device, by role (ADR 0661). */
+export function getTaskUsage(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/usage`);
+}
+export function setTaskBudget(id: string, budget: Pick<TaskBudget, "unit" | "amount" | "pause">) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "PUT", body: JSON.stringify(budget) });
+}
+export function removeTaskBudget(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "DELETE" });
+}
+/** The last 7 days of the workspace on show on this device, by Task (ADR 0661). */
+export function getWorkspaceUsage() {
+  return fetchAPI<WorkspaceUsage>("/api/agents/usage");
 }
 
 export function setRemoteControl(folder: string, id: string, on: boolean) {
@@ -2115,14 +2185,14 @@ export function getTaskStats(project?: string) {
 export function setAutonomy(value: Autonomy) {
   return fetchAPI<{ autonomy: Autonomy }>("/api/tasks/autonomy", { method: "PUT", body: JSON.stringify({ value }) });
 }
-/** A session a Dispatched run's session started, which ends when the run is stopped. */
+/** A sub-agent a Dispatched run's session started and used lately, which ends when the run is stopped. */
 export type RunChild = { id: string; name: string | null; client: string; task: string | null };
 /** What came of a Stop that is not an error: the run ended by it, or had ended before it. */
 export type StopOutcome = "stopped" | "already_ended";
 /** One Dispatched session this device started (ADR 0220). */
 export type DispatchRun = {
-  /** Of a running one: the sessions its Stop ends too. */
-  children?: RunChild[];
+  /** Of a running one: the sub-agents its Stop ends too; null: not known. */
+  children?: RunChild[] | null;
   id: string; workspace: string; task: string; title: string; project: string; client: string; role: string;
   pid: number | null; worktree: string | null; branch: string | null; base: string | null; started_at: number;
   ended_at: number | null; exit_code: number | null; outcome: "review" | "passed" | "returned" | "refined" | "mended" | "failed" | "stopped" | "lost" | "refused" | "deployed" | "pull-request" | "conflict" | null; detail: string | null;

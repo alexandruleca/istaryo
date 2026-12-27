@@ -454,6 +454,36 @@ Done Tasks whose work no device could check are left out of Landed, and the answ
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
 Use `--project shop` to see one project or `--json` for the same report as [the API](api.md#the-board).
 
+## Tokens of a Task
+
+In the advanced dashboard a Task's drawer shows the tokens it used on this device, by role: refining, work, rework (work after it came back from Review), review, landing and mending ([ADR 0661](adr/0661-each-token-use-is-recorded-once-with-the-session-and-task-it-belongs-to.md)).
+A Feature's drawer adds up its Tasks and the reviews of the Feature as a whole.
+
+- A Task has only what a session used in a Dispatched run on it, or while it held that Task alone.
+  Sub-agents count with the session that started them.
+  What a session used before it claimed the Task, or while it held two, is **Unassigned** in [Tokens](agents/tokens.md).
+- **Missing** names work whose use is not known: Cursor and hosted sessions report no tokens, and a transcript may be gone.
+  A dash means that nothing was recorded, not zero.
+- Runs that failed, were lost or were stopped are part of the figures and named below them.
+- Claims held on another device are counted on that device.
+- Beside each figure is an [estimate at API prices](agents/tokens.md#at-api-prices), which is not a bill.
+- Istaryo reads the transcripts once a minute while the dashboard's server runs, and the drawer says when it last did.
+- [`task_usage.py`](../imprint/task_usage.py) gives each use to its Task and [`usage_report.py`](../imprint/usage_report.py) adds them up, from `data/usage.sqlite3`, which is not synced.
+
+### Budget of a Task
+
+**Set a budget** in the drawer gives a Task a limit on this device, in tokens (`2M`, `800,000`) or in dollars estimated at API prices ([ADR 0663](adr/0663-a-task-budget-warns-once-and-holds-new-dispatched-starts-only-when-the-person-asks.md)).
+It is off until you set one, and a Feature has none.
+
+- It counts what the drawer shows: every run and claim on this device with their sub-agents.
+  Missing use, claims on other devices and, in dollars, tokens without a price are not in it, and the drawer says so.
+- At 80% you get one comment on the Task; [`tasks.budget_warn_percent`](configuration.md) changes when.
+  A changed budget can warn once more.
+- **Hold new Dispatched sessions at the limit** makes the Dispatcher pass the Task over until you raise or remove the budget.
+  A start by hand and a mending wait too; landing without an agent goes on.
+- A session that runs is never stopped, so the use can end above the budget.
+- Only you change it, in the dashboard: agents have no tool for it.
+
 ## Agent names
 
 Each agent session chooses a name before its first claim or comment, such as `grimforge`: 2 to 24 letters, digits and hyphens, unique among the workspace's live sessions.

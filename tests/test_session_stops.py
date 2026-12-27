@@ -120,7 +120,7 @@ class StopTests(unittest.TestCase):
 class ShownTests(unittest.TestCase):
     def test_a_card_names_the_children_and_an_earlier_release_names_none(self):
         run = {'id': 'run1', 'role': 'work'}
-        self.assertEqual(session_stops.shown(run), {'run': 'run1', 'role': 'work', 'children': []})
+        self.assertEqual(session_stops.shown(run), {'run': 'run1', 'role': 'work', 'children': None})   # its session is not known yet
         child = {'id': 'k1', 'name': 'bellows', 'client': 'codex', 'task': None}
         with patch.object(session_stops, 'children', return_value=[child]):
             self.assertEqual(session_stops.remote_shown(session_stops.shown(run))['children'], [child])

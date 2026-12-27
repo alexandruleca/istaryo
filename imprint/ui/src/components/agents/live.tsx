@@ -40,6 +40,7 @@ import { arrives, noTurn, sent, stops, write } from "./remote-write";
 import { STOP_LABEL, StopDialog } from "./stop-dialog";
 import { Editing } from "./editing";
 import { clientName, folderName, isHosted, messageState } from "./format";
+import { StartedBy, SubAgents, underParents } from "./lineage";
 import { ago } from "./board/format";
 import { TaskLink } from "./board/links";
 
@@ -322,8 +323,8 @@ function AgentGroups({ agents, remote, controls, unfolded = false, now, simple, 
   const projects = [...new Set(agents.map((a) => a.project || ""))];
   const Heading = remote ? "h3" : "h2";
   return projects.map((project) => {
-    const mine = agents.filter((a) => (a.project || "") === project)
-      .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || b.activity.since - a.activity.since);
+    const mine = underParents(agents.filter((a) => (a.project || "") === project)
+      .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || b.activity.since - a.activity.since));
     // Agents idle for over 30 minutes (a client left open) fold away, so those at work come first.
     const folds = (agent: LiveAgent) => !unfolded && quietFor(agent, now);
     const quiet = mine.filter(folds);
@@ -540,6 +541,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
           <Clock className="mr-0.5 inline size-3" aria-hidden />{lasting(seconds - agent.started_at)}
         </span>
       </div>
+      <StartedBy parent={agent.parent} client={agent.client} className="-mt-1.5 pl-4" />
 
       <div className={cn("flex min-w-0 items-start gap-2 rounded-lg px-2.5 py-2 text-sm",
         agent.state === "needs_answer" ? "bg-rose-500/10" : agent.state === "waiting" ? "bg-amber-500/10"
@@ -598,6 +600,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
           })}
         </ol>
       )}
+      <SubAgents started={agent.children} now={now} />
       {!agent.transcript && (
         <p className="text-xs text-muted-foreground">Its transcript is not found yet, so only its Istaryo calls show.</p>
       )}
@@ -670,6 +673,8 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
           <p className="truncate text-xs text-muted-foreground" title={agent.directory ?? undefined}>
             {agent.name ? clientName(agent.client) : folderName(agent.directory)}{agent.model ? ` · ${agent.model}` : ""}
           </p>
+          <StartedBy parent={agent.parent} client={agent.client} />
+          <SubAgents started={agent.children} now={now} />
         </div>
       </div>
       <div className="flex min-w-0 items-start gap-1.5">

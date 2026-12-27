@@ -21,7 +21,7 @@ import sys
 import threading
 import time
 
-from .. import config, platform_profile, processes, tasks
+from .. import config, platform_profile, processes, task_budgets, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
 from . import (base_holds, claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
@@ -50,8 +50,9 @@ def server_running() -> bool:
 
 
 # What gave a pass-over its reason (ADR 0299): a check made before any start (the project's
-# folder, the work a review or takeover needs), which a held pass makes again, or a start attempt.
-GUARD_CHECK, START_CHECK = 'guard', 'start'
+# folder, the work a review or takeover needs), which a held pass makes again, a start attempt, or
+# the budget the person paused the Task at (ADR 0663), checked again too and never mended.
+GUARD_CHECK, START_CHECK, BUDGET_CHECK = 'guard', 'start', 'budget'
 
 
 def running_runs() -> list[dict]:
@@ -716,14 +717,14 @@ class Dispatcher:
                 for state in self._listed(workspace, role):
                     key = workspace, state['id']
                     entry = self._pass_over_reasons.get(key)
-                    if entry is None or entry[3] != GUARD_CHECK:
+                    if entry is None or entry[3] == START_CHECK:
                         continue
-                    reason, _ = self._preflight(state, workspace)
+                    reason, check = self._refused(state, workspace)
                     if reason is None:
                         self._clear_pass_over(key)
                     else:
                         self._remember_pass_over(workspace, state, reason, handback=state.get('handback', False),
-                                                 check=GUARD_CHECK)
+                                                 check=check)
 
     def _retain_workspaces(self, workspaces: list[str]) -> None:
         kept = set(workspaces)
@@ -816,6 +817,13 @@ class Dispatcher:
         started = self._start({**state, 'role': landing_session.ROLE, 'client': None, 'landing': plan}, workspace)
         return None if started is _PASSED else started
 
+    def _refused(self, state: dict, workspace: str) -> tuple[str | None, str]:
+        """Why ``state`` cannot start before any session is tried, or None, and which check
+        says so: the budget the person paused it at (ADR 0663), else the preflight."""
+        if reason := task_budgets.held(state, workspace):
+            return reason, BUDGET_CHECK
+        return self._preflight(state, workspace)[0], GUARD_CHECK
+
     def _preflight(self, state: dict, workspace: str) -> tuple[str | None, dict | None]:
         """Why ``state`` cannot start on this device before any session is tried, or None,
         with its project's folder: the folder (resolved once a pass for a project), then the
@@ -859,9 +867,9 @@ class Dispatcher:
             except (LookupError, PermissionError) as error:
                 self._remember_pass_over(workspace, state, str(error), handback=handback)
                 return _PASSED
-        reason, _ = self._preflight(state, workspace)
+        reason, check = self._refused(state, workspace)
         if reason is not None:
-            self._remember_pass_over(workspace, state, reason, handback=handback, check=GUARD_CHECK)
+            self._remember_pass_over(workspace, state, reason, handback=handback, check=check)
             return _PASSED
         key = workspace, state['id']
         try:

@@ -30,7 +30,9 @@ An export changes only when its session did (its ``time_updated``), so an
 unchanged session keeps its file's modification time and learning skips it.
 Exports of sessions no longer in their database are removed, but not those of
 Dispatched runs, whose database goes with the run. Subagent sessions (those
-with a parent) are not learned, as no other client's are.
+with a parent) are not learned, as no other client's are. What they used is
+exported apart, in ``children``, with the parent OpenCode names and nothing
+that was said (ADR 0661).
 
 Stdlib only: the OpenCode plugin's learner reads a session through it.
 """
@@ -52,6 +54,7 @@ USAGE = 'opencode.usage'
 # OpenCode session ids: "ses_" and an ascending identifier.
 SESSION_ID = re.compile(r'^ses_[A-Za-z0-9]+$')
 _MANIFEST = 'manifest.json'
+CHILDREN = 'children'      # the folder beside the exports with what the sub-agents used
 
 
 def data_dir() -> Path:
@@ -104,18 +107,19 @@ def _json(value):
     return value
 
 
-def _sessions(conn, tables) -> list[dict]:
-    """The top-level sessions, with ``updated`` and, from OpenCode 2, when a
-    turn began (``busy``) and the last one ended (``idle``)."""
+def _sessions(conn, tables, *, children: bool = False) -> list[dict]:
+    """The top-level sessions, or the sub-agents' (``children``), with
+    ``updated`` and, from OpenCode 2, when a turn began (``busy``) and the
+    last one ended (``idle``)."""
     table = 'session_v2' if 'session_v2' in tables else 'session' if 'session' in tables else None
     if table is None:
         return []
     columns = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
     given = ', '.join(f"{name if name in columns else default} AS {alias}" for name, alias, default in (
         ('title', 'title', "''"), ('time_created', 'created', '0'), ('time_updated', 'updated', '0'),
-        ('time_busy', 'busy', '0'), ('time_idle', 'idle', '0')))
+        ('time_busy', 'busy', '0'), ('time_idle', 'idle', '0'), ('agent', 'agent', 'NULL')))
     rows = conn.execute(f'SELECT id, parent_id, directory, {given} FROM {table}')
-    return [dict(row) for row in rows if not row['parent_id']]
+    return [dict(row) for row in rows if bool(row['parent_id']) == children]
 
 
 def running(session: dict) -> bool:
@@ -146,9 +150,10 @@ class Session:
     """One session, read a piece at a time: each :meth:`update` exports what
     was not read before."""
 
-    def __init__(self, database: Path, session_id: str):
-        self.database, self.id = database, session_id
-        self.path = session_log.directory(export_root(), database) / f'{session_id}.jsonl'
+    def __init__(self, database: Path, session_id: str, *, child: bool = False):
+        self.database, self.id, self.child = database, session_id, child
+        folder = session_log.directory(export_root(), database)
+        self.path = (folder / CHILDREN if child else folder) / f'{session_id}.jsonl'
         self._start_over()
 
     def _start_over(self) -> None:
@@ -161,13 +166,16 @@ class Session:
         and the caller does not wait. ``session``: its row of ``_sessions``."""
         header = {'type': SESSION, 'id': self.id, 'cwd': session['directory'] or '', 'title': session['title'] or '',
                   'database': str(self.database)}
+        if self.child:
+            header = {'type': SESSION, 'id': self.id, 'parent': session['parent_id'], 'agent': session.get('agent')}
         if not self._in_v2(conn, tables):
             events = self._events_v1(conn) if {'message', 'part'} <= tables else ()
             return session_log.update(self.path, header, events, whole=True, anew=True, wait=wait)
         for _ in range(2):
             whole = self._whole
             try:
-                events = list(self._events_v2(conn, session, 'session_part' in tables))
+                events = [event for event in self._events_v2(conn, session, 'session_part' in tables)
+                          if not self.child or event[1]['type'] == USAGE]
                 if session_log.update(self.path, header, events, whole=whole, wait=wait):
                     self._whole = False
                     return True
@@ -260,7 +268,9 @@ class Session:
             self._totals[name] += value
         model = data.get('model') if isinstance(data.get('model'), dict) else {}
         yield f'{key}:usage', {'type': USAGE, 'model': model.get('id'), 'context': new + cached or None, 'window': None,
-                               'tokens': dict(self._totals), 'timestamp': at}
+                               'tokens': dict(self._totals), 'timestamp': at,
+                               # What the reply alone says and the totals do not (ADR 0661).
+                               'used': {'cache_write': count(cache.get('write')), 'provider': model.get('providerID') or data.get('providerID')}}
 
     def _events_v1(self, conn) -> Iterator[session_log.Event]:
         parts: dict[str, list] = {}

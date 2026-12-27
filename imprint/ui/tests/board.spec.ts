@@ -1057,7 +1057,7 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
   await strip.getByRole('button', { name: 'Stop the run on T-cccc3' }).click();
   const asking = page.getByRole('alertdialog', { name: 'Stop the run on T-cccc3?' });
   await expect(asking).toContainText('T-cccc3 goes back to the Board');
-  await expect(asking.getByRole('list', { name: 'Sessions that end with it' }).getByRole('listitem')).toHaveText(['bellows (Codex) on T-ffff6']);
+  await expect(asking.getByRole('list', { name: 'Sub-agents that end with it' }).getByRole('listitem')).toHaveText(['bellows (Codex) on T-ffff6']);
   await expect(asking).toContainText('Other sessions in the same folder keep running.');
   await asking.getByRole('button', { name: 'Keep it running' }).click();
   await expect(asking).toHaveCount(0);
