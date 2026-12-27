@@ -306,8 +306,8 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ### What it does not do
 
-- It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
-  Search, Chat, transcription and saving to memory happen on a paired laptop.
+- It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding model.
+  Search, transcription and saving to memory happen on a paired laptop, and so does Chat unless [no laptop is reachable](#chat-without-a-laptop).
   Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
   Pairing the same laptop again starts without the old summary.
@@ -386,12 +386,29 @@ To take back Google's permission as well, remove Ranyar from your Google Account
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, you can add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0634](adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+It is off until you tap **Download**: 1.2 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
+Once it is there, it answers Chat and Talk whenever no laptop is reachable, also without a network, and the reply says so.
+What you ask stays on the device.
+
+- **It can hold a lot at once,** up to 262,144 tokens, about 200,000 words.
+  A chat starts small and takes more memory only when its text needs it, so nothing of a long chat or file is left out.
+  The card says how much fits in the memory that is free now, and closing other apps makes room.
+- **Long texts take time.**
+  On a tablet with a Snapdragon 8 Gen 3, 50,000 words take under a minute to read, 90,000 about four minutes and the full size about eleven; the reply shows how far it is.
+  The next question in the same chat is quick again, until Ranyar closes or five minutes pass.
+- **It knows less than a large model** and is sometimes wrong, it reads no pictures or documents, and it cannot search your memory.
+- **Remove** takes it off the device again.
+
+The card shows only on a device whose processor can run it.
+
+You can also add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
 Your provider receives attached pictures unchanged and text files with secrets redacted.
 Documents such as PDFs and Word files need your laptop.
 For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 A laptop that is reachable but fails gives its error instead.
+With the model on this device and a provider, **Who answers without a laptop** picks the first of the two; a picture goes to your provider either way.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.
 Enter it again on a new phone, or when the app no longer shows it after a screen-lock change.

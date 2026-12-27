@@ -85,6 +85,40 @@ Shipped inside every `imprint-<os>-<arch>.{tar.gz,zip}` release archive at `bin/
 
 uv is a statically-linked Rust binary that provisions Imprint's Python venv and installs wheels at first run. Because it is redistributed in binary form, downstream consumers of an Imprint release archive inherit uv's dual Apache-2.0-or-MIT grant. Full license texts are shipped inside every release archive at `licenses/uv/LICENSE-APACHE` and `licenses/uv/LICENSE-MIT` (mirrored from https://github.com/astral-sh/uv at the pinned `UV_VERSION`). No NOTICE file is required (uv's upstream ships none of substance).
 
+## The Android app's model engine
+
+Packed in every arm64 release APK of Istaryo Ranyar ([ADR 0634](docs/adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)):
+
+| Component | License | Source | Pinned via |
+|---|---|---|---|
+| llama.cpp's server and libraries, its official Android build for Snapdragon | MIT | https://github.com/ggml-org/llama.cpp | The release and SHA-256 in [android/app/build.gradle.kts](android/app/build.gradle.kts) |
+
+```text
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The model it runs, Qwen3.5 2B (Apache 2.0), is not in the APK: the person downloads it from https://huggingface.co/unsloth/Qwen3.5-2B-GGUF, at the revision and SHA-256 in `LocalModel.kt`.
+
 ## Vendored JavaScript
 
 Shipped in the source tree and every release, served from Imprint's own files and never fetched from a CDN:

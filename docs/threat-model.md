@@ -146,6 +146,11 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Whoever holds the phone with Ranyar open can turn the lights on and off.
   Google Home gets which light changed and when, not the words; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
+- **The model on the device** ([ADR 0634](adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+  The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
+  The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
+  It listens on a socket in Ranyar's private folder, which Android closes to other apps, and on no network address.
+  It has no tools: an answer changes nothing.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
