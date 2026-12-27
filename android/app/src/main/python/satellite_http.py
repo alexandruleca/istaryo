@@ -413,9 +413,8 @@ def read(view, body, pairing, files=None):
     if view == 'artifacts':
         # The desktop library's cards; each thumbnail loads on its own, through artifact-thumbnail.
         from imprint.artifacts import shapes
-        listed, workspace = artifacts.listing(), workspace_name(None)
-        names, counts = shapes.device_names(), shapes.demo_counts(listed)
-        return [shapes.card(state, workspace, names, counts.get(state['uid'], 0)) for state in listed]
+        listed = artifacts.listing()
+        return shapes.cards(listed, listed, workspace_name(None), shapes.device_names())
     if view == 'artifact':
         return artifact(body, files)
     if view == 'artifact-thumbnail':

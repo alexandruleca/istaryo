@@ -1613,6 +1613,7 @@ def artifacts(
     kind: str = "",
     tag: str = "",
     text: str = "",
+    archived: bool = False,
     start: int = 0,
     workspace: str = "",
 ) -> str:
@@ -1634,6 +1635,7 @@ def artifacts(
         kind: Only this Kind: page, document, diagram, svg, image, code, demo, deck or canvas
         tag: Only Artifacts with this tag
         text: Only Artifacts whose id, title, description, project or tags contain this
+        archived: For list, include those in the Archive (no change for 30 days); text always looks there too
         start: For read, the character to start from
         workspace: Target workspace (default: the session's)
     """
@@ -1642,7 +1644,7 @@ def artifacts(
         return err
     from . import artifacts_tool
     return artifacts_tool.read(action, artifact=artifact, version=version, path=path, project=project, kind=kind,
-                               tag=tag, text=text, start=start, workspace=ws)
+                               tag=tag, text=text, archived=archived, start=start, workspace=ws)
 
 
 @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})

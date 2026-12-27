@@ -5,7 +5,8 @@
 // Artifact. The open Artifact itself is
 // satellite/library.tsx's Viewer, passed in as `viewer`.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { LayoutGrid, Rows3, Search } from "lucide-react";
+import { Archive, LayoutGrid, Rows3, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { ArtifactCardLink, ArtifactThumb, cardName, kindOf, ProjectDot, Signals, signalsOf } from "@/components/artifacts/artifact-card";
@@ -20,6 +21,9 @@ import { readThumbnail } from "./thumbnails";
 /** Large pictures, or C's compact rows; kept while the page stays open. */
 type Density = "gallery" | "list";
 const DENSITY_KEY = "imprint.satellite.artifacts.density";
+
+/** Cards drawn at first and with each "Show more": the phone holds every card, but pictures and rows are what take time. */
+const PAGE_SIZE = 24;
 
 /** The Kind chips' names, in the order they show. */
 const KIND_NAMES: Record<string, string> = {
@@ -85,6 +89,16 @@ function KindChips({ kinds, total, value, onChange, counts = true, className }: 
   </div>;
 }
 
+/** Shows the Archive, what nothing changed for 30 days (ADR 0644), or goes back to the library. */
+function ArchiveToggle({ on, kept, onChange }: { on: boolean; kept: number; onChange: (on: boolean) => void }) {
+  return <button type="button" aria-pressed={on} onClick={() => onChange(!on)} title="Artifacts with no change for 30 days"
+    className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition-colors",
+      on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground hover:bg-muted")}>
+    <Archive className="size-4 opacity-70" aria-hidden /> Archive
+    {kept > 0 && <span className={cn("text-xs tabular-nums", on ? "text-background/70" : "text-muted-foreground")}>{kept}</span>}
+  </button>;
+}
+
 function DensitySwitch({ value, onChange }: { value: Density; onChange: (value: Density) => void }) {
   const option = (density: Density, label: string, title: string, Icon: typeof LayoutGrid) =>
     <button type="button" aria-pressed={value === density} aria-label={label} title={title} onClick={() => onChange(density)}
@@ -92,7 +106,7 @@ function DensitySwitch({ value, onChange }: { value: Density; onChange: (value: 
         value === density ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}>
       <Icon className="size-4" aria-hidden />
     </button>;
-  return <div role="group" aria-label="Layout" className="flex shrink-0 divide-x rounded-lg border bg-card">
+  return <div role="group" aria-label="Layout" className="flex shrink-0 divide-x rounded-lg border bg-card max-sm:ml-auto">
     {option("gallery", "Gallery", "Gallery: large pictures", LayoutGrid)}
     {option("list", "List", "List: compact rows", Rows3)}
   </div>;
@@ -103,7 +117,7 @@ function DensitySwitch({ value, onChange }: { value: Density; onChange: (value: 
  * on it and when it changed. */
 function Row({ card, now, open, selected = false }: { card: ArtifactCard; now: Date; open: (id: string) => void; selected?: boolean }) {
   const { icon: Icon } = kindOf(card.kind);
-  const waiting = card.pinned || signalsOf(card).length > 0;
+  const waiting = card.pinned || card.archived || signalsOf(card).length > 0;
   return <button type="button" aria-label={cardName(card)} aria-current={selected || undefined} onClick={() => open(card.id)}
     className={cn("group flex w-full min-w-0 items-start gap-3 rounded-xl p-2 text-left transition-colors hover:bg-muted/60 active:bg-muted md:gap-4",
       selected && "bg-muted ring-1 ring-border")}>
@@ -154,6 +168,8 @@ export function ArtifactLibrary({ initial, from, viewer }: {
   const [returning, setReturning] = useState(!!initial && !!from);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
+  const [archive, setArchive] = useState(false);
+  const [drawn, setDrawn] = useState(PAGE_SIZE);
   const [stored, setDensity] = useStoredString(DENSITY_KEY);
   const density: Density = stored === "list" ? "list" : "gallery";
   const { data, notice } = useLocal<ArtifactCard[]>("artifacts", {}, "sync");
@@ -172,19 +188,35 @@ export function ArtifactLibrary({ initial, from, viewer }: {
     if (!open && scroller.current) scroller.current.scrollTop = scrolled.current;
   }, [open]);
 
+  // Other words, another Kind or the Archive start at their first cards.
+  const narrow = <T,>(set: (value: T) => void) => (value: T) => { set(value); setDrawn(PAGE_SIZE); };
+
   const all = data ?? [];
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? all.filter((card) => matches(card, words)) : all;
+  // A search in the library looks through the Archive too, as on the desktop.
+  const pool = archive ? all.filter((card) => card.archived) : words.length ? all : all.filter((card) => !card.archived);
+  const found = words.length ? pool.filter((card) => matches(card, words)) : pool;
+  const kept = all.filter((card) => card.archived && matches(card, words)).length;
   const kinds = kindCounts(found);
   // The chosen Kind keeps its chip when the search leaves none of it, so it can be cleared.
   if (kind && !kinds.some(([k]) => k === kind)) kinds.push([kind, 0]);
-  const shown = kind ? found.filter((card) => card.kind === kind) : found;
+  const matched = kind ? found.filter((card) => card.kind === kind) : found;
+  const shown = matched.slice(0, drawn);
   const groups = grouped(shown, now);
   const heading = groups.length > 1;
   const chips = (counts: boolean, className?: string) => (kinds.length > 1 || !!kind) &&
-    <KindChips kinds={kinds} total={found.length} value={kind} onChange={setKind} counts={counts} className={className} />;
-  const empty = data && (all.length ? !shown.length && <p role="status" className="px-1 text-sm text-muted-foreground">
-    No Artifact matches. Try other words or another Kind.</p> : <p>No Artifacts on this phone yet.</p>);
+    <KindChips kinds={kinds} total={found.length} value={kind} onChange={narrow(setKind)} counts={counts} className={className} />;
+  const toggle = <ArchiveToggle on={archive} kept={kept} onChange={narrow(setArchive)} />;
+  const none = words.length || kind ? "No Artifact matches. Try other words or another Kind."
+    : archive ? "The Archive is empty. An Artifact moves here 30 days after its last change, unless it is pinned, has an open Comment or a live Public link."
+    : "No Artifact changed in the last 30 days. The Archive has the older ones.";
+  const empty = data && (all.length ? !shown.length && <p role="status" className="px-1 text-sm text-muted-foreground">{none}</p>
+    : <p>No Artifacts on this phone yet.</p>);
+  const left = matched.length - shown.length;
+  const more = left > 0 && <div className="flex flex-col items-center gap-1.5 pt-2">
+    <Button variant="outline" className="h-11 px-5" onClick={() => setDrawn(drawn + PAGE_SIZE)}>Show {Math.min(left, PAGE_SIZE)} more</Button>
+    <span className="text-xs text-muted-foreground tabular-nums">{shown.length} of {matched.length}</span>
+  </div>;
   // Rows come in groups, as in B's list pane and C's list; the gallery is one grid, as on the desktop.
   const rows = (className: string) => groups.map((group) => <Section key={group.label} label={group.label} heading={heading}>
     <ul aria-label={heading ? undefined : "Artifacts"} data-density="list" className={className}>
@@ -200,13 +232,17 @@ export function ArtifactLibrary({ initial, from, viewer }: {
     return <div className="flex h-full min-w-0" data-layout="split">
       <aside aria-label="Library" className="flex w-[400px] shrink-0 flex-col border-r border-border bg-card">
         <div className="space-y-2.5 border-b border-border p-3">
-          <SearchBox value={query} onChange={setQuery} />
+          <div className="flex items-center gap-2">
+            <SearchBox value={query} onChange={narrow(setQuery)} className="min-w-0 flex-1" />
+            {toggle}
+          </div>
           {chips(false)}
         </div>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-2 pb-3">
           {notice}
           {empty}
           {rows("space-y-0.5")}
+          {more}
         </div>
       </aside>
       {viewed("flex-1")}
@@ -217,8 +253,9 @@ export function ArtifactLibrary({ initial, from, viewer }: {
     <div className={cn("mx-auto w-full min-w-0 space-y-4 p-4 pb-8 md:px-6", density === "list" ? "max-w-4xl" : "max-w-6xl")}>
       {notice}
       {all.length > 0 && <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={query} onChange={setQuery} className="min-w-0 flex-1 lg:w-72 lg:flex-none" />
+        <SearchBox value={query} onChange={narrow(setQuery)} className="min-w-0 flex-1 max-sm:basis-full lg:w-72 lg:flex-none" />
         {chips(true, "order-last w-full lg:order-none lg:w-auto lg:flex-1")}
+        {toggle}
         <DensitySwitch value={density} onChange={setDensity} />
       </div>}
       {empty}
@@ -229,6 +266,7 @@ export function ArtifactLibrary({ initial, from, viewer }: {
             <ArtifactCardLink card={card} now={now} className="w-full" onOpen={show} thumbs={readThumbnail} describe />
           </li>)}
         </ul>}
+      {more}
     </div>
   </div>;
 }

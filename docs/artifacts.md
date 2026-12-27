@@ -267,11 +267,16 @@ When sync gives one of two Artifacts that drew the same id a new one, search fol
 
 ## The Artifacts page
 
-The library lists the workspace's Artifacts, pinned ones first, then the most recently changed.
+The library lists the workspace's Artifacts, pinned ones first, then the most recently changed, 24 to a page.
 **Gallery** shows each as a card with its thumbnail large; **List** shows dense rows for scanning many at once; the browser remembers the choice.
 Each card or row shows the Kind, title, Project, the latest Version's number and note, who changed it and when, and what waits on it: its open Comments, its live Public links and the Demos made from it.
 Those counts come with the library's one request, from what the device holds, without reading any Artifact's files; Public links' visits are not on the cards.
-Filters narrow it by Project, Kind, the agent or client that made it, device and tag.
+Filters narrow it by Project, Kind, the agent or client that made it, device and tag, and like the search box they look through every page.
+
+**Archive** holds the Artifacts nothing changed for 30 days ([ADR 0644](adr/0644-artifacts-unchanged-for-thirty-days-are-in-an-archive.md)).
+Pinned ones, and those with an open Comment or a live Public link, stay in the library.
+Nothing is deleted: an archived Artifact opens, syncs and keeps its links and Versions as before, and renaming it, pinning it or publishing a Version brings it back.
+A search in the library finds archived ones too and marks them.
 
 Opening one shows its latest Version filling the page in a sandboxed frame, under two floating bars:
 
@@ -541,7 +546,7 @@ A Version shared through a [Public link](#public-links) is marked as shared unti
 
 ## Command line
 
-`istaryo artifacts` lists the workspace's Artifacts, and `show`, `open`, `export` and `delete` act on one:
+`istaryo artifacts` lists the workspace's Artifacts, the [Archive](#the-artifacts-page) only with `--archived` or `--text`, and `show`, `open`, `export` and `delete` act on one:
 
 ```bash
 istaryo artifacts --project site --kind page   # list, pinned first

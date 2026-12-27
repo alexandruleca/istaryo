@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  FileCode, FileText, Frame, Globe, Image as ImageIcon, LayoutTemplate, MessageSquareText, MonitorPlay, Pin, Presentation, Shapes, Workflow, type LucideIcon,
+  Archive, FileCode, FileText, Frame, Globe, Image as ImageIcon, LayoutTemplate, MessageSquareText, MonitorPlay, Pin, Presentation, Shapes, Workflow, type LucideIcon,
 } from "lucide-react";
 import { Timestamp } from "@/components/timestamp";
 import { artifactThumbnailUrl, type ArtifactAuthor, type ArtifactCard as Card, type ArtifactKind } from "@/lib/api";
@@ -150,13 +150,14 @@ export function signalsOf(card: Pick<Card, "comments_open" | "links_live" | "dem
   ].filter((signal): signal is Signal => signal !== null);
 }
 
-/** The pin and the signals of a card, each said in words to assistive technology. */
+/** The pin, the Archive's mark and the signals of a card, each said in words to assistive technology. */
 export function Signals({ card, className }: { card: Card; className?: string }) {
   const signals = signalsOf(card);
-  if (!signals.length && !card.pinned) return null;
+  if (!signals.length && !card.pinned && !card.archived) return null;
   return (
     <span className={cn("inline-flex items-center gap-2 text-xs", className)}>
       {card.pinned && <Pin className="size-3.5" aria-label="Pinned" />}
+      {card.archived && <span title="In the Archive: no change for 30 days"><Archive className="size-3.5" aria-label="In the Archive" /></span>}
       {signals.map(({ key, icon: Icon, count, label, className: tone }) => (
         <span key={key} title={label} data-signal={key} className={cn("inline-flex items-center gap-1 font-medium tabular-nums", tone)}>
           <Icon className="size-3.5" aria-hidden /><span aria-hidden>{count}</span><span className="sr-only">{label}</span>
@@ -169,7 +170,7 @@ export function Signals({ card, className }: { card: Card; className?: string })
 /** A card link's name: its title, then whether it is pinned and what waits on
  * it, since a link's label is all assistive technology says of it. */
 export function cardName(card: Card) {
-  return [card.title, card.pinned ? "Pinned" : null, ...signalsOf(card).map((signal) => signal.label)]
+  return [card.title, card.pinned ? "Pinned" : null, card.archived ? "In the Archive" : null, ...signalsOf(card).map((signal) => signal.label)]
     .filter(Boolean).join(", ");
 }
 

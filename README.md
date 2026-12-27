@@ -260,7 +260,7 @@ istaryo tasks [list|show|create|move|comment|next|inbox|...]
 istaryo skills [list|show|add|found|adopt|enable|disable|remove|fork|reset|apply]
                            # your skills and personas in every client; fork or reset a built-in one
 istaryo artifacts [list|show|open|export|delete] [--workspace <name>]
-                           # what agents made for you to look at: list (--project/--kind/--tag), show a Version
+                           # what agents made for you to look at: list (--project/--kind/--tag/--archived), show a Version
                            # and its history, open it in the dashboard, export a Version's files to a folder or
                            # .zip (never overwriting), delete (asks first, or --yes); agents publish through MCP
 istaryo rc                 # sessions in this folder and whether remote control is on
