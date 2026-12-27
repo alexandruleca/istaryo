@@ -24,6 +24,7 @@ func TestNetworkOfflineReadsTheVariableThenTheConfig(t *testing.T) {
 		{"an empty section", `{"network": {}}`, nil, false},
 		{"no value", `{"network": {"offline": null}}`, nil, true},
 		{"no section", `{"network": null}`, nil, true},
+		{"a name with a dot, which the runtime does not read", `{"network.offline": true}`, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()

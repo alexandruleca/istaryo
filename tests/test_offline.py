@@ -87,6 +87,7 @@ class GuardTests(OfflineFixture):
             'name in bytes': said(lambda: socket.getaddrinfo(b'example.com', 443)),
             'old name lookup': said(lambda: socket.gethostbyname('example.com')),
             'reverse lookup': said(lambda: socket.getnameinfo((OUT, 9), 0)),
+            'old reverse lookup': said(lambda: socket.gethostbyaddr(OUT)),
             'urllib': said(lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://{OUT}:9/', timeout=5)),
             'httpx': said(lambda: httpx.get(f'http://{OUT}:9/', timeout=5, trust_env=False)),
             'asyncio': said(lambda: asyncio.run(stream(OUT))),
@@ -158,7 +159,8 @@ class GuardTests(OfflineFixture):
                                   ('{"network": {"offline": true}}', {'IMPRINT_NETWORK_OFFLINE': 'false'}, False),
                                   ('{"network": {', {}, True), ('{"network": {"offline": "perhaps"}}', {}, True), ('[]', {}, True),
                                   ('{"network": "x"}', {}, True), ('{"network": null}', {}, True), ('{"network": {"offline": null}}', {}, True),
-                                  ('{"network": {"offline": "no"}}', {}, False), ('\ufeff{"network": {"offline": true}}', {}, True)):
+                                  ('{"network": {"offline": "no"}}', {}, False), ('{"network.offline": true}', {}, True),
+                                  ('\ufeff{"network": {"offline": true}}', {}, True)):
             with self.subTest(text, env=env):
                 self.configure(text)
                 self.assertIs(self.run_child(look, **env), active)

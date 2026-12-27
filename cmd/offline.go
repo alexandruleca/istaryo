@@ -25,6 +25,9 @@ func networkOffline(dataDir string) bool {
 	if err != nil {
 		return true
 	}
+	if _, dotted := config["network.offline"]; dotted {
+		return true // the runtime reads no name with a dot and refuses it
+	}
 	section, set := config["network"]
 	if !set {
 		return false

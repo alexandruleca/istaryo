@@ -37,7 +37,7 @@ def _plain() -> bool | None:
     try:
         with open(os.path.join(data, 'config.json'), 'rb') as file:
             held = json.loads(file.read())
-        value = held.get('network', {}).get('offline', False)
+        value = held.get('network', {}).get('offline', False) if 'network.offline' not in held else None
     except FileNotFoundError:
         return False
     except AttributeError:
@@ -129,8 +129,9 @@ def _audit(event: str, arguments: tuple) -> None:
         _check(arguments[1])
     elif event in _HOST_FIRST:
         host = arguments[0]
-        # Reading an address written as numbers asks no one; a name is looked up outside.
-        if not _here(host) and _literal(host if isinstance(host, str) else bytes(host).decode('ascii', 'replace')) is None:
+        # Reading an address written as numbers asks no one; a name is looked up outside, and so is the name of an address.
+        if not _here(host) and (event == 'socket.gethostbyaddr'
+                                or _literal(host if isinstance(host, str) else bytes(host).decode('ascii', 'replace')) is None):
             _refuse(host)
     elif event == 'socket.getnameinfo':
         _check(arguments[0])
