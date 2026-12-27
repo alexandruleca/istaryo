@@ -845,6 +845,9 @@ SETTINGS: list[Setting] = [
     Setting("learn.settle_seconds", "IMPRINT_LEARN_SETTLE_SECONDS", 60, settle_seconds,
             "How long after an agent's reply its conversation is learned; replies within that time are learned together (0-3600)"),
 
+    Setting("network.offline", "IMPRINT_NETWORK_OFFLINE", False, bool,
+            "Refuse every connection from Istaryo to anything outside this computer; processes already running need a restart"),
+
     # ── Workspace selection (ADR 0072) ────────────────────────
     # A project's .imprint/workspace.json, approved on this device, or its
     # roots choose a session's workspace. This covers the rest: desktop app
@@ -1197,6 +1200,25 @@ def resolve(key: str) -> tuple[Any, str]:
     if s is None:
         raise KeyError(f"unknown setting: {key}")
     return _resolved(s, read_config())
+
+
+def resolve_strict(key: str) -> Any:
+    """The value of a setting that limits what Istaryo may reach.
+
+    Unlike :func:`resolve`, a config.json or a value Istaryo cannot read raises
+    ValueError: the default is no limit, which would widen what the person
+    narrowed."""
+    s = SETTINGS_BY_KEY[key]
+    raw, where = os.environ.get(s.env), s.env
+    if raw is None:
+        raw, found = _get_nested(_load_config(), key)
+        if not found:
+            return s.default
+        where = f"{key} in {_config_path()}"
+    try:
+        return _cast_config(raw, s.type)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"cannot read {where}: {e}") from e
 
 
 def full_mcp_tools() -> bool:

@@ -607,10 +607,6 @@ func stripPort(args []string) []string {
 	return out
 }
 
-// launchElectron tries to open the Imprint Electron app. Resolution order:
-//  1. $IMPRINT_ELECTRON env var (explicit binary path)
-//  2. imprint-ui / imprint-ui.exe / imprint-ui.app next to the running imprint binary
-//  3. npx electron ui-electron/ inside the project directory (dev mode)
 func newDashboardSecret() string {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -670,13 +666,27 @@ func takeDashboardSecret() string {
 	return secret
 }
 
+// launchElectron tries to open the Imprint Electron app. Resolution order:
+//  1. $IMPRINT_ELECTRON env var (explicit binary path)
+//  2. imprint-ui / imprint-ui.exe / imprint-ui.app next to the running imprint binary
+//  3. npx electron ui-electron/ inside the project directory (dev mode), which
+//     downloads Electron, so not while network.offline is on (ADR 0637)
 func launchElectron(rt desktopRuntime, url, secret string) bool {
+	secretFile := writeDashboardSecretFile(rt.DataDir, secret)
+	if startElectron(rt, url, secretFile) {
+		return true
+	}
+	_ = os.Remove(secretFile) // no app took it
+	return false
+}
+
+func startElectron(rt desktopRuntime, url, secretFile string) bool {
 	electronArgs := []string{
 		"--imprint-url=" + url,
 		"--project-dir=" + rt.ProjectDir,
 		"--data-dir=" + rt.DataDir,
 		"--python=" + rt.Python,
-		"--imprint-dashboard-secret-file=" + writeDashboardSecretFile(rt.DataDir, secret),
+		"--imprint-dashboard-secret-file=" + secretFile,
 	}
 
 	// 1. Explicit override
@@ -713,7 +723,7 @@ func launchElectron(rt desktopRuntime, url, secret string) bool {
 
 	// 3. Dev mode: npx electron ui-electron/
 	electronDir := filepath.Join(rt.ProjectDir, "ui-electron")
-	if platform.FileExists(filepath.Join(electronDir, "main.js")) {
+	if platform.FileExists(filepath.Join(electronDir, "main.js")) && !networkOffline(rt.DataDir) {
 		npx := "npx"
 		if runtime.GOOS == "windows" {
 			npx = "npx.cmd"

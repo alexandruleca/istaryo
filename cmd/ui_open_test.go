@@ -2,8 +2,11 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +80,52 @@ func TestUIOpenLaunchesShellBeforeRuntimeStartup(t *testing.T) {
 	}
 	if _, ok := readUIState(dataDir); ok {
 		t.Fatal("opening the shell must not start an independent daemon")
+	}
+}
+
+// npx downloads Electron, so an offline installation opens the browser instead.
+func TestOfflineTheDashboardOpensWithoutNpx(t *testing.T) {
+	t.Setenv("IMPRINT_ELECTRON", "")
+	for _, offline := range []bool{true, false} {
+		t.Run(fmt.Sprintf("offline=%v", offline), func(t *testing.T) {
+			t.Setenv(offlineEnv, strconv.FormatBool(offline))
+			bin, project, dataDir := t.TempDir(), t.TempDir(), t.TempDir()
+			ran := filepath.Join(t.TempDir(), "ran")
+			name, script := "npx", "#!/bin/sh\n: > \"$NPX_RAN\"\n"
+			if runtime.GOOS == "windows" {
+				name, script = "npx.cmd", "@type nul > \"%NPX_RAN%\"\r\n"
+			}
+			if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(project, "ui-electron"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(project, "ui-electron", "main.js"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("NPX_RAN", ran)
+			rt := desktopRuntime{ProjectDir: project, DataDir: dataDir, Python: "python"}
+			if opened := launchElectron(rt, "http://127.0.0.1:18420", "secret"); opened == offline {
+				t.Fatalf("the desktop app opened: %v", opened)
+			}
+			if offline {
+				time.Sleep(300 * time.Millisecond)
+				if platform.FileExists(ran) {
+					t.Fatal("npx ran")
+				}
+				if left, _ := os.ReadDir(dataDir); len(left) != 0 {
+					t.Fatalf("the unused secret stayed: %v", left)
+				}
+				return
+			}
+			for deadline := time.Now().Add(testtime.Slack(10 * time.Second)); !platform.FileExists(ran); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("npx did not run")
+				}
+			}
+		})
 	}
 }
 

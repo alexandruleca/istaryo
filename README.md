@@ -231,6 +231,7 @@ istaryo status             # is everything wired? show enabled/disabled, server 
 istaryo enable [target]    # re-wire MCP + hooks + start server
                            #   target: claude-code | claude-desktop | chatgpt-desktop | cursor | codex | copilot | cline | opencode | grok | openclaw | all
 istaryo disable            # disconnect managed clients, strip hooks/rules, stop services (data preserved)
+istaryo download           # fetch the search model and the database once, also while network.offline is on
 istaryo clients [--json]   # clients Istaryo connects to, and whether each is connected
 istaryo connect [client]   # register the installed runtime with clients (MCP + hooks + rules); installs and starts nothing
 istaryo disconnect [client]  # unregister clients, incl. their recorded WSL profiles; stops nothing

@@ -90,6 +90,9 @@ func Update(args []string, currentVersion string) {
 	}
 
 	inst, instErr := resolveInstallation()
+	if err := offlineRefusal(platform.DataDir(platform.FindProjectDir())); err != nil {
+		output.Fail(err.Error())
+	}
 
 	var target *release.Release
 	var channel release.Channel

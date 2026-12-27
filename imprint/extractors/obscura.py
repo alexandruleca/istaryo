@@ -37,7 +37,9 @@ def _get_config(key: str, default):
 
 
 def _obscura_bin() -> str:
-    from .. import optional_tools
+    from .. import offline, optional_tools
+    if offline.active():  # a browser with connections of its own (ADR 0637)
+        raise ExtractorUnavailable("Istaryo is offline (network.offline), so obscura was not started")
     binary = optional_tools.obscura_path()
     if not binary and optional_tools.ensure_once("obscura"):
         binary = optional_tools.obscura_path()

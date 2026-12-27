@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from huggingface_hub import hf_hub_download
 
-from . import config, mlx_runtime
+from . import config, mlx_runtime, offline
 
 _model = None
 _on_gpu = False
@@ -71,7 +71,7 @@ def _model_file(download: bool) -> Path:
         raise ValueError(f"Set model.file to the GGUF file in {config.MODEL_NAME}")
     model_key = hashlib.sha256(f"{config.MODEL_NAME}@{config.MODEL_REVISION}".encode()).hexdigest()[:16]
     model_dir = config.get_data_dir() / "models" / "embeddings" / model_key
-    if download:
+    if download and not offline.active():
         return Path(hf_hub_download(config.MODEL_NAME, config.MODEL_FILE, revision=config.MODEL_REVISION,
                                     local_dir=model_dir, token=config.hub_token()))
     # Where hf_hub_download puts the file. It moves a fresh download here
@@ -80,6 +80,9 @@ def _model_file(download: bool) -> Path:
     # model then fails its checksum and records nothing (ADR 0358).
     path = model_dir / config.MODEL_FILE
     if not path.is_file():
+        if offline.active():
+            raise ModelNotDownloaded(f"The embedding model {config.MODEL_FILE} is not downloaded on this device, and Istaryo is "
+                                     "offline (network.offline). The person can download it once with `istaryo download`.")
         raise ModelNotDownloaded(
             f"The embedding model {config.MODEL_FILE} is not downloaded on this device, and search does not "
             "download it; storing a memory, `istaryo ingest` or `istaryo learn` does.")

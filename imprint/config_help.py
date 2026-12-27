@@ -645,6 +645,10 @@ HELP: dict[str, dict[str, str]] = {
         "example": "false: to review every move yourself before anything changes project.",
     },
     # ── Workspaces and updates ───────────────────────────────────────────
+    "network.offline": {
+        "help": "Keep Istaryo itself off the internet and your network: it looks up no name and connects only to this computer. Memory, search, learning, documents from your folders, the dashboard and the Board work as before. Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and downloads stop, and pages in the dashboard load nothing from the web. Download the search model and the database once with `istaryo download`. Programs Istaryo starts, such as the agents' clients, git or Qdrant, keep their own connections. Restart the dashboard and open agent sessions after changing it.",
+        "example": "true: so nothing Istaryo stores can leave this computer through Istaryo.",
+    },
     "workspace.unassigned": {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",
