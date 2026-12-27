@@ -156,8 +156,8 @@ test('Devices names the push service and offers updates only through the Android
   page.on('dialog', async dialog => {
     // The PIN's card on the same page asks the host too (ADR 0622).
     if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
-    // So do the cards of the floating button, the lights, "Hey Echo", Echo's voice and the model, which are not under test here.
-    if (['floating-button', 'lights', 'hey-echo', 'voices', 'model'].includes(dialog.message())) return dialog.dismiss();
+    // So do the cards of the floating button, the lights, "Hey Echo", Echo over other apps, Echo's voice and the model, which are not under test here.
+    if (['floating-button', 'lights', 'hey-echo', 'echo-place', 'voices', 'model'].includes(dialog.message())) return dialog.dismiss();
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
