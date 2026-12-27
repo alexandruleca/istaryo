@@ -485,6 +485,40 @@ A dismissed entry comes back only when its reason starts again, such as being as
 The failed sessions, review rounds and deploy conflicts that hand a Task to you count again from zero after you hand it back, this way or by unassigning yourself ([ADR 0266](adr/0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md)).
 See [Board](agents/board.md) and [Needs you](agents/needs-you.md).
 
+### Review evidence
+
+A Task's drawer and each **Waiting to land** entry show what its review and its checks rest on, and one next step with who takes it ([ADR 0660](adr/0660-a-task-shows-what-its-review-and-checks-rest-on.md)).
+[`review_evidence.py`](../imprint/review_evidence.py) reads it from this device's records.
+It is only for reading: it approves nothing, and reading it asks GitHub nothing and writes nothing.
+
+| Line | What it says |
+| --- | --- |
+| Current head | The newest revision this device knows, as GitHub showed it or as the last checkpoint reported it |
+| Base | The branch it is to land on, and the commit its own branch was made at |
+| Review | The last verdict, who gave it and on which revision, then up to three earlier ones, and the review on GitHub |
+| PR checks | What GitHub showed for the pull request's head, labelled **observed from CI** |
+| Native coverage | The systems the checks' names mention, and whether the Task's own platform is covered |
+| Reported checks | The checks sessions said they ran, labelled **reported by reviewer** or **reported by worker** |
+| Independence | Whether another client, the same client or the same session reviewed the work. The provider reads **unknown**: a client's name does not say which model answered. |
+| Landed as | The commit that landed it, kept apart from the reviewed one, with the base's CI there |
+
+- **A verdict stays with its revision.** After a new commit, or when the Task is reopened, it reads **Stale** with the revision it was given on, and the next step is a new review. Checks of an earlier head never count for the new one.
+- **A result that is not there is not a passed one.** A check reads **missing** when it ran on the previous head and has not reported on this one, when GitHub expects it, or when it ran before the pull request's base changed. **Skipped**, **running**, **queued** and **unknown** (cancelled, stale or a word Istaryo does not know) are told apart from it.
+- **An old answer is not the current one.** When this device last saw an open pull request more than 15 minutes ago, the summary says **Current status unavailable**. That is also what a device shows whose Dispatcher is off after having been on.
+- **Only what a name says is known about a platform.** GitHub's list names no runner, so `test (windows-latest)` counts for Windows and `lint` for none. A check is called emulated only when its name says so, and an emulated one does not cover the Task's platform.
+
+[`seen_checks.py`](../imprint/dispatch/seen_checks.py) keeps what GitHub answered the Dispatcher about each head on each base for 90 days, in this device's `data/dispatch.sqlite3`.
+It is not synced, so a device whose Dispatcher never ran shows the Board's side alone.
+
+A session reports a check on a line of its own in a comment or a checkpoint:
+
+```text
+CHECK: npm test — passed (Windows 11 x64) https://ci.example.com/runs/7
+```
+
+The result is `passed`, `failed` or `skipped`; the platform and the link are optional.
+The line belongs to the revision its checkpoint names, or for a comment to the one last checkpointed before it.
+
 ## Questions
 
 An agent that needs your choice blocks its Task with a **Question** instead of free text: the question, two to four options, the one it recommends, and a category ([ADR 0256](adr/0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)).

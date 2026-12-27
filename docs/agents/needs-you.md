@@ -15,6 +15,7 @@ A Done Task whose work has landed stays landed while its work and its project's 
 Needs you asks git one question about a Blocker's commit, whether it is in the base its Blocker rows check, for its landing answer and those rows alike; whether it conflicts or was pushed, and whether it reached a base the rows do not check, comes from the background, so a Blocker new to Done can show its last answer or **unknown here** on the Done Task for a few seconds.
 **Waiting to land** lists only Tasks with a known answer that says their work is still waiting to land.
 An **unknown here** answer also leaves the Work pause count unchanged.
+Each entry there says the next step and who takes it, and **Revisions and checks** opens the [review evidence](../tasks.md#review-evidence) behind it.
 A Blocker row takes a landing answer only when both compared with the same ref: a base that tracks a differently named upstream is asked of git ([ADR 0303](../adr/0303-a-read-asks-git-one-question-about-a-done-tasks-work-and-the-blocker-check-shares-only-answers-about-its-own-ref.md)).
 A Done Task with no commit of its own has nothing to land.
 A device shows **unknown here** rather than a reason when its copy of the repository lacks the Task's commits or it last fetched the base over a day ago; it fetches a project's base in the background when its copy is over an hour old, and shows another device's answer only when it is landed or came from a copy fetched within a day ([ADR 0306](../adr/0306-landing-judges-a-tasks-own-changes-and-only-a-fresh-copy-says-what-waits.md)).
