@@ -12,15 +12,15 @@ Settings no code reads say so.
 HELP: dict[str, dict[str, str]] = {
     # ── Embeddings ───────────────────────────────────────────────────────
     "model.name": {
-        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
+        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. \"ggml-org/embeddinggemma-2-GGUF\" is EmbeddingGemma 2: about half the size, stronger on code and weaker on other text, and it needs no other setting. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
         "example": "\"Qwen/Qwen3-Embedding-0.6B-GGUF\", the default: reset to it after trying another model, then switch to a fresh workspace and reindex.",
     },
     "model.revision": {
-        "help": "The Git revision (commit or branch) of the model repository to download. \"auto\" uses the pinned, checksum-verified commit for the default model, and \"main\" for any other repository. The revision is part of the embedding profile, so changing it means a new workspace and a reindex. Set it only to pin a custom model to an exact commit.",
+        "help": "The Git revision (commit or branch) of the model repository to download. \"auto\" uses the pinned, checksum-verified commit for the default model and EmbeddingGemma 2, and \"main\" for any other repository. The revision is part of the embedding profile, so changing it means a new workspace and a reindex. Set it only to pin a custom model to an exact commit.",
         "example": "\"370f27d7550e0def9b39c1f16d3fbaa13aa67728\": pins a custom model repository to a known commit, so a new upload to main cannot change your vectors.",
     },
     "model.file": {
-        "help": "Which GGUF file inside the model repository to load. \"auto\" picks the Q8_0 file of the default model; a custom repository has no automatic choice, so name a file there. The file is part of the embedding profile, so changing it, even to another quantization of the same model, means a new workspace and a reindex.",
+        "help": "Which GGUF file inside the model repository to load. \"auto\" picks the Q8_0 file of the default model and of EmbeddingGemma 2; a custom repository has no automatic choice, so name a file there. The file is part of the embedding profile, so changing it, even to another quantization of the same model, means a new workspace and a reindex.",
         "example": "\"Qwen3-Embedding-0.6B-Q8_0.gguf\": the file to name when model.name points at a repository with several quantizations.",
     },
     "model.device": {
@@ -28,7 +28,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"cpu\": on a laptop without a supported GPU, or to keep the GPU free for games or other work.",
     },
     "model.dim": {
-        "help": "The length of each embedding vector. Qwen3 models can be cut to any size from 32 up to their full width (1024 by default): smaller vectors take less disk and memory but rank slightly worse. Other models must use exactly their own width. The dimension is fixed when a collection is created, so changing it means a new workspace and a reindex.",
+        "help": "The length of each embedding vector. Qwen3 models can be cut to any size from 32 up to their full width (1024 by default): smaller vectors take less disk and memory but rank slightly worse. EmbeddingGemma 2 gives 768 and can be cut to 128 at least. Other models must use exactly their own width. The dimension is fixed when a collection is created, so changing it means a new workspace and a reindex.",
         "example": "512: on a machine with very little disk or RAM, set before you build a new workspace.",
     },
     "model.seq_length": {
@@ -56,11 +56,11 @@ HELP: dict[str, dict[str, str]] = {
         "example": "256: keep the default on a 16 GB Mac that runs several agent chats alongside background upkeep.",
     },
     "model.pooling": {
-        "help": "How the model's per-token outputs are combined into one vector. \"auto\" uses the last token for Qwen3, the CLS (first, summary) token for BGE-M3, and the model file's own setting for other models; \"cls\", \"mean\" and \"last\" force a method. The wrong choice gives poor search results. It is part of the embedding profile, so changing it means a new workspace and a reindex. Leave it on auto unless a custom model's documentation says otherwise.",
+        "help": "How the model's per-token outputs are combined into one vector. \"auto\" uses the last token for Qwen3, the CLS (first, summary) token for BGE-M3, the mean for EmbeddingGemma 2, and the model file's own setting for other models; \"cls\", \"mean\" and \"last\" force a method. The wrong choice gives poor search results. It is part of the embedding profile, so changing it means a new workspace and a reindex. Leave it on auto unless a custom model's documentation says otherwise.",
         "example": "\"mean\": for a custom embedding model whose model card says to use mean pooling and whose GGUF lacks that metadata.",
     },
     "model.query_instruction": {
-        "help": "The task description placed before search queries (as \"Instruct: ... Query: ...\") so the model knows what kind of match to look for; documents never get it. \"auto\" uses Istaryo Imprint's built-in instruction for Qwen3 models (find relevant code, documentation and engineering decisions) and none for other models. It is part of the embedding profile, so changing it means a new workspace and a reindex.",
+        "help": "The task description placed before search queries (as \"Instruct: ... Query: ...\") so the model knows what kind of match to look for; documents never get it. \"auto\" uses Istaryo Imprint's built-in instruction for Qwen3 models (find relevant code, documentation and engineering decisions), \"search result\" for EmbeddingGemma 2 (as \"task: ... | query: ...\") and none for other models. It is part of the embedding profile, so changing it means a new workspace and a reindex.",
         "example": "\"Retrieve meeting notes and decisions relevant to the query\": for a workspace of mostly notes and transcripts rather than code, set before you build that workspace.",
     },
     # ── Hugging Face ─────────────────────────────────────────────────────

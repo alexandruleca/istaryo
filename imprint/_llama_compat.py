@@ -41,3 +41,17 @@ def apply() -> None:
 
     model_cls.close = _safe_close
     _PATCHED = True
+
+
+def read_whole_vectors(model) -> None:
+    """Make ``model.embed`` read vectors at the width the model gives them.
+
+    The binding reads as many numbers as the model's hidden size. EmbeddingGemma 2
+    has a hidden size of 512 and projects to 768, so the last third was dropped
+    without an error (llama-cpp-python 0.3.38).
+    """
+    from llama_cpp import llama_model_n_embd_out
+
+    width = llama_model_n_embd_out(model.model)
+    if width != model.n_embd():
+        model.n_embd = lambda: width

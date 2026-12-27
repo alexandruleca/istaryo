@@ -137,9 +137,9 @@ The connections themselves are in `connections.json` in the data directory, with
 | Key | Default | Description |
 |-----|---------|-------------|
 | **Embedding model** | | |
-| `model.name` | `Qwen/Qwen3-Embedding-0.6B-GGUF` | HuggingFace embedding model repo (GGUF) |
-| `model.revision` | `auto` | Pinned default export revision; custom repos use main unless pinned |
-| `model.file` | `auto` | GGUF file in the model repo (auto = the default model's file; a custom repo must name its file) |
+| `model.name` | `Qwen/Qwen3-Embedding-0.6B-GGUF` | HuggingFace embedding model repo (GGUF). `ggml-org/embeddinggemma-2-GGUF` needs no other setting ([embeddings.md](embeddings.md#embeddinggemma-2)) |
+| `model.revision` | `auto` | Pinned revision for the default model and EmbeddingGemma 2; custom repos use main unless pinned |
+| `model.file` | `auto` | GGUF file in the model repo (auto = the pinned file of the default model or EmbeddingGemma 2; a custom repo must name its file) |
 | `model.device` | `auto` | Compute device: auto / cpu / gpu. `auto` embeds on a GPU when llama.cpp finds one, else on the CPU; `cpu` forces the CPU; `gpu` asks for the GPU and warns, then uses the CPU, when there is none. Any GPU llama.cpp's build supports: Vulkan on Windows and Linux x64. Apple Silicon uses the integrated GPU through MLX. Changing it installs nothing; running processes use it once they restart. Settings marks `gpu` unavailable where llama.cpp finds no GPU ([ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)) |
 | `model.dim` | `1024` | Embedding vector dimension (1 to 65536) |
 | `model.seq_length` | `2048` | Token cap per embed call |
@@ -148,8 +148,8 @@ The connections themselves are in `connections.json` in the data directory, with
 | `model.batch_size` | `0` | Embedding batch size (0 = auto: 8 on a GPU, 1 on the CPU) |
 | `model.idle_seconds` | `120` | Seconds without embedding after which a process frees the embedding model, 0 to 86400 (0 = never); the next search or store loads it again in one to three seconds ([ADR 0466](adr/0466-a-process-frees-the-embedding-model-when-it-stops-embedding.md)) |
 | `model.mlx_cache_mb` | `256` | MLX reusable buffer cache per process in MiB (1024 squared bytes), 0 to 65536; 0 disables caching. Apple Silicon only. Environment: `IMPRINT_MLX_CACHE_MB`. Applies when an embedding or local text model loads; restart processes whose models are already loaded. See [MLX memory](embeddings.md#mlx-memory). |
-| `model.pooling` | `auto` | Pooling strategy: auto / cls / mean / last. `auto` follows the model family (Qwen3 last token, BGE-M3 CLS), else the GGUF's own metadata |
-| `model.query_instruction` | `auto` | Model-specific query task; Qwen wraps Instruct/Query |
+| `model.pooling` | `auto` | Pooling strategy: auto / cls / mean / last. `auto` follows the model family (Qwen3 last token, BGE-M3 CLS, EmbeddingGemma 2 mean), else the GGUF's own metadata |
+| `model.query_instruction` | `auto` | Model-specific query task; Qwen wraps Instruct/Query, EmbeddingGemma 2 uses it as `task: … \| query: …` |
 | **Hugging Face Hub** | | |
 | `huggingface.token` | — | Access token for model downloads. Secret: displayed masked. Its env var is the standard `HF_TOKEN`, not an `IMPRINT_*` name |
 | **Qdrant** | | |

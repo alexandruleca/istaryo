@@ -1,4 +1,4 @@
-"""Embeddings through llama.cpp, with explicit Qwen query and pooling semantics (ADR 0086).
+"""Embeddings through llama.cpp, with each model family's own query, document and pooling semantics (ADRs 0086, 0636).
 
 The model is a GGUF that llama.cpp runs whole on one GPU, or on the CPU
 (``llama_runtime``). Each input is capped at ``model.seq_length`` tokens
@@ -41,7 +41,7 @@ def _pooling() -> int:
     import llama_cpp
     mode = config.POOLING
     if mode == "auto":
-        mode = {"qwen3": "last", "bge-m3": "cls"}.get(config.MODEL_FAMILY, "auto")
+        mode = {"qwen3": "last", "bge-m3": "cls", "embeddinggemma2": "mean"}.get(config.MODEL_FAMILY, "auto")
     return {"auto": llama_cpp.LLAMA_POOLING_TYPE_UNSPECIFIED, "cls": llama_cpp.LLAMA_POOLING_TYPE_CLS,
             "mean": llama_cpp.LLAMA_POOLING_TYPE_MEAN, "last": llama_cpp.LLAMA_POOLING_TYPE_LAST}[mode]
 
@@ -138,9 +138,10 @@ def _load_model(download: bool) -> None:
         return
     path = _model_file(download)
     from . import model_profiles as profiles
-    if (config.MODEL_NAME, config.MODEL_REVISION, config.MODEL_FILE) == (profiles.EMBEDDING_REPO, profiles.EMBEDDING_REVISION, profiles.EMBEDDING_FILE):
+    pinned = profiles.pinned_embedding(config.MODEL_NAME)
+    if pinned and (config.MODEL_REVISION, config.MODEL_FILE) == pinned[:2]:
         from .downloads import verify_once
-        verify_once(path, profiles.EMBEDDING_SHA256)
+        verify_once(path, pinned[2])
     from . import llama_runtime
     length = config.MAX_SEQ_LENGTH
     # On the CPU a smaller micro-batch gives Qwen3 the same vectors with
@@ -213,7 +214,8 @@ def _embed_raw(texts: list[str], *, download: bool = True) -> np.ndarray:
         _last_used = time.monotonic()
     if raw.ndim != 2 or len(raw) != len(texts):
         raise ValueError(f"Invalid embedding output {raw.shape} for {len(texts)} inputs")
-    if config.MODEL_FAMILY == "qwen3" and 32 <= config.EMBEDDING_DIM <= raw.shape[-1]:
+    from .model_profiles import MATRYOSHKA
+    if MATRYOSHKA.get(config.MODEL_FAMILY, raw.shape[-1]) <= config.EMBEDDING_DIM <= raw.shape[-1]:
         raw = raw[:, :config.EMBEDDING_DIM]
     if raw.shape[-1] != config.EMBEDDING_DIM or not np.isfinite(raw).all():
         raise ValueError(f"Invalid embedding output {raw.shape}; expected ({len(texts)}, {config.EMBEDDING_DIM}) finite values")
@@ -226,7 +228,7 @@ def _embed_raw(texts: list[str], *, download: bool = True) -> np.ndarray:
 def embed_document(text: str) -> list[float]:
     """Embed a document into a dense vector."""
     from .long_events import embedding_text
-    return _embed_raw([embedding_text(text)[:_PRETRIM_CHARS]])[0].tolist()
+    return _embed_raw([config.DOCUMENT_PREFIX + embedding_text(text)[:_PRETRIM_CHARS]])[0].tolist()
 
 
 # Query vectors this process embedded last, by embedding identity and text:
@@ -239,9 +241,8 @@ _query_cache: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()
 def embed_query(text: str) -> list[float]:
     """Embed a search query into a dense vector. Search reads only, so a
     model not downloaded yet raises ModelNotDownloaded (ADR 0357)."""
-    query = text[:_PRETRIM_CHARS]
-    if config.QUERY_INSTRUCTION:
-        query = f"Instruct: {config.QUERY_INSTRUCTION}\nQuery: {query}"
+    from .model_profiles import query_text
+    query = query_text(config.MODEL_FAMILY, config.QUERY_INSTRUCTION, text[:_PRETRIM_CHARS])
     key = (config.embedding_identity(), query)
     with _lock:
         held = _query_cache.get(key)
@@ -271,7 +272,7 @@ def embed_documents_batch(texts: list[str], batch_size: int | None = None) -> li
         raise ValueError("Embedding batch size must be positive")
     # A long conversation tool event is embedded from its reduced view (ADR 0162).
     from .long_events import embedding_text
-    pretrimmed = [embedding_text(t)[:_PRETRIM_CHARS] for t in texts]
+    pretrimmed = [config.DOCUMENT_PREFIX + embedding_text(t)[:_PRETRIM_CHARS] for t in texts]
     order = sorted(range(len(pretrimmed)), key=lambda i: len(pretrimmed[i]))
     vectors: list[list[float] | None] = [None] * len(pretrimmed)
     for start in range(0, len(order), size):
