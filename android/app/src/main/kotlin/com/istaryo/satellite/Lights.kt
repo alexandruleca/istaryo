@@ -1,0 +1,268 @@
+package com.istaryo.satellite
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
+internal data class Light(val id: String, val name: String, val room: String?, val dims: Boolean)
+
+/** The lights of the Google home the person connected (ADR 0633). The one implementation, in src/home, is
+ * the only code that touches Google's library; a build without that library has none (src/nohome).
+ * Every callback comes once, on the main thread. */
+internal interface HomeLights {
+    /** Google's own consent screen, over [activity], for the homes Ranyar may use. Call it while the activity
+     * is created. False when the person said no; the error says what went wrong. */
+    fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit)
+
+    /** The lights Ranyar may use, and nothing else the home has. */
+    fun list(then: (Result<List<Light>>) -> Unit)
+
+    /** Turn each light off at 0, on at null, or to a percentage. Answers with those that did not follow. */
+    fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit)
+}
+
+/** Whether the person uses the lights, what is known of them, and Echo's way to them. Main thread only. */
+internal class Lights(private val home: HomeLights?, private val kept: Kept) {
+    /** Whether the person connected a home; off until they do. */
+    interface Kept { var on: Boolean }
+
+    private var known: List<Light> = emptyList()
+    private var problem = ""
+    private var reading = false
+    val on get() = home != null && kept.on
+
+    /** The page's Lights card. "connect" is [LightsActivity]'s, since Google asks over an activity. */
+    fun card(action: String?): String {
+        when (action) {
+            "off" -> {
+                kept.on = false
+                known = emptyList()
+                problem = ""
+            }
+            "read" -> if (on) read()
+        }
+        return JSONObject().put("available", home != null).put("on", on).put("reading", reading).put("problem", problem)
+            .put("lights", JSONArray(known.map { JSONObject().put("name", it.name).put("room", it.room ?: "") })).toString()
+    }
+
+    /** Google asks the person over [activity] which home Ranyar may use; [then] once it has closed. */
+    fun ask(activity: ComponentActivity, then: () -> Unit) {
+        val home = home ?: return then()
+        problem = ""
+        home.ask(activity) { answer ->
+            answer.onSuccess { if (it) kept.on = true }.onFailure { problem = SILENT }
+            if (on) read()
+            then()
+        }
+    }
+
+    private fun read() {
+        if (reading) return
+        reading = true
+        home?.list { answer ->
+            reading = false
+            // Turned off meanwhile: what was read is not kept.
+            if (!kept.on) return@list
+            answer.onSuccess {
+                known = it.sortedWith(compareBy({ light -> light.room ?: "\uFFFF" }, Light::name))
+                problem = ""
+            }.onFailure { problem = SILENT }
+        }
+    }
+
+    /** Do what [text] says to a light, and tell [then] what to say. Null when it is not about a light,
+     * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. */
+    fun hear(text: String, then: (String?) -> Unit) {
+        val home = home?.takeIf { on } ?: return then(null)
+        val order = LightOrder.of(text) ?: return then(null)
+        home.list { answer ->
+            val lights = answer.getOrElse { return@list then(if (order.aboutLights) SILENT else null) }
+            when (val plan = order.plan(lights)) {
+                null -> then(null)
+                is LightPlan.Say -> then(plan.text)
+                is LightPlan.Change -> home.set(plan.lights, plan.percent) { then(plan.said(it)) }
+            }
+        }
+    }
+
+    companion object {
+        private const val SILENT = "Google Home did not answer. Check the network, then try again."
+
+        fun of(context: Context): Lights {
+            val prefs = context.applicationContext.getSharedPreferences("lights", Context.MODE_PRIVATE)
+            return Lights(homeLights(context.applicationContext), object : Kept {
+                override var on
+                    get() = prefs.getBoolean("on", false)
+                    set(value) = prefs.edit().putBoolean("on", value).apply()
+            })
+        }
+    }
+}
+
+internal sealed interface LightPlan {
+    /** Nothing changes; Echo says why. */
+    data class Say(val text: String) : LightPlan
+
+    /** [percent] is null for on, 0 for off. [plain] are lights in the same room that cannot be dimmed. */
+    data class Change(val lights: List<Light>, val percent: Int?, val called: String, val plain: List<Light> = emptyList()) : LightPlan {
+        fun said(failed: List<Light>): String {
+            val done = lights - failed.toSet()
+            val state = when (percent) { null -> "on"; 0 -> "off"; else -> "at $percent percent" }
+            return listOfNotNull(
+                if (done.isEmpty()) null
+                else if (failed.isEmpty()) "$called ${if (done.size == 1) "is" else "are"} $state."
+                else "${names(done)} ${if (done.size == 1) "is" else "are"} $state.",
+                if (failed.isEmpty()) null else "${names(failed)} did not answer.",
+                if (plain.isEmpty()) null else "${names(plain)} cannot be dimmed.",
+            ).joinToString(" ")
+        }
+    }
+
+    companion object {
+        fun names(lights: List<Light>, last: String = "and"): String {
+            val names = lights.map { it.name }
+            return if (names.size < 2) names.joinToString("") else names.dropLast(1).joinToString(", ") + " $last " + names.last()
+        }
+    }
+}
+
+/** One spoken command about lights: what to do, and the words that name them. It is taken only in the form of a
+ * command, so a question about lights goes to Chat. English, as the rest of Ranyar. */
+internal class LightOrder private constructor(private val percent: Int?, private val target: List<String>, private val every: Boolean) {
+    private val plural = target.any { it in LIGHTS }
+    /** The words say light, lamp or bulb where a command names one. */
+    val aboutLights = target.withIndex().any { (i, word) -> (word in LIGHT || word in LIGHTS) && (i == target.lastIndex || target[i + 1] in JOINS || target[i + 1] in SWITCH) }
+
+    /** What to do with these [lights]; null when the words name none and do not speak of lights. */
+    fun plan(lights: List<Light>): LightPlan? {
+        val words = key(target)
+        val core = words.filter { it !in GENERIC }.toSet()
+        // The name as it stands, then without the word light, then a room, then the words of one light in any order.
+        val named = lights.filter { key(it.name) == words }.ifEmpty { lights.filter { core.isNotEmpty() && bare(it.name) == core } }
+        val room = lights.filter { core.isNotEmpty() && it.room != null && (key(it.room) == words || bare(it.room) == core) }
+        // "the lamp in the bedroom" is that lamp, not the bedroom.
+        val lamps = if (words.none { it in LAMP }) emptyList() else lights.filter { (key(it.name) + key(it.room.orEmpty())).containsAll(words) }
+        val part = listOf(words, core).firstNotNullOfOrNull { asked ->
+            lights.filter { light -> asked.isNotEmpty() && (key(light.name) + key(light.room.orEmpty())).containsAll(asked) }.ifEmpty { null }
+        }.orEmpty()
+        if (!aboutLights && named.isEmpty() && room.isEmpty()) return null
+        if (percent != null && percent !in 0..100) return LightPlan.Say("Choose a brightness from 0 to 100 percent.")
+        if (lights.isEmpty()) return LightPlan.Say("Google Home shared no lights with Ranyar.")
+        return when {
+            core.isEmpty() && words.none { it in LAMP } -> when {
+                every -> change(lights, "All the lights")
+                lights.size == 1 -> change(lights, "")
+                else -> LightPlan.Say("Which lights? Say a room or a light, or say all the lights.")
+            }
+            lamps.size == 1 || (plural && lamps.isNotEmpty()) -> change(lamps, LightPlan.names(lamps))
+            room.isNotEmpty() && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
+                if (key(it).any(GENERIC::contains)) it else "$it lights"
+            })
+            named.size == 1 -> change(named, "")
+            named.isEmpty() && part.size == 1 -> change(part, "")
+            (named + part).isNotEmpty() -> LightPlan.Say("I found ${LightPlan.names(described(named.ifEmpty { part }))}. Say which one.")
+            "and" in target -> LightPlan.Say("Ask for one light or room at a time.")
+            else -> LightPlan.Say("I found no light or room called ${(core.ifEmpty { words }).joinToString(" ")}.")
+        }
+    }
+
+    /** [group] is what to call them when they are several. */
+    private fun change(lights: List<Light>, group: String): LightPlan {
+        val called = lights.singleOrNull()?.name ?: group
+        if (percent == null || percent == 0) return LightPlan.Change(lights, percent, called)
+        val (dims, plain) = lights.partition { it.dims }
+        if (dims.isEmpty()) return LightPlan.Say("$called can only be turned on or off.")
+        return LightPlan.Change(dims, percent, if (plain.isEmpty()) called else LightPlan.names(dims), plain)
+    }
+
+    /** Two lights of one name are told apart by their rooms. */
+    private fun described(lights: List<Light>) = lights.map { light ->
+        if (light.room != null && lights.count { it.name == light.name } > 1) light.copy(name = "${light.name} in ${light.room}") else light
+    }
+
+    companion object {
+        private val LIGHT = setOf("light", "lighting", "lamp", "bulb")
+        private val LIGHTS = setOf("lights", "lamps", "bulbs")
+        private val LAMP = setOf("lamp", "bulb")
+        private val GENERIC = LIGHT
+        private val JOINS = setOf("in", "on", "at", "of", "by", "near", "over", "under")
+        private val SWITCH = setOf("switch", "switches")
+        private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
+        private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
+        private val ASK = setOf("can", "could", "will", "would")
+        private val NUMBERS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " +
+            "sixteen seventeen eighteen nineteen").split(" ").withIndex().associate { it.value to it.index } +
+            listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety").withIndex().associate { it.value to it.index * 10 + 20 }
+
+        private fun words(text: String) = text.lowercase().replace(Regex("['’]"), "").replace("%", " percent ").replace("per cent", "percent")
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+        /** The words that tell one name from another. */
+        private fun key(words: List<String>) = words.filter { it !in SMALL }.map { if (it in LIGHTS) it.dropLast(1) else it }.toSet()
+        private fun key(name: String) = key(words(name))
+        private fun bare(name: String) = key(name).filter { it !in GENERIC }.toSet()
+
+        fun of(text: String): LightOrder? {
+            var words = words(text)
+            while (words.firstOrNull() in HELLO) words = words.drop(1)
+            if (words.size > 2 && words[0] in ASK && words[1] == "you") words = words.drop(2)
+            while (words.firstOrNull() in HELLO) words = words.drop(1)
+            while (words.lastOrNull() in HELLO || words.takeLast(2) == listOf("for", "me") || words.takeLast(2) == listOf("thank", "you"))
+                words = words.dropLast(if (words.last() in HELLO) 1 else 2)
+            val verb = words.firstOrNull() ?: return null
+            val level = level(words)
+            val turns = verb in setOf("turn", "switch", "put")
+            return when {
+                // "turn on the lamp to 40 percent", "set the lamp to 40", "dim the lamp to half"
+                level != null && (turns || verb in setOf("set", "dim", "brighten", "change", "make", "lower", "raise", "bring")) ->
+                    order(level.second, level.first.drop(1).let { if (it.firstOrNull() in setOf("on", "up", "down")) it.drop(1) else it }
+                        .let { if (it.lastOrNull() in setOf("on", "up", "down")) it.dropLast(1) else it })
+                level != null -> null
+                turns && words.getOrNull(1) in setOf("on", "off") -> order(if (words[1] == "off") 0 else null, words.drop(2))
+                turns && words.last() in setOf("on", "off", "out") -> order(if (words.last() == "on") null else 0, words.drop(1).dropLast(1))
+                verb == "dim" -> order(DIMMED, words.drop(1))
+                verb == "brighten" -> order(100, words.drop(1))
+                // "kitchen lights off": only right after the word light.
+                words.size > 1 && words.last() in setOf("on", "off", "out") && words[words.size - 2].let { it in LIGHT || it in LIGHTS } ->
+                    order(if (words.last() == "on") null else 0, words.dropLast(1))
+                else -> null
+            }
+        }
+
+        private fun order(percent: Int?, target: List<String>): LightOrder? {
+            val named = target.dropWhile { it in setOf("of") }
+            return if (named.isEmpty()) null else LightOrder(percent, named, named.any { it in setOf("all", "every") })
+        }
+
+        /** The words before a brightness at the end, and the brightness. */
+        private fun level(words: List<String>): Pair<List<String>, Int>? {
+            val percent = words.lastOrNull() == "percent"
+            val rest = if (percent) words.dropLast(1) else words
+            val at = rest.indexOfLast { it == "to" || it == "at" }
+            // Without "percent", only what follows "to" or "at" is a brightness: "lamp 2" is a name.
+            val number = if (at >= 0) rest.drop(at + 1) else if (percent) rest.takeLastWhile { value(listOf(it)) != null } else return null
+            val value = value(number) ?: return null
+            return rest.dropLast(number.size + if (at >= 0) 1 else 0) to value
+        }
+
+        private fun value(words: List<String>): Int? = when {
+            words.size == 1 -> when (val word = words[0]) {
+                "half" -> 50
+                "full", "max", "maximum" -> 100
+                else -> word.toIntOrNull() ?: NUMBERS[word]
+            }
+            words.size == 2 && words[1] == "hundred" -> if (words[0] in setOf("a", "one")) 100 else null
+            words.size == 2 -> {
+                val ten = NUMBERS[words[0]]?.takeIf { it >= 20 }
+                val one = NUMBERS[words[1]]?.takeIf { it in 1..9 }
+                if (ten != null && one != null) ten + one else if (words[0] == "full" && words[1] == "brightness") 100 else null
+            }
+            else -> null
+        }
+
+        /** What "dim the lights" sets, which names no brightness. */
+        const val DIMMED = 30
+    }
+}

@@ -97,6 +97,21 @@ test("the floating button's Talk listens at once and only once; its Ask does not
   expect(prompts).toHaveLength(2);
 });
 
+test("what Echo did with the lights shows in the chat and is read aloud, and Chat is not asked", async ({ page }) => {
+  const prompts: [string, string][] = [];
+  page.on('dialog', async dialog => {
+    prompts.push([dialog.message(), dialog.defaultValue()]);
+    await dialog.accept(dialog.message() === 'listen' ? '{"text":"turn off the kitchen lights","said":"Kitchen lights are off."}' : '');
+  });
+  const asked = await phone(page, { home: { device: null, cloud: null } }, [], '&open=page:talk');
+  const reply = page.getByRole('article', { name: "Istaryo's reply" });
+  await expect(reply.getByText('Kitchen lights are off.')).toBeVisible();
+  await expect(reply.getByText('Done on this device, not kept in the chat')).toBeVisible();
+  await expect(page.getByText('turn off the kitchen lights')).toBeVisible();
+  await expect.poll(() => prompts).toEqual([['listen', ''], ['speak', 'Kitchen lights are off.']]);
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([]);
+});
+
 for (const width of [320, 360]) {
   test(`dictation fills Ask's box beside Talk and is sent only by Send, at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });

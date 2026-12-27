@@ -24,8 +24,8 @@ import type { SizeChoice } from "./size";
 export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
   version?: string; behind?: Opened | null };
 
-/** What the floating button over other apps opens (Orb.kt's QuickAction). */
-const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs"] as const;
+/** What the floating button over other apps opens, and where Google's consent returns to (Orb.kt's QuickAction). */
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "devices"] as const;
 export type QuickAction = (typeof QUICK_ACTIONS)[number];
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
@@ -112,7 +112,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -225,6 +225,58 @@ function FloatingButton() {
     <p className={hint}>
       It stays at the edge of the screen while you use other apps. Tap it to open Ranyar, talk to Echo, record a meeting or
       see your agents, and drag it to move it. Ranyar still asks for its PIN when it opens.
+    </p>
+  </PageCard>;
+}
+
+type LightsState = { available: boolean; on: boolean; reading: boolean; problem: string; lights: { name: string; room: string }[] };
+
+/** Only the Android host answers. "connect" opens Google's own consent screen over Ranyar, which comes back to this page. */
+function lights(action: "status" | "read" | "connect" | "off"): LightsState | null {
+  try {
+    const reply = window.prompt("lights", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The lights of the person's Google home, for Echo; off until they connect it (ADR 0633). */
+function Lights() {
+  // Rendered only once the read answered, so never while the page is exported.
+  const [state, setState] = useState(() => lights("read"));
+  const reading = state?.reading === true;
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => setState(lights("status")), 500);
+    return () => clearInterval(timer);
+  }, [reading]);
+  if (!state?.available) return null;
+  const rooms = [...new Set(state.lights.map(light => light.room))];
+  return <PageCard role="article">
+    <h2 className="font-semibold">Lights</h2>
+    {!state.on ? <>
+      <p>Connect your Google Home, and Echo turns its lights on and off and dims them when you ask. No laptop is needed for it.</p>
+      <div><Button className="min-h-11" onClick={() => setState(lights("connect"))}>Connect Google Home</Button></div>
+    </> : <>
+      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q> or <q>dim the desk lamp to 40 percent</q>.</p>
+      {rooms.map(room => <p key={room}>
+        <strong>{room || "No room"}</strong> · {state.lights.filter(light => light.room === room).map(light => light.name).join(", ")}
+      </p>)}
+      {!state.lights.length && !state.problem && <p role="status">
+        {reading ? "Reading your lights…" : "Google Home shared no lights with Ranyar."}
+      </p>}
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("connect"))}>Change what Ranyar may use</Button>
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("off"))}>Disconnect</Button>
+      </div>
+    </>}
+    {state.problem && <p role="alert">{state.problem}</p>}
+    <p className={hint}>
+      Ranyar asks Google for lights and light switches only, never for locks, doors or cameras. What you say is matched to a
+      light on this device; Google gets the change alone. {state.on
+        ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
+        : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
     </p>
   </PageCard>;
 }
@@ -342,6 +394,7 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
       <FloatingButton />
+      <Lights />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

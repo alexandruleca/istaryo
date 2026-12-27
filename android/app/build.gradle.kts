@@ -60,6 +60,9 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(dashboard, DashboardAssetsTask::output)
 }
 
+// Whether settings.gradle.kts was given Google's Home library, which only src/home uses (ADR 0633).
+val homeSdk = gradle.extra["istaryoHomeSdk"] as Boolean
+
 dependencies {
     implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.work:work-runtime:2.9.1")
@@ -69,6 +72,11 @@ dependencies {
     implementation("org.unifiedpush.android:connector:3.3.6")
     // Google Play services bring Fragment 1.1, older than the Activity Result API the scanner needs.
     implementation("androidx.fragment:fragment:1.8.9")
+    if (homeSdk) {
+        implementation("com.google.android.gms:play-services-home:17.12.0")
+        implementation("com.google.android.gms:play-services-home-types:17.12.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    }
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub on the JVM; push notices, release lists and the alarm plan are JSON.
     testImplementation("org.json:json:20240303")
@@ -158,6 +166,8 @@ android {
     }
 
     buildFeatures { buildConfig = true }
+
+    sourceSets.getByName("main").kotlin.directories.add(if (homeSdk) "src/home/kotlin" else "src/nohome/kotlin")
 
     // One APK per ABI: x86_64 runs on the emulator, arm64-v8a is the target.
     flavorDimensions += "abi"

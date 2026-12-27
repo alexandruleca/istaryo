@@ -112,6 +112,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Google's consent for the lights. A turn of the screen must not ask a second time. -->
+        <activity
+            android:name=".LightsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Google's library links accounts of other makers through these; Ranyar only uses lights already in the home. -->
+        <activity android:name="com.google.android.gms.home.internal.CloudLinkManagementActivity" tools:node="remove" />
+        <activity android:name="com.google.android.gms.home.internal.CloudLinkRedirectActivity" tools:node="remove" />
         <!-- Any app can start a share: the person taps Send for each one. -->
         <activity
             android:name=".ShareActivity"

@@ -289,6 +289,15 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
   }
 
+  // What Echo did itself, with the lights (ADR 0633): shown here and read aloud, and no chat keeps it.
+  function answerHere(message: string, said: string) {
+    if (listing) onOpen(null);
+    view.current?.follow();
+    setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] },
+      { ...newReply(), steps: withText([], said), source: "Done on this device, not kept in the chat" }]);
+    native("speak", said);
+  }
+
   async function talk() {
     if (busy || loading) return;
     setStatus("Listening… Ask your question, then pause.");
@@ -297,10 +306,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     const answer = native("listen");
     setStatus("");
     if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
-    const heard = JSON.parse(answer) as { text?: string; error?: string };
+    const heard = JSON.parse(answer) as { text?: string; error?: string; said?: string };
     if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
     // The spoken question takes the place of a typed draft, as Send would (T-w81en).
     setTalked(n => n + 1);
+    if (heard.said) return answerHere(heard.text, heard.said);
     await send(heard.text, true);
   }
 

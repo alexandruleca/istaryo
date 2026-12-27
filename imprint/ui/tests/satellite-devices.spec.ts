@@ -290,3 +290,49 @@ test.describe('the floating button', () => {
     expect(asked).toEqual(['on', 'allow', 'on', 'off']);
   });
 });
+
+for (const width of [360, 900]) {
+  test(`the Lights card connects a Google Home, shows its lights by room and disconnects, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const asked: string[] = [];
+    const off = { available: true, on: false, reading: false, problem: '', lights: [] };
+    const found = [{ name: 'Ceiling', room: 'Kitchen' }, { name: 'Counter', room: 'Kitchen' }, { name: 'Porch light', room: '' }];
+    let state: Record<string, unknown> = off;
+    await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+    page.on('dialog', async dialog => {
+      if (dialog.message() !== 'lights') return dialog.dismiss();
+      const action = dialog.defaultValue();
+      asked.push(action);
+      if (action === 'off') state = off;
+      await dialog.accept(JSON.stringify(state));
+      // The next read has them.
+      if (state.reading) state = { ...state, reading: false, lights: found };
+    });
+    await page.goto('/satellite/#dashboard=unlock&open=page:devices');
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Lights', exact: true }) });
+    await expect(card).toContainText('only the accounts on its test list can connect');
+    await card.getByRole('button', { name: 'Connect Google Home' }).click();
+    await expect.poll(() => asked).toContain('connect');
+    // Google's consent closes the page; it opens again on Devices, which reads the lights.
+    state = { ...off, on: true, reading: true };
+    await page.reload();
+    await page.evaluate(() => { window.location.hash = 'open=page:devices'; });
+    await expect(card).toContainText('Kitchen · Ceiling, Counter');
+    await expect(card).toContainText('No room · Porch light');
+    await expect(card).toContainText('turn off the kitchen lights');
+    await expectTouchTargets(card);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await card.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(card.getByRole('button', { name: 'Connect Google Home' })).toBeVisible();
+    await expect(card).not.toContainText('Ceiling');
+  });
+}
+
+test('a build without lights shows no Lights card', async ({ page }) => {
+  await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+  page.on('dialog', dialog => dialog.message() === 'lights'
+    ? dialog.accept('{"available":false,"on":false,"reading":false,"problem":"","lights":[]}') : dialog.dismiss());
+  await page.goto('/satellite/#dashboard=unlock&open=page:devices');
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lights', exact: true })).toHaveCount(0);
+});

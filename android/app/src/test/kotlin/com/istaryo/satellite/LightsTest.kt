@@ -1,0 +1,150 @@
+package com.istaryo.satellite
+
+import androidx.activity.ComponentActivity
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LightsTest {
+    private val ceiling = Light("1", "Ceiling", "Kitchen", dims = true)
+    private val counter = Light("2", "Counter", "Kitchen", dims = false)
+    private val desk = Light("3", "Desk lamp", "Office", dims = true)
+    private val bed = Light("4", "Lamp", "Bedroom", dims = true)
+    private val guest = Light("5", "Lamp", "Guest room", dims = true)
+    private val spots = Light("6", "Bedroom spots", "Bedroom", dims = true)
+    private val porch = Light("7", "Porch light", null, dims = false)
+    private val all = listOf(ceiling, counter, desk, bed, guest, spots, porch)
+
+    private fun plan(text: String, lights: List<Light> = all) = LightOrder.of(text)?.plan(lights)
+
+    private fun change(text: String, percent: Int?, vararg lights: Light) {
+        val plan = plan(text)
+        assertTrue("$text: $plan", plan is LightPlan.Change)
+        assertEquals(text, lights.toList() to percent, (plan as LightPlan.Change).lights to plan.percent)
+    }
+
+    private fun says(text: String, said: String, lights: List<Light> = all) = assertEquals(text, LightPlan.Say(said), plan(text, lights))
+
+    @Test fun aCommandTurnsOneLightOnOrOff() {
+        change("Turn on the desk lamp", null, desk)
+        change("turn the desk lamp off.", 0, desk)
+        change("Hey Echo, please switch off the porch light", 0, porch)
+        change("Could you turn on the porch light for me please", null, porch)
+        change("Porch light off", 0, porch)
+        change("turn on the light in the office", null, desk)
+        change("turn on ceiling", null, ceiling)
+    }
+
+    @Test fun aRoomTurnsAllItsLights() {
+        change("turn off the kitchen lights", 0, ceiling, counter)
+        change("turn off the lights in the kitchen", 0, ceiling, counter)
+        change("turn off all the lights in the kitchen", 0, ceiling, counter)
+        change("turn on the kitchen", null, ceiling, counter)
+        change("Bedroom lights on", null, bed, spots)
+        change("turn off all the lights", 0, *all.toTypedArray())
+    }
+
+    @Test fun aLampInARoomIsThatLampAlone() {
+        change("turn on the lamp in the bedroom", null, bed)
+        change("turn on the guest room lamp", null, guest)
+        change("dim the bedroom spots to 20%", 20, spots)
+    }
+
+    @Test fun aBrightnessIsAPercentageInDigitsOrWords() {
+        for (text in listOf("dim the desk lamp to 40%", "set the desk lamp to 40 percent", "set desk lamp to 40", "turn the desk lamp down to forty per cent",
+            "turn on the desk lamp at 40 percent", "Desk lamp 40%".let { "make the $it" })) change(text, 40, desk)
+        change("set the desk lamp to fifty five percent", 55, desk)
+        change("set the desk lamp to half", 50, desk)
+        change("set the desk lamp to a hundred percent", 100, desk)
+        change("dim the desk lamp to 0 percent", 0, desk)
+        change("dim the desk lamp", LightOrder.DIMMED, desk)
+        change("brighten the desk lamp", 100, desk)
+        says("set the desk lamp to 140 percent", "Choose a brightness from 0 to 100 percent.")
+    }
+
+    @Test fun whatMatchesNoneOrSeveralChangesNothing() {
+        says("turn off the attic light", "I found no light or room called attic.")
+        says("turn off the lamp", "I found Lamp in Bedroom and Lamp in Guest room. Say which one.")
+        says("turn off the lights", "Which lights? Say a room or a light, or say all the lights.")
+        says("dim the porch light to 30 percent", "Porch light can only be turned on or off.")
+        says("turn off the kitchen lights and turn on the desk lamp", "Ask for one light or room at a time.")
+        says("turn off the kitchen lights", "Google Home shared no lights with Ranyar.", emptyList())
+    }
+
+    @Test fun whatIsNotACommandAboutALightGoesToChat() {
+        for (text in listOf("how do I turn off the kitchen lights from Home Assistant", "what did we decide about the lights",
+            "turn on the TV", "turn on light mode in the editor", "set the volume to 40 percent", "turn off", "lights", "", "?",
+            "switch to the other branch", "make a note that the porch light is off", "remind me to turn off the lights at nine",
+            "the kitchen lights are on")) assertNull(text, plan(text))
+    }
+
+    @Test fun echoSaysWhatHappenedAndWhatDidNot() {
+        fun said(text: String, vararg failed: Light) = (plan(text) as LightPlan.Change).said(failed.toList())
+        assertEquals("Desk lamp is off.", said("turn off the desk lamp"))
+        assertEquals("Desk lamp is at 40 percent.", said("set the desk lamp to 40 percent"))
+        assertEquals("Kitchen lights are on.", said("turn on the kitchen lights"))
+        assertEquals("Ceiling is on. Counter did not answer.", said("turn on the kitchen lights", counter))
+        assertEquals("Ceiling and Counter did not answer.", said("turn on the kitchen lights", ceiling, counter))
+        assertEquals("Ceiling is at 40 percent. Counter cannot be dimmed.", said("dim the kitchen lights to 40 percent"))
+        assertEquals("All the lights are off.", said("turn off all the lights"))
+    }
+
+    private class Home(var lights: Result<List<Light>>, var consent: Result<Boolean> = Result.success(true)) : HomeLights {
+        var lists = 0
+        val changes = mutableListOf<Pair<List<Light>, Int?>>()
+        override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
+        override fun list(then: (Result<List<Light>>) -> Unit) {
+            lists++
+            then(lights)
+        }
+        override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) {
+            changes += lights to percent
+            then(emptyList())
+        }
+    }
+
+    private class Kept(override var on: Boolean = false) : Lights.Kept
+
+    private fun heard(lights: Lights, text: String): String? {
+        val answers = mutableListOf<String?>()
+        lights.hear(text) { answers += it }
+        assertEquals("$text is answered once", 1, answers.size)
+        return answers.single()
+    }
+
+    @Test fun nothingReachesGoogleUntilThePersonConnectsOrForOtherWords() {
+        val home = Home(Result.success(all))
+        val kept = Kept()
+        val lights = Lights(home, kept)
+        assertNull(heard(lights, "turn off the desk lamp"))
+        assertEquals(0, home.lists)
+        kept.on = true
+        assertNull(heard(lights, "what is on my board"))
+        assertEquals(0, home.lists)
+        assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp"))
+        assertEquals(listOf(listOf(desk) to 0), home.changes)
+    }
+
+    @Test fun withoutAnAnswerFromGoogleOnlyWordsAboutLightsSaySo() {
+        val home = Home(Result.failure(java.io.IOException("no network")))
+        val lights = Lights(home, Kept(on = true))
+        assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "turn off the kitchen lights"))
+        assertNull(heard(lights, "turn on the TV"))
+        assertTrue(home.changes.isEmpty())
+    }
+
+    @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {
+        val lights = Lights(Home(Result.success(all)), Kept(on = true))
+        val card = JSONObject(lights.card("read").let { lights.card(null) })
+        assertTrue(card.getBoolean("on"))
+        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light"),
+            card.getJSONArray("lights").let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("name") } })
+        val off = JSONObject(lights.card("off"))
+        assertFalse(off.getBoolean("on"))
+        assertEquals(0, off.getJSONArray("lights").length())
+        assertFalse(JSONObject(Lights(null, Kept(on = true)).card("read")).getBoolean("available"))
+    }
+}

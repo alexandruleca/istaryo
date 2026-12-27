@@ -67,9 +67,10 @@ class MainActivity : ComponentActivity() {
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
+    private val lights get() = (application as IstaryoApp).lights
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
-    private val echo = Echo(this, microphone)
+    private val echo = Echo(this, microphone) { lights }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
         SystemClock::elapsedRealtime, ::keepScreenOn, ::deliver)
     private val picker = AttachmentPicker(this)
@@ -379,6 +380,9 @@ class MainActivity : ComponentActivity() {
                         if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
                     } else if (message == "floating-button") {
                         result.confirm(floatingButton(value))
+                    } else if (message == "lights") {
+                        if (value == "connect") startActivity(Intent(this@MainActivity, LightsActivity::class.java))
+                        result.confirm(lights.card(value))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
