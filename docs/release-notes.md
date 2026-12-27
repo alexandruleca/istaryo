@@ -8,6 +8,7 @@ description: Changes to expect when upgrading Istaryo.
 ### Ranyar
 
 - **One PIN lets Echo answer over other apps for half an hour,** also when its window closed in between. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([over other apps](android.md#echo-over-other-apps)).
+- **Fixed: Echo over other apps never reached your laptops** and said that none is reachable. Now one that is online answers there, as it does in Ranyar.
 
 ### What a review rests on
 

@@ -93,8 +93,10 @@ class Sync:
 
     def acquire(self, owner):
         from imprint import sync_pairs
+        import satellite_home
         with self.lock:
             if not self.thread or not self.thread.is_alive():
+                satellite_home.opening()
                 self.ready = threading.Event()
                 self.thread = threading.Thread(target=self._run, daemon=True, name='paired-sync')
                 self.thread.start()
@@ -114,11 +116,13 @@ class Sync:
 _sync = Sync()
 
 
-def foreground(active):
+def foreground(active, owner='service'):
+    """Sync, and the live links with it, while ``owner`` shows: Ranyar itself
+    ('service') or Echo's window over other apps ('echo')."""
     if active:
-        _sync.acquire('service')
+        _sync.acquire(owner)
     else:
-        _sync.release('service')
+        _sync.release(owner)
 
 
 def periodic(seconds=120):

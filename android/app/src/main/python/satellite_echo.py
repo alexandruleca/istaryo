@@ -302,7 +302,8 @@ def _short(text: str) -> str:
 
 
 def _agents() -> str:
-    live_link.want()
+    import satellite_home
+    satellite_home.meet(reports=True)
     peers = [peer for peer in live_link.peers() if not peer.get('satellite')]
     online = [peer for peer in peers if peer.get('online') and isinstance(peer.get('report'), dict)]
     if not online:
@@ -329,6 +330,8 @@ def _agents() -> str:
 
 
 def _needs() -> str:
+    import satellite_home
+    satellite_home.meet(reports=True)
     rows = [row for row in needs_you.portable_rows(WORKSPACE)]
     prompts = [agent.get('name') or agent.get('client') or 'an agent' for peer in live_link.peers()
                if peer.get('online') and isinstance(peer.get('report'), dict)
@@ -449,6 +452,7 @@ def _add_task(text: str) -> str:
 def _laptop() -> bool:
     """Whether a laptop's Chat can be asked."""
     import satellite_home
+    satellite_home.meet()
     return bool(satellite_home.home('chat'))
 
 

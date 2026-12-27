@@ -1223,7 +1223,9 @@ class PhoneBoardTests(unittest.TestCase):
         self.laptop_only()
         details = self.api('read/task', id=held)
         self.assertEqual(set(details), {'task', 'history', 'handoff', 'related', 'question'})
-        self.assertEqual({key: details[key] for key in ('task', 'history', 'handoff', 'related')}, desktop[held])
+        # The review's evidence rests on the laptop's own records of its sessions and checks (ADR 0660).
+        self.assertEqual({key: details[key] for key in ('task', 'history', 'handoff', 'related')},
+                         {key: value for key, value in desktop[held].items() if key != 'evidence'})
         self.assertEqual((details['task']['generation'], details['task']['acceptance'], details['question']),
                          (0, ['Tax included'], None))
         self.assertEqual(details['handoff']['previous_holder']['name'], 'ada')
@@ -1500,10 +1502,28 @@ class WorkerTests(unittest.TestCase):
                 self.assertIs(thread, owner.thread)
                 self.assertTrue(thread.is_alive())
                 self.assertEqual(owner.users, {'service'})
+                # Echo's window over other apps opens as Ranyar leaves, and goes as it comes back.
+                app.foreground(True, 'echo')
+                app.foreground(False)
+                self.assertTrue(thread.is_alive())
+                app.foreground(True)
+                app.foreground(False, 'echo')
+                self.assertIs(thread, owner.thread)
+                self.assertTrue(thread.is_alive())
             finally:
                 app.foreground(False)
             self.assertEqual(runs, ['start', 'stop'])
             self.assertFalse(thread.is_alive())
+
+    def test_echos_window_over_other_apps_holds_the_links_itself(self):
+        # Ranyar stops its own as it leaves the screen, which is when that window can show.
+        kotlin = APP.parent / 'kotlin/com/istaryo/satellite'
+        answers = (kotlin / 'EchoAnswers.kt').read_text(encoding='utf-8')
+        window = (kotlin / 'EchoSession.kt').read_text(encoding='utf-8')
+        self.assertIn('callAttr("foreground", on, "echo")', answers)
+        self.assertRegex(answers, r'(?s)fun open\(\) = hold\(true\).*fun close\(\) \{[^}]*hold\(false\)')
+        self.assertRegex(window, r'(?s)private fun load\(\) \{.*answers\.open\(\)')
+        self.assertRegex(window, r'(?s)private fun close\(\) \{.*answers\.close\(\)')
 
 
 class PairTests(unittest.IsolatedAsyncioTestCase):

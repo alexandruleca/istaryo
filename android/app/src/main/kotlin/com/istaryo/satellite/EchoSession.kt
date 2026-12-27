@@ -164,6 +164,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         val scale = PageSize.real(context.resources.displayMetrics)
         val assets = DashboardAssets(context.assets)
         context.registerReceiver(dark, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        answers.open()
         web = WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.allowFileAccess = false

@@ -21,6 +21,18 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
     private var chat: JSONObject? = null
     private var opened = 0
 
+    /** The window shows. Ranyar's own links to the laptops end with its page, so the window holds them itself, and from
+     * now on: a laptop is there by the time the question is. No service, since Android already runs the app for the window. */
+    fun open() = hold(true)
+
+    private fun hold(on: Boolean) = Satellite.executor.execute {
+        try {
+            Satellite.syncing(context).callAttr("foreground", on, "echo")
+        } catch (error: Exception) {
+            Log.w("Istaryo", "Echo's sync could not ${if (on) "start" else "stop"} (${error.javaClass.simpleName})")
+        }
+    }
+
     /** The caller has checked the PIN. */
     fun ask(number: Int, question: String) {
         stop()
@@ -55,6 +67,7 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
         chat = null
         server?.let(::shut)
         server = null
+        hold(false)
     }
 
     private fun shut(server: PyObject) = Satellite.executor.execute { server.callAttr("close") }
