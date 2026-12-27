@@ -17,6 +17,7 @@ import { ended, openedTurns, reply as newReply, settled, toolStep, withText, typ
 import { AndroidDictate } from "./dictate";
 import { hint, PhoneSource, request, Save } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
+import { DownloadError, DownloadPart, RemovePart, type OptionalPart } from "./optional-download";
 import { useWidth } from "./shell";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
@@ -31,7 +32,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
 /** The model on this device (ADR 0646). `window` is the most tokens that fit in its memory now, 0 for none. */
-type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; kept: number; first: boolean; window: number; error: string | null };
+type Model = OptionalPart & { title: string; first: boolean; window: number };
 type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
@@ -94,8 +95,6 @@ function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Mode
   </details></PageCard>;
 }
 
-const gigabytes = (bytes: number) => (bytes / 1e9).toFixed(1) + " GB";
-
 /** The model on this device (ADR 0646): nothing until the person downloads it, and gone again with Remove. */
 function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | null; changed: () => void }) {
   const [state, setState] = useState(model);
@@ -109,8 +108,6 @@ function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | nu
     const timer = setInterval(() => act(), 1000);
     return () => { clearInterval(timer); changed(); };
   }, [loading, act, changed]);
-  const [asked, setAsked] = useState(false);
-  const percent = Math.floor(100 * (state.downloading ?? 0) / state.bytes);
   return <section aria-label="Model on this device" className="grid min-w-0 gap-3 border-b pb-4">
     <h3 className="font-medium">On this device</h3>
     <p className={hint}>
@@ -118,15 +115,8 @@ function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | nu
       a network. It reads text, not pictures, and knows less than a cloud model. Long chats stay whole: of their older
       messages it reads its own notes and the parts that fit your question.
     </p>
-    {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-    {loading ? <>
-      <div role="progressbar" aria-label="Download" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}
-        className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: percent + "%" }} /></div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm">{state.downloading ? `${percent} % of ${gigabytes(state.bytes)}` : "Waiting for Wi-Fi…"}</span>
-        <Button variant="outline" className="min-h-10" onClick={() => act("cancel")}>Pause</Button>
-      </div>
-    </> : state.installed ? <>
+    <DownloadError part={state} />
+    {state.installed ? <>
       <p className="text-sm">{state.window ? `It can hold about ${Math.round(state.window * .75 / 1000)},000 words at once with the memory free now.`
         : "Too little memory is free for it now. Close other apps to use it."}</p>
       {cloud && <label className="flex min-h-10 flex-wrap items-center gap-2 text-sm">Who answers without a laptop
@@ -135,16 +125,8 @@ function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | nu
           <option value="last">{cloud.title}</option>
         </select>
       </label>}
-      {asked ? <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm">Remove the model and free {gigabytes(state.bytes)}?</span>
-        <Button variant="destructive" className="min-h-10" onClick={() => { act("remove"); setAsked(false); changed(); }}>Remove model</Button>
-        <Button variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
-      </div> : <div><Button variant="outline" className="min-h-10" onClick={() => setAsked(true)}>Remove</Button></div>}
-    </> : <div className="grid gap-1.5">
-      <div><Button className="min-h-10" onClick={() => act("download")}>{state.kept
-        ? `Go on, ${Math.floor(100 * state.kept / state.bytes)} % of ${gigabytes(state.bytes)} done` : `Download, ${gigabytes(state.bytes)}`}</Button></div>
-      <p className={hint}>Over Wi-Fi only. It goes on in the background, and where it stopped after a break.</p>
-    </div>}
+      <RemovePart what="model" part={state} remove={() => { act("remove"); changed(); }} />
+    </> : <DownloadPart part={state} act={act} />}
   </section>;
 }
 

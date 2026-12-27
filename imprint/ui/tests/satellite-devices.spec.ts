@@ -381,3 +381,55 @@ test('a device that cannot hear the phrase by itself shows no Hey Echo card', as
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hey Echo', exact: true })).toHaveCount(0);
 });
+
+for (const width of [360, 900]) {
+  test(`Echo's voices download, are heard and chosen, and are removed, at ${width} px (ADR 0650)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const asked: string[] = [];
+    const absent = { bytes: 399228798, installed: false, downloading: null as number | null, kept: 0, error: null as string | null };
+    let state = { ...absent, licence: 'https://models.example.org/licence', look: 'echo', looks: [
+      { id: 'echo', title: 'Echo', says: "A man's voice with a robotic sound" }, { id: 'iris', title: 'Iris', says: "A woman's voice" },
+      { id: 'kai', title: 'Kai', says: "A man's voice" }] };
+    await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+    page.on('dialog', async dialog => {
+      if (dialog.message() === 'open-link') { asked.push(dialog.defaultValue()); return dialog.accept(''); }
+      if (dialog.message() !== 'voices') return dialog.dismiss();
+      const action = dialog.defaultValue();
+      if (action) asked.push(action);
+      if (action === 'download') state = { ...state, downloading: 0, error: null };
+      else if (action === 'cancel') state = { ...state, downloading: null, kept: 199614399 };
+      else if (action === 'remove') state = { ...state, ...absent };
+      else if (action.startsWith('look:')) state = { ...state, look: action.slice(5) };
+      await dialog.accept(JSON.stringify(state));
+    });
+    await page.goto('/satellite/#dashboard=unlock&open=page:devices');
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: "Echo's voice", exact: true }) });
+    await expect(card).toContainText("Android's own voice reads for all three");
+    await expect(card.getByRole('radio', { name: 'Echo' })).toBeChecked();
+    // Without the voices all three would sound alike.
+    await expect(card.getByRole('button', { name: /^Listen/ })).toHaveCount(0);
+    await card.getByRole('link', { name: 'OpenRAIL-M licence' }).click();
+    await card.getByRole('button', { name: 'Download, 399 MB' }).click();
+    await expect(card).toContainText('Waiting for Wi-Fi…');
+    state = { ...state, downloading: 199614399 };
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await expectTouchTargets(card);
+    await card.getByRole('button', { name: 'Pause' }).click();
+    state = { ...state, error: 'The voices could not be downloaded' };
+    await card.getByRole('button', { name: 'Go on, 50 % of 399 MB done' }).click();
+    state = { ...state, downloading: null, kept: 0, installed: true };  // the host has finished and checked the files
+    await card.getByRole('button', { name: 'Listen to Iris' }).click();
+    await expect(card.getByRole('radio', { name: 'Echo' })).toBeChecked();
+    await card.getByText('Iris', { exact: true }).click();
+    await expect(card.getByRole('radio', { name: 'Iris' })).toBeChecked();
+    await expect(card).toContainText('in English and Romanian');
+    await expectTouchTargets(card);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/voices-${width}.png` });
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await card.getByRole('button', { name: 'Remove voices' }).click();
+    await expect(card.getByRole('button', { name: 'Download, 399 MB' })).toBeVisible();
+    if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/voices-off-${width}.png` });
+    expect(asked).toEqual(['https://models.example.org/licence', 'download', 'cancel', 'download', 'listen:iris', 'look:iris', 'remove']);
+  });
+}
