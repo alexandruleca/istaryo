@@ -3,6 +3,20 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.9.1
+
+### Ranyar: a floating button over other apps
+
+- **A small Istaryo button can stay at the edge of the screen** while you use other apps, like the desktop app's floating orb. Tap it to open Ranyar, talk to Echo, start a recording or see your agents ([floating button](android.md#floating-button)).
+- **It is off until you turn it on.** Open **Devices → Floating button** in Ranyar, turn on **Show it over other apps**, then allow Ranyar in Android's **Display over other apps** list.
+- **It counts what needs you.** The number shows the notifications that came since you last had Ranyar open, and the button then leads to **Needs you**.
+- **While a meeting is recorded** it has a red rim, and **Stop recording** ends the recording without opening Ranyar.
+- **Ranyar still asks for its PIN** whenever the button opens it. The button shows no names or messages, and it is not on the lock screen.
+- Drag it to move it. It slides to the nearer edge and keeps its place after a restart.
+- While it is on, Android shows a silent notification with **Turn off**.
+
+It was tested on an emulator with Android 16, not yet on a phone or tablet.
+
 ## v1.9.0
 
 ### Connectors: your mail and calendar for your agents
