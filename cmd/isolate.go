@@ -260,6 +260,9 @@ func showScope(dataDir string) {
 	locked := "an agent may name another"
 	if values, ok := config["workspace"].(map[string]any); ok && values["locked"] == true {
 		locked = "each session keeps to its own"
+		if reaches, _ := values["reaches"].(string); reaches != "" {
+			locked += ", with exceptions (istaryo workspace access)"
+		}
 	}
 	fmt.Println()
 	fmt.Printf("  Data:            %s\n", dataDir)

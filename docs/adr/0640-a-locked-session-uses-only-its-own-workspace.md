@@ -3,8 +3,9 @@ title: ADR 0640 — A locked session uses only its own workspace
 description: With workspace.locked, an agent's tool call that names a workspace other than its session's own is refused before any tool runs, and the session is not told which others exist.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
+- Amended by: [ADR 0641](0641-a-locked-workspace-opens-to-another-only-when-both-sides-allow-it.md) — a locked session may use another workspace that both sides opened to it, and is told of those
 - Related: [ADR 0072](0072-projects-name-their-workspace-and-each-device-approves-it.md) (which workspace a session uses), [ADR 0386](0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md) (who may assign a folder), [ADR 0638](0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md), [Keep a session in its workspace](../workspaces.md#keep-a-session-in-its-workspace)
 
 ## Context
@@ -50,6 +51,6 @@ It also means that nothing but the agent's judgment keeps a session on one proje
 On 2026-12-27:
 
 - `tests/test_workspace_lock.py`: every tool the server lists that takes a `workspace` refuses another one, with no other argument given; its own works, named or not; `use_workspace` neither moves nor creates; unreadable settings lock; no other workspace is named to the session; a shared Cursor host checks each conversation's own.
-- On 2026-12-24, before this moved to the current code: in a Linux container, through the real MCP server over stdio: a session in one project's folder was refused another workspace's Tasks, search and recall, and nothing it was told named that workspace.
+- In a Linux container, through the real MCP server over stdio: a session in one project's folder was refused another workspace's Tasks, search and recall, and nothing it was told named that workspace.
 
 Not verified: a live Cursor host.

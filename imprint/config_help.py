@@ -669,6 +669,14 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Keep each agent session in its own workspace. A tool call that names another workspace is refused before it reads or changes anything, use_workspace included, and the session is not told which other workspaces exist. The session's workspace is the one its folder is assigned to; you still change that in the dashboard or with `istaryo workspace`. Off (the default), an agent may search another workspace when you ask. It limits Istaryo's tools, not the agent's other ones: an agent that may run any command can still read this computer's files, so also deny it Istaryo's data folder in the client's own permissions.",
         "example": "true: so a session on a family project cannot look into the workspace that holds client work.",
     },
+    "workspace.reaches": {
+        "help": "With workspaces locked, the other workspaces each workspace's sessions may use. It takes both sides: the other workspace must also let this one in with workspace.admits, and the lower of the two levels counts. Write <workspace>=<others>, with several workspaces separated by semicolons and their others by commas; * is every workspace, and :write lets a session change the other one instead of only reading it. A workspace that is not listed reaches none. `istaryo workspace access` sets both sides, shows what they come to and names the side that is missing. What a session reads elsewhere becomes part of its conversation, which is learned into its own workspace.",
+        "example": "\"garden=shared:write;home=*\": garden's sessions may read and change shared, and home's may read every workspace that lets home in.",
+    },
+    "workspace.admits": {
+        "help": "With workspaces locked, whose sessions each workspace lets in, written like workspace.reaches. A workspace that is not listed lets nobody in, whatever the others reach for: that is how a workspace is closed. Set it with `istaryo workspace access <name> --from <others>`.",
+        "example": "\"shared=*;garden=home\": every workspace that asks may read shared, only home may read garden, and any other workspace stays closed.",
+    },
     "workspace.unassigned": {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",

@@ -109,7 +109,8 @@ def refuses_transcript(path: str) -> str:
 
 
 def workspace_locked() -> bool:
-    """Whether a session may use only its own workspace. Settings that cannot be read lock it."""
+    """Whether a session keeps to its own workspace and those opened to it
+    (``workspace_access``). Settings that cannot be read lock it."""
     try:
         return bool(config_schema.resolve_strict('workspace.locked'))
     except ValueError:

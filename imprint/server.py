@@ -16,7 +16,7 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from . import board_device, client_scope, client_session, config
+from . import board_device, client_scope, client_session, config, workspace_access
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
@@ -92,6 +92,9 @@ Workspaces are locked on this device, whatever is said above: this session
 uses its own only. Leave `workspace` out of every call and do not call
 use_workspace; a call that names another workspace is refused.
 """
+_OPENED = """Except these, which the person opened to this session: {}.
+Name one in `workspace` when a request needs it.
+"""
 
 
 def _with_core_memories(instructions: str) -> str:
@@ -128,6 +131,10 @@ def _instructions(client: str | None = None) -> str:
     instructions = _with_core_memories(_with_device(_CORE_INSTRUCTIONS if _core_tool_profile else _MCP_INSTRUCTIONS))
     if client_scope.workspace_locked():
         instructions = instructions.rstrip('\n') + _LOCKED
+        # A shared Cursor host has no workspace of its own; a refusal names them there.
+        opened = '' if client_session.cursor_host() else workspace_access.open_to(os.environ.get('IMPRINT_WORKSPACE'))
+        if opened:
+            instructions += _OPENED.format(opened)
     try:
         from . import skills_tool
         block = skills_tool.index(client)
@@ -406,7 +413,8 @@ class _CursorHost(Middleware):
                     'the project folder if it has no approved workspace.')
             workspace, error = _validate_ws(explicit or owner)
             if error:
-                return self._reply(error)
+                # Locked, a workspace that does not exist reads like one that is closed.
+                return self._reply(_refused(owner) if explicit and client_scope.workspace_locked() else error)
             args['workspace'] = workspace
         if tool == 'tasks' and args.get('action') == 'hook':
             return self._reply('{}')
@@ -436,9 +444,35 @@ class _CursorHost(Middleware):
 mcp.add_middleware(_CursorHost())
 
 
-def _outside(tool: str, args: dict) -> str:
+async def _changes(tool: str, args: dict) -> bool:
+    """Whether a call may change the workspace it names: it does unless its
+    tool is marked read-only. Reading the Board's inbox marks its comments read."""
+    if tool == 'tasks' and args.get('action') == 'inbox':
+        return True
+    try:
+        annotations = (await mcp.get_tool(tool)).annotations
+    except Exception:  # not offered, or unknown
+        return True
+    # SDK v2 names it read_only_hint, v1 readOnlyHint.
+    marked = getattr(annotations, 'read_only_hint', None)
+    return not (getattr(annotations, 'readOnlyHint', None) if marked is None else marked)
+
+
+def _refused(own: str | None) -> str:
+    """Why a call named a workspace it may not use. It never says whether that one exists."""
+    opened = workspace_access.open_to(own)
+    return (f"Refused: sessions here are kept in their own workspace{f' ({own})' if own else ''}"
+            f"{f' and those the person opened to it: {opened}' if opened else ''}, and this call named another. "
+            'Nothing was read or changed. Leave the workspace out to use your own. Only the person can '
+            'change which workspace a folder uses: tell them if the task needs another, and do not look for '
+            'another way to reach it.')
+
+
+def _outside(tool: str, args: dict, changes: bool = True) -> str:
     """The refusal of a call that leaves the session's workspace while
-    workspaces are locked (ADR 0640), or ''.
+    workspaces are locked (ADR 0640), or ''. ``changes`` is whether the call
+    may change what it names: a workspace can be open for reading only
+    (ADR 0641). use_workspace moves the session, which no opening allows.
 
     A Cursor host serves several conversations, so its call is checked against
     the workspace recorded for its own conversation, and one that could not be
@@ -453,18 +487,22 @@ def _outside(tool: str, args: dict) -> str:
         own = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
     if asked == own:
         return ''
-    return (f"Refused: sessions here are kept in their own workspace{f' ({own})' if own else ''}, and this call named "
-            'another. Nothing was read or changed. Leave the workspace out to use your own. Only the person can '
-            'change which workspace a folder uses: tell them if the task needs another, and do not look for '
-            'another way to reach it.')
+    opened = workspace_access.level(own, asked) if isinstance(asked, str) and tool != 'use_workspace' else ''
+    if opened == workspace_access.WRITE or opened and not changes:
+        return ''
+    if opened:
+        return (f'Refused: the person opened the workspace {asked} to this session for reading only, and this call may '
+                'change it. Nothing was changed. Tell them if the task needs it.')
+    return _refused(own)
 
 
 class _WorkspaceLock(Middleware):
-    """Refuse a call that names another workspace, before any tool runs
-    (ADR 0640). It follows ``_CursorHost``, which settles whose call it is."""
+    """Refuse a call that names a workspace not open to the session, before
+    any tool runs (ADRs 0640, 0641). It follows ``_CursorHost``, which settles whose call it is."""
 
     async def on_call_tool(self, context, call_next):
-        refusal = _outside(context.message.name, context.message.arguments or {})
+        tool, args = context.message.name, context.message.arguments or {}
+        refusal = _outside(tool, args, await _changes(tool, args))
         return _CursorHost._reply(refusal) if refusal else await call_next(context)
 
 

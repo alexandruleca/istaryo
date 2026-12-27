@@ -125,6 +125,7 @@ Moves preview by default, share the ingestion lock, and apply only to the worksp
 
 Workspaces provide separate memory environments. Each workspace gets its own Qdrant collection, SQLite knowledge graph, [Board](tasks.md) of Tasks, and change log (`wal.jsonl`, which records writes and is never replayed) on the same Qdrant server.
 Workspaces separate storage, not access: an agent connected to Istaryo can name any workspace on a call, so they keep projects apart rather than keeping secrets from agents.
+[Lock them](#keep-a-session-in-its-workspace) to refuse such calls.
 
 ```mermaid
 graph LR
@@ -301,7 +302,46 @@ Sessions already open follow the change on their next call.
 
 The lock covers Istaryo's tools.
 An agent that may run any command can still read files on this computer, including Istaryo's data folder, or run `istaryo` itself, so also deny it those in the client's permission settings.
+Skills, personas and core memories are kept outside workspaces, so every session of this installation has them.
 See [ADR 0640](adr/0640-a-locked-session-uses-only-its-own-workspace.md).
+
+### Open one workspace to another
+
+While workspaces are locked, you can open one to another's sessions.
+Each workspace has two sides, and a session uses another workspace only when both allow it:
+
+- **`--to`**: the workspaces its sessions may use.
+- **`--from`**: the workspaces whose sessions it lets in.
+
+Each side is a list of names, `all` or `none`, and starts as `none`.
+
+```bash
+istaryo workspace access home --to all            # home's sessions may read whoever lets them in
+istaryo workspace access garden --from home       # garden lets home's sessions read it
+istaryo workspace access garden --to shared:write
+istaryo workspace access shared --from all
+istaryo workspace access                          # both sides of each workspace, and what they come to
+```
+
+| A session of | may use | because |
+|---|---|---|
+| `home` | `garden`, `shared` (read) | it reaches for all, and both let it in |
+| `garden` | `shared` (read) | it asks to change it, `shared` lets it read |
+| any | not `client` | `client` lets nobody in |
+
+An entry allows reading; `:write` after a name, or after `all`, allows changes too, and the lower of the two sides counts.
+A name counts before `all`, and `all` includes workspaces you add later.
+A list replaces what that side held before.
+When only one side names the other, the command says which one is missing.
+
+Access goes one way, and one step: if `home` reads `garden` and `garden` reads `shared`, `home` reads `shared` only when those two allow it as well.
+The session's own searches stay in its own workspace; the agent names the other one when a request needs it.
+It is told which ones are open to it, and nothing about the rest.
+
+Reading moves information, though.
+A session's conversation, with what its tools returned, is learned into its own workspace, so what `home` read in `garden` can be found in `home` afterwards.
+To keep a workspace fully closed, leave both its `--from` at `none` and `:write` out of its `--to`.
+See [ADR 0641](adr/0641-a-locked-workspace-opens-to-another-only-when-both-sides-allow-it.md).
 
 ## Copy, move and share a workspace
 

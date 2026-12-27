@@ -723,7 +723,7 @@ def restore(target, kind, workspace=None):
 
 
 def remove_workspace(workspace):
-    from . import config_schema
+    from . import config_schema, workspace_access
     with _db() as conn:
         conn.execute('DELETE FROM roots WHERE workspace=?', (workspace,))
         conn.execute('DELETE FROM exclusions WHERE workspace=?', (workspace,))
@@ -735,6 +735,7 @@ def remove_workspace(workspace):
         config_schema.reset_value('workspace.unassigned')
     if config_schema.resolve('associations.unassigned_workspace') == (workspace, 'config'):
         config_schema.reset_value('associations.unassigned_workspace')
+    workspace_access.forget(workspace)
 
 
 def map_project(project, path, workspace=None):
