@@ -252,6 +252,9 @@ def _bring_up_to_date(conn: sqlite3.Connection) -> None:
                  ' remote TEXT NOT NULL, workflow TEXT NOT NULL, tasks TEXT NOT NULL, ci_run TEXT,'
                  ' question_task TEXT NOT NULL, state TEXT NOT NULL, at REAL NOT NULL, answered_at REAL,'
                  ' dispatched_at REAL, run TEXT, told TEXT)')
+    from .seen_checks import TABLES  # what GitHub said about each revision's checks (ADR 0660)
+    for table in TABLES:
+        conn.execute(table)
 
 
 def _take_legacy(conn: sqlite3.Connection) -> None:

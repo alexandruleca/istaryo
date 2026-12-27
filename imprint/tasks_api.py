@@ -339,6 +339,14 @@ async def create(request: Request):
     return {'task': made}
 
 
+def _evidence(state: dict, history: list[dict]) -> dict | None:
+    """What the Task's review and checks rest on, read from this device's records (ADR 0660)."""
+    from . import review_evidence
+    from .page_reading import page_reading
+    with page_reading():
+        return review_evidence.summary(state, history)
+
+
 @router.get("/{task_id}")
 def details(task_id: str):
     """One Task with its Generation (ADR 0259), its history, its handoff and the Tasks it links to."""
@@ -347,8 +355,9 @@ def details(task_id: str):
         from . import landing
         landing.attach([state])
         tasks_tool.with_platform_note(state)
-        return {'task': state, 'history': tasks.history(task_id),
-                'handoff': tasks.handoff(task_id), 'related': tasks.related(task_id)}
+        history = tasks.history(task_id)
+        return {'task': state, 'history': history, 'handoff': tasks.handoff(task_id),
+                'related': tasks.related(task_id), 'evidence': _evidence(state, history)}
     except (ValueError, LookupError) as error:
         return _refused(error)
 
