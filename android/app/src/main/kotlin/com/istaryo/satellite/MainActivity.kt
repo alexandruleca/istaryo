@@ -393,6 +393,8 @@ class MainActivity : ComponentActivity() {
                         result.confirm(heyEcho(value))
                     } else if (message == "model") {
                         result.confirm(model.card(value))
+                    } else if (message == "voices") {
+                        result.confirm(app.voices.card(value, echo::sample))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {

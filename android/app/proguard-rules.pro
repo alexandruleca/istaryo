@@ -14,3 +14,7 @@
 # gradle.properties turns full mode off; these keep the constructors either way.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.work.InputMerger { public <init>(); }
+
+# ONNX Runtime's library looks its Java classes and their fields up by name, and
+# the package carries no rules of its own (ADR 0650).
+-keep class ai.onnxruntime.** { *; }

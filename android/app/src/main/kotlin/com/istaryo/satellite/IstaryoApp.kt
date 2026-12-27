@@ -1,6 +1,7 @@
 package com.istaryo.satellite
 
 import android.app.Application
+import android.content.Context
 
 /** Firebase must be ready before FCM wakes the app for a message (ADR 0513). */
 class IstaryoApp : Application() {
@@ -13,11 +14,21 @@ class IstaryoApp : Application() {
     /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }
 
-    /** Android asks for memory back: the model holds the most of it. */
+    /** Echo's own voices, if the person downloaded them (ADR 0650). */
+    internal val voices by lazy { Voices(this) }
+
+    /** The optional part of this name, for the worker that fetches it. */
+    internal fun download(name: String?): OptionalDownload? = when (name) {
+        "model" -> model.files
+        "voices" -> voices.files
+        else -> null
+    }
+
+    /** Android asks for memory back: the model and the voices hold the most of it. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION") // Android 14 and later send only the levels from UI_HIDDEN on.
-        if (level >= TRIM_MEMORY_RUNNING_LOW) Satellite.background.execute { model.close() }
+        if (level >= TRIM_MEMORY_RUNNING_LOW) Satellite.background.execute { model.close(); voices.close() }
     }
 
     /** The floating button shows only while nothing of Ranyar does. */
@@ -35,3 +46,5 @@ class IstaryoApp : Application() {
         screen.watch(this)
     }
 }
+
+internal val Context.app get() = applicationContext as IstaryoApp
