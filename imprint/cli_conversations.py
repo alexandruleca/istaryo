@@ -18,6 +18,7 @@ resolve the way the bridge resolves them (ADR 0026, ADR 0037).
 
 Usage:
   python -m imprint.cli_conversations --store claude-code|codex|cursor|copilot|cline|opencode|grok <dir> [--store ...]
+  python -m imprint.cli_conversations --store ... --folders | --choose
   python -m imprint.cli_conversations --transcript <path>
 """
 
@@ -27,6 +28,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
@@ -397,9 +399,22 @@ def learn(stores: list[tuple[str, str]]) -> int:
     learned. A conversation reachable through more than one store is learned
     once: its source key is the state, and the newest copy is read.
     """
+    from . import client_scope
     from .wsl_paths import native_path
 
     print()
+    try:
+        limits = client_scope.describe()
+        stores = [store for store in stores if client_scope.allows_client(store[0])]
+        nothing = client_scope.folders() == ()
+    except ValueError as error:
+        print(f"  {C_YELLOW}Nothing was learned: {error}{C_RESET}")
+        return 1
+    if limits:
+        print(f"  {C_CYAN}Learning only {limits}{C_RESET}")
+    if nothing:
+        print("  Choose the folders whose conversations it learns with: istaryo learn --choose\n")
+        return 0
     found: dict[str, tuple[str, float]] = {}
     unreadable = []
     unopened = []
@@ -457,7 +472,8 @@ def learn(stores: list[tuple[str, str]]) -> int:
 
     print()
     print(f"  {C_CYAN}Found {len(found)} conversations"
-          f" ({pre_skipped} unchanged, {not_owned} not this workspace's, {len(filtered)} to index){C_RESET}")
+          f" ({pre_skipped} unchanged, {not_owned} not this workspace's"
+          f"{' or outside those limits' if limits else ''}, {len(filtered)} to index){C_RESET}")
     print(flush=True)
 
     total_stored = 0
@@ -521,6 +537,106 @@ def learn(stores: list[tuple[str, str]]) -> int:
     return 130 if cancelled else (1 if unreadable or errors else 0)
 
 
+def held_folders(stores: list[tuple[str, str]]) -> list[dict]:
+    """The folders conversations in ``stores`` were held in, most used first,
+    each with its clients, how many conversations and when the last one was.
+
+    This is what the person chooses from, so nothing is learned: a
+    conversation is read only up to the first folder it records. OpenCode's
+    and Grok's are exported from their databases first, as ``learn`` does."""
+    from . import client_scope
+    from .wsl_paths import native_path
+    held: dict[str, dict] = {}
+    for client, directory in stores:
+        if not client_scope.allows_client(client):
+            continue
+        try:
+            paths = store_transcripts(client, Path(native_path(directory)))
+        except OSError:
+            continue
+        for path in paths:
+            try:
+                if client_scope.refuses_transcript(str(path)):
+                    continue
+                folder, last = _recorded_cwd(str(path)), path.stat().st_mtime
+            except (OSError, ValueError):
+                continue
+            if not folder:
+                continue
+            row = held.setdefault(os.path.normcase(folder), {"folder": folder, "clients": set(), "conversations": 0, "last": 0.0})
+            row["clients"].add(client)
+            row["conversations"] += 1
+            row["last"] = max(row["last"], last)
+    for row in held.values():
+        try:
+            row["learned"] = client_scope.allows_folder(row["folder"])
+        except (OSError, ValueError):
+            row["learned"] = False
+    return sorted(held.values(), key=lambda row: (-row["conversations"], row["folder"].casefold()))
+
+
+def show_folders(rows: list[dict]) -> None:
+    print()
+    if not rows:
+        print("  No conversation of this installation's clients records a folder.\n")
+        return
+    width = len(str(len(rows)))
+    for number, row in enumerate(rows, 1):
+        when = time.strftime("%Y-%m-%d", time.localtime(row["last"]))
+        clients = ", ".join(CLIENTS[client] for client in sorted(row["clients"]))
+        print(f"  {number:>{width}}. [{'x' if row['learned'] else ' '}] {row['folder']}"
+              f"  {C_DIM}{row['conversations']} conversations, last {when}, {clients}{C_RESET}")
+    print("\n  [x] is learned now.\n")
+
+
+def _picked(answer: str, count: int) -> list[int]:
+    """The rows an answer such as ``1, 3-5`` names, from 0."""
+    picked: list[int] = []
+    for part in re.split(r"[,\s]+", answer.strip()):
+        match = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        first = int(match[1]) if match else 0
+        last = int(match[2] or match[1]) if match else 0
+        if not 1 <= first <= last <= count:
+            raise ValueError(f"{part!r} is not a number from 1 to {count}, or a range such as 2-4")
+        picked += [number - 1 for number in range(first, last + 1)]
+    return list(dict.fromkeys(picked))
+
+
+def choose_folders(rows: list[dict], ask: Callable[[str], str] = input) -> int:
+    """Let the person pick the folders to learn from ``rows`` and keep them in
+    ``learn.folders``. Nothing is learned here; an empty answer changes nothing."""
+    from . import client_scope, config_schema
+    show_folders(rows)
+    if not rows:
+        return 0
+    print("  Subfolders of a folder you choose are learned too. Conversations already learned stay.")
+    while True:
+        try:
+            answer = ask("  Learn which? Numbers such as 1,3-5, none, or Enter to change nothing: ").strip()
+            if not answer:
+                print("  Nothing changed.")
+                return 0
+            if answer.lower() == client_scope.NO_FOLDER:
+                chosen = client_scope.NO_FOLDER
+            else:
+                chosen = ";".join(rows[number]["folder"] for number in _picked(answer, len(rows)))
+            before = client_scope.folders() or ()
+            kept = config_schema.set_value("learn.folders", chosen)
+            break
+        except EOFError:
+            print("\n  Nothing changed.")
+            return 0
+        except ValueError as error:
+            print(f"  {C_YELLOW}{error}{C_RESET}")
+    print(f"  {C_GREEN}Learns only: {kept.replace(';', '; ')}{C_RESET}")
+    # One set by hand may hold no conversation yet, so the list did not offer it.
+    if dropped := [folder for folder in before if folder not in kept.split(";")]:
+        print(f"  No longer chosen: {'; '.join(dropped)}")
+    if kept != client_scope.NO_FOLDER:
+        print("  Learn them now with: istaryo learn")
+    return 0
+
+
 def main():
     text_files.utf8_output()
     parser = argparse.ArgumentParser(description="Learn coding-client conversations.")
@@ -530,6 +646,8 @@ def main():
     parser.add_argument("--repair-worktrees", action="store_true", help="preview project moves for indexed worktree conversations")
     parser.add_argument("--apply", action="store_true", help="apply the worktree conversation repair")
     parser.add_argument("--worktree-evidence", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--folders", action="store_true", help="list the folders conversations were held in; learn nothing")
+    parser.add_argument("--choose", action="store_true", help="choose the only folders whose conversations are learned")
     args = parser.parse_args()
 
     if args.apply and not args.repair_worktrees:
@@ -547,6 +665,15 @@ def main():
         if client not in CLIENTS:
             parser.error(f"unknown client {client!r}; expected one of {', '.join(CLIENTS)}")
     stores = [tuple(store) for store in args.store]
+    if args.folders or args.choose:
+        try:
+            rows = held_folders(stores)
+            if args.choose:
+                return choose_folders(rows)
+            show_folders(rows)
+        except ValueError as error:
+            parser.exit(2, f"{error}\n")
+        return 0
     if args.worktree_evidence:
         try:
             print(json.dumps(worktree_evidence(stores)))

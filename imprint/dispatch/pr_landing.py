@@ -24,7 +24,7 @@ import re
 import time
 import uuid
 
-from .. import adr_landing, tasks
+from .. import adr_landing, config, tasks
 from ..tasks.actors import SYSTEM
 from . import git, guards, prs, worktrees
 
@@ -40,8 +40,8 @@ LASTING = (CLOSED, CONFLICTS, UNNAMED)
 _HEAD = re.compile(r'\(head (\S+)\)')
 _PREPARED = re.compile(r'\(prepared ([0-9a-f]{40,64})\)')
 _NUMBER = re.compile(r'pull request #(\d+)')
-# The dashboard's address on the device that wrote the note (cli_viz.DEFAULT_PORT).
-BOARD = 'http://127.0.0.1:8420/agents/?task={}#board'
+# On the dashboard of the device that wrote the note (config.dashboard_url).
+BOARD = '/agents/?task={}#board'
 SHOWN_COMMITS = 30
 QUOTED_CHARS = 1500
 # By Task id: the Task's change stamp when Deploy last found its open pull request up to date.
@@ -174,7 +174,7 @@ def body(state: dict, history: list[dict], *, into: str, head: str, branch: str 
     lines = [f"Istaryo's Dispatcher opened this pull request for **{task} · {state['title']}**, a Task of the "
              f"project {state['project']} approved for landing. Merging it lands the Task in `{into}`; "
              'Istaryo notes the merge on the Task.', '',
-             f'Board: [{task}]({BOARD.format(task)}) (on a device running Istaryo\'s dashboard).', '']
+             f'Board: [{task}]({config.dashboard_url()}{BOARD.format(task)}) (on a device running Istaryo\'s dashboard).', '']
     passed, said = _review(history)
     if passed is not None:
         reviewer = (said or {}).get('agent') or (said or {}).get('client') or 'a Dispatched review'

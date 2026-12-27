@@ -98,7 +98,7 @@ def _learn(transcript: str) -> None:
     # Extraction and summaries read the conversation without asking whose it
     # is (ADR 0034), so the three share one check.
     if not cli_conversations.owned(transcript):
-        print("  not learned: it belongs to another workspace", flush=True)
+        print("  not learned: it belongs to another workspace, or is outside what this installation learns", flush=True)
         return
     # What they store names no transcript, so the purge's exclusion would not
     # stop it on the way in (ADR 0015).

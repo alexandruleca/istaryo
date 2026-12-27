@@ -54,8 +54,10 @@ func readInstallConfig(dataDir string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	decoder := json.NewDecoder(strings.NewReader(strings.TrimPrefix(string(raw), "\ufeff")))
+	decoder.UseNumber() // a port stays 8430 when it is printed or written back
 	var config map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(string(raw), "\ufeff")), &config); err != nil || config == nil {
+	if err := decoder.Decode(&config); err != nil || config == nil {
 		return nil, fmt.Errorf("%s does not hold a JSON object Istaryo can read", path)
 	}
 	return config, nil

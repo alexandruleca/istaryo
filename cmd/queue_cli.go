@@ -18,7 +18,7 @@ type queueSyntax struct {
 }
 
 var queuedCommands = map[string]queueSyntax{
-	"learn":        {"Usage: istaryo learn [--desktop] [--watch] [--interval N] [--path DIR]...\n       istaryo learn --repair-worktrees [--apply]", []string{"--desktop", "--watch", "--repair-worktrees", "--apply"}, []string{"--path", "--interval"}, 0},
+	"learn":        {"Usage: istaryo learn [--desktop] [--watch] [--interval N] [--path DIR]...\n       istaryo learn --folders | --choose\n       istaryo learn --repair-worktrees [--apply]", []string{"--desktop", "--watch", "--repair-worktrees", "--apply"}, []string{"--path", "--interval"}, 0},
 	"ingest":       {"Usage: istaryo ingest <path> [--force] [--batch-size N]", []string{"--force"}, []string{"--batch-size"}, 1},
 	"refresh":      {"Usage: istaryo refresh <directory> [--force] [--batch-size N]", []string{"--force"}, []string{"--batch-size"}, 1},
 	"ingest-url":   {"Usage: istaryo ingest-url [URL...] [--from-file FILE] [--project NAME] [--force] [--follow | --no-follow] [--follow-depth N]", []string{"--force", "--follow", "--no-follow"}, []string{"--from-file", "--project", "--follow-depth"}, -1},

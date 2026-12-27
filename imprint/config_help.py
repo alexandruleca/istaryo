@@ -649,6 +649,22 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Keep Istaryo itself off the internet and your network: it looks up no name and connects only to this computer. Memory, search, learning, documents from your folders, the dashboard and the Board work as before. Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and downloads stop, and pages in the dashboard load nothing from the web. Download the search model and the database once with `istaryo download`. Programs Istaryo starts, such as the agents' clients, git or Qdrant, keep their own connections. Restart the dashboard and open agent sessions after changing it.",
         "example": "true: so nothing Istaryo stores can leave this computer through Istaryo.",
     },
+    "clients.only": {
+        "help": "The AI clients this installation belongs to. Setup, `istaryo learn`, skills and the Stop hook then leave every other client on this computer alone: they are neither connected nor read. Empty (the default) means every client found. `istaryo isolate` sets it together with the settings that keep a second installation apart. Disconnecting still reaches every client this installation was connected to. A name that does not exist stops setup and learning, instead of counting as no limit.",
+        "example": "\"claude-code\": so an installation for Claude Code never reads the conversations of Codex, Copilot or Cursor.",
+    },
+    "clients.claude_home": {
+        "help": "The one Claude Code profile folder this installation connects to and learns from, whatever CLAUDE_CONFIG_DIR says in the shell that starts it. Claude Code keeps a profile's settings, sign-in, skills and conversations in such a folder: ~/.claude, or the one CLAUDE_CONFIG_DIR names. With two profiles, such as a personal and a work one, give each its own installation. Empty (the default) follows CLAUDE_CONFIG_DIR, else ~/.claude. Set it with `istaryo isolate` before setup: an installation already connected to another profile has to be disconnected first.",
+        "example": "\"C:\\\\Users\\\\me\\\\.claude-work\": for the installation that belongs to the Claude Code of your job.",
+    },
+    "learn.folders": {
+        "help": "The only folders whose conversations are learned, subfolders included, separated by semicolons. A conversation that was at any point outside them, or that records no folder, is left out by `istaryo learn` and by the Stop hook alike. Empty (the default) learns from every folder; none learns nothing, which is how `istaryo isolate` starts. `istaryo learn --choose` lists the folders your conversations were held in and lets you pick. What was learned before stays; forget it on the Sources page.",
+        "example": "\"C:\\\\code\\\\garden;C:\\\\code\\\\recipes\": to learn from two projects and nothing else.",
+    },
+    "command.name": {
+        "help": "The shell command setup defines for this installation. Empty (the default) defines istaryo and imprint. With two installations on one computer, name at least one of them, or each setup takes the command over from the other. Setup writes it to your shell profile; the earlier name stays there until you remove it.",
+        "example": "\"istaryo-work\": beside a personal installation that keeps the name istaryo.",
+    },
     "workspace.unassigned": {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",
@@ -692,6 +708,10 @@ HELP: dict[str, dict[str, str]] = {
     "desktop.notify_waiting": {
         "help": "In the desktop app, whether a notification says each time an agent on this computer starts waiting for you: its turn ended, or it asked you something. The floating button, its Agents action and the tray show how many wait either way. Off by default, since several agents at once make it noisy. The count follows Live's rules, read from the agents' own transcripts every 30 seconds, and asks no model.",
         "example": "true: to hear when an agent needs you while you work in another window.",
+    },
+    "ui.port": {
+        "help": "The loopback port the dashboard opens on when `istaryo ui` is given none, and the one in the links Istaryo writes to Artifacts and Tasks. Change it when another program, or a second installation, already uses 8420. Takes effect when the dashboard server restarts.",
+        "example": "8430: for a second installation beside one that uses 8420.",
     },
     "ui.mode": {
         "help": "Which dashboard this device shows. Simple keeps the everyday pages (Home, Chat, Search, Voice, Recordings, Reminders, Library, About you, Skills, Devices, Settings), a short list of settings and plain words; Advanced shows every page and every setting. It only changes what is shown: both read and write the same memories and settings, every address works in both, and nothing is turned off. The first start after this setting arrived chose it once: advanced for an installation that had already been used, simple for a new one. The switch is also in the top bar.",

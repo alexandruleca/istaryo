@@ -196,6 +196,39 @@ What an agent finds in memory still reaches that agent's provider, as part of it
 Qdrant runs beside Istaryo and is not covered; Istaryo starts it with its usage statistics off.
 See [ADR 0637](adr/0637-istaryo-can-be-kept-off-the-internet.md).
 
+### Two installations on one computer
+
+To keep two Claude Code profiles apart, such as a personal and a work one, give each a complete installation in a folder of its own.
+Each then has its own memories, workspaces, skills, settings, database and dashboard, and knows nothing of the other.
+
+Bind each installation before you connect it, naming its Claude Code profile folder:
+
+```bash
+istaryo isolate --claude-home ~/.claude --command istaryo-home
+istaryo isolate --claude-home ~/.claude-work --command istaryo-work --port-offset 10   # in the second installation
+```
+
+Run each with that installation's own `bin/istaryo`.
+`isolate` writes only the installation's `config.json`: it connects nothing and learns nothing.
+From then on the installation:
+
+- connects to and learns from that Claude Code profile only, whatever `CLAUDE_CONFIG_DIR` says; name other clients with `--clients claude-code,codex`;
+- learns no conversation until you [choose folders](workspaces.md#learn-only-the-folders-you-choose);
+- uses ports 8420, 8421, 6333 and 6334, plus the offset.
+
+Then run `istaryo setup`, and use the command you named in a new terminal.
+`istaryo isolate` without options shows what the installation may reach.
+
+Setup refuses a client you left out, and stops when it cannot read these limits.
+To move an installation to another profile, run `istaryo disconnect` first.
+
+What the two still share:
+
+- Your user account. A program or agent running as you can read both data folders. Deny each Claude Code the other installation's folder in its permission settings.
+- The desktop app's window profile, which holds no memories. Uninstalling either installation removes it unless you keep the data.
+
+See [ADR 0638](adr/0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md).
+
 ### Disable and uninstall
 
 `istaryo disable` disconnects this runtime from supported local clients and recorded WSL profiles, removes its hooks, Claude permission and managed instructions, and stops the explicit dashboard daemon and Qdrant. Runtime and memories remain available for `istaryo enable`. Another installation's MCP registration and associated rules are preserved. Cursor/Cline standalone rules are removed only when their contents match the generated rule; edited files are retained and reported. Other settings, servers, hooks and user-authored text are preserved. Configuration backups remain as inert recovery files.

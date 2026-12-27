@@ -193,9 +193,20 @@ def transcript_allowed(path, workspace=None):
     workspace claimed stays there; one no workspace claimed is learned by the
     workspace that learns it. Without cwd evidence only an explicitly selected
     associations.unassigned_workspace may ingest it (ADR 0100).
+
+    Before any workspace, this installation's own limits: a conversation of a
+    client or Claude Code profile that is not its own belongs to none of them,
+    nor does one that was, at any point, outside the chosen folders
+    (ADRs 0638, 0639).
     """
+    from . import client_scope
     from .transcripts import cwds
     ws = workspace_name(workspace)
+    if client_scope.refuses_transcript(path):
+        return False
+    chosen = client_scope.folders()
+    if chosen is not None:
+        chosen = [canonical(folder) for folder in chosen]
     with _db(immediate=False) as conn:
         claims = _claims(conn)
     # Clients repeat the cwd on most records. Resolve each one once: through
@@ -209,9 +220,14 @@ def transcript_allowed(path, workspace=None):
         checked.add(cwd)
         if not Path(native_path(cwd)).is_absolute():
             return False
-        claimants = place(canonical(cwd), claims, git=False).claimants
+        where = canonical(cwd)
+        if chosen is not None and not any(contains(folder, where) for folder in chosen):
+            return False
+        claimants = place(where, claims, git=False).claimants
         if claimants and ws not in claimants:
             return False
+    if not checked and chosen is not None:
+        return False
     return bool(checked) or config._get('associations.unassigned_workspace') == ws
 
 

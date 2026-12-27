@@ -35,6 +35,17 @@ def _get(key: str):
     return val
 
 
+# This process and the clients it starts use the Claude Code profile this
+# installation is bound to, whatever shell or client started it (ADR 0638).
+from . import client_scope as _client_scope
+_client_scope.bind_environment()
+
+
+def dashboard_url() -> str:
+    """The address this installation's dashboard opens on when none is named."""
+    return f"http://127.0.0.1:{_get('ui.port')}"
+
+
 # ── Embedding model ─────────────────────────────────────────────
 MODEL_NAME = _get("model.name")
 DEVICE = str(_get("model.device")).lower()

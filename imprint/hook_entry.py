@@ -42,13 +42,24 @@ def is_grok(payload):
 def _client_of(payload):
     """The client whose hook this is, as the client table names it, or None:
     Cursor and Grok say it in their payload, Codex and Claude Code by the
-    folder that holds the transcript."""
+    folder that holds the transcript, whichever profile of Claude Code's that
+    is (ADR 0638)."""
     if 'cursor_version' in payload:
         return 'cursor'
     if is_grok(payload):
         return 'grok'
     transcript = str(payload.get('transcript_path') or '').replace('\\', '/')
-    return 'codex' if '/.codex/' in transcript else 'claude-code' if '/.claude/' in transcript else None
+    if '/.codex/' in transcript:
+        return 'codex'
+    if '/.claude/' in transcript:
+        return 'claude-code'
+    try:
+        from imprint import client_scope
+        home = client_scope.claude_home()
+    except (ImportError, ValueError):
+        home = None
+    home = str(home or os.environ.get('CLAUDE_CONFIG_DIR') or '').replace('\\', '/').rstrip('/').casefold()
+    return 'claude-code' if home and transcript.casefold().startswith(f'{home}/projects/') else None
 
 
 def read_payload():

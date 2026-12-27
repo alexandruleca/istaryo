@@ -752,7 +752,11 @@ class Session:
             return
         self._learned = True
         from . import learn
+        from .. import client_scope
         try:
+            if not (client_scope.allows_client(self.client.client)
+                    and client_scope.allows_folder(self.directory or self.place.get('path') or self.place.get('cwd'))):
+                return  # outside what this installation learns (ADR 0639); its record stays in History
             learn.index(self.id, self.project, folder() / f'{self.id}.jsonl', workspace=self.workspace)
         except Exception as error:  # noqa: BLE001
             print(f'[imprint] hosted session {self.id} was not learned: {error}', file=sys.stderr, flush=True)

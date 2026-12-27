@@ -217,6 +217,10 @@ func connectClients(target string, backend func() backendPaths) bool {
 		return false
 	}
 	settleStart()
+	scope := requireScope(platform.FindProjectDir())
+	if target != "all" && !scope.allows(selected[0].name) {
+		output.Fail(selected[0].label + " is not one of this installation's clients (" + strings.Join(scope.clients, ", ") + "); see istaryo isolate")
+	}
 	// Skills and personas reach the clients once one of them used the
 	// runtime (ADR 0169); a run that connected nothing writes nothing.
 	var resolved *backendPaths
@@ -241,6 +245,9 @@ func connectClients(target string, backend func() backendPaths) bool {
 	}
 	setupHostsRan = 0
 	for _, c := range selected {
+		if !scope.allows(c.name) {
+			continue
+		}
 		output.Header("─── " + c.name + " ───")
 		c.connect(used)
 	}
