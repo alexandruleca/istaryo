@@ -1,5 +1,5 @@
 ---
-title: ADR 0638 — A number named as a time is no personal number
+title: ADR 0643 — A number named as a time is no personal number
 description: Thirteen digits that pass as a Romanian CNP stay when the name before them, or the unit after them, says they are a time in milliseconds.
 ---
 
