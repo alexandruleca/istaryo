@@ -410,7 +410,7 @@ Typed in Chat, the same questions are looked up only when the [model on this dev
 
 ### Listen Echo
 
-Say "Listen Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md), [ADR 0650](adr/0650-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
+Say "Listen Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md), [ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
 It is off until you turn it on, works on Android 13 and later, and listens only while the device charges.
 
 1. In **Devices → Listen Echo**, turn on **Listen for "Listen Echo" while this device charges** and allow the microphone.

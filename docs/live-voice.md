@@ -471,7 +471,7 @@ The rest of the sentence becomes the first question.
 
 In the desktop app, Echo can wake when you say **“Listen Echo”**, with your question in the same sentence: “Listen Echo, what did we decide yesterday?”
 It is off until you turn it on, and it is not offered in a plain browser.
-“Hey Echo”, the phrase before this one, no longer wakes it: other assistants listen for phrases that begin with “Hey” ([ADR 0650](adr/0650-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
+“Hey Echo”, the phrase before this one, no longer wakes it: other assistants listen for phrases that begin with “Hey” ([ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
 If it was turned on, it stays on and listens for the new phrase.
 
 **Turning it on.** Open **Companion settings** (in the floating Echo or on the
@@ -536,7 +536,7 @@ Companion settings to avoid that. There is no sound when Echo wakes yet. The
 numbers above come from synthetic speech; real voices and rooms are not yet
 measured.
 [ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md)
-records the design, the alternatives measured and its limits, and [ADR 0650](adr/0650-echo-wakes-on-listen-echo-instead-of-hey-echo.md) the phrase.
+records the design, the alternatives measured and its limits, and [ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md) the phrase.
 
 ## Floating companion and 3D asset
 

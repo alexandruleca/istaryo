@@ -1,5 +1,5 @@
 ---
-title: ADR 0650 — Echo wakes on "Listen Echo" instead of "Hey Echo"
+title: ADR 0656 — Echo wakes on "Listen Echo" instead of "Hey Echo"
 description: The wake phrase no longer begins as Google's and Apple's do; it has to open what is said, the desktop's listener keeps half a second before a burst of speech, and a few English sentences that sound like it still wake Echo.
 ---
 

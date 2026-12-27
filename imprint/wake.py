@@ -1,4 +1,4 @@
-"""'Listen Echo': the wake phrase's detector (ADR 0137, ADR 0650).
+"""'Listen Echo': the wake phrase's detector (ADR 0137, ADR 0656).
 
 The desktop app's hidden listener page sends the first 2 s of each burst of
 speech it hears. Silero VAD (shipped inside faster-whisper) confirms it is

@@ -6,7 +6,7 @@ description: Off by default; Android's own on-device recognizer reads the first 
 - Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, on Android 13 and later
-- Amended by: [ADR 0650](0650-echo-wakes-on-listen-echo-instead-of-hey-echo.md) — the phrase is "Listen Echo", and "Echo" alone does not count
+- Amended by: [ADR 0656](0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md) — the phrase is "Listen Echo", and "Echo" alone does not count
 - Related: [ADR 0137](0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md) (the desktop's listener), [ADR 0632](0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md) (an app that only opens behind its PIN), [ADR 0645](0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md) (the lights), [ADR 0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) (the PIN)
 
 ## Context

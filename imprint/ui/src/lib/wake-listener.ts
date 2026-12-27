@@ -11,7 +11,7 @@ export type WakeReport =
   | { type: "error"; kind: "microphone" | "model" | "service"; message?: string };
 
 const PROBE_FRAMES = 100; // the first 2.0 s of a burst, its lead included
-const LEAD_FRAMES = 25;   // 0.5 s: a soft "Listen" may pass before the gate opens (ADR 0650)
+const LEAD_FRAMES = 25;   // 0.5 s: a soft "Listen" may pass before the gate opens (ADR 0656)
 const SHORTEST = 15;      // bursts under 0.3 s are not speech worth checking
 const SENSITIVITY = .016;
 

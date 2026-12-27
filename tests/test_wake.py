@@ -1,4 +1,4 @@
-"""'Listen Echo' (ADR 0137, ADR 0650): the matcher, audio bounds, the probe budget, the
+"""'Listen Echo' (ADR 0137, ADR 0656): the matcher, audio bounds, the probe budget, the
 worker's protocol and the API's wake routes. A fake detector keeps these fast;
 one test runs the real tiny.en model when IMPRINT_WAKE_MODEL_DIR names a folder
 holding it (and macOS `say` can speak the clips)."""

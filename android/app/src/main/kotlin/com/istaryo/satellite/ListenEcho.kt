@@ -127,7 +127,7 @@ internal class SoundGate {
 }
 
 /** "Listen Echo" in what a recognizer heard, by the desktop's rules (imprint/wake.py): it begins with "listen", then
- * Echo, which recognizers also write as "Ecco" or "Eko" (ADR 0650). */
+ * Echo, which recognizers also write as "Ecco" or "Eko" (ADR 0656). */
 internal object WakePhrase {
     private val NAME = Regex("^e(?:ch|cc|k|kk)o$")
     private val WORD = Regex("[a-z']+", RegexOption.IGNORE_CASE)
