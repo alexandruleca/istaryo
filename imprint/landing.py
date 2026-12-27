@@ -1260,8 +1260,9 @@ def rows(workspace: str, *, memo: dict | None = None) -> list[dict]:
 
     ``memo``: optional shared git answers with the rest of the Needs-you read.
     """
+    from . import review_evidence
     by_id = refresh(workspace, memo=memo)
-    found = []
+    found, waiting = [], []
     for state in tasks.listing(status='done', workspace=workspace):
         if state.get('kind') == 'feature':
             continue
@@ -1281,6 +1282,8 @@ def rows(workspace: str, *, memo: dict | None = None) -> list[dict]:
             'escalated': bool(answer.get('escalated')), 'landing': answer,
         }
         found.append(row)
+        waiting.append({**state, 'landing': answer})
+    review_evidence.attach(found, waiting, workspace)
     # Escalated first, then newest among each group.
     found.sort(key=lambda r: (0 if r.get('escalated') else 1, -(r['since'] or 0)))
     return found
