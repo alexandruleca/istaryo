@@ -192,12 +192,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
         private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
         private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
         private val ASK = setOf("can", "could", "will", "would")
-        private val NUMBERS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " +
-            "sixteen seventeen eighteen nineteen").split(" ").withIndex().associate { it.value to it.index } +
-            listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety").withIndex().associate { it.value to it.index * 10 + 20 }
-
-        private fun words(text: String) = text.lowercase().replace(Regex("['’]"), "").replace("%", " percent ").replace("per cent", "percent")
-            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        private fun words(text: String) = Spoken.words(text.replace("%", " percent ").replace("per cent", "percent", ignoreCase = true))
 
         /** The words that tell one name from another. */
         private fun key(words: List<String>) = words.filter { it !in SMALL }.map { if (it in LIGHTS) it.dropLast(1) else it }.toSet()
@@ -247,19 +242,10 @@ internal class LightOrder private constructor(private val percent: Int?, private
             return rest.dropLast(number.size + if (at >= 0) 1 else 0) to value
         }
 
-        private fun value(words: List<String>): Int? = when {
-            words.size == 1 -> when (val word = words[0]) {
-                "half" -> 50
-                "full", "max", "maximum" -> 100
-                else -> word.toIntOrNull() ?: NUMBERS[word]
-            }
-            words.size == 2 && words[1] == "hundred" -> if (words[0] in setOf("a", "one")) 100 else null
-            words.size == 2 -> {
-                val ten = NUMBERS[words[0]]?.takeIf { it >= 20 }
-                val one = NUMBERS[words[1]]?.takeIf { it in 1..9 }
-                if (ten != null && one != null) ten + one else if (words[0] == "full" && words[1] == "brightness") 100 else null
-            }
-            else -> null
+        private fun value(words: List<String>): Int? = when (words.joinToString(" ")) {
+            "half" -> 50
+            "full", "max", "maximum", "a hundred", "one hundred", "full brightness" -> 100
+            else -> Spoken.number(words)?.takeIf { it.second == words.size }?.first
         }
 
         /** What "dim the lights" sets, which names no brightness. */

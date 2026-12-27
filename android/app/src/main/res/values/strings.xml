@@ -48,4 +48,9 @@
     <string name="orb_on">Floating button is on</string>
     <string name="orb_on_text">Tap it over any app for quick actions</string>
     <string name="orb_turn_off">Turn off</string>
+    <!-- The notification while "Hey Echo" listens, and how Android's list of assistants names Ranyar. -->
+    <string name="hey_echo_channel">Hey Echo</string>
+    <string name="hey_echo_on">Listening for \"Hey Echo\"</string>
+    <string name="hey_echo_on_text">Only while this device charges. Nothing leaves it before the phrase.</string>
+    <string name="hey_echo_turn_off">Turn off</string>
 </resources>

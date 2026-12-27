@@ -259,8 +259,11 @@ const echo: Page = {
     {
       id: 'always-listening',
       q: 'Is “Hey Echo” always listening?',
-      a: 'Only after you turn it on in the desktop app, and a sign shows for as long as it does. Your computer checks the first two seconds of each burst of speech for the phrase. Nothing is written to disk, and words that were not “Hey Echo” are not kept. Pause it for an hour or turn it off from the top bar or the tray; it also pauses during recordings and while the screen is locked. Something that sounds like the phrase can wake it.',
-      links: [{ href: '/live-voice/#hey-echo', text: 'How Hey Echo works' }],
+      a: 'Only after you turn it on in the desktop app, and a sign shows for as long as it does. Your computer checks the first two seconds of each burst of speech for the phrase. Nothing is written to disk, and words that were not “Hey Echo” are not kept. Pause it for an hour or turn it off from the top bar or the tray; it also pauses during recordings and while the screen is locked. Something that sounds like the phrase can wake it. On an Android device it has a switch of its own in Ranyar, and listens only while the device charges.',
+      links: [
+        { href: '/live-voice/#hey-echo', text: 'How Hey Echo works' },
+        { href: '/android/#hey-echo', text: 'Hey Echo in Ranyar' },
+      ],
     },
     {
       id: 'languages',

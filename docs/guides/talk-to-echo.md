@@ -38,6 +38,8 @@ Set Echo up first, then open **Companion settings** on the Voice page, tick **Li
 From then on, say "Hey Echo" and your question in one go.
 The microphone stays on while this is on, and what it hears before "Hey Echo" is checked on your computer and thrown away.
 
+An Android phone or tablet has [its own switch in Ranyar](../android.md#hey-echo), and listens only while it charges.
+
 ## If it does not work
 
 - **Echo does not hear you.**

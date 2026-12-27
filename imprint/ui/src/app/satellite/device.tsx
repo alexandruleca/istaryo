@@ -112,7 +112,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, whether it listens for “Hey Echo”, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -281,6 +281,58 @@ function Lights() {
   </PageCard>;
 }
 
+type HeyEchoState = { available: boolean; on: boolean; assistant: boolean; microphone: boolean; charging: boolean; listening: boolean; problem: string };
+
+/** Only the Android host answers. "on" also asks for the microphone, as "microphone" does; "assistant" opens Android's own list. */
+function heyEcho(action: "status" | "on" | "off" | "microphone" | "assistant"): HeyEchoState | null {
+  try {
+    const reply = window.prompt("hey-echo", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Hey Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0635). */
+function HeyEcho() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => heyEcho("status"));
+  const on = state?.on === true;
+  useEffect(() => {
+    if (!on) return;
+    // The charger, Android's own questions and its notification change it from outside.
+    const timer = setInterval(() => setState(heyEcho("status")), 2000);
+    return () => clearInterval(timer);
+  }, [on]);
+  if (!state?.available) return null;
+  const step = !state.on ? null
+    : !state.microphone ? <>
+      <p>Ranyar may not use the microphone yet.</p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(heyEcho("microphone"))}>Allow the microphone</Button></div>
+    </> : !state.assistant ? <>
+      <p>
+        Android lets only its default assistant listen while you use other apps. Choose Ranyar in the list Android opens. It
+        takes the place of your assistant now, such as Google&apos;s: that one&apos;s own wake word and gestures stop until you
+        choose it again in the same list. Android warns that an assistant can read your screen. Ranyar never asks for it.
+      </p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(heyEcho("assistant"))}>Choose the assistant</Button></div>
+    </> : <p>{state.listening ? <>Listening. Say, for example, <q>Hey Echo, set a timer for ten minutes</q>.</>
+      : state.charging ? "Starting…" : "It listens once this device charges."}</p>;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Hey Echo</h2>
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span>Listen for <q>Hey Echo</q> while this device charges</span>
+      <Switch checked={state.on} onCheckedChange={on => setState(heyEcho(on ? "on" : "off"))} />
+    </label>
+    {state.problem ? <p role="alert">{state.problem}</p> : step && <div role="status" className="grid gap-2">{step}</div>}
+    <p className={hint}>
+      A notification shows while it listens. Android writes down the first words of what is said near this device, on this device,
+      and Ranyar forgets them unless they begin with <q>Hey Echo</q>. Without your PIN, Echo only sets timers and changes your
+      lights, for anyone it hears. Any other question waits until you unlock Ranyar.
+    </p>
+  </PageCard>;
+}
+
 export type Laptop = { fingerprint: string; name: string };
 
 /** The laptop asked first, kept as the phone's sync.home_device; "" asks the one seen last (ADR 0614). */
@@ -395,6 +447,7 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       <Notifications host={status.push} />
       <FloatingButton />
       <Lights />
+      <HeyEcho />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

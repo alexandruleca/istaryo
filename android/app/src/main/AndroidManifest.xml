@@ -31,6 +31,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- "Hey Echo, set a timer": the device's clock app keeps it (ADR 0635). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <application
         android:name=".IstaryoApp"
@@ -74,6 +76,19 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A floating button with quick actions over other apps, which the person turns on" />
         </service>
+        <!-- "Hey Echo" (ADR 0635). Android offers Ranyar as the default assistant through these. Before Android 13
+             it cannot hear the phrase, and before 12 it would take Ranyar's recognizer below for every app. -->
+        <service android:name=".HeyEchoService" android:exported="true" android:enabled="@bool/hey_echo"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" android:foregroundServiceType="microphone">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/assistant" />
+        </service>
+        <service android:name=".AssistantSessions" android:exported="true" android:enabled="@bool/hey_echo"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <!-- Android offers no assistant that names no recognizer. Without an intent filter no app finds this one. -->
+        <service android:name=".NoRecognizer" android:exported="false" />
         <!-- WorkManager runs an expedited exchange as a foreground service below Android 12. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
