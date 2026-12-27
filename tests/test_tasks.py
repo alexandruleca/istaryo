@@ -11,7 +11,7 @@ from unittest.mock import patch
 import secrets
 import time
 
-from imprint import config, tasks
+from imprint import agent_activity, config, tasks
 
 GITHUB_TOKEN = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'
 
@@ -22,6 +22,9 @@ class TasksTestCase(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        # Reading a Handoff opens this database in the folder, and Windows removes no file that is open.
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
         self.data = Path(directory.name)
         for patcher in (patch.object(config, 'get_data_dir', return_value=self.data),
                         patch.object(tasks.actors, '_device', return_value='device-a'),
