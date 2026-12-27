@@ -19,6 +19,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -178,6 +179,11 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
                     val file = EchoFile.of(request.url.toString())
                     val data = file?.let { assets.read(it.path) } ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null)
                     return WebResourceResponse(file.mime, "utf-8", 200, "OK", EchoFile.HEADERS, ByteArrayInputStream(file.sized(data, scale)))
+                }
+                // Unanswered, it ends the whole app, and a recording with it.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (web === view) hide()
+                    return true
                 }
             }
             webChromeClient = object : WebChromeClient() {

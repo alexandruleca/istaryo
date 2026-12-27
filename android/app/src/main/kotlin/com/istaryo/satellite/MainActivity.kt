@@ -13,12 +13,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -32,6 +34,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.lifecycle.Lifecycle
 import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -49,6 +52,8 @@ class MainActivity : ComponentActivity() {
     private var page: String? = null
     private val replies = AgentReplies()
     private var generation = 0
+    // When the page last opened again after its process ended.
+    private var reopened = 0L
     // A share code from the camera that waits for the dashboard, which pairs with it.
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
@@ -219,6 +224,22 @@ class MainActivity : ComponentActivity() {
         showLock(LockScreen.State.LOCKED)
     }
 
+    /** The process that drew [view] is gone: the page opens again, or waits for a tap when that happened just now. */
+    private fun reopen(view: WebView) {
+        if (web !== view) return  // It is closing already.
+        val before = reopened
+        reopened = SystemClock.elapsedRealtime()
+        generation++
+        gate.cancel()
+        door.stop()
+        back.isEnabled = false
+        conversation.end(null)
+        dictation.close("Dictation stopped because Ranyar's page had to open again.")
+        closeDashboard()
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return  // [onStart] opens it.
+        if (before != 0L && reopened - before < REOPEN_MS) showLock(LockScreen.State.FAILED) else askToUnlock()
+    }
+
     private fun showLock(state: LockScreen.State) {
         door.lock.show(state)
         reachPage(false)
@@ -343,6 +364,12 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     if (PageLoads.loads(request.url.toString(), origin)) return null
                     return WebResourceResponse("text/plain", "utf-8", null)
+                }
+                // Unanswered, it ends the whole app, and a recording with it.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w("Istaryo", "The page's process ended: ${if (detail.didCrash()) "it crashed" else "Android took its memory"}")
+                    reopen(view)
+                    return true
                 }
             }
             // No JavascriptInterface visible in untrusted Artifact frames.
@@ -602,5 +629,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN = "open"
         const val UPDATE = "update"
+        /** A page that ends twice within this time would only end again. */
+        private const val REOPEN_MS = 30_000L
     }
 }
