@@ -202,6 +202,8 @@ _CORE_ARGUMENT_HINTS = {
         'token': 'Reuse a prior claim token for takeover',
         'to': 'Comment recipients such as user, holder or an agent name',
         'text': 'Append, comment, block reason or checkpoint',
+        'ask': 'A comment that asks another agent and stays open until answered',
+        'answers': 'Id of the Peer question this comment answers',
         'category': 'Question category; security, data-loss, spending and access wait for the person',
         'platform': 'windows, linux or macos, optionally -x64 or -arm64; "" for any',
     },
@@ -1530,6 +1532,8 @@ def task_edit(
     category: str = "",
     target: str = "",
     pull_requests: list[str] | None = None,
+    ask: bool = False,
+    answers: str = "",
     workspace: str = "",
     ctx: Context | None = None,
 ) -> str:
@@ -1580,6 +1584,8 @@ def task_edit(
                   "security", "data-loss", "spending" or "access" (these always wait for the person)
         target: For reconcile_landing, the project base holding the final landing commit
         pull_requests: For reconcile_landing, GitHub PR URLs in source-to-target order (at most ten)
+        ask: For comment, a Peer question: it asks an agent (to; default the holder) and stays open until answered
+        answers: For comment, the id of the Peer question it answers. An answer never approves anything
         workspace: Target workspace (default: the session's)
     """
     from . import tasks_tool
@@ -1598,7 +1604,7 @@ def task_edit(
                              acceptance=acceptance, feature=feature, add=add, remove=remove, text=text,
                              token=token, branch=branch, commit=commit, files=files, next_step=next_step, to=to,
                              kind=kind or None, options=options, recommendation=recommendation, category=category,
-                             platform=platform, target=target, pull_requests=pull_requests)
+                             platform=platform, target=target, pull_requests=pull_requests, ask=ask, answers=answers)
 
 
 # ── Artifacts (ADRs 0406, 0410) ──────────────────────────────────────────

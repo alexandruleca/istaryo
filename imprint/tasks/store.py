@@ -163,6 +163,7 @@ _FOLD_READS = {
     5: ('by',),  # ADR 0491: Mend's answer to an access Question, and its name on what it writes
     6: ('stands',),  # ADR 0606: the person's move to Done or Cancelled, which no agent's event undoes
     7: ('reconciled_landing',),  # Verified nested squash landings, including events from newer peers.
+    8: ('ask', 'answers'),  # ADR 0664: Peer questions and their answers
 }
 FOLD_VERSION = max(_FOLD_READS)
 

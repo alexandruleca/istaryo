@@ -132,6 +132,14 @@ class TasksApiTests(unittest.TestCase):
         self.assertEqual(gone.status_code, 404)
         self.assertIn('was deleted', gone.json()['error'])
 
+    def test_the_person_answers_a_peer_question(self):
+        tid = self.create()['id']
+        asked = tasks.comment(tid, 'Which table?', to=['codex'], ask=True, actor=AGENT, workspace='default')['asks'][0]
+        self.assertIsNone(self.api.get(f'/api/tasks/{tid}').json()['handoff']['open_asks'][0]['answer'])
+        answered = self.api.post(f'/api/tasks/{tid}/comment', json={'text': 'The new one.', 'answers': asked['id']})
+        self.assertEqual(answered.json()['task']['asks'][0]['answer']['by']['kind'], 'user')
+        self.assertEqual(self.api.post(f'/api/tasks/{tid}/comment', json={'text': 'Hm.', 'answers': 'zz'}).status_code, 400)
+
     def test_the_user_ends_an_agents_claim(self):
         made = self.create(acceptance=['x'], status='ready')
         tasks.claim(made['id'], actor=AGENT, workspace='default')

@@ -18,7 +18,7 @@ Usage:
     python -m imprint.cli_tasks handoff TASK
     python -m imprint.cli_tasks progress [--project P] [--feature F]
     python -m imprint.cli_tasks autonomy [off|stale|ready]
-    python -m imprint.cli_tasks comment TASK TEXT [--to A]...
+    python -m imprint.cli_tasks comment TASK TEXT [--to A]... [--ask] [--answers ID]
     python -m imprint.cli_tasks inbox [--read]
     python -m imprint.cli_tasks block TASK REASON [--option O --option O... --recommend O --category C]
     python -m imprint.cli_tasks answer TASK [ANSWER] [--option N]
@@ -132,6 +132,8 @@ def _parser() -> argparse.ArgumentParser:
     comment.add_argument('text')
     comment.add_argument('--to', action='append', default=[], help='Address it (repeatable): a name, a client, '
                          '"@device", "client@device" or "holder"')
+    comment.add_argument('--ask', action='store_true', help='Ask the agent it is for; open until answered (ADR 0664)')
+    comment.add_argument('--answers', metavar='ID', default='', help='Answer the Peer question with this id')
     inbox = commands.add_parser('inbox', parents=[common], help='Unread comments agents addressed to you')
     inbox.add_argument('--read', action='store_true', help='Mark them read')
     block = commands.add_parser('block', parents=[common],
@@ -660,7 +662,7 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
         _print(done, as_json, f"Answered {state['id']}.{said}\n{tasks_tool.detail(state)}")
         return
     elif command == 'comment':
-        state = tasks.comment(args.task, args.text, to=args.to, **user)
+        state = tasks.comment(args.task, args.text, to=args.to, ask=args.ask, answers=args.answers, **user)
     elif command == 'release':
         state = tasks.release(args.task, **user)
     elif command == 'pickup':

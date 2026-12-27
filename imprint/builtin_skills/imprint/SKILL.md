@@ -39,6 +39,7 @@ Store when the user accepts a decision or a fix, when you find a bug's root caus
 `store(content="Uploads retry 3 times with jittered backoff because the CDN drops idle connections after 30 s. Rejected: one long timeout, which hid real outages.", title="Upload retries use jittered backoff", type="decision", project="shop", source="src/upload.ts")`
 
 - Say what was decided and why, and what was rejected when that matters: months later, a reader has only this note.
+- When it corrects or replaces an earlier note, name that note's id in the text: a Task's Handoff then shows the correction with the decision it corrects.
 - Types: `decision`, `pattern`, `finding`, `bug`, `architecture`, `milestone`, and `preference` for how the user wants you to work.
 - A reply of `Stored [id]` means it is stored; an error means it is not.
 

@@ -1830,6 +1830,8 @@ export type TaskPriority = "P0" | "P1" | "P2" | "P3";
 export type TaskPerson = { kind: "user" | "agent" | "system"; device?: string; session?: string; name?: string | null; client?: string | null };
 export type TaskHolder = { session: string; name: string | null; client: string | null; device: string; since: number; progress_at?: number };
 export type TaskComment = { id: string; text: string; to: string[]; by: TaskPerson; at: number };
+/** A comment that asks another agent something, a Peer question (ADR 0664); `answer` is null until one names it. */
+export type TaskAsk = TaskComment & { answer: { id: string; text: string; by: TaskPerson; at: number } | null };
 export type TaskCheckpoint = { text: string; next?: string; branch?: string; commit?: string; files?: string[]; by: TaskPerson; at: number };
 export type FeatureBranch = {
   branch?: string | null; base?: string; paused?: boolean; landing?: string;
@@ -1865,6 +1867,7 @@ export type BoardTask = {
   blocked: { reason: string; by: TaskPerson; at: number; question?: string } | null;
   holder: TaskHolder | null; previous_holder: TaskHolder | null; stalling: boolean; stale: boolean; worked_by: string | null;
   last_checkpoint: TaskCheckpoint | null; checkpoints: number; comments: TaskComment[]; comment_count: number;
+  asks?: TaskAsk[];
   /** On a Done Task: whether its work is on the project's base (ADR 0288). */
   landing?: { landed: boolean; reason?: string | null; label: string; action?: string | null;
     links?: { label: string; url: string }[]; since?: number | null; escalated?: boolean; unknown?: boolean };

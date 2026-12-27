@@ -321,6 +321,30 @@ test("the drawer shows a Task and sends a comment to its holder's agent", async 
   expect(asked.find(a => a.path === '/api/tasks/T-cccc3/comment')?.body).toEqual({ text: 'Use the new retry policy', to: ['grimforge'] });
 });
 
+test('the drawer shows an unanswered Peer question, and an answer names it', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const tasks = board();
+  const asking = { kind: 'agent', name: 'quill', client: 'codex' };
+  const found = tasks.find(t => t.id === 'T-cccc3')! as Task & { asks?: unknown[] };
+  found.asks = [
+    { id: 'a'.repeat(32), text: 'Does it retry a 503?', to: ['holder'], by: asking, at: now - 600, answer: null },
+    { id: 'b'.repeat(32), text: 'Which bucket?', to: ['holder'], by: asking, at: now - 900,
+      answer: { id: 'c'.repeat(32), text: 'The new one.', by: holder, at: now - 700 } },
+  ];
+  const asked = await mockBoard(page, tasks);
+  await page.goto('/agents/?task=T-cccc3#board');
+  const drawer = page.getByRole('dialog', { name: /Upload retries/ });
+  await expect(drawer.getByRole('heading', { name: 'Comments (2, 1 unanswered)' })).toBeVisible();
+  const waiting = drawer.getByRole('list', { name: 'Unanswered Peer questions' }).getByRole('listitem');
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText('asked the holder, now grimforge');
+  await waiting.getByRole('button', { name: 'Answer' }).click();
+  await waiting.getByLabel('Answer').fill('Three times.');
+  await waiting.getByRole('button', { name: 'Send answer' }).click();
+  await expect.poll(() => asked.find(a => a.path === '/api/tasks/T-cccc3/comment')?.body)
+    .toEqual({ text: 'Three times.', to: [], answers: 'a'.repeat(32) });
+});
+
 test('simple mode shows the agents and the Board without session history, the Mend log and lease details', async ({ page }) => {
   await base(page, { mode: 'simple', tutorials: false });
   await mockBoard(page, board());

@@ -4,6 +4,7 @@ are checked when a change is made, not here: an event from a paired device is ap
 
 from __future__ import annotations
 
+from . import asks
 from .actors import MEND, _who
 
 
@@ -276,6 +277,7 @@ def _commented(state: dict, event: dict) -> dict:
                'by': _who(event), 'at': event['recorded_at']}
     state['comments'] = (state['comments'] + [comment])[-COMMENTS_KEPT:]
     state['comment_count'] += 1
+    asks.apply(state, event)
     tag = event['data'].get('dispatch')
     if event['actor'] == 'system' and isinstance(tag, dict) and (tag.get('role'), tag.get('outcome')) == ('land', 'deployed'):
         if isinstance(tag.get('landing'), dict):
