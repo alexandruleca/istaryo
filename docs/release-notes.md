@@ -3,7 +3,7 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
-## v1.10.1
+## v1.11.0
 
 ### Ranyar
 
