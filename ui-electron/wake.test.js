@@ -34,8 +34,8 @@ test('the listener runs only while chosen, ready and nothing else holds the micr
 
 test('the tray and the orb say whether Istaryo listens', () => {
   assert.equal(wakeLabel({ enabled: false, listening: false }), '');
-  assert.equal(wakeLabel({ enabled: true, listening: true, reason: 'conversation' }), 'Listening for “Hey Echo”');
-  assert.equal(wakeLabel({ enabled: true, listening: false, reason: 'recording' }), '“Hey Echo” paused while recording');
+  assert.equal(wakeLabel({ enabled: true, listening: true, reason: 'conversation' }), 'Listening for “Listen Echo”');
+  assert.equal(wakeLabel({ enabled: true, listening: false, reason: 'recording' }), '“Listen Echo” paused while recording');
   assert.match(wakeLabel({ enabled: true, listening: false, reason: 'paused', pausedUntil: new Date(2026, 10, 5, 15, 40).getTime() }),
     /paused until 15:40/);
 });

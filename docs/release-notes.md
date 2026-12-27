@@ -18,6 +18,8 @@ description: Changes to expect when upgrading Istaryo.
 ### Your Google Home
 
 - **Lights by voice.** Connect Google Home in **Devices**, then say "turn off the kitchen lights" or "dim the bedroom to 40 percent" ([lights](android.md#lights)).
+- **Heating by voice.** "Set the heating to 21 degrees" sets a thermostat, from 5 to 30 °C, and "how warm is it in the bedroom?" reads one ([heating](android.md#heating)).
+- **Music on your speakers.** "Play Christmas songs on the kitchen speaker" is passed on to that speaker's Google assistant. Echo cannot see whether it plays, and says so ([music](android.md#music)).
 - Until Google has approved Ranyar, only the accounts on its test list can connect.
 - Your words are matched to a device by fixed rules on the phone or tablet, never by a model.
 
@@ -52,7 +54,7 @@ description: Changes to expect when upgrading Istaryo.
 - [EmbeddingGemma 2](embeddings.md#embeddinggemma-2) can replace Qwen for search on Windows and Linux. Qwen stays the default.
 - Setup updates llama.cpp, so the first start after the update takes longer.
 
-Echo's voices, the conversation and Echo over other apps were tested in a browser and with automated tests, not yet for long on a phone or tablet.
+Only the lights were tried in a real home. Echo's voices, the conversation, Echo over other apps, the heating, the music and the new phrase were tested with automated tests and in a browser, not yet on a phone or tablet.
 
 ## v1.9.1
 

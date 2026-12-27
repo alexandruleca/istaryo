@@ -6,36 +6,38 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class HeyEchoTest {
+class ListenEchoTest {
     @Test fun thePhraseIsFoundTheWayRecognizersWriteIt() {
-        for (text in listOf("Hey Echo", "hey ecco", "Hi, Echo!", "High Echo", "OK Echo.", "Hayeko", "so hey Eko", "Hey Gecko", "There Echo", "Echo"))
+        for (text in listOf("Listen Echo", "listen ecco", "Listen, Echo!", "Listen Eko."))
             assertEquals(text, "", WakePhrase.after(text))
-        assertEquals("turn off the living room lights", WakePhrase.after("Hey Echo, turn off the living room lights"))
-        assertEquals("What's on my Board today?", WakePhrase.after("Hey Echo. What's on my Board today?"))
-        assertEquals("open İstanbul", WakePhrase.after("Hey Echo open İstanbul"))
+        assertEquals("turn off the living room lights", WakePhrase.after("Listen Echo, turn off the living room lights"))
+        assertEquals("What's on my Board today?", WakePhrase.after("Listen Echo. What's on my Board today?"))
+        assertEquals("open İstanbul", WakePhrase.after("Listen Echo open İstanbul"))
     }
 
     @Test fun otherTalkIsNotThePhrase() {
-        for (text in listOf("", "Here you go, take the last one", "Hey, I go there every Sunday", "He echoed the same words again",
-            "The echo in this room is terrible", "Hey, co-workers, lunch is ready", "An echo", "Echoed the same words again", "İİİİ", "I told them all to say hey Echo"))
+        for (text in listOf("", "Listen", "Echo", "Listen to the echo in this room", "Listen, I got it", "Did you listen to Echo?",
+            "Please listen to Echo", "Listen, echoes are everywhere", "Listen Echo worker called you", "You never listen, Echo that to the others",
+            "The echo in this room is terrible", "Echo, come here", "Hey Echo", "OK Echo, what's on my Board today?", "İİİİ",
+            "I told them all to say listen Echo"))
             assertNull(text, WakePhrase.after(text))
     }
 
     @Test fun aBurstIsFollowedOnlyWhileItMayBeForEcho() {
-        assertEquals(Heard.More, Heard.of("here", 900, over = false, called = false))
-        assertEquals(Heard.Nothing, Heard.of("here you go", Heard.DECIDED_MS + 20, over = false, called = false))
+        assertEquals(Heard.More, Heard.of("listen", 900, over = false, called = false))
+        assertEquals(Heard.Nothing, Heard.of("listen to me", Heard.DECIDED_MS + 20, over = false, called = false))
         assertEquals(Heard.Nothing, Heard.of("", 400, over = true, called = false))
         // The person goes on speaking after the phrase, for as long as they like.
-        assertEquals(Heard.More, Heard.of("Hey Echo turn off", 6_000, over = false, called = false))
-        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Hey Echo, turn off the lights", 2_000, over = true, called = false))
+        assertEquals(Heard.More, Heard.of("Listen Echo turn off", 6_000, over = false, called = false))
+        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Listen Echo, turn off the lights", 2_000, over = true, called = false))
     }
 
     @Test fun thePhraseAloneMakesTheNextWordsTheQuestion() {
-        assertEquals(Heard.Called, Heard.of("Hey Echo", 900, over = true, called = false))
+        assertEquals(Heard.Called, Heard.of("Listen Echo", 900, over = true, called = false))
         assertEquals(Heard.More, Heard.of("turn off", 9_000, over = false, called = true))
         assertEquals(Heard.Asked("turn off the lights"), Heard.of("turn off the lights", 1_500, over = true, called = true))
-        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Hey Echo turn off the lights", 1_500, over = true, called = true))
-        assertEquals(Heard.Called, Heard.of("Hey Echo", 900, over = true, called = true))
+        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Listen Echo turn off the lights", 1_500, over = true, called = true))
+        assertEquals(Heard.Called, Heard.of("Listen Echo", 900, over = true, called = true))
         assertEquals(Heard.Nothing, Heard.of("", 300, over = true, called = true))
     }
 
@@ -106,12 +108,12 @@ class HeyEchoTest {
 
     @Test fun aQuestionWaitsForTheUnlockButNotForLong() {
         var now = 0L
-        val asked = HeyEcho.Asked { now }
+        val asked = ListenEcho.Asked { now }
         assertFalse(asked.waits)
         asked.keep("what is on my board")
         now = 60_000
         assertTrue(asked.waits)
-        assertEquals(HeyEcho.Asked.Kept("what is on my board", null), asked.take())
+        assertEquals(ListenEcho.Asked.Kept("what is on my board", null), asked.take())
         assertNull(asked.take())
         asked.keep("what is on my board")
         now += 120_000
@@ -120,7 +122,7 @@ class HeyEchoTest {
     }
 
     @Test fun whatEchoDidAlreadyIsSaidOnceByItsWindowOrWithoutIt() {
-        val asked = HeyEcho.Asked { 0 }
+        val asked = ListenEcho.Asked { 0 }
         val first = asked.keep("turn off the lights", "The lights are off.")
         assertEquals("The lights are off.", asked.take()?.said)
         assertFalse(asked.drop(first))

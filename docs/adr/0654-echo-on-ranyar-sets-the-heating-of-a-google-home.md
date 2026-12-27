@@ -30,7 +30,7 @@ A wrong temperature costs money and can let pipes freeze, and nobody notices it 
 - **The unit is Celsius** unless the person says Fahrenheit or the thermostat shows it.
 - **The mode changes only from off to heating,** when the person names a temperature or says "on", and Echo says that it is on now.
   A thermostat set to cooling stays as it is, and Echo says what it is set to.
-- **It needs no PIN after "Hey Echo",** as the lights: the same range holds for whoever speaks, and the thermostat on the wall has no PIN either.
+- **It needs no PIN after "Listen Echo",** as the lights: the same range holds for whoever speaks, and the thermostat on the wall has no PIN either.
 
 ## Rejected alternatives
 

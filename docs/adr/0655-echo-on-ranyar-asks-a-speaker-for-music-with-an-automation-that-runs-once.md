@@ -35,7 +35,7 @@ A sentence passed on as it was heard could unlock a door, open a garage or send 
   Echo then says that it asked the speaker nothing.
   This also refuses some music, such as The Doors.
 - **Only in the unlocked app.**
-  After "Hey Echo" on a locked device a request for music waits for the PIN, as a question does.
+  After "Listen Echo" on a locked device a request for music waits for the PIN, as a question does.
   The lights and the heating need none because all that can happen to them is known.
   Here a sentence reaches an assistant that can do more than Ranyar can see, and the rules above are a list of words, which can miss one.
   A television in the room must not be able to try them.

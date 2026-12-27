@@ -36,6 +36,7 @@ ADDS = [
     ('nudge me in twenty minutes about the oven', ('reminder', 'the oven', 'in twenty minutes')),
     ("don't let me forget to water the plants every friday", ('reminder', 'water the plants', 'every friday')),
     ('remind me to pay the rent', ('reminder', 'pay the rent', '')),
+    ('Listen Echo, remind me to pay the rent', ('reminder', 'pay the rent', '')),
 ]
 # Written before the rules that tell them apart; two more orders that the rules miss went to Chat.
 ORDERS = [

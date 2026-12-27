@@ -122,14 +122,14 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         if (door.asks) door.cancel() else super.onBackPressed()
     }
 
-    /** Begins to talk, once the page is there and the question is: [HeyEchoService] may still be hearing it. */
+    /** Begins to talk, once the page is there and the question is: [ListenEchoService] may still be hearing it. */
     private fun begin() {
         val token = token ?: return
         if (door.asks) return
-        val first = HeyEcho.asked.take()
+        val first = ListenEcho.asked.take()
         when {
             conversation.active -> if (first != null) conversation.ask(first.question, first.said)
-            first != null || !HeyEchoService.expects -> conversation.start(token, first?.question, first?.said)
+            first != null || !ListenEchoService.expects -> conversation.start(token, first?.question, first?.said)
         }
     }
 
@@ -138,7 +138,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         app.lights.hear(text, unlocked = door.open) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
 
     private fun openRanyar(action: QuickAction) {
-        kept?.let(HeyEcho.asked::keep)
+        kept?.let(ListenEcho.asked::keep)
         startAssistantActivity(QuickAction.intent(context, action))
         hide()
     }
@@ -268,10 +268,10 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         private var shown: EchoSession? = null
 
         /** Whether Echo can show over the app in use: the person looks at an unlocked screen that is not Ranyar's own. */
-        fun fits(context: Context) = !(context.applicationContext as IstaryoApp).screen.visible && HeyEcho.microphone(context) &&
+        fun fits(context: Context) = !(context.applicationContext as IstaryoApp).screen.visible && ListenEcho.microphone(context) &&
             context.getSystemService(PowerManager::class.java).isInteractive && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-        /** The question came, or [HeyEchoService] waits for it no more. */
+        /** The question came, or [ListenEchoService] waits for it no more. */
         fun go() { shown?.begin() }
     }
 }

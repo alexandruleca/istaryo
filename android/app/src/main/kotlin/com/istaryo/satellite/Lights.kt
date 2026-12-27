@@ -319,7 +319,7 @@ internal class LightOrder private constructor(
         val JOINS = setOf("in", "on", "at", "of", "by", "near", "over", "under")
         private val SWITCH = setOf("switch", "switches")
         private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
-        private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
+        private val HELLO = setOf("hey", "hi", "ok", "okay", "listen", "echo", "please", "now", "and", "then", "just")
         private val OPEN = setOf("set", "change", "adjust", "turn", "switch", "put")
         // "Turn it on", "make it 40 percent", "to 40".
         private val ABOUT_IT = setOf("turn", "switch", "set", "put", "make", "it", "them", "to", "at")

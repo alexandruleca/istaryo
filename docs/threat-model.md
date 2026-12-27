@@ -136,7 +136,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
   A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
   Any app can start Ranyar, which then asks for the PIN and opens Home, or the agent request or Task a notification would name.
-  Only the [floating button](android.md#floating-button), "Hey Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
+  Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
 - **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
@@ -146,7 +146,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
   Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
-  That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Hey Echo" on a locked one.
+  That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
   Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
   For lights and heating Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
@@ -154,7 +154,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
   While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights and the heating, have a speaker play music, add a Note, a reminder or a Task.
   Nothing said can answer, start or stop an agent, or approve anything.
-- **"Hey Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
+- **"Listen Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
   Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, and is then sent to Chat as the person's question.

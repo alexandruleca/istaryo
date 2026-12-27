@@ -35,7 +35,7 @@ workspace, the reasoning `engine` (`chat` or `lfm`) and the voice of the
 `voice.avatar` look current when the session was created. The stream's `ready`
 event reports that `voice` and its `effect` (`robot` for Echo, otherwise
 `null`), which the dashboard applies to reply audio. A different look or engine
-takes a new session. A `turn` may carry `"wake": true` (a conversation "Hey Echo"
+takes a new session. A `turn` may carry `"wake": true` (a conversation "Listen Echo"
 started); a whole utterance like "stop" then ends it with an `end` event instead
 of an answer.
 
@@ -74,7 +74,7 @@ summary become the conversation's, `ready.chat` is `{"id", "title"}` and
 the client's own. An unknown chat answers `404`; another chat takes over an
 idle conversation at once and a busy one after its reply.
 
-The desktop app's "Hey Echo" listener ([ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md))
+The desktop app's "Listen Echo" listener ([ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md))
 uses `GET /api/voice/wake/status` (whether the pinned `tiny.en` model is
 installed, its download progress, whether a listener is connected, and
 `idle_seconds`), `POST /api/voice/wake/setup` and `POST /api/voice/wake/setup/cancel`

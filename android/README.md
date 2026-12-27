@@ -97,7 +97,7 @@ Each request goes to that one laptop and is never repeated on another.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
   Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and [Echo's voice](#echos-voices) reads the answer.
   When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
-  The microphone opens only after a tap, or for ["Hey Echo"](../docs/android.md#hey-echo) once the person turned that on.
+  The microphone opens only after a tap, or for ["Listen Echo"](../docs/android.md#listen-echo) once the person turned that on.
   What Echo looks up or adds on the device itself is chosen by the rules in `satellite_echo.py` ([ADR 0649](../docs/adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
   **Stop reading aloud** silences the voice.
   Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.

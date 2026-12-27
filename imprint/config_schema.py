@@ -743,7 +743,7 @@ SETTINGS: list[Setting] = [
                      Choice("iris", "Iris", "Indigo straight cut, pale lavender eyes; female voice"),
                      Choice("kai", "Kai", "Spiky orange hair, a determined frown; male voice"))),
     Setting("voice.wake.idle_seconds", "IMPRINT_VOICE_WAKE_IDLE_SECONDS", 15, int,
-            "Seconds a conversation started by “Hey Echo” waits for you after a reply before Echo goes back (5–120)"),
+            "Seconds a conversation started by “Listen Echo” waits for you after a reply before Echo goes back (5–120)"),
     Setting("voice.save_conversations", "IMPRINT_VOICE_SAVE_CONVERSATIONS", True, bool,
             "Save Istaryo Echo's conversations in Chat history, as text on this device; audio is never saved. Off stops saving at once"),
     Setting("chat.provider",       "IMPRINT_CHAT_PROVIDER",       "local",                          str,   "Chat provider: local / connection / vllm / openai / ollama / gemini / anthropic", choices=WITH_CONNECTIONS),

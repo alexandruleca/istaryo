@@ -17,7 +17,7 @@ export default function Launcher() {
   const [state, setState] = useState<LauncherState | null>(null);
   const [seenError, setSeenError] = useState("");
   const [announcement, setAnnouncement] = useState("");
-  // When "Hey Echo" was last heard, to play the rim's pulse once (ADR 0137).
+  // When "Listen Echo" was last heard, to play the rim's pulse once (ADR 0137).
   const [pulse, setPulse] = useState(0);
   // Say what changed, once, for screen readers.
   const { recorder, levels } = useLauncherRecorder((next, previous) => {
@@ -47,7 +47,7 @@ export default function Launcher() {
       if (echo !== null && echo !== next.echo) setAnnouncement(next.echo ? "Echo opened, microphone off" : "Echo collapsed, microphone off");
       echo = next.echo;
       const lastHeard = next.wake?.heard ?? 0;
-      if (heard !== null && lastHeard !== heard && lastHeard) { setPulse(lastHeard); setAnnouncement("Heard “Hey Echo”"); }
+      if (heard !== null && lastHeard !== heard && lastHeard) { setPulse(lastHeard); setAnnouncement("Heard “Listen Echo”"); }
       heard = lastHeard;
       // An error is acknowledged once the user opens the ring after it.
       if (next.ring && currentError.current) setSeenError(currentError.current);
@@ -77,10 +77,10 @@ export default function Launcher() {
   const agentsOnly = (state?.agents ?? waiting) >= waiting;
   const waitingText = !waiting ? "" : agentsOnly ? `${waiting} ${waiting === 1 ? "agent" : "agents"} waiting for you`
     : `${waiting} ${waiting === 1 ? "thing needs" : "things need"} you`;
-  const label = [ear === "listening" ? `${name}. Listening for Hey Echo` : name, waitingText].filter(Boolean).join(". ");
+  const label = [ear === "listening" ? `${name}. Listening for Listen Echo` : name, waitingText].filter(Boolean).join(". ");
   const tooltip = recording ? `Recording ${clock(elapsed)} · click to stop or see levels`
     : warning ? `Recording stopped: ${error}`
-    : `Istaryo${activity ? ` · ${activity.text}` : ""}${ear === "listening" ? " · listening for “Hey Echo”" : ear ? " · “Hey Echo” paused" : ""}${waitingText ? ` · ${waitingText}` : ""} · click for actions · double-click for the dashboard · drag to move`;
+    : `Istaryo${activity ? ` · ${activity.text}` : ""}${ear === "listening" ? " · listening for “Listen Echo”" : ear ? " · “Listen Echo” paused" : ""}${waitingText ? ` · ${waitingText}` : ""} · click for actions · double-click for the dashboard · drag to move`;
 
   function endPress() {
     start.current = null;

@@ -24,7 +24,7 @@ class MusicTest {
     private fun says(text: String, said: String, speakers: List<Speaker> = all) = assertEquals(text, LightPlan.Say(said), plan(text, speakers))
 
     @Test fun musicGoesToTheSpeakerThatIsNamedOrTheOnlyOne() {
-        for (text in listOf("play christmas songs on kitchen speaker", "Hey Echo, play Christmas songs on the kitchen speaker please", "play christmas songs in the kitchen",
+        for (text in listOf("play christmas songs on kitchen speaker", "Listen Echo, play Christmas songs on the kitchen speaker please", "play christmas songs in the kitchen",
             "could you play christmas songs through the kitchen speaker")) asked(text, "play christmas songs", kitchen)
         asked("play some jazz in the living room", "play some jazz", living)
         asked("play some jazz on the left speaker", "play some jazz", left)

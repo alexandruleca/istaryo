@@ -303,7 +303,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"/mnt/data/imprint-voice\": when your home drive is short on space.",
     },
     "voice.stt_backend": {
-        "help": "How Echo hears microphone questions. LFM is the default. Eek Whisper Turbo is a trial for Romanian and English. Choosing it downloads it (787 MiB), which needs a Hugging Face account with access to eek/whisper-turbo-ro-en and its token in huggingface.token; Echo hears with LFM until it is there. This leaves Hey Echo detection and speech output unchanged. Choose LFM to switch back.",
+        "help": "How Echo hears microphone questions. LFM is the default. Eek Whisper Turbo is a trial for Romanian and English. Choosing it downloads it (787 MiB), which needs a Hugging Face account with access to eek/whisper-turbo-ro-en and its token in huggingface.token; Echo hears with LFM until it is there. This leaves Listen Echo detection and speech output unchanged. Choose LFM to switch back.",
         "example": "whisper-turbo-ro-en: to ask Echo questions in Romanian.",
     },
     "voice.tts_backend": {
@@ -319,11 +319,11 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"iris\": if you prefer a natural female voice to the robotic one.",
     },
     "voice.wake.idle_seconds": {
-        "help": "How long, in seconds, a conversation that \"Hey Echo\" started waits for you to speak again after Echo's reply, before it ends and Echo goes back where it was (15 by default, 5 to 120). Only wake-started conversations end this way; saying \"stop\" or \"that's all\" ends one at once. Turning \"Hey Echo\" on or off is a choice in Echo's settings in the desktop app, not a setting here.",
+        "help": "How long, in seconds, a conversation that \"Listen Echo\" started waits for you to speak again after Echo's reply, before it ends and Echo goes back where it was (15 by default, 5 to 120). Only wake-started conversations end this way; saying \"stop\" or \"that's all\" ends one at once. Turning \"Listen Echo\" on or off is a choice in Echo's settings in the desktop app, not a setting here.",
         "example": "30: if you often pause to think before a follow-up question.",
     },
     "voice.save_conversations": {
-        "help": "Whether Istaryo Echo saves its conversations in Chat history (on by default). Each answered exchange is saved as text on this device: your question as Echo heard it, the memory searches of the reply and its answer. Audio, \"Hey Echo\" checks and noise never are. Chat history is not synced and Istaryo Imprint does not learn memories from it; delete a conversation on the Chat page. Turning this off stops saving the conversation in progress from its next answer; turning it on saves your next conversation. Also a switch in Echo's Companion settings.",
+        "help": "Whether Istaryo Echo saves its conversations in Chat history (on by default). Each answered exchange is saved as text on this device: your question as Echo heard it, the memory searches of the reply and its answer. Audio, \"Listen Echo\" checks and noise never are. Chat history is not synced and Istaryo Imprint does not learn memories from it; delete a conversation on the Chat page. Turning this off stops saving the conversation in progress from its next answer; turning it on saves your next conversation. Also a switch in Echo's Companion settings.",
         "example": "false: if you want Echo to forget each conversation once you end it or leave it for 30 minutes.",
     },
     # ── Chat ─────────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ export function DashboardShell({ children, overlays }: { children: React.ReactNo
   const route = usePathname().replace(/\/$/, "");
   const companion = route === "/companion";
   const launcher = route === "/launcher" || route === "/launcher/halo";
-  // The hidden "Hey Echo" listener window (ADR 0137) has no shell and no overlays.
+  // The hidden "Listen Echo" listener window (ADR 0137) has no shell and no overlays.
   // The Android export has its own navigation and no desktop background jobs.
   const floating = companion || launcher || route === "/wake" || route.startsWith("/satellite");
   useEffect(() => {

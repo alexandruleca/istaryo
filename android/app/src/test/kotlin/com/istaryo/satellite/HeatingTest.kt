@@ -28,7 +28,7 @@ class HeatingTest {
     private fun asks(text: String, asked: String) = assertEquals(text, LightPlan.Ask(asked), plan(text))
 
     @Test fun theOnlyThermostatIsMeant() {
-        for (text in listOf("Set the heating to 24 degrees", "set heating to 24", "Hey Echo, set the heating to 24°", "set the heating to 24°C", "set heating to 24 C",
+        for (text in listOf("Set the heating to 24 degrees", "set heating to 24", "Listen Echo, set the heating to 24°", "set the heating to 24°C", "set heating to 24 C",
             "set the temperature to twenty four degrees", "could you please turn the heating up to 24", "make it 24 degrees", "put the thermostat at 24 degrees Celsius",
             "set the heat to 24 now please", "heating to 24", "turn the heating on at 24 degrees", "raise the temperature to 24"))
             sets(text, Warmth(bedroom, 2400), heaters = one)

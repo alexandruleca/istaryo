@@ -27,7 +27,7 @@ internal enum class EchoPlace {
         /** The page's card on Devices: [action] is a place the person chose, or only asks. */
         fun card(context: Context, action: String?): String {
             of(action)?.let { prefs(context).edit().putString("place", it.id).apply() }
-            return JSONObject().put("available", HeyEcho.available(context)).put("place", chosen(context).id).toString()
+            return JSONObject().put("available", ListenEcho.available(context)).put("place", chosen(context).id).toString()
         }
     }
 }

@@ -258,17 +258,17 @@ const echo: Page = {
     },
     {
       id: 'always-listening',
-      q: 'Is “Hey Echo” always listening?',
-      a: 'Only after you turn it on in the desktop app, and a sign shows for as long as it does. Your computer checks the first two seconds of each burst of speech for the phrase. Nothing is written to disk, and words that were not “Hey Echo” are not kept. Pause it for an hour or turn it off from the top bar or the tray; it also pauses during recordings and while the screen is locked. Something that sounds like the phrase can wake it. On an Android device it has a switch of its own in Ranyar, and listens only while the device charges.',
+      q: 'Does Istaryo always listen for “Listen Echo”?',
+      a: 'Only after you turn it on in the desktop app, and a sign shows for as long as it does. Your computer checks the first two seconds of each burst of speech for the phrase. Nothing is written to disk, and words that were not “Listen Echo” are not kept. Pause it for an hour or turn it off from the top bar or the tray; it also pauses during recordings and while the screen is locked. Something that sounds like the phrase can wake it. On an Android device it has a switch of its own in Ranyar, and listens only while the device charges.',
       links: [
-        { href: '/live-voice/#hey-echo', text: 'How Hey Echo works' },
-        { href: '/android/#hey-echo', text: 'Hey Echo in Ranyar' },
+        { href: '/live-voice/#listen-echo', text: 'How “Listen Echo” works' },
+        { href: '/android/#listen-echo', text: '“Listen Echo” in Ranyar' },
       ],
     },
     {
       id: 'languages',
       q: 'Which languages does it understand?',
-      a: 'Talking to Echo starts in English, and “Hey Echo” is English only. For Romanian and English, you can choose a trial speech model that needs a Hugging Face account. Recordings are transcribed by Whisper, which knows many languages. In Chat, type in any language your chat model knows.',
+      a: 'Talking to Echo starts in English, and “Listen Echo” is English only. For Romanian and English, you can choose a trial speech model that needs a Hugging Face account. Recordings are transcribed by Whisper, which knows many languages. In Chat, type in any language your chat model knows.',
     },
     {
       id: 'dictate',

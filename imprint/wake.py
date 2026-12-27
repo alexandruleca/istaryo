@@ -1,4 +1,4 @@
-"""'Hey Echo': the wake word's detector (ADR 0137).
+"""'Listen Echo': the wake phrase's detector (ADR 0137, ADR 0656).
 
 The desktop app's hidden listener page sends the first 2 s of each burst of
 speech it hears. Silero VAD (shipped inside faster-whisper) confirms it is
@@ -21,11 +21,13 @@ from pathlib import Path
 from .audio_ingest import ModelSpec, ensure_model, model_root
 
 RATE = 16000
-PHRASE = "Hey Echo"
+PHRASE = "Listen Echo"
 # The listener sends 2.0 s; a little slack for its pre-roll and rounding.
 PROBE_SECONDS = 2.5
 UTTERANCE_SECONDS = 30
 PROBE_TOKENS = 10
+# The recognizer's mean log probability: "Listen, a co-worker" and the like, written as the phrase, mostly fall below.
+SURE = -0.7
 QUESTION_TOKENS = 200
 MODEL = ModelSpec("Systran/faster-whisper-tiny.en", "0d3d19a32d3338f10357c0889762bd8d64bbdeba", {
     "model.bin": (75537502, "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a"),
@@ -67,11 +69,9 @@ def verify() -> Path:
 
 
 # ── Text ──────────────────────────────────────────────────────────────────
-# A greeting, then Echo. Small models write "hey" as "he", "here" or "hay",
-# and Echo as "Ecco", "Eko" or "Ico", or run the two together ("Hayeko").
-GREETINGS = {"hey", "hay", "hi", "hai", "ok", "okay", "hello", "he", "here"}
-NAME = re.compile(r"^(?:e|i|a)(?:c|cc|ch|k|kk|ck|kh)o(?:s|es|'s)?$")
-MERGED = re.compile(r"^(?:hey|hay|hi|he|hai|here)[eai]?(?:cho|cco|co|ko|kko|cko|kho)$")
+# "Listen", then Echo. Given the phrase as hotwords, tiny.en writes "listen" as
+# just that; the other spellings of Echo sound the same.
+NAME = re.compile(r"^e(?:ch|cc|k|kk)o$")
 WORD = re.compile(r"[a-z']+")
 END_PHRASES = {
     "stop", "cancel", "never mind", "nevermind", "that's all", "that is all", "that's it", "thanks", "thank you",
@@ -86,19 +86,19 @@ def _tokens(text: str) -> list[tuple[str, int, int]]:
 
 def _wake_end(text: str) -> int | None:
     """Where the wake phrase ends in ``text``, if it opens the text."""
-    tokens = _tokens(text)[:4]
-    if tokens and MERGED.match(tokens[0][0]):
-        return tokens[0][2]
-    for index, (token, _, _) in enumerate(tokens[:3]):
-        if token in GREETINGS and index + 1 < len(tokens) and NAME.match(tokens[index + 1][0]):
-            return tokens[index + 1][2]
-    return None
+    tokens = _tokens(text)[:3]
+    if len(tokens) < 2 or tokens[0][0] != "listen" or not NAME.match(tokens[1][0]):
+        return None
+    # "Listen, a co-worker called you" is written "Listen Echo worker called you".
+    if tokens[2:] and tokens[2][0] in {"worker", "workers"}:
+        return None
+    return tokens[1][2]
 
 
 def matches(text: str) -> bool:
-    """A greeting immediately followed by Echo within the first four words.
-    "Here you go", "Hey, I go" and "He echoed" do not match; "Hey Eggo"
-    is heard as "Hey Echo" and does."""
+    """Whether the text begins with "Listen Echo". "Listen to Echo", "Did you
+    listen, Echo?" and "Listen, I got it" do not match; "Listen, I go there"
+    may be heard as "Listen Echo there" and does."""
     return _wake_end(text) is not None
 
 
@@ -206,17 +206,20 @@ class Detector:
         probabilities = np.asarray(self.vad(padded)).reshape(-1)
         return float((probabilities > .5).sum() * 512 / RATE)
 
-    def transcribe(self, audio, limit: int) -> str:
+    def transcribe(self, audio, limit: int) -> tuple[str, float]:
+        """What was said, and how sure the recognizer is of it."""
         parts, _ = self.model.transcribe(audio, language="en", task="transcribe", beam_size=1, best_of=1,
                                          temperature=0.0, without_timestamps=True,
                                          condition_on_previous_text=False, vad_filter=False,
                                          hotwords=PHRASE, max_new_tokens=limit)
-        return "".join(part.text for part in parts).strip()
+        parts = list(parts)
+        return "".join(part.text for part in parts).strip(), min((part.avg_logprob for part in parts), default=0.0)
 
     def probe(self, audio) -> bool:
         if self.speech_seconds(audio) < .2:
             return False
-        return matches(self.transcribe(audio, PROBE_TOKENS))
+        text, sure = self.transcribe(audio, PROBE_TOKENS)
+        return sure >= SURE and matches(text)
 
     def question(self, audio) -> str:
-        return strip_wake(self.transcribe(audio, QUESTION_TOKENS))
+        return strip_wake(self.transcribe(audio, QUESTION_TOKENS)[0])

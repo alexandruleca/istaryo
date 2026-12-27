@@ -278,7 +278,7 @@ test("a recording leaves the desktop window's top row its gear and a handle to d
   await expect(page.getByRole('button', { name: 'Update to v0.20.0' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Open the queue/ })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Floating Echo' })).toBeVisible();
-  // "Hey Echo" pauses during a recording, so its notice is never there as well.
+  // "Listen Echo" pauses during a recording, so its notice is never there as well.
   const header = page.locator('header').first();
   for (const width of [800, 1024, 1280, 1400, 1499, 1500]) {
     await page.setViewportSize({ width, height: 600 });

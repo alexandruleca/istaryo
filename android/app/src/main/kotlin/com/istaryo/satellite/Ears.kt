@@ -23,7 +23,7 @@ internal interface Ears : Recognizer {
 }
 
 /** A conversation's ears (ADR 0650). From Android 13, Ranyar's own microphone, with Echo's voice taken out of its sound,
- * hands each stretch of speech to Android's recognizer on the device, as [HeyEchoService] does. Where that recognizer or
+ * hands each stretch of speech to Android's recognizer on the device, as [ListenEchoService] does. Where that recognizer or
  * its language is missing, Android's usual one listens with its own microphone, and only when it is the person's turn. */
 @SuppressLint("NewApi") // [piped] is false before Android 13.
 internal class OpenEars(private val context: Context) : Ears {

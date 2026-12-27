@@ -726,7 +726,7 @@
 .voice-start-label { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-compact .voice-start-label { max-width: 150px; }
 
-/* "Hey Echo" (ADR 0137): the switch in Companion settings, the caption of a
+/* "Listen Echo" (ADR 0137): the switch in Companion settings, the caption of a
  * wake-started conversation, and the explanation before turning it on. */
 .voice-options .voice-settings .voice-wake-switch { margin-top: 4px; }
 .voice-options .voice-wake-status { margin-top: -6px; }
