@@ -67,6 +67,95 @@ def device_index(raw: Any) -> str:
     return value if value == "auto" else str(int(value))
 
 
+# The clients `clients.only` may name: the CLI's client table (cmd/dispatch.go).
+CLIENT_NAMES = ("claude-code", "claude-desktop", "chatgpt-desktop", "cursor", "codex", "copilot", "cline", "opencode",
+                "grok", "openclaw")
+NO_FOLDER = "none"  # `learn.folders` before any folder is chosen
+
+
+def client_names(raw: Any) -> str:
+    """Comma-separated clients, or empty for every client."""
+    names = [name for item in _items(raw, ",") if (name := item.lower())]
+    if unknown := sorted(set(names) - set(CLIENT_NAMES)):
+        raise ValueError(f"unknown client {', '.join(unknown)}; expected {', '.join(CLIENT_NAMES)}")
+    return ",".join(dict.fromkeys(names))
+
+
+def absolute_folder(raw: Any) -> str:
+    """A folder's full path, or empty."""
+    value = str(raw).strip()
+    if not value:
+        return ""
+    value = os.path.expanduser(value)
+    if not os.path.isabs(value):
+        raise ValueError(f"expected a folder's full path, not {value!r}")
+    return os.path.normpath(value)
+
+
+def learn_folders(raw: Any) -> str:
+    """Folders' full paths separated by semicolons, ``none``, or empty for every folder."""
+    items = _items(raw, ";")
+    if [item.lower() for item in items] == [NO_FOLDER]:
+        return NO_FOLDER
+    return ";".join(dict.fromkeys(absolute_folder(item) for item in items))
+
+
+EVERY_WORKSPACE = "*"  # in `workspace.reaches` and `workspace.admits`
+
+
+def workspace_rules(raw: Any) -> dict[str, dict[str, str]]:
+    """``home=shared,notes:write;work=*`` as {workspace: {other: "read" or "write"}}, without those that list none."""
+    rules: dict[str, dict[str, str]] = {}
+    for item in _items(raw, ";"):
+        workspace, separator, listed = item.partition("=")
+        workspace = _rule_workspace(workspace)
+        if not separator or workspace in rules:
+            raise ValueError(f"{workspace} is listed twice" if separator else f"expected <workspace>=<others>, not {item!r}")
+        rules[workspace] = others = {}
+        for entry in _items(listed, ","):
+            other, separator, level = (part.strip() for part in entry.partition(":"))
+            if other in ("all", "none"):
+                raise ValueError("write * for every workspace, and leave a workspace out to list none")
+            if other != EVERY_WORKSPACE:
+                other = _rule_workspace(other)
+            if other == workspace or other in others:
+                raise ValueError(f"{workspace} lists {'itself' if other == workspace else other + ' twice'}")
+            if separator and level not in ("read", "write"):
+                raise ValueError(f"expected read or write after {other}:, not {level!r}")
+            others[other] = level or "read"
+    return {workspace: others for workspace, others in rules.items() if others}
+
+
+def _rule_workspace(raw: str) -> str:
+    name = raw.strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
+        raise ValueError(f"{name!r} is not a workspace's name")
+    return name
+
+
+def workspace_rules_text(rules: dict[str, dict[str, str]]) -> str:
+    return ";".join(f"{workspace}=" + ",".join(other + (":write" if level == "write" else "") for other, level in others.items())
+                    for workspace, others in rules.items() if others)
+
+
+def workspace_access(raw: Any) -> str:
+    """One side of which workspaces use which (ADR 0641), or empty for none."""
+    return workspace_rules_text(workspace_rules(raw))
+
+
+def _items(raw: Any, separator: str) -> list[str]:
+    values = raw if isinstance(raw, (list, tuple)) else str(raw).split(separator)
+    return [item for value in values if (item := str(value).strip())]
+
+
+def command_name(raw: Any) -> str:
+    """A shell command's name, or empty for istaryo and imprint."""
+    value = str(raw).strip()
+    if value and not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", value):
+        raise ValueError("expected lowercase letters, digits and hyphens, starting with a letter")
+    return value
+
+
 def fallback_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 5, 600)
 
@@ -82,6 +171,10 @@ def analysis_worker_count(raw: Any) -> int:
 
 def idle_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 0, 86400)
+
+
+def settle_seconds(raw: Any) -> int:
+    return _bounded_integer(raw, 0, 3600)
 
 
 def mlx_cache_mb(raw: Any) -> int:
@@ -390,6 +483,16 @@ def _speech_models(key: str, *others: Choice, until: str) -> Callable[[], tuple[
     return options
 
 
+def _smart_turn_state() -> tuple[Choice, ...]:
+    """Off and On, which downloads Smart Turn (ADR 0657). While on, it says
+    how far the download is or why it failed."""
+    from . import turns
+    reason, working = turns.status() if turns.enabled() else ("", False)
+    files = "on this device" if turns.installed() else "downloads 31 MiB when turned on"
+    return Choice(False, "Off"), Choice(True, "On", f"Smart Turn · {files}",
+                                        f"{reason} Until it is here, a pause can end a question." if reason else "", working)
+
+
 AUTO = (Choice("auto", "Auto"),)
 PROVIDER_DEFAULT = (Choice("", "Provider default"),)
 TOOL_FORMATS = (Choice("auto", "Auto", "Detected from the model's chat template"),
@@ -521,7 +624,7 @@ SETTINGS: list[Setting] = [
     Setting("model.pooling",    "IMPRINT_POOLING",          "auto",           str,   "Pooling strategy: auto / cls / mean / last",
             choices=(Choice("auto", "Auto", "By model family, else the model's own"), Choice("cls", "CLS token"),
                      Choice("mean", "Mean"), Choice("last", "Last token"))),
-    Setting("model.query_instruction", "IMPRINT_QUERY_INSTRUCTION", "auto", str, "Query instruction (auto = model-specific; Qwen wraps Instruct/Query)",
+    Setting("model.query_instruction", "IMPRINT_QUERY_INSTRUCTION", "auto", str, "Query instruction (auto = model-specific; Qwen wraps Instruct/Query, EmbeddingGemma 2 names it as the task)",
             choices=AUTO, custom=True),
 
     # ── Hugging Face Hub ──────────────────────────────────────
@@ -639,6 +742,9 @@ SETTINGS: list[Setting] = [
             "Speech recognition for Echo's microphone questions",
             choices=_speech_models("voice.stt_backend", Choice("lfm", "LFM (default)", "English"),
                                    until="Echo hears with LFM until it is here.")),
+    Setting("voice.wait_when_unfinished", "IMPRINT_VOICE_WAIT_WHEN_UNFINISHED", False, bool,
+            "In hands-free, wait longer at a pause when you do not sound done, and no longer when you do",
+            choices=_smart_turn_state),
     Setting("voice.tts_backend", "IMPRINT_VOICE_TTS_BACKEND", "lfm", str,
             "Speech synthesis for Istaryo Echo’s local Chat route",
             choices=(Choice("lfm", "LFM (default)"), Choice("supertonic", "Supertonic 3 (CPU)"))),
@@ -650,7 +756,7 @@ SETTINGS: list[Setting] = [
                      Choice("iris", "Iris", "Indigo straight cut, pale lavender eyes; female voice"),
                      Choice("kai", "Kai", "Spiky orange hair, a determined frown; male voice"))),
     Setting("voice.wake.idle_seconds", "IMPRINT_VOICE_WAKE_IDLE_SECONDS", 15, int,
-            "Seconds a conversation started by “Hey Echo” waits for you after a reply before Echo goes back (5–120)"),
+            "Seconds a conversation started by “Listen Echo” waits for you after a reply before Echo goes back (5–120)"),
     Setting("voice.save_conversations", "IMPRINT_VOICE_SAVE_CONVERSATIONS", True, bool,
             "Save Istaryo Echo's conversations in Chat history, as text on this device; audio is never saved. Off stops saving at once"),
     Setting("chat.provider",       "IMPRINT_CHAT_PROVIDER",       "local",                          str,   "Chat provider: local / connection / vllm / openai / ollama / gemini / anthropic", choices=WITH_CONNECTIONS),
@@ -838,6 +944,22 @@ SETTINGS: list[Setting] = [
     # form piece by piece (synced memories' dates, data files kept whole).
     Setting("upkeep.background", "IMPRINT_UPKEEP_BACKGROUND", True, bool,
             "Bring stored memories up to date in the background when the queue is idle"),
+    Setting("learn.settle_seconds", "IMPRINT_LEARN_SETTLE_SECONDS", 60, settle_seconds,
+            "How long after an agent's reply its conversation is learned; replies within that time are learned together (0-3600)"),
+
+    Setting("network.offline", "IMPRINT_NETWORK_OFFLINE", False, bool,
+            "Refuse every connection from Istaryo to anything outside this computer; processes already running need a restart"),
+
+    # ── This installation's reach (ADRs 0638, 0639) ───────────
+    # `istaryo isolate` sets them together, before setup connects a client.
+    Setting("clients.only", "IMPRINT_CLIENTS_ONLY", "", client_names,
+            "The only clients this installation connects to and learns from, comma-separated (empty: every client found)"),
+    Setting("clients.claude_home", "IMPRINT_CLAUDE_HOME", "", absolute_folder,
+            "The Claude Code profile folder this installation belongs to (empty: CLAUDE_CONFIG_DIR, else ~/.claude)"),
+    Setting("learn.folders", "IMPRINT_LEARN_FOLDERS", "", learn_folders,
+            "The only folders whose conversations are learned, separated by semicolons; none learns nothing (empty: every folder)"),
+    Setting("command.name", "IMPRINT_COMMAND_NAME", "", command_name,
+            "The shell command setup defines for this installation (empty: istaryo and imprint)"),
 
     # ── Workspace selection (ADR 0072) ────────────────────────
     # A project's .imprint/workspace.json, approved on this device, or its
@@ -846,6 +968,15 @@ SETTINGS: list[Setting] = [
     Setting("workspace.unassigned", "IMPRINT_UNASSIGNED_WORKSPACE", "", str,
             "Workspace for agent sessions outside an assigned project, such as desktop app chats (empty: the active workspace)",
             choices=_workspaces),
+    Setting("workspace.required", "IMPRINT_WORKSPACE_REQUIRED", False, bool,
+            "Leave Istaryo out of agent sessions in a folder nobody assigned a workspace: no tools, nothing read, stored, learned or recorded"),
+    Setting("workspace.locked", "IMPRINT_WORKSPACE_LOCKED", False, bool,
+            "Refuse an agent's call that names a workspace other than its session's own"),
+    # The two sides of an exception to the lock; both have to list the other (ADR 0641).
+    Setting("workspace.reaches", "IMPRINT_WORKSPACE_REACHES", "", workspace_access,
+            "While locked, the workspaces each workspace's sessions may use beside their own, if those admit it (empty: none)"),
+    Setting("workspace.admits", "IMPRINT_WORKSPACE_ADMITS", "", workspace_access,
+            "While locked, the workspaces whose sessions each workspace lets in (empty: none)"),
 
     # ── Device sync (ADR 0177) ────────────────────────────────
     Setting("sync.push", "IMPRINT_SYNC_PUSH", True, bool,
@@ -885,6 +1016,8 @@ SETTINGS: list[Setting] = [
     # ── Dashboard (ADR 0182, 0183) ────────────────────────────
     # Presentation only: both dashboards read and write the same settings and
     # data. The API settles ui.mode once per installation (ui_mode.settle).
+    Setting("ui.port", "IMPRINT_UI_PORT", 8420, port,
+            "Loopback port the dashboard opens on when none is named (1 to 65535)"),
     Setting("ui.mode", "IMPRINT_UI_MODE", "simple", str,
             "The dashboard this device shows: simple, with the everyday pages and choices in plain words, or advanced, with every page and setting",
             choices=(Choice("simple", "Simple", "The everyday pages, a short list of settings, plain words"),
@@ -963,7 +1096,7 @@ def _load_config() -> dict:
     except OSError as e:
         raise ConfigFileError(f"cannot read {p}: {e}") from e
     try:
-        cfg = json.loads(text)
+        cfg = json.loads(text.removeprefix("\ufeff"))  # Windows PowerShell writes a byte order mark
     except json.JSONDecodeError as e:
         raise ConfigFileError(f"{p} is not valid JSON ({e})") from e
     if not isinstance(cfg, dict):
@@ -1021,6 +1154,7 @@ def write_config(cfg: dict) -> None:
             pass
         raise
     page_reading.forget("settings")
+    page_reading.forget("strict-settings")
     if board_device.enabled() != before:
         board_device.changed()
 
@@ -1191,6 +1325,30 @@ def resolve(key: str) -> tuple[Any, str]:
     if s is None:
         raise KeyError(f"unknown setting: {key}")
     return _resolved(s, read_config())
+
+
+def resolve_strict(key: str) -> Any:
+    """The value of a setting that limits what Istaryo may reach.
+
+    Unlike :func:`resolve`, a config.json or a value Istaryo cannot read raises
+    ValueError: the default is no limit, which would widen what the person
+    narrowed."""
+    s = SETTINGS_BY_KEY[key]
+    raw, where = os.environ.get(s.env), s.env
+    if raw is None:
+        cfg = page_reading.once("strict-settings", _load_config)
+        # Lookups never read a name with a dot, so a limit written so would silently not hold.
+        if key in cfg:
+            group, name = key.split(".", 1)
+            raise ValueError(f'{_config_path()} holds "{key}" as one name; write it as {{"{group}": {{"{name}": …}}}}')
+        raw, found = _get_nested(cfg, key)
+        if not found:
+            return s.default
+        where = f"{key} in {_config_path()}"
+    try:
+        return _cast_config(raw, s.type)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"cannot read {where}: {e}") from e
 
 
 def full_mcp_tools() -> bool:
@@ -1397,11 +1555,16 @@ def cli_set(key: str, value: str, until_tasks: str = '', until_commits: str = ''
 def _install_tool(key: str, value: Any) -> None:
     """Turning on an optional tool installs it now (ADR 0121); a failure is
     the setting's effect, which _print_effect reports. Choosing Eek Whisper
-    downloads it the same way (ADR 0472)."""
+    or turning on Smart Turn downloads it the same way (ADR 0472, 0657)."""
     from . import dictation
     if key in dictation.SETTINGS and value == dictation.BACKEND and not dictation.installed():
         print("  Downloading Eek Whisper…", flush=True)
         dictation.install_if_chosen(wait=True)
+        return
+    from . import turns
+    if key == turns.SETTING and value is True and not turns.installed():
+        print("  Downloading Smart Turn…", flush=True)
+        turns.install_if_enabled(wait=True)
         return
     from . import optional_tools
     tool = next((t for t, k in optional_tools.SETTINGS.items() if k == key), None)

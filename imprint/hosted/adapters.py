@@ -26,6 +26,7 @@ import re
 import shutil
 from pathlib import Path
 
+from .. import offline
 from ..dispatch import runners
 from .clients import Asked, HostedClient, Start
 
@@ -182,8 +183,10 @@ class Adapter(HostedClient):
 
     def argv(self, found: str, distro: str | None) -> list[str]:
         node_binary, npx = node(distro)
+        # Offline, npx runs an adapter it already holds and downloads none (ADR 0637).
+        cached = ['npm_config_offline=true'] if offline.enabled() else []
         return runners.check(['sh', '-c', START, 'sh', posixpath.dirname(node_binary), f'{self.executable}={found}',
-                              *self.variables(), npx, '--yes', self.adapter])
+                              *self.variables(), *cached, npx, '--yes', self.adapter])
 
     def variables(self) -> list[str]:
         return []

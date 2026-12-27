@@ -133,8 +133,12 @@ def connected(runner: runners.Runner, where: str | None = None) -> bool:
         return False
     try:
         if runner.client == 'claude-code':
+            from .. import client_scope
             home = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home())
-            for path in (home / '.claude.json', Path.home() / '.claude.json'):
+            places = [home / '.claude.json']
+            if client_scope.claude_home() is None:  # a bound installation is another profile's nowhere (ADR 0638)
+                places.append(Path.home() / '.claude.json')
+            for path in places:
                 if path.is_file():
                     servers = json.loads(path.read_text(encoding='utf-8')).get('mcpServers') or {}
                     if 'imprint' in servers:

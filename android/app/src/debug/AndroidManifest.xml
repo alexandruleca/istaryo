@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- In test builds only, and only for adb: android/README.md#echos-voices. -->
+        <receiver android:name=".VoiceBench" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

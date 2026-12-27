@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { AudioLines, Search, Share2, Type, VolumeX } from "lucide-react";
+import { AudioLines, Search, Share2, Type } from "lucide-react";
 import { toast } from "sonner";
 import {
   Composer, ConversationView, DEFAULT_LIMITS, type Attachment, type ConversationViewHandle, type OutgoingAttachment,
@@ -17,7 +17,10 @@ import { ended, openedTurns, reply as newReply, settled, toolStep, withText, typ
 import { AndroidDictate } from "./dictate";
 import { hint, PhoneSource, request, Save } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
+import { DownloadError, DownloadPart, RemovePart, type OptionalPart } from "./optional-download";
 import { useWidth } from "./shell";
+import { aloud } from "./sentences";
+import { TalkPanel, useTalk, type Say } from "./talk";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
 // that answers for this phone (ADR 0512). Without one, search looks at this
@@ -30,20 +33,16 @@ function ask<T>(op: string, fields: object = {}): Promise<T> {
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
-type Home = { device: string | null; cloud: Cloud | null; keeps?: boolean };
-type ChatEvent = { type: "source"; device?: string; cloud?: string } | { type: "status" | "notice" | "token"; text: string }
+/** The model on this device (ADR 0646). `window` is the most tokens that fit in its memory now, 0 for none. */
+type Model = OptionalPart & { title: string; first: boolean; window: number };
+type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
+type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
   | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
 export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
 type ChatRow = { id: string; title: string; updated_at: number; kind?: string; device?: string };
 export type ChatList = { device: string | null; home: ChatRow[]; phone: ChatRow[]; note?: string };
 type Opened = { where: string; id: string; title: string; messages: OpenedRow[] };
-
-/** What text-to-speech should read: the words, without Markdown marks. */
-export function spoken(text: string) {
-  return text.replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>|~]+/g, "").replace(/\s+/g, " ").trim();
-}
 
 /** Ask the native host. Only the Android app answers these prompts. */
 function native(message: string, value = ""): string | null {
@@ -55,10 +54,12 @@ const placeholders: Record<string, string> = {
   server: "Model, as the server calls it",
 };
 
-function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void }) {
+function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Model | null; changed: () => void }) {
   const [kind, setKind] = useState(cloud?.kind || "anthropic");
   return <PageCard><details className="grid min-w-0 gap-3">
     <summary className="cursor-pointer font-medium">Chat without a laptop</summary>
+    {model && <LocalModel model={model} cloud={cloud} changed={changed} />}
+    {model && <h3 className="font-medium">A provider of your own</h3>}
     <p className={hint}>
       When no paired laptop is reachable, Chat can use your own key for a cloud provider. The key stays on this
       phone, sealed by Android&apos;s Keystore. It never syncs and is never sent to your laptop. Those answers
@@ -88,6 +89,41 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
         placeholder={cloud?.key && cloud.kind === kind ? "Keep the saved key" : "Key"} />
     </Save>
   </details></PageCard>;
+}
+
+/** The model on this device (ADR 0646): nothing until the person downloads it, and gone again with Remove. */
+function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | null; changed: () => void }) {
+  const [state, setState] = useState(model);
+  const act = useCallback((action = "") => {
+    const answer = native("model", action);
+    if (answer) setState(JSON.parse(answer) as Model);
+  }, []);
+  const loading = state.downloading !== null;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => act(), 1000);
+    return () => { clearInterval(timer); changed(); };
+  }, [loading, act, changed]);
+  return <section aria-label="Model on this device" className="grid min-w-0 gap-3 border-b pb-4">
+    <h3 className="font-medium">On this device</h3>
+    <p className={hint}>
+      {state.title} answers here when no laptop is reachable. What you ask stays on this device, and it works without
+      a network. It reads text, not pictures, and knows less than a cloud model. Long chats stay whole: of their older
+      messages it reads its own notes and the parts that fit your question.
+    </p>
+    <DownloadError part={state} />
+    {state.installed ? <>
+      <p className="text-sm">{state.window ? `It can hold about ${Math.round(state.window * .75 / 1000)},000 words at once with the memory free now.`
+        : "Too little memory is free for it now. Close other apps to use it."}</p>
+      {cloud && <label className="flex min-h-10 flex-wrap items-center gap-2 text-sm">Who answers without a laptop
+        <select className="h-11 rounded-lg border bg-card px-2" value={state.first ? "first" : "last"} onChange={e => { act(e.target.value); changed(); }}>
+          <option value="first">This device</option>
+          <option value="last">{cloud.title}</option>
+        </select>
+      </label>}
+      <RemovePart what="model" part={state} remove={() => { act("remove"); changed(); }} />
+    </> : <DownloadPart part={state} act={act} />}
+  </section>;
 }
 
 /** The chats Ask lists (ADR 0541): the home device's, when it keeps them, and this phone's own. */
@@ -141,23 +177,48 @@ export function ChatHistory({ list, current, open }: {
  * box allows what a laptop's Chat does by default, and a laptop that refuses one says so in the reply. */
 const ATTACH = { limits: DEFAULT_LIMITS };
 
+/** Who answers without a laptop: this device's model, or the person's provider (satellite_local.answers). */
+function answerer(home: Home) {
+  if (home.model?.installed && (!home.cloud || home.model.first)) return home.model.title + " on this device";
+  return home.cloud?.title;
+}
+
 function footnote(home: Home | undefined, chat: ChatRef | null) {
   if (!home) return "Checking for your laptop…";
+  const alone = answerer(home);
   if (chat?.where === "home") return `Answers come from ${chat.deviceName ?? "your laptop"}, which keeps this chat.`;
   if (chat?.where === "phone") return home.device ? `Answers come from ${home.device}. This chat is kept on this phone.`
-    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory. This chat is kept on this phone.`
+    : alone ? `No laptop is reachable. ${alone} answers without your memory. This chat is kept on this phone.`
       : "No laptop is reachable. Open Istaryo on your laptop to continue this chat.";
   return home.device ? (home.keeps ? `Answers come from ${home.device}, which keeps your chats.`
     : `Answers come from ${home.device}. Chats are kept on this phone until it is updated.`)
-    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory, and the chat is kept on this phone.`
+    : alone ? `No laptop is reachable. ${alone} answers without your memory, and the chat is kept on this phone.`
+      : home.model ? "No laptop is reachable. Open Istaryo on your laptop, or download the model below."
       : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
 }
 
-export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talking, onTalking }: {
+/** Deletes a chat this phone keeps, once the person says so twice; a laptop's chats are deleted there. */
+function DeleteChat({ id, disabled, deleted }: { id: string; disabled: boolean; deleted: () => void }) {
+  const [asked, setAsked] = useState(false);
+  if (!asked) return <button type="button" disabled={disabled} className="min-h-8 underline underline-offset-2 disabled:opacity-50"
+    onClick={() => setAsked(true)}>Delete chat</button>;
+  return <span className="inline-flex flex-wrap items-center gap-2">
+    <span>Delete this chat and its files from this phone?</span>
+    <Button size="sm" variant="destructive" className="min-h-10" disabled={disabled} onClick={async () => {
+      try { await ask("chat-delete", { id }); deleted(); toast.success("Chat deleted"); }
+      catch (e) { setAsked(false); toast.error(errorText(e)); }
+    }}>Delete</Button>
+    <Button size="sm" variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
+  </span>;
+}
+
+export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talking, onTalking, conversing, setConversing }: {
   chat: ChatRef | null; open: boolean; onOpen: (chat: ChatRef | null) => void; onKept: (chat: ChatRef) => void;
   onChanged: () => void; go: (page: "Search" | "Shared") => void; history?: ReactNode;
   /** The person already asked to talk, on the floating button: listen at once, and tell `onTalking`. */
   talking: boolean; onTalking: () => void;
+  /** A spoken conversation takes the whole page's height, with Echo beside or above the turns. */
+  conversing: boolean; setConversing: (on: boolean) => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -188,6 +249,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     shownId.current = chat?.id;
     kept.current = chat;
     const mine = ++reading.current;  // only the latest chat opened fills the turns
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- another chat replaces the turns shown
     if (!chat) { setTurns([]); setLoading(false); return; }
     setLoading(true);
     ask<Opened>("chat-open", { where: chat.where, id: chat.id, device: chat.device }).then(opened => {
@@ -199,10 +261,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
   }, [chat, attempt]);
 
   // `again` asks once more a question whose reply failed: the chat keeps it once.
-  // `files` go with it, and `shown` is how its turn shows them.
-  async function send(message: string, speak = false, again = false, files: OutgoingAttachment[] = [], shown: Attachment[] = []) {
+  // `files` go with it, and `shown` is how its turn shows them. A spoken question has `say`, which reads the answer aloud.
+  async function send(message: string, say?: Say, again = false, files: OutgoingAttachment[] = [], shown: Attachment[] = []) {
     // While a chat opens, its turns are not here yet: a send now would be overwritten by them.
-    if (busy || loading || (!message.trim() && !files.length)) return;
+    // A spoken question waits for the reply it interrupted (`talked` below), and only an open chat starts Talk.
+    if ((!say && (busy || loading)) || (!message.trim() && !files.length)) return;
     // Asking from the phone's list starts a chat and opens it.
     if (listing) onOpen(null);
     // What the person asks, typed or spoken, goes to the latest turn.
@@ -218,7 +281,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     const update = (change: (turn: Turn) => Turn) => {
       if (stop.current === controller) setTurns(all => [...all.slice(0, -1), change(all[all.length - 1])]);
     };
-    let reply = "";
+    const reading = say && aloud(say);
+    let trouble = "";
     try {
       const response = await fetch("/api/satellite/chat", {
         method: "POST", signal: controller.signal,
@@ -247,25 +311,32 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
             kept.current = next;
             onKept(next);
           } else if (event.type === "source") {
-            const source = event.device ? "From " + event.device : "From " + event.cloud + ", without your memory";
+            const source = event.device ? "From " + event.device
+              : "From " + (event.here ? event.here + " on this device" : event.cloud) + ", without your memory"
+                + (event.older ? `. ${event.older}.` : "");
             update(t => ({ ...t, source }));
           } else if (event.type === "status") setStatus(event.text);
           else if (event.type === "notice") update(t => ({ ...t, notes: [...t.notes, event.text] }));
           else if (event.type === "token") {
-            reply += event.text;
+            reading?.more(event.text);
             setStatus("");
             update(t => ({ ...t, steps: withText(t.steps, event.text) }));
           } else if (event.type === "tool") {
             setStatus("");
             update(t => ({ ...t, steps: [...t.steps, toolStep(event, "running")] }));
           } else if (event.type === "tool_done") update(t => ({ ...t, steps: ended(t.steps, event.name, event.failed === true) }));
-          else if (event.type === "error") update(t => ({ ...t, error: event.error }));
+          else if (event.type === "error") {
+            trouble = event.error;
+            update(t => ({ ...t, error: event.error }));
+          }
         }
         if (done) break;
       }
     } catch (error) {
-      if (!controller.signal.aborted) update(t => ({ ...t, error: errorText(error) }));
-      else update(t => ({ ...t, stopped: true }));
+      if (!controller.signal.aborted) {
+        trouble = errorText(error);
+        update(t => ({ ...t, error: trouble }));
+      } else update(t => ({ ...t, stopped: true }));
     } finally {
       update(t => ({ ...t, steps: settled(t.steps) }));
       if (stop.current === controller) stop.current = null;
@@ -274,7 +345,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
       refresh();
       onChanged();
     }
-    if (speak && reply.trim()) native("speak", spoken(reply));
+    if (!controller.signal.aborted) reading?.end(trouble);
   }
 
   // Retry asks the last question again, as desktop Chat does, or reads again a chat that did not open.
@@ -286,26 +357,67 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
       return setAttempt(n => n + 1);
     }
     setTurns(all => all.slice(0, -2));
-    void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
+    void send(lastUser.content, undefined, true, lastUser.files, lastUser.attachments);
   }
 
-  async function talk() {
-    if (busy || loading) return;
-    setStatus("Listening… Ask your question, then pause.");
-    // Let the page show it: the prompt holds this page until Echo has heard.
-    await new Promise(resolve => setTimeout(resolve, 50));
-    const answer = native("listen");
-    setStatus("");
-    if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
-    const heard = JSON.parse(answer) as { text?: string; error?: string };
-    if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
-    // The spoken question takes the place of a typed draft, as Send would (T-w81en).
-    setTalked(n => n + 1);
-    await send(heard.text, true);
+  // What Echo did itself (ADRs 0645, 0649): shown here and read aloud, and no chat keeps it.
+  function answerHere(message: string, said: string, say: Say) {
+    view.current?.follow();
+    setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] },
+      { ...newReply(), steps: withText([], said), source: "Done on this device, not kept in the chat" }]);
+    say(said, true);
   }
 
-  const startTalking = useEffectEvent(() => { onTalking(); void talk(); });
+  // One spoken question at a time: an interrupted reply settles before the next is asked.
+  const answering = useRef(Promise.resolve());
+  const latest = useRef(0);
+  const { talk, start } = useTalk({
+    failed: why => toast.error(why),
+    interrupted: () => { latest.current++; stop.current?.abort(); },
+    answer: (question, said, say) => {
+      const mine = ++latest.current;
+      setTalked(n => n + 1);
+      answering.current = answering.current.then(async () => {
+        if (said) return answerHere(question, said, say);
+        // Agents, the Board and what is due are looked up on this device, and Notes, reminders and Tasks are added
+        // here (ADR 0649). A lookup that fails is one more question for Chat.
+        const own = await ask<{ said: string | null } | null>("echo", { text: question }).catch(() => null);
+        if (latest.current !== mine) return;
+        if (own?.said) return answerHere(question, own.said, say);
+        await send(question, say);
+      });
+    },
+  });
+  const on = !!talk;
+  useEffect(() => setConversing(on), [on, setConversing]);
+  // Back to the list, or another chat opened from it, ends the conversation; the chat that its first reply starts does not.
+  const leave = useEffectEvent(() => talk?.end());
+  useEffect(() => { if (listing) leave(); }, [listing]);
+  const read = useRef(0);
+  useEffect(() => {
+    if (reading.current === read.current) return;
+    read.current = reading.current;
+    leave();
+  }, [chat]);
+
+  function converse() {
+    if (busy || loading || on) return;
+    if (listing) onOpen(null);
+    start();
+  }
+  const startTalking = useEffectEvent(() => { onTalking(); converse(); });
   useEffect(() => { if (talking) startTalking(); }, [talking]);
+  // The box to type in comes back once the conversation has left the page.
+  const typing = useRef(false);
+  const typeInstead = () => {
+    typing.current = true;
+    talk?.end();
+  };
+  useEffect(() => {
+    if (conversing || !typing.current) return;
+    typing.current = false;
+    document.querySelector<HTMLTextAreaElement>("#satellite-page textarea")?.focus();
+  }, [conversing]);
 
   // The chat as the shared conversation view shows it: replies as Markdown
   // with their tool calls as rows (three or more in a row fold into one),
@@ -315,23 +427,34 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
     analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,
   });
+  // What is being said, until it is a question.
+  if (talk?.words) shown.push({ role: "user", text: talk.words });
   const fresh = !chat && !turns.length;
-  const before = listing ? <>{history}<CloudKey cloud={home?.cloud ?? null} changed={refresh} /></>
-    : fresh && home ? <CloudKey cloud={home.cloud} changed={refresh} /> : undefined;
+  const before = listing ? <>{history}<CloudKey key={home ? "known" : "asked"} cloud={home?.cloud ?? null} model={home?.model} changed={refresh} /></>
+    : fresh && home ? <CloudKey cloud={home.cloud} model={home.model} changed={refresh} /> : undefined;
 
-  return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
-    scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
-    // The draft stays in the Composer: typing re-renders the box alone, not every turn (T-w81en).
-    // It empties when Send is on, which is when send() goes ahead.
-    composer={<Composer onSend={(text, files, shown) => void send(text, false, false, files, shown)} attach={ATTACH} clearKey={talked}
-      running={busy} busy={loading} onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
-      actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
-        { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
-        { label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
-      voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
-        title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><AudioLines className="size-5" /></Button>}
-      dictation={AndroidDictate}
-      footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
+  // While Echo and the person talk, the box to type in only hides: it keeps a draft for "Type instead".
+  return <div className={talk ? "flex min-h-0 flex-1 flex-col-reverse gap-3 p-4 md:flex-row md:p-6" : "contents"}>
+    <ConversationView ref={view} turns={listing ? [] : shown} scroll={talk ? "own" : "page"} loading={!listing && loading}
+      scrollKey={chat?.id ?? "new"} onRetry={talk ? undefined : retry} before={talk ? undefined : before}
+      composer={<div className={talk ? "hidden" : "contents"}>
+        {/* The draft stays in the Composer: typing re-renders the box alone, not every turn (T-w81en).
+            It empties when Send is on, which is when send() goes ahead. */}
+        <Composer onSend={(text, files, shown) => void send(text, undefined, false, files, shown)} attach={ATTACH} clearKey={talked}
+          running={busy} busy={loading} onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
+          actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
+            { label: "Shared", icon: Share2, onSelect: () => go("Shared") }]}
+          voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
+            title="Talk: speak with Echo" disabled={busy || loading} onClick={converse}><AudioLines className="size-5" /></Button>}
+          dictation={AndroidDictate}
+          footnote={status && !busy ? <p role="status">{status}</p> : <div>
+            {footnote(home, listing ? null : chat)}{" "}
+            {!listing && chat?.where === "phone" && <DeleteChat key={chat.id} id={chat.id} disabled={busy || loading}
+              deleted={() => { onOpen(null); onChanged(); }} />}
+          </div>} />
+      </div>} />
+    {talk && <TalkPanel talk={talk} type={typeInstead} />}
+  </div>;
 }
 
 const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";

@@ -22,7 +22,7 @@ export type LauncherState = {
   echoSide: number;
   recorder: LauncherRecorder;
   activity: { text: string; percent: number | null } | null;
-  /** "Hey Echo" (ADR 0137); the ear dot shows while `listening`. */
+  /** "Listen Echo" (ADR 0137); the ear dot shows while `listening`. */
   wake?: WakeView;
   /** How many agents wait for you (ADR 0232), with the dashboard's Needs-you rows beyond them (ADR 0241). */
   waiting?: number;

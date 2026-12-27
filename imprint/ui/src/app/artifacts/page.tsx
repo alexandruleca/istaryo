@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/split-page";
-import { ArtifactLibraryView } from "@/components/artifacts/library";
+import { ArtifactLibraryView, FIRST_VIEW, type LibraryView } from "@/components/artifacts/library";
 import { ArtifactViewer } from "@/components/artifacts/viewer";
 import { artifactHref } from "@/components/artifacts/artifact-card";
 import { LinkNameButton } from "@/components/artifacts/link-name";
@@ -21,6 +21,8 @@ function Artifacts() {
   // whichever workspace is active.
   const workspace = params.get("workspace") || "default";
   const [count, setCount] = useState<{ total?: number; updating: boolean }>({ updating: false });
+  // Kept here, so the library is as it was left when the person comes back from an Artifact.
+  const [view, setView] = useState<LibraryView>(FIRST_VIEW);
   const onCount = useCallback((total: number | undefined, updating: boolean) => setCount({ total, updating }), []);
   const go = (href: string) => router.push(href);
 
@@ -35,7 +37,7 @@ function Artifacts() {
     <div className="mx-auto max-w-[96rem] pb-10">
       <PageHeader title="Artifacts" count={count.total} description={DESCRIPTION} updating={count.updating}
         actions={<LinkNameButton />} />
-      <div className="px-4 sm:px-8"><ArtifactLibraryView onCount={onCount} /></div>
+      <div className="px-4 sm:px-8"><ArtifactLibraryView view={view} onView={setView} onCount={onCount} /></div>
     </div>
   );
 }

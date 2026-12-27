@@ -1,5 +1,6 @@
-"""Workspace roots, exclusions, preview-first source cleanup and, for the
-current directory, which workspace it belongs to (ADR 0072)."""
+"""Workspace roots, exclusions, preview-first source cleanup, which workspaces
+use which (ADR 0641) and, for the current directory, which workspace it
+belongs to (ADR 0072)."""
 import argparse
 import json
 import os
@@ -20,11 +21,20 @@ def directory_workspace(args):
                                 allow_overlap=args.allow_overlap)
 
 
+def workspace_access(args):
+    from . import workspace_access as access
+    if args.reaches is not None or args.admits is not None:
+        if not args.target:
+            raise ValueError('--to and --from require a workspace name')
+        access.choose(args.target, reaches=args.reaches, admits=args.admits)
+    return access.report(args.target)
+
+
 def main():
     text_files.utf8_output()
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['roots', 'add', 'remove', 'exclusions', 'restore', 'purge', 'map',
-                                           'resolve', 'use'])
+                                           'resolve', 'use', 'access'])
     parser.add_argument('target', nargs='?')
     parser.add_argument('directory', nargs='?')
     parser.add_argument('--workspace')
@@ -32,12 +42,14 @@ def main():
     parser.add_argument('--source', action='store_true', help='Match logical source instead of physical path')
     parser.add_argument('--recursive', action='store_true')
     parser.add_argument('--apply', action='store_true', help='Delete matching indexed chunks and exclude re-ingestion')
+    parser.add_argument('--to', dest='reaches', help='For access: the workspaces its sessions may use')
+    parser.add_argument('--from', dest='admits', help='For access: the workspaces whose sessions it lets in')
     args = parser.parse_args()
     if args.action != 'map' and args.directory is not None:
         parser.error('Only map accepts a second positional argument')
-    if args.action in ('resolve', 'use'):
+    if args.action in ('resolve', 'use', 'access'):
         try:
-            print(json.dumps(directory_workspace(args), indent=2))
+            print(json.dumps(workspace_access(args) if args.action == 'access' else directory_workspace(args), indent=2))
         except ValueError as error:
             parser.exit(1, f'{error}\n')
         return

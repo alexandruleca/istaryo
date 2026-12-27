@@ -31,6 +31,8 @@ from .tasks import USER
 router = APIRouter(prefix="/api/artifacts")
 log = logging.getLogger(__name__)
 
+PAGE, PAGE_MAX = 24, 100  # the library's cards in one answer: rows of 2, 3 and 4 all fill
+
 # A file read here never runs, whatever it holds.
 _INERT = {'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox",
           'Cache-Control': 'no-store'}
@@ -114,22 +116,36 @@ def _options(states: list[dict], names: dict[str, str]) -> dict:
 
 @router.get("")
 def library(project: str = "", kind: str = "", client: str = "", agent: str = "", device: str = "", tag: str = "",
-            pinned: bool | None = None, q: str = "", workspace: str = ""):
-    """The library: Artifacts filtered, pinned first and then the newest,
-    with the values every filter offers and where the origin serves."""
+            pinned: bool | None = None, q: str = "", archived: bool = False, order: str = "", offset: int = 0,
+            limit: int = PAGE, workspace: str = ""):
+    """One page of the library: Artifacts filtered, pinned first and then
+    the newest (``order=newest`` puts pinned ones in their place), with the
+    values every filter offers and where the origin serves.
+
+    The Archive (``archived``) holds what nothing changed for 30 days
+    (ADR 0644), and the library the rest; a search looks through both.
+    ``matched`` counts the Artifacts over all pages, ``in_archive`` those the
+    same filters and words find in the Archive, and ``total`` the workspace's.
+    An ``offset`` past the end gives the last page."""
     try:
         ws = _workspace(workspace)
         every = artifacts.listing(workspace=ws)
-        shown = artifacts.listing(project=project or None, kind=kind or None, tag=tag or None, pinned=pinned,
-                                  workspace=ws)
     except (LookupError, ValueError) as error:
         return _refused(error)
-    shown = [s for s in shown if _made_by(s, client=client, agent=agent, device=device)]
-    shown, searched = _searched(shown, q.strip(), ws)
+    found = [s for s in artifacts.narrowed(every, project=project or None, kind=kind or None, tag=tag or None, pinned=pinned)
+             if _made_by(s, client=client, agent=agent, device=device)]
+    found, searched = _searched(found, q.strip(), ws)
+    kept = artifacts.narrowed(found, archived=True)
+    if archived or not searched:
+        inside = {s['uid'] for s in kept}
+        found = [s for s in found if (s['uid'] in inside) == archived]
+    if order == 'newest':
+        found.sort(key=lambda s: (-s['updated_at'], s['id']))
+    size = min(max(limit, 1), PAGE_MAX)
+    start = min(max(offset, 0), max(len(found) - 1, 0) // size * size)
     names = shapes.device_names()
-    counts = shapes.demo_counts(every)
-    return {'workspace': ws, 'artifacts': [shapes.card(s, ws, names, counts.get(s['uid'], 0)) for s in shown],
-            'total': len(every),
+    return {'workspace': ws, 'artifacts': shapes.cards(found[start:start + size], every, ws, names),
+            'total': len(every), 'matched': len(found), 'in_archive': len(kept), 'offset': start,
             'search': searched, 'options': _options(every, names), 'origin': origin.status()}
 
 
@@ -141,7 +157,7 @@ def _searched(shown: list[dict], query: str, ws: str) -> tuple[list[dict], str]:
     before the embedding model is on the device; ``''`` without a query."""
     if not query:
         return shown, ''
-    worded = {s['id'] for s in artifacts.listing(text=query, workspace=ws)}
+    worded = {s['id'] for s in artifacts.narrowed(shown, text=query)}
     texts = [s for s in shown if s['id'] in worded]
     try:
         ranked = [artifact for artifact, _ in search.rank(query, ws, limit=200)]

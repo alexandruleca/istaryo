@@ -12,10 +12,11 @@ Version's files at (satellite_files.py, ADR 0553).
 
 from __future__ import annotations
 
+from .. import config
 from . import comments as C, demos
 from .deck import every_file
 from .links import live
-from .view import link
+from .view import is_archived, link
 
 
 def device_names() -> dict[str, str]:
@@ -36,7 +37,13 @@ def who(by: dict, names: dict[str, str]) -> dict:
     return {**by, 'device_name': names.get(by.get('device') or '', '')}
 
 
-def card(state: dict, workspace: str, names: dict[str, str], demo_count: int) -> dict:
+def cards(shown: list[dict], every: list[dict], workspace: str, names: dict[str, str]) -> list[dict]:
+    """The cards of ``shown``, their Demos counted among ``every`` Artifact."""
+    counts, dashboard = demo_counts(every), config.dashboard_url()
+    return [card(state, workspace, names, counts.get(state['uid'], 0), dashboard) for state in shown]
+
+
+def card(state: dict, workspace: str, names: dict[str, str], demo_count: int, dashboard: str | None = None) -> dict:
     """An Artifact as the library shows it, with what waits on it at a
     glance: its open Comments, its live Public links, the Demos on this
     device that replay one of its Versions and its latest Version's note.
@@ -48,9 +55,9 @@ def card(state: dict, workspace: str, names: dict[str, str], demo_count: int) ->
         'project': state.get('project'), 'tags': state['tags'], 'pinned': state['pinned'],
         'created_at': state['created_at'], 'updated_at': state['updated_at'], 'number': state['number'],
         'latest': state['latest'], 'by': who(latest['by'], names), 'created_by': who(state['created_by'], names),
-        'thumbnail': bool(latest['thumbnail']), 'link': link(state, None, workspace),
+        'thumbnail': bool(latest['thumbnail']), 'link': link(state, None, workspace, dashboard),
         'latest_note': latest['note'], 'comments_open': len(C.open_ones(state)), 'links_live': len(live(state)),
-        'demos': demo_count,
+        'demos': demo_count, 'archived': is_archived(state),
     }
 
 
@@ -115,4 +122,4 @@ def comments(state: dict, workspace: str, shown: dict, names: dict[str, str]) ->
             'comments': [comment(item, names) for item in placed]}
 
 
-__all__ = ['device_names', 'who', 'card', 'demo_counts', 'version', 'comment', 'comments']
+__all__ = ['device_names', 'who', 'card', 'cards', 'demo_counts', 'version', 'comment', 'comments']

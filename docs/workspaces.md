@@ -125,6 +125,7 @@ Moves preview by default, share the ingestion lock, and apply only to the worksp
 
 Workspaces provide separate memory environments. Each workspace gets its own Qdrant collection, SQLite knowledge graph, [Board](tasks.md) of Tasks, and change log (`wal.jsonl`, which records writes and is never replayed) on the same Qdrant server.
 Workspaces separate storage, not access: an agent connected to Istaryo can name any workspace on a call, so they keep projects apart rather than keeping secrets from agents.
+[Lock them](#keep-a-session-in-its-workspace) to refuse such calls.
 
 ```mermaid
 graph LR
@@ -247,7 +248,7 @@ Outside [shared Cursor hosts](#shared-cursor-hosts), the order is:
 2. `IMPRINT_WORKSPACE` in the environment, for example in a client's MCP server entry.
 3. The nearest `.imprint/workspace.json` above the directory, when this device approved it. The search stops below your home directory and below the filesystem root; an unreadable or invalid file is ignored with a visible note.
 4. The workspace whose approved root containing the directory is the most specific. When roots of several workspaces tie, nothing is assigned and agents ask.
-5. The default: the active workspace for CLI commands; for agent sessions the `workspace.unassigned` setting, which follows the active workspace unless you set it.
+5. The default: the active workspace for CLI commands; for agent sessions the `workspace.unassigned` setting, which follows the active workspace unless you set it, or [none at all](#use-istaryo-only-where-you-say).
 
 `istaryo ingest` and `istaryo refresh` resolve the directory they index and print the result, for example `Workspace: client-acme (project file …/.imprint/workspace.json)`. `learn`, `move`, `purge` and the roots commands keep the active workspace or `--workspace`. Dashboard jobs carry the dashboard's workspace, as before.
 
@@ -286,6 +287,81 @@ Every chat in that Project then passes the workspace. ChatGPT Desktop runs local
 
 Which clients start their server in your project folder is listed in [ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md): Claude Code, Codex and VS Code with Copilot do; Claude Desktop does not; Cursor's is undocumented and Cline's is its extension host's, so their sessions may count as having no project.
 
+### Use Istaryo only where you say
+
+A session in a folder you gave no workspace still uses one, the default in step 5 [above](#which-workspace-a-directory-uses).
+To leave Istaryo out of every such folder, require a workspace:
+
+```bash
+istaryo config set workspace.required true
+```
+
+There the agent then gets no Istaryo tools, and nothing is searched, stored or learned.
+The session is not listed under Agents either, and `workspace.unassigned` has no effect.
+Turn a folder and its subfolders on with `istaryo workspace use <name>`, then start a new session.
+A session that was open when you turned this on keeps its tools until it ends, but nothing more of it is learned.
+A session the [Dispatcher](dispatcher/sessions.md) starts has the workspace of its Task, wherever its worktree is.
+
+Your own commands and the dashboard still use the active workspace.
+Apps that name no folder, such as Claude Desktop's chats, have no Istaryo while this is on.
+See [ADR 0642](adr/0642-istaryo-stays-out-of-folders-without-a-workspace-where-one-is-required.md).
+
+### Keep a session in its workspace
+
+An agent can name another workspace in a tool call, for example when you ask it to look something up there.
+To rule that out, lock workspaces:
+
+```bash
+istaryo config set workspace.locked true
+```
+
+A call that names another workspace is then refused before it reads or changes anything, `use_workspace` cannot move the session, and the session is not told which other workspaces exist.
+A session keeps the workspace [its folder uses](#which-workspace-a-directory-uses); you change that with `istaryo workspace use` or in the dashboard.
+Sessions already open follow the change on their next call.
+
+The lock covers Istaryo's tools.
+An agent that may run any command can still read files on this computer, including Istaryo's data folder, or run `istaryo` itself, so also deny it those in the client's permission settings.
+Skills, personas and core memories are kept outside workspaces, so every session of this installation has them.
+See [ADR 0640](adr/0640-a-locked-session-uses-only-its-own-workspace.md).
+
+### Open one workspace to another
+
+While workspaces are locked, you can open one to another's sessions.
+Each workspace has two sides, and a session uses another workspace only when both allow it:
+
+- **`--to`**: the workspaces its sessions may use.
+- **`--from`**: the workspaces whose sessions it lets in.
+
+Each side is a list of names, `all` or `none`, and starts as `none`.
+
+```bash
+istaryo workspace access home --to all            # home's sessions may read whoever lets them in
+istaryo workspace access garden --from home       # garden lets home's sessions read it
+istaryo workspace access garden --to shared:write
+istaryo workspace access shared --from all
+istaryo workspace access                          # both sides of each workspace, and what they come to
+```
+
+| A session of | may use | because |
+|---|---|---|
+| `home` | `garden`, `shared` (read) | it reaches for all, and both let it in |
+| `garden` | `shared` (read) | it asks to change it, `shared` lets it read |
+| any | not `client` | `client` lets nobody in |
+
+An entry allows reading; `:write` after a name, or after `all`, allows changes too, and the lower of the two sides counts.
+A name counts before `all`, and `all` includes workspaces you add later.
+A list replaces what that side held before.
+When only one side names the other, the command says which one is missing.
+
+Access goes one way, and one step: if `home` reads `garden` and `garden` reads `shared`, `home` reads `shared` only when those two allow it as well.
+The session's own searches stay in its own workspace; the agent names the other one when a request needs it.
+It is told which ones are open to it, and nothing about the rest.
+
+Reading moves information, though.
+A session's conversation, with what its tools returned, is learned into its own workspace, so what `home` read in `garden` can be found in `home` afterwards.
+To keep a workspace fully closed, leave both its `--from` at `none` and `:write` out of its `--to`.
+See [ADR 0641](adr/0641-a-locked-workspace-opens-to-another-only-when-both-sides-allow-it.md).
+
 ## Copy, move and share a workspace
 
 `istaryo migrate` transfers memories between workspaces by project, topic or exact source, keeping their vectors, so both workspaces need the same embedding profile. It moves by default. `--copy` leaves the source untouched, which is how you curate a workspace to share without taking anything out of your own:
@@ -323,6 +399,23 @@ Existing data is retained; old provenance does not automatically establish owner
 
 `istaryo learn` reads the stores of the clients Istaryo is integrated with, so it needs no approved root. These are Claude Code's transcripts and auto-memory files, Codex's sessions, Cursor's agent conversations, GitHub Copilot's sessions, Cline's sessions and OpenCode's sessions on this computer, the same from every client profile registered in WSL, and the Downloads folders where desktop exports land. Roots, and project files this device approved, decide which workspace each conversation belongs to. A working directory under an approved `.imprint/workspace.json` belongs to the workspace it names; any other belongs to every workspace whose roots contain it, or to none. A conversation is learned when every working directory it recorded belongs to this workspace or to none. Claude Code records a working directory with each entry, Codex records one per session and turn, and Copilot records one when a session starts, resumes or changes context. Cursor records none; its conversation folder's name counts as the working directory when exactly one existing directory has that name. Cline records a session's working directory and workspace root in the session's manifest. A WSL conversation's directories are compared in the `\\wsl.localhost\<distro>\…` and drive-path form the WSL bridge uses. Conversations about another workspace's projects stay there, and conversations with no recorded working directory are skipped. Auto-memory files and the Stop hook follow the same rule; the Stop hook learns in the session's workspace ([Workspace per project](#workspace-per-project)). Desktop exports are tracked per workspace. Extra export folders passed with `--path` must be inside approved roots. See [ADR 0034](adr/0034-learn-from-client-stores-by-conversation-ownership.md), [ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md), [ADR 0037](adr/0037-learn-every-integrated-client-store.md), [ADR 0052](adr/0052-learn-cursor-conversations-from-their-folder-names.md), [ADR 0056](adr/0056-learn-cline-sessions-from-their-manifests.md) and [ADR 0057](adr/0057-copilot-home-as-store-config-and-hook-root.md).
 
+### Learn only the folders you choose
+
+By default `istaryo learn` takes every conversation no other workspace claims.
+To decide which projects it learns from:
+
+```bash
+istaryo learn --folders   # list the folders your conversations were held in, WSL profiles included; learn nothing
+istaryo learn --choose    # pick from that list
+```
+
+The choice is kept in `learn.folders` and covers subfolders.
+A conversation that was at any point outside the chosen folders, or that records no folder, is not learned, neither by `istaryo learn` nor when a session ends.
+`none` learns nothing.
+Workspaces still decide who owns a conversation, so [assign a folder](#assign-a-project) to its workspace before you learn it.
+What was learned before stays until you forget it.
+See [ADR 0639](adr/0639-only-conversations-held-in-chosen-folders-are-learned.md).
+
 ## Purge mistaken files or directories
 
 Preview the scope/count, then apply to the same workspace:
@@ -337,6 +430,8 @@ istaryo purge project/private-dir --source --recursive --workspace research
 istaryo purge project/private-dir --source --recursive --workspace research --apply
 istaryo workspace exclusions --workspace research
 istaryo workspace exclusions restore project/private-dir --source --workspace research
+# One conversation, learned or not: it stays out when its session goes on, too.
+istaryo purge ~/.claude/projects/-code-app/0f3c….jsonl --workspace research --apply
 ```
 
 Purge removes indexed chunks and source-linked graph facts from that workspace. Original files and other workspaces stay intact. Directory matching preserves similarly named siblings. Apply records an exclusion so refresh and sync/import cannot silently restore those sources. **Allow re-ingestion** on the dashboard's **Sources → Excluded**, or `workspace exclusions restore`, removes that exact exclusion; reindex afterward.

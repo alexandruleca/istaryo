@@ -119,7 +119,7 @@ Recognition runs on the CPU and detects the language for each question.
 The microphone never starts a download.
 To return to LFM for the next question, choose **LFM** or run `istaryo config reset voice.stt_backend`.
 
-The setting leaves “Hey Echo” and the question in that initial wake utterance on Whisper tiny.en.
+The setting leaves “Listen Echo” and the question in that initial wake utterance on Whisper tiny.en.
 It does not change the voice that speaks the reply or [the model for recordings](audio-ingestion.md#models-and-languages).
 The trial makes no promise about response time or accuracy ([ADR 0454](adr/0454-try-eek-whisper-for-romanian-and-english.md)).
 
@@ -136,6 +136,7 @@ Echo's own `voice.stt_backend` setting and the wake listener stay unchanged.
 
 LFM is the default speech backend.
 Supertonic 3 is an opt-in CPU voice for **Same model as Chat** and supports English and Romanian output.
+The Android app speaks with the same voices, [made on the phone or tablet](android.md#echos-voices).
 Echo still needs the normal LFM runtime for default microphone recognition and the **Small voice model** route.
 The Supertonic process receives only the phrase to speak, the look's preset voice and the language hint.
 Once installed, speech runs offline and uses Echo's existing playback, avatar effect and stop controls.
@@ -343,11 +344,22 @@ pointer or hold Space/Enter while the button is focused. Release sends the
 utterance. Between holds the audio track is disabled. Losing focus discards a
 held recording. This is a focused-window shortcut, not a system-wide hotkey.
 
-**Hands-free** enables the mic track continuously while the visible session is
-active. An adaptive energy VAD keeps 240 ms of pre-roll, requires about 100 ms of
-speech onset (140 ms while playing a reply), and ends the utterance after about
-600 ms of silence. Each question is capped below 30 seconds. The threshold slider
-helps in noisy rooms; this is an energy detector, not a trained speech classifier.
+**Hands-free** enables the mic track continuously while the visible session is active.
+A question opens by loudness: an adaptive level keeps 240 ms of sound from before it and needs about 100 ms of speech, or 140 ms while a reply plays.
+The threshold slider helps in noisy rooms.
+Each question is capped below 30 seconds.
+
+From then on the page sends the question's sound to Istaryo's local service every 80 ms, over the loopback connection, and Silero voice detection says there until when somebody spoke ([ADR 0657](adr/0657-echo-hears-when-the-person-is-done.md)).
+600 ms of quiet end the question, also while a fan or music goes on.
+The service keeps up to the last eight seconds in memory while the question lasts, and writes none of it to disk or to a log.
+Without its answers, or when they come late, loudness alone ends the question as before.
+While Echo speaks, your question never ends later than by loudness alone.
+
+**Wait when you are not done** (Settings, `voice.wait_when_unfinished`, off by default) adds [Smart Turn](https://huggingface.co/pipecat-ai/smart-turn-v3), a model of 31 MiB downloaded once when you turn it on.
+At each pause it hears the question so far and says whether you sound done: then 400 ms of quiet end it, or 1 second when it is less sure, or 2 seconds when you do not sound done.
+It cuts questions with a pause inside about half as often, and in exchange waits 1 or 2 seconds after about one finished question in four.
+It uses about 100 MB of memory and a tenth of a second of one core at each pause.
+Its makers list 23 languages; Romanian is not one of them: there it helps as much at a long pause, but ends one flowing sentence in five early, twice as many as without it.
 
 Browser audio constraints request echo cancellation, noise suppression and gain
 control. Their availability and acoustic performance depend on the browser,
@@ -380,7 +392,7 @@ assumption. The protocol adds the client control `answer` (`question_id`,
 `question`.
 
 Not every sound is a question. Speech with less than about a quarter of a second
-of voice never leaves the page. A spoken question is transcribed as soon as the
+of voice, or a sound in which Silero hears nobody speak, is dropped. A spoken question is transcribed as soon as the
 speech worker is free between sentences; if it holds no words, only fillers or
 sound labels ("um", "[cough]"), it is ignored. If it began while Echo was
 speaking and mostly repeats a run of Echo's own answer, Echo heard itself through
@@ -434,7 +446,7 @@ Echo saves each conversation in **Chat history**, as text on this device
   conversation. The conversation becomes one chat, titled after its first
   question and marked with Echo's sound-wave icon in the Chat list. A reply
   stopped partway is saved as far as it got.
-- **What is not.** Audio, the "Hey Echo" checks, noise, Echo hearing itself, a
+- **What is not.** Audio, the "Listen Echo" checks, noise, Echo hearing itself, a
   spoken "stop", and answers played again.
 - **Where.** Chat history lives in the workspace's database on this device. It is
   not synced to paired devices, and Istaryo does not learn memories from it.
@@ -461,7 +473,7 @@ spoken conversation by typing on the Chat page the same way. Changing Echo's
 look or reasoning model keeps the conversation and its chat; another workspace
 starts a new one.
 
-## Hey Echo
+## Listen Echo
 
 [`wake.js`](../ui-electron/wake.js) keeps the choice in the desktop profile's unsynced `wake.json` and opens the listener at `/wake/`.
 The listener's energy gate sends the start of each speech burst to `WS /api/voice/wake/stream`.
@@ -469,13 +481,13 @@ The listener's energy gate sends the start of each speech burst to `WS /api/voic
 A detected phrase shows Echo without taking focus.
 The rest of the sentence becomes the first question.
 
-In the desktop app, Echo can wake when you say **“Hey Echo”** (also “Hi Echo” or
-“OK Echo”), with your question in the same sentence: “Hey Echo, what did we
-decide yesterday?” It is off until you turn it on, and it is not offered in a
-plain browser.
+In the desktop app, Echo can wake when you say **“Listen Echo”**, with your question in the same sentence: “Listen Echo, what did we decide yesterday?”
+It is off until you turn it on, and it is not offered in a plain browser.
+“Hey Echo”, the phrase before this one, no longer wakes it: other assistants listen for phrases that begin with “Hey” ([ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
+If it was turned on, it stays on and listens for the new phrase.
 
 **Turning it on.** Open **Companion settings** (in the floating Echo or on the
-Voice page) and switch on **Listen for “Hey Echo”**. Echo must be set up first.
+Voice page) and switch on **Listen for “Listen Echo”**. Echo must be set up first.
 A sheet explains what follows; **Turn on** asks the operating system for the
 microphone (as **Enable microphone** does), then downloads a 78 MB English
 speech model once (Whisper `tiny.en`, pinned and verified), then starts
@@ -499,7 +511,7 @@ during it, and it stays an ordinary conversation.
 **While it listens.** A hidden window holds the microphone. Whenever it
 exists, the Istaryo button shows a small dot at its lower left (hollow when
 paused, amber when it can't use the microphone), the dashboard's top bar shows
-**Listening for “Hey Echo”** with **1 hour** (pause) and **Off**, and the tray's
+**Listening for “Listen Echo”** with **1 hour** (pause) and **Off**, and the tray's
 tooltip and menu say so; the tray, the button's right-click menu and Companion
 settings also pause, resume and turn it off. The operating system's own
 microphone indicator stays on the whole time (on macOS the menu-bar dot and
@@ -513,7 +525,7 @@ listener. For each burst of speech, only its first two seconds go over the
 loopback connection to Istaryo's local service, where a low-priority helper
 checks them with Silero voice detection and the speech model and answers yes or
 no. Nothing is written to disk or logged, and the words of anything that was not
-“Hey Echo” are never returned or kept. After a wake, the rest of that sentence
+“Listen Echo” are never returned or kept. After a wake, the rest of that sentence
 is transcribed the same way and becomes the question; from there it is an
 ordinary Echo conversation, saved in Chat history like any other unless you turn
 that off ([saved conversations](#saved-conversations)). If the microphone is
@@ -526,16 +538,17 @@ of nearby speech about 0.3–0.45 CPU-seconds to check. Checks are capped at
 follow a pause are checked first. The helper uses a few hundred MB of memory
 while listening and exits when listening stops.
 
-**Limits.** English only. Anything that sounds like “Hey Echo” wakes it, such
-as “Hey, Eggo waffles”, and so can a video or a call participant saying it;
-use **1 hour** during calls you are not recording. A Bluetooth headset chosen
+**Limits.** English only.
+Begin with the phrase: in the middle of a sentence it does not count.
+Something that sounds like it, such as “Listen, ego…” or “Listen, I go…”, can wake Echo, and so can a video or a call participant saying it; use **1 hour** during calls you are not recording.
+A Bluetooth headset chosen
 as the microphone (AirPods included) switches to its lower-quality hands-free
 mode for as long as Istaryo listens; choose the built-in microphone in
 Companion settings to avoid that. There is no sound when Echo wakes yet. The
 numbers above come from synthetic speech; real voices and rooms are not yet
 measured.
 [ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md)
-records the design, the alternatives measured and its limits.
+records the design, the alternatives measured and its limits, and [ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md) the phrase.
 
 ## Floating companion and 3D asset
 
@@ -749,7 +762,7 @@ separate manual check. Worker thread counts respect available CPU allocation,
 with at most four threads and polling disabled; this avoids overwhelming small
 hosted M1 allocations during simultaneous audio-model work.
 
-`ui-electron/smoke-wake.mjs` checks “Hey Echo” in real Electron with Chromium's
+`ui-electron/smoke-wake.mjs` checks “Listen Echo” in real Electron with Chromium's
 fake microphone playing a spoken (macOS) or synthetic recording: the hidden
 listener, the orb's ear, Echo shown without focus with the question, Echo going
 back and listening resuming, and the listener's CPU. Native CI runs it with

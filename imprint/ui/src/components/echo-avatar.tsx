@@ -63,7 +63,9 @@ export default function EchoAvatar({ phase, energy, model, compact = false }: {
       key.position.set(-1.5, 2, 3); scene.add(key);
       const resize = new ResizeObserver(() => {
         const { width, height } = container.getBoundingClientRect();
-        renderer.setSize(width, height); hasDrawn = false; camera.aspect = width / Math.max(height, 1); camera.updateProjectionMatrix();
+        renderer.setSize(width, height); hasDrawn = false; camera.aspect = width / Math.max(height, 1);
+        // In a box taller than wide the camera steps back, so that Echo's rings fit its width.
+        camera.position.z = Math.max(1, .83 / camera.aspect) * (compact ? 6.0 : 5.7); camera.updateProjectionMatrix();
       });
       resize.observe(container);
       let frame = 0, previous = 0, jaw = 0, hasDrawn = false;

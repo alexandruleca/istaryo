@@ -16,10 +16,11 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from . import board_device, client_session, config
+from . import board_device, client_scope, client_session, config, workspace_access
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
+from .workspace_policy import off
 from .read_api import (
     RELEVANCE_LEXICAL_MIN, RELEVANCE_THRESHOLD, chunk_rows, fact_rows, file_chunks, file_summary,
     get_memory, gone_sources, graph_scope, kg_query, list_sources, memory_row, neighbor_rows,
@@ -87,6 +88,16 @@ In a desktop chat, pass the named workspace explicitly on Istaryo calls.
 """ + _ARTIFACT_GUIDANCE
 
 
+_LOCKED = """
+Workspaces are locked on this device, whatever is said above: this session
+uses its own only. Leave `workspace` out of every call and do not call
+use_workspace; a call that names another workspace is refused.
+"""
+_OPENED = """Except these, which the person opened to this session: {}.
+Name one in `workspace` when a request needs it.
+"""
+
+
 def _with_core_memories(instructions: str) -> str:
     """The user's approved guidelines for this session's folder, after the
     instructions (ADR 0129, ADR 0143). Every client that honours the
@@ -119,6 +130,12 @@ def _instructions(client: str | None = None) -> str:
     does not load from its own folders (ADR 0170). Without a client name
     every one is listed."""
     instructions = _with_core_memories(_with_device(_CORE_INSTRUCTIONS if _core_tool_profile else _MCP_INSTRUCTIONS))
+    if client_scope.workspace_locked():
+        instructions = instructions.rstrip('\n') + _LOCKED
+        # A shared Cursor host has no workspace of its own; a refusal names them there.
+        opened = '' if client_session.cursor_host() else workspace_access.open_to(os.environ.get('IMPRINT_WORKSPACE'))
+        if opened:
+            instructions += _OPENED.format(opened)
     try:
         from . import skills_tool
         block = skills_tool.index(client)
@@ -259,6 +276,9 @@ def start_session(directory) -> dict:
     When the directory cannot be resolved, the session keeps what it had
     before ADR 0072 (the client's IMPRINT_WORKSPACE, else the active
     workspace) and its first result says why.
+
+    Where the person requires a workspace and none is assigned, or none can be
+    told, the session is ``off``: it has none, and no tools (ADR 0642).
     """
     import os
     import sqlite3
@@ -268,9 +288,15 @@ def start_session(directory) -> dict:
     try:
         resolution = policy.resolve(directory, session=True)
     except (OSError, ValueError, sqlite3.Error) as error:
+        if client_scope.workspace_required():
+            _session.update(project_dir=None, notice='', off=policy.off(error))
+            return _session
         os.environ['IMPRINT_WORKSPACE'] = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
         _session.update(project_dir=None, notice=f"Istaryo could not resolve this directory's workspace: {error}")
         _file_roots()
+        return _session
+    if resolution.get('off'):
+        _session.update(project_dir=None, notice='', off=policy.off())
         return _session
     os.environ['IMPRINT_WORKSPACE'] = resolution['workspace']
     _session.update(resolution, notice=policy.notice(resolution, workspace_tool=not _core_tool_profile))
@@ -358,6 +384,25 @@ def _check_cursor_host(client: str | None) -> None:
             client_session.enable_cursor_host()
 
 
+class _LeftOut(Middleware):
+    """Offer and run nothing in a session without a workspace, where the
+    person requires one (ADR 0642). It comes before everything else here, so
+    a call from a client that kept an earlier tool list is not recorded."""
+
+    async def on_list_tools(self, context, call_next):
+        return [] if _session.get('off') else await call_next(context)
+
+    async def on_call_tool(self, context, call_next):
+        if not _session.get('off'):
+            return await call_next(context)
+        message = context.message
+        hook = message.name == 'tasks' and (message.arguments or {}).get('action') == 'hook'
+        return _CursorHost._reply('{}' if hook else _session['off'])
+
+
+mcp.add_middleware(_LeftOut())
+
+
 class _CursorHost(Middleware):
     """Route before even the hidden Codex hook, session notice or Board.
     Pass the workspace through the tools' normal arguments, including to
@@ -390,14 +435,22 @@ class _CursorHost(Middleware):
             if not isinstance(explicit, str):
                 return self._reply('Invalid workspace name. Pass workspace="<name>".')
             if not explicit and not owner:
+                if client_scope.workspace_locked():  # naming one would be refused
+                    return self._reply(
+                        'Istaryo could not verify this Cursor conversation and its workspace, and sessions here are '
+                        'kept in their own. Reconnect Cursor with Istaryo hooks enabled. Ask the user to run `istaryo '
+                        'workspace use <name>` in the project folder if it has no approved workspace.')
                 return self._reply(
                     'Istaryo could not verify this Cursor conversation and its workspace. '
                     'Retry with workspace="<name>". For automatic selection, reconnect Cursor with '
                     'Istaryo hooks enabled. Ask the user to run `istaryo workspace use <name>` in '
                     'the project folder if it has no approved workspace.')
+            if not owner and client_scope.workspace_required():
+                return self._reply(off())
             workspace, error = _validate_ws(explicit or owner)
             if error:
-                return self._reply(error)
+                # Locked, a workspace that does not exist reads like one that is closed.
+                return self._reply(_refused(owner) if explicit and client_scope.workspace_locked() else error)
             args['workspace'] = workspace
         if tool == 'tasks' and args.get('action') == 'hook':
             return self._reply('{}')
@@ -425,6 +478,71 @@ class _CursorHost(Middleware):
 
 
 mcp.add_middleware(_CursorHost())
+
+
+async def _changes(tool: str, args: dict) -> bool:
+    """Whether a call may change the workspace it names: it does unless its
+    tool is marked read-only. Reading the Board's inbox marks its comments read."""
+    if tool == 'tasks' and args.get('action') == 'inbox':
+        return True
+    try:
+        annotations = (await mcp.get_tool(tool)).annotations
+    except Exception:  # not offered, or unknown
+        return True
+    # SDK v2 names it read_only_hint, v1 readOnlyHint.
+    marked = getattr(annotations, 'read_only_hint', None)
+    return not (getattr(annotations, 'readOnlyHint', None) if marked is None else marked)
+
+
+def _refused(own: str | None) -> str:
+    """Why a call named a workspace it may not use. It never says whether that one exists."""
+    opened = workspace_access.open_to(own)
+    return (f"Refused: sessions here are kept in their own workspace{f' ({own})' if own else ''}"
+            f"{f' and those the person opened to it: {opened}' if opened else ''}, and this call named another. "
+            'Nothing was read or changed. Leave the workspace out to use your own. Only the person can '
+            'change which workspace a folder uses: tell them if the task needs another, and do not look for '
+            'another way to reach it.')
+
+
+def _outside(tool: str, args: dict, changes: bool = True) -> str:
+    """The refusal of a call that leaves the session's workspace while
+    workspaces are locked (ADR 0640), or ''. ``changes`` is whether the call
+    may change what it names: a workspace can be open for reading only
+    (ADR 0641). use_workspace moves the session, which no opening allows.
+
+    A Cursor host serves several conversations, so its call is checked against
+    the workspace recorded for its own conversation, and one that could not be
+    identified has none."""
+    asked = args.get('name' if tool == 'use_workspace' else 'workspace')
+    if not asked or not client_scope.workspace_locked():
+        return ''
+    if client_session.cursor_host():
+        call = _cursor_call.get()
+        own = call.owner if call else None
+    else:
+        own = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
+    if asked == own:
+        return ''
+    opened = workspace_access.level(own, asked) if isinstance(asked, str) and tool != 'use_workspace' else ''
+    if opened == workspace_access.WRITE or opened and not changes:
+        return ''
+    if opened:
+        return (f'Refused: the person opened the workspace {asked} to this session for reading only, and this call may '
+                'change it. Nothing was changed. Tell them if the task needs it.')
+    return _refused(own)
+
+
+class _WorkspaceLock(Middleware):
+    """Refuse a call that names a workspace not open to the session, before
+    any tool runs (ADRs 0640, 0641). It follows ``_CursorHost``, which settles whose call it is."""
+
+    async def on_call_tool(self, context, call_next):
+        tool, args = context.message.name, context.message.arguments or {}
+        refusal = _outside(tool, args, await _changes(tool, args))
+        return _CursorHost._reply(refusal) if refusal else await call_next(context)
+
+
+mcp.add_middleware(_WorkspaceLock())
 
 
 class _HookCall(Middleware):
@@ -621,7 +739,7 @@ class _ClientInstructions(Middleware):
         name = session_env.client_name(announced)
         if result is None or not name:
             return result
-        fitted = _instructions(name)
+        fitted = _session.get('off') or _instructions(name)
         if isinstance(result, dict):
             return {**result, 'instructions': fitted} if result.get('instructions') != fitted else result
         return result.model_copy(update={'instructions': fitted}) if result.instructions != fitted else result
@@ -1495,6 +1613,7 @@ def artifacts(
     kind: str = "",
     tag: str = "",
     text: str = "",
+    archived: bool = False,
     start: int = 0,
     workspace: str = "",
 ) -> str:
@@ -1516,6 +1635,7 @@ def artifacts(
         kind: Only this Kind: page, document, diagram, svg, image, code, demo, deck or canvas
         tag: Only Artifacts with this tag
         text: Only Artifacts whose id, title, description, project or tags contain this
+        archived: For list, include those in the Archive (no change for 30 days); text always looks there too
         start: For read, the character to start from
         workspace: Target workspace (default: the session's)
     """
@@ -1524,7 +1644,7 @@ def artifacts(
         return err
     from . import artifacts_tool
     return artifacts_tool.read(action, artifact=artifact, version=version, path=path, project=project, kind=kind,
-                               tag=tag, text=text, start=start, workspace=ws)
+                               tag=tag, text=text, archived=archived, start=start, workspace=ws)
 
 
 @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})

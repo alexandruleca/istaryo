@@ -301,6 +301,41 @@ func TestWSLPromptScriptRefusesNothingWithoutTheRuntime(t *testing.T) {
 	}
 }
 
+func TestAnInstallationWithItsOwnCommandLeavesTheOthersWSLCommandsAlone(t *testing.T) {
+	project, root := t.TempDir(), t.TempDir()
+	p := wslProfile{Distribution: "Ubuntu", Home: "/fixture"}
+	local := func(value string) string {
+		return filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(value, "/")))
+	}
+	none := func(string) error { return nil }
+	first := backendPaths{ProjectDir: "/first", VenvPython: "/python", DataDir: "/first/data"}
+	second := backendPaths{ProjectDir: project, VenvPython: "/python", DataDir: "/data"}
+	if err := os.MkdirAll(local("/fixture/.local/bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installWSLCommand(p, first, LegacyCommandName, local, none); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(local("/fixture/.local/bin/imprint"))
+	if installed, err := installWSLCommand(p, second, "istaryo-work", local, none); err != nil || !installed {
+		t.Fatalf("installed %v, %v", installed, err)
+	}
+	own := local("/fixture/.local/bin/istaryo-work")
+	if content, _ := os.ReadFile(own); !strings.Contains(string(content), wslBridge(project)) {
+		t.Fatalf("istaryo-work runs %s", content)
+	}
+	t.Setenv("IMPRINT_DATA_DIR", scopeConfig(t, `{"command": {"name": "istaryo-work"}}`))
+	if err := releaseWSLCommand(project, wslRegistration{Profile: p, Target: "codex"}, local); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(own); !os.IsNotExist(err) {
+		t.Fatalf("its own command stayed: %v", err)
+	}
+	if after, _ := os.ReadFile(local("/fixture/.local/bin/imprint")); string(after) != string(before) {
+		t.Fatalf("the other installation's command changed to %s", after)
+	}
+}
+
 func TestWSLCommandKeepsAnotherImprintAndLeavesWithTheHomesLastRegistration(t *testing.T) {
 	root := t.TempDir()
 	project := filepath.Join(root, "runtime")
@@ -318,7 +353,7 @@ func TestWSLCommandKeepsAnotherImprintAndLeavesWithTheHomesLastRegistration(t *t
 	}
 	install := func(bp backendPaths) bool {
 		t.Helper()
-		installed, err := installWSLCommand(p, bp, local, makeExecutable)
+		installed, err := installWSLCommand(p, bp, LegacyCommandName, local, makeExecutable)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -455,7 +490,7 @@ func TestWSLIstaryoFollowsTheHomesImprint(t *testing.T) {
 	}
 	ourAlias := wslLauncher(p, bp, "istaryo", "cli")
 
-	if _, err := installWSLCommand(p, bp, local, func(string) error { return nil }); err != nil {
+	if _, err := installWSLCommand(p, bp, LegacyCommandName, local, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if state := installAlias(); state != aliasLinked {
@@ -542,7 +577,7 @@ func TestWindowsSetupGivesRegisteredWSLHomesIstaryoBesideTheirImprint(t *testing
 	}
 	bp := backendPaths{ProjectDir: project, VenvPython: `D:\Custom\python.exe`, DataDir: "/data"}
 	ours := wslProfile{Distribution: "Ubuntu", Home: "/home/ours", ClaudeHome: "/home/ours/.claude", CodexHome: "/home/ours/.codex"}
-	if _, err := installWSLCommand(ours, bp, local, func(string) error { return nil }); err != nil {
+	if _, err := installWSLCommand(ours, bp, LegacyCommandName, local, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	linux := wslProfile{Distribution: "Ubuntu", Home: "/home/linux", CodexHome: "/home/linux/.codex"}

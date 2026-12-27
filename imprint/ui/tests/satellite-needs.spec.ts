@@ -81,7 +81,8 @@ const permission = (id: string, preview: string) => ({
 for (const surface of ['Home', 'Needs you', 'tablet Board']) {
   test(`${surface} shows two agents on one Task and advances only the one answered`, async ({ page }) => {
     const [workstation, mac] = phoneWaitingAgents();
-    const first = { ...workstation.report.agents[0], task: TASKS[1] };
+    // The newest comes first, so its time counts from now and not from when the fixtures were loaded.
+    const first = { ...workstation.report.agents[0], task: TASKS[1], since: now - 60 };
     const second = { ...first, id: 'a3', name: 'Ada', question: 'Run lint?', since: now - 180,
       prompts: [permission('lint', 'npm run lint'), permission('build', 'npm run build')] };
     const [docs] = mac.report.agents;

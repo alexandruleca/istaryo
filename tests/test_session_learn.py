@@ -16,6 +16,10 @@ class SessionLearnTests(unittest.TestCase):
         environment = patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(self.data), 'IMPRINT_WORKSPACE': 'default'})
         environment.start()
         self.addCleanup(environment.stop)
+        # Most tests write no transcript, and one that cannot be read belongs nowhere.
+        ours = patch('imprint.cli_conversations.owned', return_value=True)
+        self.owned = ours.start()
+        self.addCleanup(ours.stop)
         self.transcript = str(self.data / 'session.jsonl')
         self.slot = session_learn.slot_path(self.transcript)
 
@@ -57,11 +61,37 @@ class SessionLearnTests(unittest.TestCase):
                 patch.object(queue_lock, 'release', side_effect=lambda fd: events.append(('release', fd))), \
                 patch.object(session_learn, '_learn', side_effect=learned):
             session_learn.learn(self.transcript)
-        self.assertEqual(events, [('settle', session_learn.SETTLE_SECONDS, False),
+        self.assertEqual(events, [('settle', 60, False),
                                   ('queue lock', 'learn', True, False),
                                   ('learn', self.transcript, True),
                                   ('release', 42)])
         self.assertFalse(self.slot.exists())
+
+    def test_the_wait_after_a_reply_is_a_setting(self):
+        with patch.dict(os.environ, {'IMPRINT_LEARN_SETTLE_SECONDS': '600'}), \
+                patch.object(session_learn.time, 'sleep') as settle, \
+                patch.object(queue_lock, 'acquire', return_value=7), patch.object(queue_lock, 'release'), \
+                patch.object(session_learn, '_learn'):
+            session_learn.learn(self.transcript)
+        settle.assert_called_once_with(600)
+
+    def test_the_hooks_learner_runs_below_the_persons_work(self):
+        # In a process of its own: a lowered priority cannot be raised again everywhere.
+        import subprocess, sys
+        ask = ('import ctypes; k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; '
+               'k.GetPriorityClass.argtypes = [ctypes.c_void_p]; print(hex(k.GetPriorityClass(k.GetCurrentProcess())))'
+               if sys.platform == 'win32' else 'import os; print(os.nice(0))')
+        def priority(server_runs):
+            code = ('from imprint import qdrant_runner, session_learn; '
+                    f'qdrant_runner.is_running = lambda: {server_runs}; session_learn._step_aside(); ' + ask)
+            return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
+                                  cwd=Path(session_learn.__file__).parents[1]).stdout.strip()
+        if sys.platform == 'win32':
+            self.assertEqual(priority(False), '0x4000')
+        else:
+            now = os.nice(0)
+            self.assertEqual(priority(True), str(min(19, now + 10)))
+            self.assertEqual(priority(False), str(now))  # Qdrant, started by it, would keep the niceness.
 
     def test_a_blocking_attempt_that_gives_up_is_repeated(self):
         # msvcrt's blocking lock gives up after about ten seconds.
@@ -103,6 +133,43 @@ class SessionLearnTests(unittest.TestCase):
         self.assertIn('conversation failed: RuntimeError: qdrant down', log)
         self.assertIn('extraction: 2', log)
         self.assertIsNone(queue_lock.read_holder())
+
+    def test_another_workspaces_conversation_leaves_nothing(self):
+        # Its exchanges were skipped, but its decisions were still extracted.
+        from imprint import cli_conversations, cli_extract, cli_summarize
+        self.owned.return_value = False
+        with patch.object(session_learn.time, 'sleep'), \
+                patch.object(cli_conversations, 'index_transcript', return_value=(1, 0)) as index, \
+                patch.object(cli_extract, 'extract', return_value=2) as extract, \
+                patch.object(cli_summarize, 'summarize_transcript', return_value={'status': 'disabled'}) as summarize:
+            session_learn.learn(self.transcript)
+        for step in (index, extract, summarize):
+            step.assert_not_called()
+        self.assertIn('not learned: it belongs to another workspace',
+                      (self.data / 'session_learn.log').read_text(encoding='utf-8'))
+
+    def test_a_purged_conversation_leaves_nothing_when_it_goes_on(self):
+        # Its exchanges were skipped, but its decisions were still extracted.
+        from imprint import cli_conversations, cli_extract, cli_summarize, workspace_policy
+        Path(self.transcript).write_text('{"type": "user", "cwd": "/code/a"}\n', encoding='utf-8')
+        other = self.data / 'other.jsonl'
+        other.write_text('{"type": "user", "cwd": "/code/a"}\n', encoding='utf-8')
+        for target, kind in ((str(workspace_policy.canonical(self.transcript)), 'path'), ('conversation/session', 'source')):
+            with self.subTest(kind=kind), patch.object(session_learn.time, 'sleep'), \
+                    patch.object(cli_conversations, 'index_transcript', return_value=(1, 0)) as index, \
+                    patch.object(cli_extract, 'extract', return_value=2) as extract, \
+                    patch.object(cli_summarize, 'summarize_transcript', return_value={'status': 'disabled'}) as summarize:
+                workspace_policy.exclude(target, kind, False, 'default')
+                session_learn.learn(self.transcript)
+                for step in (index, extract, summarize):
+                    step.assert_not_called()
+                self.assertIn('not learned: it was purged from this workspace',
+                              (self.data / 'session_learn.log').read_text(encoding='utf-8'))
+                session_learn.learn(str(other))
+                extract.assert_called_once_with(str(other))
+                workspace_policy.restore(target, kind, 'default')
+                session_learn.learn(self.transcript)
+                self.assertEqual(extract.call_count, 2)
 
     def test_each_step_is_reported_while_it_runs_and_nothing_after(self):
         # The progress record is what the dashboard, the desktop app and a

@@ -57,7 +57,7 @@ Five umbrellas group its features; they are not separate products.
 | Umbrella | What it groups |
 |---|---|
 | **Istaryo Imprint** · memory | Search and recall, your own Notes, ingest and learn, snapshots and restore, tagging, Organize, core memories, facts, URL ingest, and the Istaryo Capture browser extension |
-| **Istaryo Echo** · assistant | Chat, voice, "Hey Echo", reminders, recordings and transcription, and the floating orb |
+| **Istaryo Echo** · assistant | Chat, voice, "Listen Echo", reminders, recordings and transcription, and the floating orb |
 | **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok, OpenCode, Claude Code and Codex sessions, remote control of sessions from a phone's browser, and skills and personas |
 | **Istaryo Mesh** · sync and share | Pairing and sync, the live link, the relay, Artifacts, Public links, Presentations and Comments |
 | **Istaryo Core** · runtime | Local models and the GPU, the vector store, workspaces, redaction and the privacy filter, connections to Claude Code, Codex, Cursor and other clients, the queue and upkeep, and install, updates and the CLI |
@@ -231,11 +231,14 @@ istaryo status             # is everything wired? show enabled/disabled, server 
 istaryo enable [target]    # re-wire MCP + hooks + start server
                            #   target: claude-code | claude-desktop | chatgpt-desktop | cursor | codex | copilot | cline | opencode | grok | openclaw | all
 istaryo disable            # disconnect managed clients, strip hooks/rules, stop services (data preserved)
+istaryo download           # fetch the search model and the database once, also while network.offline is on
+istaryo isolate            # bind this installation to one Claude Code profile, or show what it may reach
 istaryo clients [--json]   # clients Istaryo connects to, and whether each is connected
 istaryo connect [client]   # register the installed runtime with clients (MCP + hooks + rules); installs and starts nothing
 istaryo disconnect [client]  # unregister clients, incl. their recorded WSL profiles; stops nothing
 istaryo ingest <path>      # index project source files (directory or single file)
 istaryo learn              # index Claude Code, Codex, Cursor, Copilot, Cline, OpenCode + Grok conversations (incl. WSL profiles) + memory files
+istaryo learn --choose     # choose the only folders whose conversations are learned (--folders lists them)
 istaryo learn --desktop    # also ingest Claude Desktop / ChatGPT Desktop export zips from Downloads
 istaryo ingest-url <url>   # fetch URL(s), extract content, and index (html/pdf/etc)
 istaryo refresh <dir>      # re-index only changed files (SHA256-based)
@@ -257,7 +260,7 @@ istaryo tasks [list|show|create|move|comment|next|inbox|...]
 istaryo skills [list|show|add|found|adopt|enable|disable|remove|fork|reset|apply]
                            # your skills and personas in every client; fork or reset a built-in one
 istaryo artifacts [list|show|open|export|delete] [--workspace <name>]
-                           # what agents made for you to look at: list (--project/--kind/--tag), show a Version
+                           # what agents made for you to look at: list (--project/--kind/--tag/--archived), show a Version
                            # and its history, open it in the dashboard, export a Version's files to a folder or
                            # .zip (never overwriting), delete (asks first, or --yes); agents publish through MCP
 istaryo rc                 # sessions in this folder and whether remote control is on
@@ -291,6 +294,8 @@ istaryo workspace          # list workspaces and show active
 istaryo workspace switch <name>  # switch to workspace (creates if new)
 istaryo workspace delete <name>  # delete a workspace and its data
 istaryo workspace use [name]     # make this project use a workspace (writes .imprint/workspace.json)
+istaryo workspace access [name] [--to LIST] [--from LIST]
+                           # which workspaces' sessions may use which, while workspaces are locked
 istaryo wipe [--force]     # wipe active workspace
 istaryo wipe --all         # wipe everything (all workspaces)
 istaryo sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]

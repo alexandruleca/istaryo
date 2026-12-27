@@ -18,6 +18,7 @@ resolve the way the bridge resolves them (ADR 0026, ADR 0037).
 
 Usage:
   python -m imprint.cli_conversations --store claude-code|codex|cursor|copilot|cline|opencode|grok <dir> [--store ...]
+  python -m imprint.cli_conversations --store ... --folders | --choose
   python -m imprint.cli_conversations --transcript <path>
 """
 
@@ -27,6 +28,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
@@ -36,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from imprint import text_files
 from imprint import chunker, tagger, transcripts, vectorstore as vs
 from imprint.classifier import classify
+from imprint.long_paths import glob, os_path, realpath
 from imprint.projects import derive_project, reuse_worktree_projects, worktree_project
 from imprint._cli_signals import install as _install_signals
 
@@ -162,18 +165,18 @@ def store_transcripts(client: str, root: Path) -> list[Path]:
     """Conversation files in a client store."""
     if client == "claude-code":
         # One folder per project; subagent transcripts sit a level deeper.
-        return list(root.glob("projects/*/*.jsonl"))
+        return glob(root, "projects/*/*.jsonl")
     if client == "cursor":
         # One folder per conversation; its subagents' transcripts sit a level deeper.
-        return list(root.glob("projects/*/agent-transcripts/*/*.jsonl"))
+        return glob(root, "projects/*/agent-transcripts/*/*.jsonl")
     if client == "copilot":
         # One folder per session, named after it.
-        return list(root.glob("session-state/*/events.jsonl"))
+        return glob(root, "session-state/*/events.jsonl")
     if client == "cline":
         # One folder per session, named after it; its subagents' and teammates'
         # messages files there have other names. An imported session belongs
         # to the store it was imported from.
-        return [path for path in root.glob("*/*.messages.json")
+        return [path for path in glob(root, "*/*.messages.json")
                 if path.name == f"{path.parent.name}.messages.json" and not transcripts.cline_imported(path)]
     if client == "opencode":
         # One SQLite database holds every session: each is exported to a
@@ -184,7 +187,7 @@ def store_transcripts(client: str, root: Path) -> list[Path]:
         # One SQLite database per session, exported likewise (ADR 0478).
         from . import grok_sessions
         return grok_sessions.export(root)
-    return [*root.glob("sessions/**/rollout-*.jsonl"), *root.glob("archived_sessions/rollout-*.jsonl")]
+    return [*glob(root, "sessions/**/rollout-*.jsonl"), *glob(root, "archived_sessions/rollout-*.jsonl")]
 
 
 def owned(transcript_path: str) -> bool:
@@ -198,6 +201,14 @@ def owned(transcript_path: str) -> bool:
         return transcript_allowed(transcript_path)
     except (OSError, ValueError):
         return False
+
+
+def purged(transcript_path: str) -> bool:
+    """Whether this workspace excludes a transcript since its purge, by the
+    file's path or by its source key (ADR 0015)."""
+    from .workspace_policy import exclusions, is_excluded
+    rules = exclusions()  # Most workspaces have none, and the key takes reading the transcript.
+    return bool(rules) and is_excluded(path=transcript_path, source=_transcript_source(transcript_path), rules=rules)
 
 
 _ROLLOUT_ID = re.compile(r'^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$', re.I)
@@ -282,9 +293,9 @@ def learn_auto_memory(root: Path) -> int:
     """
     from .workspace_policy import is_excluded
     stored = 0
-    for memory in root.glob("projects/*/memory"):
+    for memory in glob(root, "projects/*/memory"):
         folder = memory.parent
-        sessions = list(folder.glob("*.jsonl"))
+        sessions = glob(folder, "*.jsonl")
         if not sessions or not all(owned(str(path)) for path in sessions):
             continue
 
@@ -295,17 +306,27 @@ def learn_auto_memory(root: Path) -> int:
         elif "imprint" in name:
             project = "imprint"
 
-        for f in memory.glob("*.md"):
+        for f in glob(memory, "*.md"):
             try:
-                content = f.read_text(encoding="utf-8", errors="ignore").strip()
+                content = Path(os_path(f)).read_text(encoding="utf-8", errors="ignore").strip()
             except OSError:
                 continue
             if not content or is_excluded(path=str(f), source=f"memory/{f.name}"):
                 continue
             vs.store(content=content, project=project, type="decision", source=f"memory/{f.name}",
-                     source_path=str(f.resolve()), source_type="memory", origin="learned")
+                     source_path=realpath(f), source_type="memory", origin="learned")
             stored += 1
     return stored
+
+
+def _describe(record: dict) -> dict:
+    """The type and tags of one exchange, by rules alone."""
+    kinds = record['event_kinds']
+    tags = tagger.build_payload_tags(record['content'], llm=False)
+    tags.pop('_llm_type', None)
+    tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
+    mem_type, confidence = classify(record['content'])
+    return {'type': mem_type if confidence >= 0.2 else 'finding', 'tags': tags}
 
 
 def index_transcript(transcript_path: str, source_mtime: float = 0.0,
@@ -315,11 +336,10 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
     Prepares exchanges without model inference and replaces the transcript's
     memories with them through vs.replace_source() in small batches, so the
     embedding model sees grouped inputs and only chunks not stored yet are
-    embedded.
+    tagged and embedded.
     """
-    from .workspace_policy import is_excluded
     source, project = identify(transcript_path)
-    if not owned(transcript_path) or is_excluded(path=transcript_path, source=source):
+    if not owned(transcript_path) or purged(transcript_path):
         return 0, 0
     from . import source_snapshots
     # Retain existing origin identity when improved detection names an old
@@ -347,13 +367,8 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
                     if event['end'] > record['source_start'] and event['start'] < record['source_end']]
         kinds = sorted({event['kind'] for event in relevant})
         roles = sorted({event['role'] for event in relevant})
-        tags = tagger.build_payload_tags(record['content'], llm=False)
-        tags.pop('_llm_type', None)
-        tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
-        mem_type, confidence = classify(record['content'])
         record.update(**{key: value for key, value in before.items() if key != 'source_mtime'},
                       project=project, source=source, source_type='conversation', source_mtime=0.0,
-                      type=mem_type if confidence >= 0.2 else 'finding', tags=tags,
                       event_roles=roles, event_kinds=kinds,
                       tag_pending=pending and any(event['kind'] in ('message', 'analysis') and
                                                  event['role'] in ('user', 'assistant') for event in relevant))
@@ -371,7 +386,7 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
         # transcript with hundreds of exchanges never forms one giant batch.
         from .embeddings import default_batch_size
         stored, _ = vs.replace_source(records, source, project, batch_size=min(8, default_batch_size()),
-                                      progress=progress)
+                                      progress=progress, describe=_describe)
         vs.complete_conversation(source, source_mtime, LEARNER_VERSION)
 
     return stored, skipped
@@ -384,11 +399,25 @@ def learn(stores: list[tuple[str, str]]) -> int:
     learned. A conversation reachable through more than one store is learned
     once: its source key is the state, and the newest copy is read.
     """
+    from . import client_scope
     from .wsl_paths import native_path
 
     print()
+    try:
+        limits = client_scope.describe()
+        stores = [store for store in stores if client_scope.allows_client(store[0])]
+        nothing = client_scope.folders() == ()
+    except ValueError as error:
+        print(f"  {C_YELLOW}Nothing was learned: {error}{C_RESET}")
+        return 1
+    if limits:
+        print(f"  {C_CYAN}Learning only {limits}{C_RESET}")
+    if nothing:
+        print("  Choose the folders whose conversations it learns with: istaryo learn --choose\n")
+        return 0
     found: dict[str, tuple[str, float]] = {}
     unreadable = []
+    unopened = []
     memory_files = 0
     for client, directory in stores:
         root = Path(native_path(directory))
@@ -415,9 +444,10 @@ def learn(stores: list[tuple[str, str]]) -> int:
             memory_files += learn_auto_memory(root)
         for path in paths:
             try:
-                mtime = path.stat().st_mtime
+                mtime = os.stat(os_path(path)).st_mtime
                 source = _transcript_source(str(path))
-            except (OSError, ValueError):
+            except (OSError, ValueError) as error:
+                unopened.append(f"{path} ({type(error).__name__}: {error})")
                 continue
             if source not in found or found[source][1] < mtime:
                 found[source] = (str(path), mtime)
@@ -442,7 +472,8 @@ def learn(stores: list[tuple[str, str]]) -> int:
 
     print()
     print(f"  {C_CYAN}Found {len(found)} conversations"
-          f" ({pre_skipped} unchanged, {not_owned} not this workspace's, {len(filtered)} to index){C_RESET}")
+          f" ({pre_skipped} unchanged, {not_owned} not this workspace's"
+          f"{' or outside those limits' if limits else ''}, {len(filtered)} to index){C_RESET}")
     print(flush=True)
 
     total_stored = 0
@@ -498,10 +529,131 @@ def learn(stores: list[tuple[str, str]]) -> int:
         print(f"  Errors:   {errors} transcripts (re-run to retry)")
     from .tag_backlog import report
     report(total_stored)
+    for conversation in unopened:
+        print(f"  {C_YELLOW}Not learned: {conversation}{C_RESET}")
     for label in unreadable:
         print(f"  {C_YELLOW}Not learned: {label} could not be read{C_RESET}")
     print()
     return 130 if cancelled else (1 if unreadable or errors else 0)
+
+
+def held_folders(stores: list[tuple[str, str]]) -> list[dict]:
+    """The folders conversations in ``stores`` were held in, most used first,
+    each with its clients, how many conversations and when the last one was.
+
+    This is what the person chooses from, so nothing is learned: a
+    conversation is read only up to the first folder it records. OpenCode's
+    and Grok's are exported from their databases first, as ``learn`` does."""
+    from . import client_scope
+    from .wsl_paths import native_path
+    held: dict[str, dict] = {}
+    for client, directory in stores:
+        if not client_scope.allows_client(client):
+            continue
+        try:
+            paths = store_transcripts(client, Path(native_path(directory)))
+        except OSError:
+            continue
+        for path in paths:
+            try:
+                if client_scope.refuses_transcript(str(path)):
+                    continue
+                folder, last = _recorded_cwd(str(path)), path.stat().st_mtime
+            except (OSError, ValueError):
+                continue
+            if not folder:
+                continue
+            row = held.setdefault(os.path.normcase(folder), {"folder": folder, "clients": set(), "conversations": 0, "last": 0.0})
+            row["clients"].add(client)
+            row["conversations"] += 1
+            row["last"] = max(row["last"], last)
+    for row in held.values():
+        try:
+            row["learned"] = client_scope.allows_folder(row["folder"])
+        except (OSError, ValueError):
+            row["learned"] = False
+        row["clients"] = sorted(row["clients"])
+        # Chosen and compared outside the distribution, where a Linux path names nothing.
+        row["folder"] = native_path(row["folder"])
+    return together([list(held.values())])
+
+
+def together(stores: list[list[dict]]) -> list[dict]:
+    """The folders of several stores (``held_folders``) as one list, most used first."""
+    held: dict[str, dict] = {}
+    for row in (row for rows in stores for row in rows):
+        same = held.setdefault(os.path.normcase(row["folder"]), {**row, "clients": [], "conversations": 0, "last": 0.0})
+        same["clients"] = sorted({*same["clients"], *row["clients"]})
+        same["conversations"] += row["conversations"]
+        same["last"] = max(same["last"], row["last"])
+    return sorted(held.values(), key=lambda row: (-row["conversations"], row["folder"].casefold()))
+
+
+def show_folders(rows: list[dict]) -> None:
+    print()
+    if not rows:
+        print("  No conversation of this installation's clients records a folder.\n")
+        return
+    width = len(str(len(rows)))
+    for number, row in enumerate(rows, 1):
+        when = time.strftime("%Y-%m-%d", time.localtime(row["last"]))
+        clients = ", ".join(CLIENTS[client] for client in row["clients"])
+        print(f"  {number:>{width}}. [{'x' if row['learned'] else ' '}] {row['folder']}"
+              f"  {C_DIM}{row['conversations']} conversations, last {when}, {clients}{C_RESET}")
+    print("\n  [x] is learned now.\n")
+
+
+def _picked(answer: str, count: int) -> list[int]:
+    """The rows an answer such as ``1, 3-5`` names, from 0."""
+    picked: list[int] = []
+    for part in re.split(r"[,\s]+", answer.strip()):
+        match = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        first = int(match[1]) if match else 0
+        last = int(match[2] or match[1]) if match else 0
+        if not 1 <= first <= last <= count:
+            raise ValueError(f"{part!r} is not a number from 1 to {count}, or a range such as 2-4")
+        picked += [number - 1 for number in range(first, last + 1)]
+    return list(dict.fromkeys(picked))
+
+
+def choose_folders(rows: list[dict], ask: Callable[[str], str] = input) -> int:
+    """Let the person pick the folders to learn from ``rows`` and keep them in
+    ``learn.folders``. Nothing is learned here; an empty answer changes nothing."""
+    from . import client_scope, config_schema
+    show_folders(rows)
+    if not rows:
+        return 0
+    print("  Subfolders of a folder you choose are learned too. Conversations already learned stay.")
+    while True:
+        try:
+            answer = ask("  Learn which? Numbers such as 1,3-5, none, or Enter to change nothing: ").strip()
+            if not answer:
+                print("  Nothing changed.")
+                return 0
+            if answer.lower() == client_scope.NO_FOLDER:
+                chosen = client_scope.NO_FOLDER
+            else:
+                chosen = ";".join(rows[number]["folder"] for number in _picked(answer, len(rows)))
+            before = client_scope.folders() or ()
+            kept = config_schema.set_value("learn.folders", chosen)
+            break
+        except EOFError:
+            print("\n  Nothing changed.")
+            return 0
+        except ValueError as error:
+            print(f"  {C_YELLOW}{error}{C_RESET}")
+    print(f"  {C_GREEN}Learns only: {kept.replace(';', '; ')}{C_RESET}")
+    # One set by hand may hold no conversation yet, so the list did not offer it.
+    if dropped := [folder for folder in before if folder not in kept.split(";")]:
+        print(f"  No longer chosen: {'; '.join(dropped)}")
+    if kept != client_scope.NO_FOLDER:
+        from .workspace_policy import canonical, place
+        if client_scope.workspace_required() and (bare := [
+                folder for folder in kept.split(";") if not place(canonical(folder), git=False).claimants]):
+            print(f"  {C_YELLOW}Not learned before you give them a workspace, with `istaryo workspace use <name>` in the "
+                  f"folder: {'; '.join(bare)}{C_RESET}")
+        print("  Learn them now with: istaryo learn")
+    return 0
 
 
 def main():
@@ -513,6 +665,10 @@ def main():
     parser.add_argument("--repair-worktrees", action="store_true", help="preview project moves for indexed worktree conversations")
     parser.add_argument("--apply", action="store_true", help="apply the worktree conversation repair")
     parser.add_argument("--worktree-evidence", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--folders", action="store_true", help="list the folders conversations were held in; learn nothing")
+    parser.add_argument("--choose", action="store_true", help="choose the only folders whose conversations are learned")
+    parser.add_argument("--held-folders", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--held", metavar="FILE", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.apply and not args.repair_worktrees:
@@ -524,12 +680,28 @@ def main():
         stored, skipped = index_transcript(args.transcript)
         print(f"  Stored {stored}, skipped {skipped} exchanges")
         return 0
-    if not args.store and not args.repair_worktrees and not args.worktree_evidence:
+    if not args.store and not args.repair_worktrees and not args.worktree_evidence and not args.held:
         parser.error("give --store or --transcript")
     for client, _ in args.store:
         if client not in CLIENTS:
             parser.error(f"unknown client {client!r}; expected one of {', '.join(CLIENTS)}")
     stores = [tuple(store) for store in args.store]
+    if args.held_folders:
+        try:
+            print(json.dumps(held_folders(stores)))
+        except ValueError as error:
+            parser.exit(2, f"{error}\n")
+        return 0
+    if args.folders or args.choose:
+        try:
+            # istaryo learn asks each store in its own path context and hands the lists over together.
+            rows = together(json.loads(Path(args.held).read_text(encoding="utf-8")) if args.held else [held_folders(stores)])
+            if args.choose:
+                return choose_folders(rows)
+            show_folders(rows)
+        except ValueError as error:
+            parser.exit(2, f"{error}\n")
+        return 0
     if args.worktree_evidence:
         try:
             print(json.dumps(worktree_evidence(stores)))

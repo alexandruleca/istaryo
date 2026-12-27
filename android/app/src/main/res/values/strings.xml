@@ -11,6 +11,7 @@
     <string name="choose_pin">Choose a PIN</string>
     <string name="prove_title">Choose Ranyar\'s PIN</string>
     <string name="enter_pin">Enter your PIN</string>
+    <string name="echo_pin">So that Echo can answer</string>
     <string name="wrong_pin">Wrong PIN. Try again.</string>
     <string name="wait_pin">Too many wrong PINs. Wait %1$s.</string>
     <string name="choose_pin_rule">Choose a PIN of %1$d digits or more</string>
@@ -24,6 +25,8 @@
         <item quantity="one">%d digit entered</item>
         <item quantity="other">%d digits entered</item>
     </plurals>
+    <!-- What a look says when the person listens to its voice on Devices (ADR 0653). -->
+    <string name="look_sample">Hello, I am %1$s. This is how I sound on this device.</string>
     <string name="share_label">Save to Istaryo</string>
     <string name="share_confirm">Send to Istaryo?</string>
     <string name="share_send">Send</string>
@@ -48,4 +51,9 @@
     <string name="orb_on">Floating button is on</string>
     <string name="orb_on_text">Tap it over any app for quick actions</string>
     <string name="orb_turn_off">Turn off</string>
+    <!-- The notification while "Listen Echo" listens, and how Android's list of assistants names Ranyar. -->
+    <string name="listen_echo_channel">Listen Echo</string>
+    <string name="listen_echo_on">Listening for \"Listen Echo\"</string>
+    <string name="listen_echo_on_text">Only while this device charges. Nothing leaves it before the phrase.</string>
+    <string name="listen_echo_turn_off">Turn off</string>
 </resources>

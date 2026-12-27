@@ -31,7 +31,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, offline
 from .downloads import expected_digest, verify_archive
 
 SETTINGS = {"kreuzberg": "ingest.use_kreuzberg", "obscura": "ingest.use_obscura"}
@@ -220,6 +220,9 @@ def ensure(tool: str) -> None:
         reason = unsupported(tool)
         if reason:
             _state[tool] = f"{reason}; it cannot be installed here"
+            raise InstallFailed(_state[tool])
+        if offline.active():  # uv and pip would download out of the audit hook's sight (ADR 0637)
+            _state[tool] = f"Istaryo is offline (network.offline), so it did not download {tool}"
             raise InstallFailed(_state[tool])
         _state[tool] = "installing"
         try:

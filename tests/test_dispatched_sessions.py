@@ -45,7 +45,7 @@ class DispatchedSessionTests(unittest.TestCase):
         for client, source in (('grok', 'conversation/5c1d2e3f'), ('opencode', 'conversation/ses_5c1d2e3f0a1b4c2d8e3f112233445566')):
             with self.subTest(client):
                 path, learn = self.kept(client)
-                learn.assert_called_once_with(str(path), IMPRINT_WORKSPACE='work')
+                learn.assert_called_once_with(str(path), IMPRINT_WORKSPACE='work', IMPRINT_LEARNS_DISPATCHED_RUN='1')
                 [recorded] = agent_activity.transcripts([CONVERSATION])
                 self.assertEqual((recorded['path'], recorded['client']), (str(path), client))
                 self.assertEqual(cli_conversations.identify(str(path))[0], source)
@@ -67,7 +67,7 @@ class DispatchedSessionTests(unittest.TestCase):
             _, learn = self.kept('grok', distro='Ubuntu')
         place.assert_called_once_with(RUN, 'Ubuntu')
         self.assertEqual(seen, [rf'\\wsl.localhost\Ubuntu\home\person\.imprint\tmp\{RUN}'])
-        self.assertEqual(learn.call_args.kwargs, {'IMPRINT_WORKSPACE': 'work', 'IMPRINT_WSL_DISTRO': 'Ubuntu'})
+        self.assertEqual(learn.call_args.kwargs, {'IMPRINT_WORKSPACE': 'work', 'IMPRINT_LEARNS_DISPATCHED_RUN': '1', 'IMPRINT_WSL_DISTRO': 'Ubuntu'})
 
     def test_a_conversation_that_cannot_be_kept_does_not_keep_the_run_from_ending(self):
         with patch.object(dispatched_sessions, 'keep', side_effect=OSError('gone')), patch('sys.stderr'):

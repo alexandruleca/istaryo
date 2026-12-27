@@ -1,25 +1,28 @@
 package com.istaryo.satellite
 
-import android.app.Activity
 import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.content.Context
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.widget.Toast
 
 /** Asks for Ranyar's PIN on [lock], the lock screen the activity shows (ADR 0622). Android's own screen
- * lock proves the person only where a PIN is chosen without the old one. [again] is **Try again**. */
-internal class PinDoor(private val activity: Activity, private val again: () -> Unit = {}) : LockScreen.Taps {
+ * lock proves the person only where a PIN is chosen without the old one; [elsewhere] does that where no activity shows.
+ * [again] is **Try again**. */
+internal class PinDoor(private val context: Context, private val elsewhere: (() -> Unit)? = null, private val again: () -> Unit = {}) : LockScreen.Taps {
     private class Asking(val flow: PinFlow, val reason: String?, val cancel: Boolean, val done: (Boolean) -> Unit)
 
-    private val pin = (activity.application as IstaryoApp).pin
-    val lock = LockScreen(activity, this)
+    private val pin = (context.applicationContext as IstaryoApp).pin
+    val lock = LockScreen(context, this)
     private var asking: Asking? = null
     private var signal: CancellationSignal? = null
     private val tick = Runnable(::show)
 
     /** Whether the last PIN still counts and nothing is being asked. */
     val open get() = asking == null && pin.open()
+
+    val asks get() = asking != null
 
     /** How long ago the PIN that counts now was entered, in ms; null when none does. */
     val age get() = pin.age()
@@ -55,7 +58,7 @@ internal class PinDoor(private val activity: Activity, private val again: () -> 
         lock.removeCallbacks(tick)
         fun digits(text: String, bad: Boolean = false, keys: Boolean = true, forgot: Boolean = false) =
             lock.ask(listOfNotNull(ask.reason, text).joinToString("\n"), bad, keys, forgot, ask.cancel)
-        fun text(id: Int, vararg with: Any) = activity.getString(id, *with)
+        fun text(id: Int, vararg with: Any) = context.getString(id, *with)
         when (ask.flow.step) {
             PinFlow.Step.PROVE -> lock.show(LockScreen.State.CHOOSE, ask.cancel)
             PinFlow.Step.ENTER -> {
@@ -89,22 +92,23 @@ internal class PinDoor(private val activity: Activity, private val again: () -> 
     /** The device's screen lock, never a fingerprint or a face, before a PIN is chosen without the old one. */
     private fun prove() {
         val ask = asking ?: return
+        if (elsewhere != null) return elsewhere.invoke()
         fun proved() {
             ask.flow.proved()
             show()
         }
-        if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+        if (!context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
             // A first PIN on a device without a screen lock has nothing to be proved with.
-            if (pin.isSet) notice(activity.getString(R.string.no_screen_lock)) else proved()
+            if (pin.isSet) notice(context.getString(R.string.no_screen_lock)) else proved()
             return
         }
         signal?.cancel()
         val attempt = CancellationSignal()
         signal = attempt
-        BiometricPrompt.Builder(activity)
-            .setTitle(activity.getString(R.string.prove_title))
+        BiometricPrompt.Builder(context)
+            .setTitle(context.getString(R.string.prove_title))
             .setAllowedAuthenticators(DEVICE_CREDENTIAL)
-            .build().authenticate(attempt, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            .build().authenticate(attempt, context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     if (signal !== attempt || asking !== ask) return
                     signal = null
@@ -118,5 +122,5 @@ internal class PinDoor(private val activity: Activity, private val again: () -> 
             })
     }
 
-    private fun notice(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+    private fun notice(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 }

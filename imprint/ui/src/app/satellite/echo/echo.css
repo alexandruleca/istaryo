@@ -1,0 +1,99 @@
+/* Echo over the app in use (ADR 0652): dark glass, since the app under it may be light or dark. */
+:root:has(.echo-over), body:has(.echo-over) { background: transparent; }
+.echo-over {
+  --ink: #e6f0f5; --soft: #9fb2be; --line: #2c414f; --glass: #0c1922fa; --glow: #8bdefe;
+  position: fixed; inset: 0; color: var(--ink); font-size: 17px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.echo-over .you { color: var(--soft); }
+.echo-over .echo { text-wrap: pretty; }
+.echo-over .words { display: flex; flex-direction: column; min-height: 0; }
+.echo-over .pin {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 24px;
+  background: #cce7f2; color: #15242e; font-weight: 550;
+}
+.echo-over .pin svg { width: 18px; height: 18px; }
+.echo-over .state { display: inline-flex; align-items: center; gap: 10px; color: var(--soft); font-size: 15px; white-space: nowrap; }
+.echo-over .tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.echo-over .buttons { display: flex; gap: 2px; }
+.echo-over .buttons button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 24px; color: var(--soft); }
+.echo-over .buttons button:hover { background: #a5d0e31a; color: var(--ink); }
+.echo-over .buttons svg { width: 20px; height: 20px; }
+.echo-over :is(.pin, .buttons button):focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+.echo-over .dots { display: inline-flex; gap: 6px; padding: 8px 0; }
+.echo-over .dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--glow); animation: echo-dot 1s infinite alternate; }
+.echo-over .dots i:nth-child(2) { animation-delay: -.66s; }
+.echo-over .dots i:nth-child(3) { animation-delay: -.33s; }
+@keyframes echo-dot { to { opacity: .2; } }
+@keyframes echo-rise { from { transform: translateY(40px); opacity: 0; } }
+@keyframes echo-veil { from { opacity: 0; } }
+
+/* Card: Echo stands at the edge of a card at the bottom. */
+.echo-over .panel {
+  position: absolute; bottom: 16px; left: 50%; width: min(680px, calc(100% - 24px)); translate: -50%;
+  display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 12px; padding: 24px 14px 10px 0;
+  border: 1px solid var(--line); border-radius: 30px; background: var(--glass); box-shadow: 0 18px 60px #0007;
+  animation: echo-rise .35s cubic-bezier(.2, .8, .2, 1);
+}
+.echo-over .panel > .echo:only-child { grid-column: 1 / -1; padding: 0 10px 14px 24px; }
+.echo-over .panel .avatar { grid-row: 1 / 3; align-self: start; width: 250px; height: 250px; margin: -118px 0 -30px -34px; border-radius: 125px; }
+.echo-over .panel .words { gap: 8px; min-height: 84px; max-height: 45vh; padding-right: 10px; overflow-y: auto; }
+.echo-over .panel .echo { font-size: 21px; line-height: 1.38; }
+.echo-over .panel .pin { align-self: start; margin-top: 6px; }
+.echo-over .panel .tools { grid-column: 2; margin-top: 8px; }
+
+/* Stage: the whole screen, with words like subtitles. */
+.echo-over[data-place=stage] {
+  display: flex; flex-direction: column; align-items: center; padding: 10px 28px 18px;
+  background: radial-gradient(90% 70% at 50% 36%, #0c1c27fa, #04090dfc); animation: echo-veil .3s;
+}
+.echo-over[data-place=stage] .avatar { flex: 1 1 0; width: min(100%, 620px); min-height: 0; border-radius: 28px; }
+.echo-over[data-place=stage] .words { align-items: center; gap: 10px; width: 100%; max-width: 720px; min-height: 150px; max-height: 45vh; overflow-y: auto; text-align: center; }
+.echo-over[data-place=stage] .echo { font-size: 28px; line-height: 1.3; letter-spacing: -.01em; }
+.echo-over[data-place=stage] .pin { margin-top: 6px; }
+.echo-over[data-place=stage] .tools { align-self: stretch; margin-top: 12px; }
+
+/* Beside: the corner and its speech bubbles; the app shows, and works, between them. */
+.echo-over[data-place=beside] .corner {
+  position: absolute; right: 24px; bottom: 18px; width: 190px; display: flex; flex-direction: column; align-items: center;
+  animation: echo-rise .35s cubic-bezier(.2, .8, .2, 1);
+}
+.echo-over[data-place=beside] .avatar { width: 176px; height: 176px; border-radius: 88px; background: radial-gradient(closest-side, #0a161ff2 72%, #0a161f00); }
+.echo-over[data-place=beside] .state {
+  z-index: 1; margin-top: -14px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--glass); font-size: 14px;
+}
+.echo-over[data-place=beside] .buttons { margin-top: 6px; border: 1px solid var(--line); border-radius: 25px; background: var(--glass); }
+.echo-over[data-place=beside] .words {
+  position: absolute; right: 222px; bottom: 34px; width: min(400px, calc(100% - 246px)); max-height: calc(100% - 68px);
+  justify-content: end; gap: 8px; overflow: clip; overflow-clip-margin: 24px;
+}
+.echo-over[data-place=beside] .words > p {
+  align-self: end; max-width: 88%; padding: 11px 16px; border: 1px solid var(--line); border-radius: 20px 20px 6px 20px; background: var(--glass); box-shadow: 0 6px 24px #0004;
+}
+.echo-over[data-place=beside] .words > .you { align-self: start; border-color: #b8cfda; border-radius: 20px 20px 20px 6px; background: #dcebf2; color: #1d2c35; }
+.echo-over[data-place=beside] .words > .old { font-size: 15px; }
+.echo-over[data-place=beside] .words > .echo.old { color: var(--soft); }
+.echo-over[data-place=beside] .words > .you.old { border-color: #a3b8c3; background: #b9cad3; }
+.echo-over[data-place=beside] .pin { align-self: end; }
+
+@media (max-width: 599px) {
+  .echo-over .panel { grid-template-columns: minmax(0, 1fr); padding: 98px 18px 10px; }
+  .echo-over .panel:has(> .echo:only-child) { padding-top: 18px; }
+  .echo-over .panel > .echo:only-child { padding: 0; }
+  .echo-over .panel .avatar { position: absolute; top: -128px; left: 50%; grid-row: auto; width: 220px; height: 220px; margin: 0 0 0 -110px; }
+  .echo-over .panel .words { padding: 0; }
+  .echo-over .panel .tools { grid-column: 1; }
+  .echo-over[data-place=stage] { padding-inline: 18px; }
+  .echo-over[data-place=stage] .words { min-height: 210px; }
+  .echo-over[data-place=stage] .echo { font-size: 24px; }
+  .echo-over[data-place=beside] .corner { right: 14px; bottom: 12px; }
+  .echo-over[data-place=beside] .avatar { width: 150px; height: 150px; }
+  .echo-over[data-place=beside] .words { right: 14px; bottom: 250px; left: 14px; width: auto; max-height: calc(100% - 270px); }
+}
+/* A tablet or phone on its side: the card's avatar and words have less height. */
+@media (max-height: 480px) {
+  .echo-over[data-place=stage] .words { min-height: 90px; }
+  .echo-over[data-place=beside] .avatar { width: 120px; height: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .echo-over, .echo-over * { animation: none !important; }
+}

@@ -180,6 +180,10 @@ def path_allowed(path, workspace=None):
     return any(contains(Path(root), resolved) for root in roots(workspace))
 
 
+# Set for the learner of a Dispatched run's conversation (hook_entry.learn_later).
+DISPATCHED = 'IMPRINT_LEARNS_DISPATCHED_RUN'
+
+
 def transcript_allowed(path, workspace=None):
     """Whether a client conversation belongs to ``workspace`` (ADR 0034, ADR 0072).
 
@@ -193,9 +197,22 @@ def transcript_allowed(path, workspace=None):
     workspace claimed stays there; one no workspace claimed is learned by the
     workspace that learns it. Without cwd evidence only an explicitly selected
     associations.unassigned_workspace may ingest it (ADR 0100).
+
+    Before any workspace, this installation's own limits: a conversation of a
+    client or Claude Code profile that is not its own belongs to none of them,
+    nor does one that was, at any point, outside the chosen folders
+    (ADRs 0638, 0639). Where a workspace is required, a cwd that no workspace
+    claims, or several claim equally, belongs to none either (ADR 0642).
     """
+    from . import client_scope
     from .transcripts import cwds
     ws = workspace_name(workspace)
+    if client_scope.refuses_transcript(path):
+        return False
+    # A Dispatched run works in a worktree outside every root, in the workspace of its Task.
+    chosen, required = client_scope.folders(), client_scope.workspace_required() and not os.environ.get(DISPATCHED)
+    if chosen is not None:
+        chosen = [canonical(folder) for folder in chosen]
     with _db(immediate=False) as conn:
         claims = _claims(conn)
     # Clients repeat the cwd on most records. Resolve each one once: through
@@ -209,9 +226,14 @@ def transcript_allowed(path, workspace=None):
         checked.add(cwd)
         if not Path(native_path(cwd)).is_absolute():
             return False
-        claimants = place(canonical(cwd), claims, git=False).claimants
-        if claimants and ws not in claimants:
+        where = canonical(cwd)
+        if chosen is not None and not any(contains(folder, where) for folder in chosen):
             return False
+        held = place(where, claims, git=False)
+        if (held.claimants or required) and ws not in held.claimants or required and held.tied:
+            return False
+    if not checked and chosen is not None:
+        return False
     return bool(checked) or config._get('associations.unassigned_workspace') == ws
 
 
@@ -333,7 +355,11 @@ def resolve(directory, *, session=False):
     project file, else its most specific approved root. Otherwise the default
     (``_default``). ``directory`` is ``None`` for a session without a working
     directory. A tool's explicit ``workspace`` argument outranks all of these.
+
+    ``off`` is whether an agent session there does without Istaryo: the person
+    requires a workspace to be assigned, and nothing assigns one (ADR 0642).
     """
+    from .client_scope import workspace_required
     where = place(None if directory is None else canonical(str(directory)))
     pinned = os.environ.get('IMPRINT_WORKSPACE')
     if pinned:
@@ -343,18 +369,49 @@ def resolve(directory, *, session=False):
         source = client_path(str(where.file) if reason == 'file' else where.root)
     else:
         (workspace, source), reason = _default(session), 'default'
-    return {'workspace': workspace, 'reason': reason, 'source': source,
+    return {'off': reason == 'default' and workspace_required(), 'workspace': workspace, 'reason': reason, 'source': source,
             'project': client_path(str(where.project)) if where.project else None,
             'project_dir': str(where.project) if where.project else None,
             'file': client_path(str(where.file)) if where.file else None,
             'proposal': where.proposal, 'trusted': where.trusted, 'tied': where.tied, 'note': where.note}
 
 
+# What a session without a workspace is told where the person requires one.
+OFF = ('Istaryo is off in this folder: the person gave it no workspace. It has no tools here and keeps nothing of this '
+       'session, so leave its rules and skills aside and work as you would without it. Only the person can turn it on, '
+       'with `istaryo workspace use <name>` in the folder and a new session.')
+
+
+def off(error=None) -> str:
+    """What a session that does without Istaryo is told: that nothing assigns
+    its folder, or what kept Istaryo from telling."""
+    from .client_scope import unreadable
+    problem = error or unreadable()
+    if not problem:
+        return OFF
+    return (f'Istaryo is off in this folder, since it cannot tell which workspace the person gave it: {problem}. It has no '
+            'tools here and keeps nothing of this session, so leave its rules and skills aside and work as you would '
+            'without it. Tell the person once: only they can fix this, and a new session then has Istaryo again.')
+
+
+def left_out(directory) -> bool:
+    """Whether an agent session in ``directory`` does without Istaryo (ADR
+    0642). A folder that cannot be checked counts as one nobody assigned."""
+    from .client_scope import workspace_required
+    if not workspace_required():
+        return False
+    try:
+        return resolve(directory, session=True)['off']
+    except (OSError, ValueError, sqlite3.Error):
+        return True
+
+
 def describe(resolution):
     """Why a resolution chose its workspace, for people and agents."""
     return {'env': 'IMPRINT_WORKSPACE', 'file': f'project file {resolution["source"]}',
             'root': f'approved root {resolution["source"]}'}.get(
-        resolution['reason'], f'{resolution["source"]}; nothing assigns this directory')
+        resolution['reason'], f'{resolution["source"]}; nothing assigns this directory'
+        + (', so agent sessions here do without Istaryo' if resolution['off'] else ''))
 
 
 def ask(resolution, *, workspace_tool=True):
@@ -369,16 +426,19 @@ def ask(resolution, *, workspace_tool=True):
     proposal, current = resolution['proposal'], resolution['workspace']
     if resolution['reason'] == 'root' and proposal in (None, current):
         return ''
+    from .client_scope import workspace_locked
     known = config.get_known_workspaces()
-    existing = ', '.join(known)
-    change = ('then call use_workspace with their choice.' if workspace_tool else
+    locked = workspace_locked()
+    # A locked session is not told what other workspaces there are, nor offered a way into one (ADR 0640).
+    existing = '`istaryo workspace` lists them' if locked else ', '.join(known)
+    change = ('then call use_workspace with their choice.' if workspace_tool and not locked else
               'then ask them to run `istaryo workspace use <name>` in this folder and reconnect.')
     if proposal:
-        missing = '' if proposal in known else ', which does not exist on this device yet'
+        missing = '' if locked or proposal in known else ', which does not exist on this device yet'
         return (f"{resolution['file']} asks for workspace '{proposal}'{missing}. "
                 f"This device has not approved it for this project, so this session uses '{current}'. "
                 f"Ask the user once whether to use '{proposal}' or another workspace ({existing}), " + change)
-    shared = f"; roots of {' and '.join(resolution['tied'])} both cover it" if resolution['tied'] else ''
+    shared = f"; roots of {' and '.join(resolution['tied'])} both cover it" if resolution['tied'] and not locked else ''
     return (f"No workspace is assigned to this project ({resolution['project']}{shared}), "
             f"so this session uses '{current}'. Ask the user once which workspace it should use, "
             f"an existing one ({existing}) or a new name, " + change)
@@ -704,7 +764,7 @@ def restore(target, kind, workspace=None):
 
 
 def remove_workspace(workspace):
-    from . import config_schema
+    from . import config_schema, workspace_access
     with _db() as conn:
         conn.execute('DELETE FROM roots WHERE workspace=?', (workspace,))
         conn.execute('DELETE FROM exclusions WHERE workspace=?', (workspace,))
@@ -716,6 +776,7 @@ def remove_workspace(workspace):
         config_schema.reset_value('workspace.unassigned')
     if config_schema.resolve('associations.unassigned_workspace') == (workspace, 'config'):
         config_schema.reset_value('associations.unassigned_workspace')
+    workspace_access.forget(workspace)
 
 
 def map_project(project, path, workspace=None):

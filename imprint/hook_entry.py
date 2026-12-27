@@ -42,13 +42,24 @@ def is_grok(payload):
 def _client_of(payload):
     """The client whose hook this is, as the client table names it, or None:
     Cursor and Grok say it in their payload, Codex and Claude Code by the
-    folder that holds the transcript."""
+    folder that holds the transcript, whichever profile of Claude Code's that
+    is (ADR 0638)."""
     if 'cursor_version' in payload:
         return 'cursor'
     if is_grok(payload):
         return 'grok'
     transcript = str(payload.get('transcript_path') or '').replace('\\', '/')
-    return 'codex' if '/.codex/' in transcript else 'claude-code' if '/.claude/' in transcript else None
+    if '/.codex/' in transcript:
+        return 'codex'
+    if '/.claude/' in transcript:
+        return 'claude-code'
+    try:
+        from imprint import client_scope
+        home = client_scope.claude_home()
+    except (ImportError, ValueError):
+        home = None
+    home = str(home or os.environ.get('CLAUDE_CONFIG_DIR') or '').replace('\\', '/').rstrip('/').casefold()
+    return 'claude-code' if home and transcript.casefold().startswith(f'{home}/projects/') else None
 
 
 def read_payload():
@@ -177,6 +188,8 @@ def learn_later(transcript, *options, **variables):
     detach = ({'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
               if os.name == 'nt' else {'start_new_session': True})
     env = {key: value for key, value in os.environ.items() if key != 'IMPRINT_DISPATCH_RUN'} | {'IMPRINT_OUTLIVES_SESSION': '1'}
+    if os.environ.get('IMPRINT_DISPATCH_RUN'):
+        env['IMPRINT_LEARNS_DISPATCHED_RUN'] = '1'  # its workspace is its Task's, wherever its worktree is (ADR 0642)
     subprocess.Popen([sys.executable, '-P', '-m', 'imprint.session_learn', *options, transcript], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**env, **variables, 'PYTHONPATH': str(project)},
                      cwd=project, **detach)
@@ -234,12 +247,49 @@ def session_context(payload):
     return f'{REMINDER} {told}' + (f'\n\n{board}' if board else '')
 
 
+def may_require_workspace(data_dir):
+    """Whether ``workspace.required`` can be on, without loading Istaryo: this
+    runs on every search and file read, and most people never set it. Settings
+    that cannot be read count as set (ADR 0642)."""
+    if 'IMPRINT_WORKSPACE_REQUIRED' in os.environ:
+        return True
+    try:
+        config = json.loads((Path(data_dir) / 'config.json').read_bytes())
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(config, dict) or 'workspace.required' in config:
+        return True
+    group = config.get('workspace')
+    return isinstance(group, dict) and 'required' in group
+
+
+def left_out(payload):
+    from imprint import workspace_policy
+    return workspace_policy.left_out(_cwd(payload) if isinstance(payload, dict) else None)
+
+
 def main():
     action, data_dir = sys.argv[1:3]
     project_dir = str(Path(__file__).resolve().parent.parent)
     os.environ['PYTHONPATH'] = project_dir
     os.environ['IMPRINT_DATA_DIR'] = data_dir
     payload = read_payload()  # A malformed hook payload must not prevent normal tool use.
+    if action == 'person-words':
+        # It names no folder and says nothing of its session: it asks for a
+        # message by a ticket, which only a session Istaryo lists is given (ADR 0629).
+        return person_words(payload, data_dir) if isinstance(payload, dict) else 0
+    # Before anything is written, a claim on the event included.
+    if may_require_workspace(data_dir) and left_out(payload):
+        if action in {'session-start', 'copilot-session-start'}:
+            from imprint.workspace_policy import off
+            told = off()
+            print(json.dumps({'additionalContext': told} if action == 'copilot-session-start' else
+                             {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': told}}))
+        elif action in {'pre-compact', 'cursor-pre-compact', 'stop'}:
+            print('{}')
+        return 0
     if action in {'session-start', 'pre-compact', 'cursor-pre-compact', 'stop'} and not first_hook(payload, data_dir):
         print('{}')  # Another of Imprint's hooks answers this event (ADR 0236).
         return 0
@@ -270,8 +320,6 @@ def main():
         return cursor_approval(payload, data_dir)
     if action == 'codex-permission-request':
         return codex_permission_request(payload, data_dir)
-    if action == 'person-words':
-        return person_words(payload, data_dir)
     if action == 'opencode-idle':
         # Imprint's OpenCode plugin: {"session_id", "cwd"} when a session goes
         # idle. The learner exports the session from OpenCode's database

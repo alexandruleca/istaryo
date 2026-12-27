@@ -57,7 +57,9 @@ type clientStatus struct {
 	Name      string `json:"name"`
 	Label     string `json:"label"`
 	Connected bool   `json:"connected"`
-	Error     string `json:"error,omitempty"`
+	// Excluded marks a client clients.only leaves out (ADR 0638).
+	Excluded bool   `json:"excluded,omitempty"`
+	Error    string `json:"error,omitempty"`
 	// Skills are the folders the client reads skills from, preferred first,
 	// Personas the folders it reads personas from, preferred first, and
 	// PersonaFormat how they hold one there ("codex": TOML; ADRs 0169, 0171).
@@ -220,9 +222,15 @@ func Clients(args []string) {
 	if err != nil {
 		output.Fail("Could not read WSL client registrations: " + err.Error())
 	}
+	scope := requireScope(project)
 	list := make([]clientStatus, 0, len(clients))
 	shared := sharedRegistrations()
 	for _, c := range clients {
+		if !scope.allows(c.name) {
+			// Not this installation's to connect, so skills do not go there either (ADR 0638).
+			list = append(list, clientStatus{Name: c.name, Label: c.label, Excluded: true})
+			continue
+		}
 		connected, err := isConnected(c, project)
 		status := clientStatus{Name: c.name, Label: c.label, Connected: connected, SharedWith: shared[c.name]}
 		if err != nil {
@@ -249,6 +257,9 @@ func Clients(args []string) {
 	}
 	for _, s := range list {
 		state := "not connected"
+		if s.Excluded {
+			state = "not this installation's"
+		}
 		if s.Connected {
 			state = "connected"
 		}

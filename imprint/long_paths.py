@@ -17,6 +17,7 @@ from __future__ import annotations
 import ntpath
 import os
 import sys
+from pathlib import Path
 
 # A directory listing appends "\\*" and directory creation stops at 248, so
 # the prefix starts below MAX_PATH with room to spare.
@@ -31,6 +32,10 @@ def os_path(path, *, platform: str | None = None) -> str:
     text = os.fspath(path)
     if (platform or sys.platform) != 'win32' or len(text) < MARGIN:
         return text
+    return _verbatim(text)
+
+
+def _verbatim(text: str) -> str:
     if text.startswith((_VERBATIM, '\\\\.\\')):
         return text
     # A verbatim path is passed through untouched: it must already be
@@ -49,6 +54,14 @@ def plain(path) -> str:
     if text.startswith(_VERBATIM):
         return text[len(_VERBATIM):]
     return text
+
+
+def glob(folder, pattern: str) -> list[Path]:
+    """What ``Path.glob`` finds, in the usual form, also in folders beyond
+    MAX_PATH: it passes over a folder it cannot list without saying so."""
+    if sys.platform != 'win32':
+        return list(Path(folder).glob(pattern))
+    return [Path(plain(found)) for found in Path(_verbatim(os.fspath(folder))).glob(pattern)]
 
 
 def realpath(path) -> str:

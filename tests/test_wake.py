@@ -1,4 +1,4 @@
-"""'Hey Echo' (ADR 0137): the matcher, audio bounds, the probe budget, the
+"""'Listen Echo' (ADR 0137, ADR 0656): the matcher, audio bounds, the probe budget, the
 worker's protocol and the API's wake routes. A fake detector keeps these fast;
 one test runs the real tiny.en model when IMPRINT_WAKE_MODEL_DIR names a folder
 holding it (and macOS `say` can speak the clips)."""
@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 import wave
@@ -42,28 +43,29 @@ def b64(data: bytes) -> str:
 
 
 class MatcherTests(unittest.TestCase):
-    WAKES = ["Hey Echo", "Hey, Echo.", "Hey Echo, what did we decide yesterday?", "hey, Ecco", "Hi Echo, are you there?",
-             "OK Echo", "Okay, Echo!", "Hello Echo", "Hayeko, open the dashboard.", "He echo", "Here, echo.", "Hey Ico",
-             "Oh, hey Echo, one thing", "Hey Echos what's the status", "HEY ECHO"]
-    STAYS = ["Hey everyone, let's get started.", "The echo in this room is terrible.", "Hey Alexa, what's the weather?",
-             "Hey Jessica, can you check the logs?", "Did you hear the echo?", "Hey, let's check the echo cancellation settings.",
-             "Yesterday we decided to ship on Friday.", "Hey Siri, set a timer.", "Hey Kai, what did we decide?",
-             "The Amazon Echo is on sale this week.", "Head of engineering said hello.", "That thread became an echo chamber.",
-             "Here you go.", "Hey, I go.", "He echoed my point.", "Hey, co-workers, listen", "Hey, Ecto.", "", "...",
-             "Well I said hey and then Echo answered"]
+    WAKES = ["Listen Echo", "Listen, Echo.", "Listen Echo, what did we decide yesterday?", "listen, Ecco", "Listen Eko, are you there?",
+             "Listen. Echo, open the dashboard.", "LISTEN ECHO", "Listen Echo, work out the total"]
+    # Written by tiny.en for the measured near misses, or said to other assistants.
+    STAYS = ["Listen to the Echo in this room", "Did you listen to Echo?", "Listen to Echo and tell me what", "Listen, I got it.",
+             "Listen, I go there every Sunday.", "Listen, echoes are everywhere in here", "Listen, Echo's are everywhere in",
+             "Listen Echo Worker called you", "Listen, a co-worker called you.", "The lesson echo is what we said", "The listen Echo is what we said",
+             "You never listen Echo that to the", "Please listen to Echo when it talks", "I was listening to an echo.",
+             "The echo in this room is terrible.", "Echo, come here, good dog.", "Echo", "Listen", "Listen up, everyone",
+             "Hey Echo", "Hey, Echo. What did we decide?", "OK Echo", "Hey Siri, set a timer.", "Hey Google, turn off the lights.",
+             "The Amazon Echo is on sale this week.", "", "...", "Well I said listen and then Echo answered"]
 
-    def test_a_greeting_then_echo_opens_the_utterance(self):
+    def test_listen_echo_opens_the_utterance(self):
         for text in self.WAKES:
             self.assertTrue(wake.matches(text), text)
         for text in self.STAYS:
             self.assertFalse(wake.matches(text), text)
 
     def test_the_question_is_what_follows_the_phrase(self):
-        self.assertEqual(wake.strip_wake("Hey Echo, what did we decide yesterday?"), "what did we decide yesterday?")
-        self.assertEqual(wake.strip_wake("Hayeko, open the dashboard."), "open the dashboard.")
-        self.assertEqual(wake.strip_wake("Hey, Echo."), "")
-        self.assertEqual(wake.strip_wake("Oh, hey Echo — how many memories?"), "how many memories?")
-        self.assertEqual(len(wake.strip_wake("Hey Echo " + "x" * 5000)), 2000)
+        self.assertEqual(wake.strip_wake("Listen Echo, what did we decide yesterday?"), "what did we decide yesterday?")
+        self.assertEqual(wake.strip_wake("Listen, Ecco, open the dashboard."), "open the dashboard.")
+        self.assertEqual(wake.strip_wake("Listen, Echo."), "")
+        self.assertEqual(wake.strip_wake("Listen Echo — how many memories?"), "how many memories?")
+        self.assertEqual(len(wake.strip_wake("Listen Echo " + "x" * 5000)), 2000)
 
     def test_end_phrases_are_whole_short_utterances(self):
         for text in ["Stop.", "stop", "Thanks, Echo.", "Thank you", "That's all.", "Never mind", "Goodbye Echo", "bye"]:
@@ -71,6 +73,22 @@ class MatcherTests(unittest.TestCase):
         for text in ["Stop the deploy and tell me why", "Thanks for the summary of yesterday's decisions", "Echo", "",
                      "what did we decide"]:
             self.assertFalse(wake.end_phrase(text), text)
+
+
+class DetectorTests(unittest.TestCase):
+    def test_a_probe_wakes_on_the_phrase_only_when_the_recognizer_is_sure(self):
+        heard = types.SimpleNamespace(text=" Listen Echo, what did we", avg_logprob=-.2)
+        detector = object.__new__(wake.Detector)
+        detector.speech_seconds = lambda audio: 1.0
+        detector.model = types.SimpleNamespace(transcribe=lambda audio, **options: (iter([heard]), None))
+        self.assertTrue(detector.probe(None))
+        self.assertEqual(detector.question(None), "what did we")
+        heard.avg_logprob = -1.1
+        self.assertFalse(detector.probe(None))
+        heard.text, heard.avg_logprob = " Listen to the echo", -.2
+        self.assertFalse(detector.probe(None))
+        detector.model.transcribe = lambda audio, **options: (iter([]), None)
+        self.assertFalse(detector.probe(None))
 
 
 class AudioTests(unittest.TestCase):
@@ -345,7 +363,7 @@ class RealModelTests(unittest.TestCase):
     def test_tiny_en_wakes_on_the_phrase_and_transcribes_the_question(self):
         detector = wake.Detector(Path(os.environ["IMPRINT_WAKE_MODEL_DIR"]))
         with tempfile.TemporaryDirectory() as folder:
-            question = self.speak(folder, "Hey Echo, what did we decide yesterday?")
+            question = self.speak(folder, "Listen Echo, what did we decide yesterday?")
             self.assertTrue(detector.probe(question[:32000]))
             self.assertIn("decide", detector.question(question).lower())
             self.assertFalse(detector.probe(self.speak(folder, "The echo in this room is terrible.")[:32000]))
@@ -357,7 +375,7 @@ class RealModelTests(unittest.TestCase):
             wake.root().mkdir(parents=True)
             for name in wake.MODEL.files:
                 os.symlink(Path(os.environ["IMPRINT_WAKE_MODEL_DIR"]) / name, wake.root() / name)
-            question = self.speak(folder, "Hey Echo, how many memories are in this workspace?")
+            question = self.speak(folder, "Listen Echo, how many memories are in this workspace?")
 
             async def converse():
                 worker = voice_api.WakeWorker()

@@ -23,6 +23,7 @@ the token meter share the tails and read only new bytes (ADR 0569).
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
@@ -104,11 +105,18 @@ def _join(home: str, *parts: str) -> str:
     return separator.join([home.rstrip('\\/'), *parts]) if separator == '\\' else str(Path(home, *parts))
 
 
+def _claude_projects(home: str) -> str:
+    """Where Claude Code keeps its conversations. ``CLAUDE_CONFIG_DIR`` moves
+    this computer's profile, never that of a WSL home."""
+    configured = os.environ.get('CLAUDE_CONFIG_DIR')
+    return _join(configured, 'projects') if configured and not home.startswith('\\\\') else _join(home, '.claude', 'projects')
+
+
 def _claude_path(directory: str | None, conversation: str) -> str | None:
     home, folder = _home(directory)
     if not home:
         return None
-    candidate = _join(home, '.claude', 'projects', _FOLDER.sub('-', folder), f'{conversation}.jsonl')
+    candidate = _join(_claude_projects(home), _FOLDER.sub('-', folder), f'{conversation}.jsonl')
     return candidate if Path(candidate).is_file() else None
 
 
@@ -194,7 +202,7 @@ def _candidates(client: str, directory: str | None, started: float) -> list[str]
         return []
     try:
         if client == 'claude-code':
-            paths = list(Path(_join(home, '.claude', 'projects', _FOLDER.sub('-', folder))).glob('*.jsonl'))
+            paths = list(Path(_join(_claude_projects(home), _FOLDER.sub('-', folder))).glob('*.jsonl'))
         elif client == 'cursor':
             from .transcripts import folder_name
             paths = list(Path(_join(home, '.cursor', 'projects', folder_name(folder), 'agent-transcripts')).glob('*/*.jsonl'))

@@ -250,7 +250,7 @@ def confined(url: str, proxy_port: int) -> list[str]:
     that rendered as its thumbnail. Every other request goes to a proxy that
     refuses it, loopback included (``<-loopback>``)."""
     parts = urlsplit(url)
-    allowed = [f'{parts.hostname}:{parts.port}', *F.CDNS]
+    allowed = [f'{parts.hostname}:{parts.port}', *F.cdns()]
     return [f'--proxy-server=http://127.0.0.1:{proxy_port}', '--proxy-bypass-list=' + ';'.join(['<-loopback>', *allowed])]
 
 

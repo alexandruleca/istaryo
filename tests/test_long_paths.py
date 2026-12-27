@@ -1,5 +1,10 @@
 """Paths beyond Windows' MAX_PATH are read through extended-length spellings (ADR 0147)."""
+import contextlib
+import io
+import json
 import os
+import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -86,6 +91,73 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(source_state.missing_sources({'kept': state}, [self.logical]), [])
             os.remove(os.path.join(self.real, 'deep', 'er', 'app.py'))
             self.assertEqual(source_state.missing_sources({'gone': state}, [self.logical]), ['gone'])
+
+
+class ConversationTests(unittest.TestCase):
+    """Real files, on every platform. The project folder alone is beyond
+    MAX_PATH, so Windows neither lists it nor opens what it holds by its usual
+    spelling. Claude Code names it after the session's whole directory."""
+
+    def setUp(self):
+        base = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, '\\\\?\\' + base if sys.platform == 'win32' else base)
+        patcher = patch.dict(os.environ, {'IMPRINT_DATA_DIR': os.path.join(base, 'data')})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.home = Path(base, '.claude')
+        self.cwd = os.path.join(base, 'work')
+        os.makedirs(self.cwd)
+        self.folder = self.home / 'projects' / ('C--' + 'scratch-' * 30)
+        self.transcript = self.folder / 'b4adca54-e471-4da5-b173-ee883f142f0c.jsonl'
+        self.assertGreater(len(str(self.folder)), 260)
+        self.said = 'We decided to keep the desk mat because the root cause was the glare. ' * 5
+        self.write(self.transcript, '\n'.join(json.dumps(record) for record in (
+            {'type': 'user', 'cwd': self.cwd, 'message': {'role': 'user', 'content': 'Which mat?'}},
+            {'type': 'assistant', 'cwd': self.cwd, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': self.said}]}})) + '\n')
+
+    def write(self, path, text):
+        os.makedirs(os_path(path.parent), exist_ok=True)
+        Path(os_path(path)).write_text(text, encoding='utf-8')
+
+    def learn(self):
+        from imprint import cli_conversations, vectorstore
+        shown, read = io.StringIO(), []
+        with patch.object(vectorstore, 'get_source_mtimes', return_value={}), patch('imprint.tag_backlog.report'), \
+             patch.object(cli_conversations, 'index_transcript', side_effect=lambda path, **_: read.append(path) or (1, 0)), \
+             contextlib.redirect_stdout(shown):
+            code = cli_conversations.learn([('claude-code', str(self.home))])
+        return code, read, shown.getvalue()
+
+    def test_a_conversation_is_found_and_learned_under_its_usual_path(self):
+        from imprint import cli_conversations
+        self.assertEqual(cli_conversations.store_transcripts('claude-code', self.home), [self.transcript])
+        code, read, shown = self.learn()
+        self.assertEqual((code, read), (0, [str(self.transcript)]), shown)
+        self.assertNotIn('Not learned', shown)
+
+    def test_its_text_decisions_and_recap_are_read(self):
+        from imprint import cli_extract, cli_summarize, conversation_source, vectorstore
+        self.assertIn('desk mat', str(conversation_source.prepare(str(self.transcript))))
+        self.assertIn('desk mat', cli_summarize._extract_transcript_text(self.transcript, 5000))
+        with patch.object(vectorstore, 'store') as store:
+            cli_extract.extract(str(self.transcript), 'desk')
+        self.assertTrue(store.called)
+
+    def test_the_memory_files_beside_it_are_learned(self):
+        from imprint import cli_conversations, vectorstore
+        note = self.folder / 'memory' / 'mat.md'
+        self.write(note, 'The mat is green.')
+        with patch.object(vectorstore, 'store') as store:
+            self.assertEqual(cli_conversations.learn_auto_memory(self.home), 1)
+        self.assertEqual(store.call_args.kwargs['source_path'], str(note))
+
+    def test_a_conversation_that_cannot_be_opened_is_named(self):
+        from imprint import cli_conversations
+        gone = self.home / 'projects' / 'C--x' / 'gone.jsonl'
+        with patch.object(cli_conversations, 'store_transcripts', return_value=[gone, self.transcript]):
+            code, read, shown = self.learn()
+        self.assertEqual((code, read), (0, [str(self.transcript)]))
+        self.assertIn(f'Not learned: {gone} (FileNotFoundError', shown)
 
 
 if __name__ == '__main__':

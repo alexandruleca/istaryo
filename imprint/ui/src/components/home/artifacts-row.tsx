@@ -20,12 +20,11 @@ export function ArtifactsRow({ onOpen, onAll, thumbs, columns = COLUMNS }: {
   onOpen?: (id: string) => void; onAll?: () => void; thumbs?: ThumbSource; columns?: string;
 }) {
   const api = useApi();
-  const list = useCached("artifacts:home", () => api.getArtifacts(), { revalidateOnDataChange: true, workspaceOf: (d) => d.workspace || null });
+  const list = useCached("artifacts:home", () => api.getArtifacts({ order: "newest", limit: 4 }), { revalidateOnDataChange: true, workspaceOf: (d) => d.workspace || null });
   const now = useNow();
-  const cards = Array.isArray(list.data?.artifacts) ? list.data.artifacts : [];
-  if (!cards.length) return null;
-  const newest = [...cards].sort((a, b) => b.updated_at - a.updated_at).slice(0, 4);
-  const all = `All ${list.data?.total ?? cards.length}`;
+  const newest = Array.isArray(list.data?.artifacts) ? list.data.artifacts.slice(0, 4) : [];
+  if (!newest.length) return null;
+  const all = `All ${list.data?.total ?? newest.length}`;
   const allLook = "text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline";
   return (
     <section aria-labelledby="home-artifacts-heading" className="space-y-3" data-tour="home-artifacts">

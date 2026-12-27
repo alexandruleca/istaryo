@@ -56,6 +56,7 @@ class QdrantBoundaryTests(unittest.TestCase):
                                            'QDRANT__SERVICE__HOST': '0.0.0.0',
                                            'QDRANT__CLUSTER__ENABLED': 'true',
                                            'QDRANT__SERVICE__ENABLE_CORS': 'true',
+                                           'QDRANT__TELEMETRY_DISABLED': 'false',
                                            'IMPRINT_DISPATCH_RUN': 'run1'}), \
                     patch.object(runner, 'QDRANT_HOST', host), spawning() as spawn:
                 runner._spawn(Path('qdrant'))
@@ -65,6 +66,7 @@ class QdrantBoundaryTests(unittest.TestCase):
                     self.assertEqual(env['QDRANT__SERVICE__HOST'], bind)
                     self.assertEqual(env['QDRANT__CLUSTER__ENABLED'], 'false')
                     self.assertEqual(env['QDRANT__SERVICE__ENABLE_CORS'], 'false')
+                    self.assertEqual(env['QDRANT__TELEMETRY_DISABLED'], 'true')
                     self.assertEqual(env['QDRANT__SERVICE__HTTP_PORT'], str(runner.QDRANT_PORT))
                     self.assertEqual(env['QDRANT__SERVICE__GRPC_PORT'], str(runner.QDRANT_GRPC_PORT))
                     # Every HTTP request at info filled a log with 1.26 GB in three days (ADR 0204).

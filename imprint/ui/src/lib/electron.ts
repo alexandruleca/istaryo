@@ -59,7 +59,7 @@ declare global {
       setCompanionVisible?: (visible: boolean) => Promise<{ open: boolean; pinned: boolean; shortcutAvailable?: boolean } | null>;
       onCompanionState?: (callback: (state: { open: boolean; docked?: boolean; pinned: boolean }) => void) => () => void;
       watchCursor?: (callback: (point: { x: number; y: number }) => void) => () => void;
-      /** "Hey Echo" (ADR 0137). */
+      /** "Listen Echo" (ADR 0137). */
       getWakeState?: () => Promise<WakeView | null>;
       onWakeState?: (callback: (state: WakeView) => void) => () => void;
       setWake?: (choice: { enabled: boolean; battery?: "listen" | "pause" }) => Promise<WakeView | null>;

@@ -5,7 +5,7 @@ import { Freshness, RecentSources } from "@/components/home/activity";
 import { ArtifactsRow } from "@/components/home/artifacts-row";
 import { MemoryHero, StatTile } from "@/components/home/overview";
 import { normalize, useDashboardSummary } from "@/components/home/summary";
-import type { ArtifactCard, ArtifactLibrary, DashboardSummary } from "@/lib/api";
+import type { ArtifactCard, ArtifactFilters, ArtifactLibrary, DashboardSummary } from "@/lib/api";
 import type { LocalApi } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { readThumbnail } from "./artifacts/thumbnails";
@@ -58,11 +58,13 @@ async function phoneSummary(): Promise<DashboardSummary> {
 /** This phone's own Artifacts (read/artifacts, the desktop's cards) in the
  * fields the desktop's /api/artifacts uses. The phone has no memory search,
  * filters or Artifact origin to name. */
-async function phoneArtifacts(): Promise<ArtifactLibrary> {
+async function phoneArtifacts({ limit = Infinity }: ArtifactFilters = {}): Promise<ArtifactLibrary> {
   const cards = await readView<ArtifactCard[]>("artifacts");
-  const artifacts = Array.isArray(cards) ? cards : [];
+  const all = Array.isArray(cards) ? cards : [];
+  const shown = all.filter(card => !card.archived);
   return {
-    workspace: "", artifacts, total: artifacts.length, search: "",
+    workspace: "", artifacts: [...shown].sort((a, b) => b.updated_at - a.updated_at).slice(0, limit),
+    total: all.length, matched: shown.length, in_archive: all.length - shown.length, offset: 0, search: "",
     options: { projects: [], kinds: [], tags: [], clients: [], agents: [], devices: [] },
     origin: { port: 0, url: null, error: null },
   };

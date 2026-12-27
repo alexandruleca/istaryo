@@ -8,8 +8,8 @@ coalesce:
 1. A learner takes the transcript's waiting slot, or exits when another
    learner holds it: that learner has not read the transcript yet, so it
    learns this turn too.
-2. It lets the session settle for ``SETTLE_SECONDS``, so a burst of turns is
-   learned once.
+2. It lets the session settle for ``learn.settle_seconds``, so a burst of
+   turns is learned once.
 3. It waits for the queue lock, as every job that loads the embedding model
    does (ADR 0064), and stops background tagging (ADR 0067).
 4. It gives up its slot, so a later turn starts a learner that waits behind
@@ -17,7 +17,8 @@ coalesce:
    extracted from it and, with ``summarizer.enabled``, a summary.
 
 So at most one learner per transcript waits, and one Imprint job runs at a
-time. Output goes to ``session_learn.log`` in the data directory.
+time, below the priority of what the person is doing (ADR 0634). Output goes
+to ``session_learn.log`` in the data directory.
 
 Usage: python -m imprint.session_learn <transcript>
        python -m imprint.session_learn --opencode <session id>
@@ -38,8 +39,6 @@ from pathlib import Path
 
 from . import queue_lock
 
-# A burst of turns that ends within this many seconds is learned once.
-SETTLE_SECONDS = 60.0
 # The log starts over once it grows past this size.
 LOG_LIMIT = 1 << 20
 
@@ -61,7 +60,8 @@ def learn(transcript: str, export=None) -> None:
     if waiting is None:
         return
     try:
-        time.sleep(SETTLE_SECONDS)
+        from .config_schema import resolve
+        time.sleep(resolve("learn.settle_seconds")[0])
         lock = None
         while lock is None:  # On Windows a blocking attempt gives up after about 10 s.
             lock = queue_lock.acquire("learn", "", block=True)
@@ -95,6 +95,17 @@ def _learn(transcript: str) -> None:
     from . import cli_conversations, cli_extract, cli_summarize, learning_health
     from .progress import clear_progress, write_progress
     print(time.strftime("%Y-%m-%d %H:%M:%S"), transcript, flush=True)
+    # Extraction and summaries read the conversation without asking whose it
+    # is (ADR 0034), so the three share one check.
+    if not cli_conversations.owned(transcript):
+        from .client_scope import unreadable
+        print(f"  not learned: {unreadable() or 'it belongs to another workspace, or is outside what this installation learns'}", flush=True)
+        return
+    # What they store names no transcript, so the purge's exclusion would not
+    # stop it on the way in (ADR 0015).
+    if cli_conversations.purged(transcript):
+        print("  not learned: it was purged from this workspace", flush=True)
+        return
     started = time.time()
 
     def report(phase: str, done: int = 0, total: int = 0) -> None:
@@ -133,9 +144,29 @@ def _log():
     return open(path, "w" if full else "a", encoding="utf-8")
 
 
+def _step_aside() -> None:
+    """Run below what the person is doing. Not Windows' background mode, which
+    also takes memory from the process, and this one holds a model."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            kernel = ctypes.windll.kernel32
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            from . import qdrant_runner
+            # A server this process starts would keep its niceness for good.
+            if qdrant_runner.is_running():
+                os.nice(10)
+    except Exception:  # noqa: BLE001 - priority is a courtesy
+        pass
+
+
 def main() -> int:
     from ._cli_signals import install
     install()
+    _step_aside()
     if sys.argv[1] == "--opencode":
         from . import opencode_sessions
         session = sys.argv[2]

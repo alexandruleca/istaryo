@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import json
 import os
@@ -10,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from imprint import config, embeddings, local_llm, tagger
+from imprint import config, embeddings, local_llm, model_profiles, tagger
 
 
 @patch("imprint.mlx_runtime.enabled", new=lambda: False)
@@ -68,6 +69,7 @@ with patch('imprint.mlx_runtime.enabled', return_value=sys.argv[1] == 'mlx'):
             self.skipTest("llama.cpp is unavailable in this runtime")
         import llama_cpp
         cases = [('auto', 'qwen3', llama_cpp.LLAMA_POOLING_TYPE_LAST), ('auto', 'bge-m3', llama_cpp.LLAMA_POOLING_TYPE_CLS),
+                 ('auto', 'embeddinggemma2', llama_cpp.LLAMA_POOLING_TYPE_MEAN),
                  ('auto', 'custom', llama_cpp.LLAMA_POOLING_TYPE_UNSPECIFIED), ('mean', 'qwen3', llama_cpp.LLAMA_POOLING_TYPE_MEAN)]
         for pooling, family, expected in cases:
             with self.subTest(pooling=pooling, family=family), patch.object(config, 'POOLING', pooling), \
@@ -180,6 +182,108 @@ with patch('imprint.mlx_runtime.enabled', return_value=sys.argv[1] == 'mlx'):
                 self.assertNotEqual(config.embedding_identity(), original)
 
 @patch("imprint.mlx_runtime.enabled", new=lambda: False)
+class Gemma2Tests(unittest.TestCase):
+    """EmbeddingGemma 2, chosen by its repository's name alone (ADR 0636)."""
+
+    def resolved(self, **settings):
+        script = """
+import json
+from unittest.mock import patch
+with patch('imprint.mlx_runtime.enabled', return_value=False):
+    from imprint import config
+    print(json.dumps([config.MODEL_FAMILY, config.MODEL_REVISION, config.MODEL_FILE, config.EMBEDDING_DIM,
+                      config.QUERY_INSTRUCTION, config.DOCUMENT_PREFIX, config.shipped_embedding(), config.embedding_identity()]))
+"""
+        with tempfile.TemporaryDirectory() as data:
+            env = {k: v for k, v in os.environ.items() if not k.startswith('IMPRINT_')}
+            return json.loads(subprocess.check_output([sys.executable, '-c', script],
+                                                      env={**env, 'IMPRINT_DATA_DIR': data, **settings}))
+
+    def family(self, **values):
+        self.enterContext(patch.multiple(config, **{'MODEL_FAMILY': 'embeddinggemma2', 'QUERY_INSTRUCTION': model_profiles.GEMMA2_TASK,
+                                                    'DOCUMENT_PREFIX': model_profiles.GEMMA2_DOCUMENT_PREFIX, **values}))
+
+    def test_the_repository_name_settles_everything_else(self):
+        gemma = self.resolved(IMPRINT_MODEL_NAME=model_profiles.GEMMA2_REPO)
+        self.assertEqual(gemma[:7], ['embeddinggemma2', model_profiles.GEMMA2_REVISION, model_profiles.GEMMA2_FILE, 768,
+                                     'search result', 'title: none | text: ', False])
+        qwen = self.resolved()
+        self.assertEqual(qwen[:7], ['qwen3', model_profiles.EMBEDDING_REVISION, model_profiles.EMBEDDING_FILE, 1024,
+                                    model_profiles.QUERY_INSTRUCTION, '', True])
+        self.assertNotEqual(gemma[7], qwen[7])
+        own = self.resolved(IMPRINT_MODEL_NAME='someone/embeddinggemma-2-GGUF', IMPRINT_MODEL_FILE='their.gguf', IMPRINT_EMBEDDING_DIM='256')
+        self.assertEqual(own[:4], ['embeddinggemma2', 'main', 'their.gguf', 256])
+        self.assertEqual(model_profiles.family('google/embeddinggemma-300m'), 'embeddinggemma')
+
+    def test_the_identity_of_vectors_stored_before_is_unchanged(self):
+        profile = {'encoder': 2, 'repo': model_profiles.EMBEDDING_REPO, 'revision': model_profiles.EMBEDDING_REVISION,
+                   'file': model_profiles.EMBEDDING_FILE, 'dim': 1024, 'seq_length': 2048, 'pooling': 'auto',
+                   'instruction': model_profiles.QUERY_INSTRUCTION}
+        self.assertEqual(self.resolved()[7], hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest())
+
+    def test_queries_and_documents_are_worded_as_the_model_card_asks(self):
+        self.family()
+        embeddings._query_cache.clear()
+        self.addCleanup(embeddings._query_cache.clear)
+        with patch.object(embeddings, '_embed_raw', side_effect=lambda texts, **_: np.ones((len(texts), 3))) as run:
+            embeddings.embed_query('unde sunt testele?')
+            self.assertEqual(run.call_args.args[0], ['task: search result | query: unde sunt testele?'])
+            embeddings.embed_document('testele sunt aici')
+            self.assertEqual(run.call_args.args[0], ['title: none | text: testele sunt aici'])
+            embeddings.embed_documents_batch(['unu', 'doi și'], batch_size=2)
+            self.assertEqual(run.call_args.args[0], ['title: none | text: unu', 'title: none | text: doi și'])
+        self.assertEqual(model_profiles.query_text('embeddinggemma2', '', 'x'), 'x')
+
+    def test_a_vector_is_cut_to_128_dimensions_at_least(self):
+        model = EncodingTests.Model([list(range(1, 769))])
+        for dim, fits in ((768, True), (512, True), (128, True), (64, False), (1024, False)):
+            self.family(EMBEDDING_DIM=dim)
+            with self.subTest(dim=dim), patch.object(embeddings, '_load', return_value=model), patch.object(embeddings, '_specials', 1):
+                if fits:
+                    self.assertEqual(embeddings._embed_raw(['text']).shape, (1, dim))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Invalid embedding output'):
+                        embeddings._embed_raw(['text'])
+
+    def test_the_pinned_file_is_verified_and_another_is_not(self):
+        for file, checked in ((model_profiles.GEMMA2_FILE, True), ('embeddinggemma-2-BF16.gguf', False)):
+            self.family(MODEL_NAME=model_profiles.GEMMA2_REPO, MODEL_REVISION=model_profiles.GEMMA2_REVISION, MODEL_FILE=file)
+            model = MagicMock()
+            model.tokenize.return_value = [0]
+            with self.subTest(file), patch.object(embeddings, '_model', None), patch.object(embeddings, '_on_gpu', False), \
+                    patch.dict(sys.modules, llama_cpp=types.SimpleNamespace(__version__='0.3.38')), \
+                    patch.object(embeddings, '_specials', 0), patch.object(embeddings, '_pooling', return_value=0), \
+                    patch.object(embeddings, '_model_file', return_value=Path('/models') / file), \
+                    patch('imprint.downloads.verify_once') as verify, \
+                    patch('imprint.llama_runtime.load', return_value=(model, False)) as load:
+                embeddings._load()
+                self.assertIsNone(load.call_args.kwargs['cpu_options'])
+                if checked:
+                    verify.assert_called_once_with(Path('/models') / file, model_profiles.GEMMA2_SHA256)
+                else:
+                    verify.assert_not_called()
+
+    def test_a_llama_cpp_too_old_for_it_says_so_before_a_download(self):
+        """Windows without a GPU stays on 0.3.36 (ADR 0658)."""
+        self.family(MODEL_NAME=model_profiles.GEMMA2_REPO)
+        with patch.object(embeddings, '_model', None), \
+                patch.dict(sys.modules, llama_cpp=types.SimpleNamespace(__version__='0.3.36')), \
+                patch.object(embeddings, '_model_file') as download, \
+                self.assertRaisesRegex(RuntimeError, 'EmbeddingGemma 2 cannot run here.*config reset model.name'):
+            embeddings._load()
+        download.assert_not_called()
+
+    def test_vectors_are_read_at_the_width_the_model_gives_them(self):
+        from imprint import _llama_compat
+        for hidden, given in ((512, 768), (1024, 1024)):
+            model = types.SimpleNamespace(model=object(), n_embd=lambda hidden=hidden: hidden)
+            fake = types.SimpleNamespace(llama_model_n_embd_out=lambda pointer, given=given: given if pointer is model.model else 0)
+            with self.subTest(hidden=hidden), patch.dict(sys.modules, llama_cpp=fake):
+                _llama_compat.read_whole_vectors(model)
+                self.assertEqual(model.n_embd(), given)
+
+
+@patch("imprint.mlx_runtime.enabled", new=lambda: False)
 class LocalHelperTests(unittest.TestCase):
     def test_queued_reindex_retains_force_and_batch_size(self):
         from imprint.queue import build_command_args
@@ -201,7 +305,8 @@ class LocalHelperTests(unittest.TestCase):
         formatter_module.Jinja2ChatFormatter = MagicMock()
         with tempfile.TemporaryDirectory() as directory, patch.dict(local_llm._models, {}, clear=True), \
              patch.dict('sys.modules', {'llama_cpp': llama, 'llama_cpp.llama_chat_format': formatter_module}), \
-             patch('imprint._llama_compat.apply'), patch('imprint.llama_runtime._quiet_logs'):
+             patch('imprint._llama_compat.apply'), patch('imprint.llama_runtime._quiet_logs'), \
+             patch('imprint.llama_runtime._start'):
             first = local_llm.load(Path(directory) / 'model.gguf', 8192, 0)
             second = local_llm.load(Path(directory) / 'model.gguf', 8192, 0)
             self.assertIs(first, second)

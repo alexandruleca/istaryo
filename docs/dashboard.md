@@ -43,7 +43,7 @@ On every page, on the right of the top row; below 1400 pixels wide most of them 
 
 - While a job runs, a pill shows it, for example `Learn conversations · embedding · 3/112 conversations`, and links to Queue.
 - While Echo is being set up, a pill shows its progress and links to Voice.
-- In the desktop app, while Istaryo listens for “Hey Echo”, a pill says so, with **1 hour** (pause) and **Off** ([Echo voice](live-voice.md#hey-echo)).
+- In the desktop app, while Istaryo listens for “Listen Echo”, a pill says so, with **1 hour** (pause) and **Off** ([Echo voice](live-voice.md#listen-echo)).
 - **Update to vX.Y.Z** appears when a newer release exists on the update channel: stable releases, or dev builds as well once **Settings → Updates** is set to dev, which the dialog marks as a dev build ([ADR 0108](adr/0108-installations-opt-in-to-dev-builds-in-settings.md)).
   Its dialog explains the steps for this kind of installation, starts the update, shows the updater's log and reloads once the new version runs.
   If you decline the reload to finish a note, choose **Reload to vX.Y.Z** and then **Reload dashboard** when you are ready ([ADR 0459](adr/0459-a-dashboard-update-attempts-one-automatic-reload.md)).
@@ -629,8 +629,8 @@ The floating button also acts as a drag handle.
   Hidden, the dashboard leaves the taskbar, and on macOS the Dock; the floating button and Echo never show there.
   **Quit Istaryo** (the gear, the tray, or the floating button's menu) stops the app and its background service.
   With words a Note could not save, it asks first ([Notes](notes.md#writing)).
-- The tray offers what the floating button does, shown or not: **Open Dashboard**, **Open Agents**, **New recording…** (the floating button's panel when it is up, otherwise the Recordings page with its consent box) or **Stop recording**, **Float Echo**, **Turn on “Hey Echo”…** (the explanation first, on the Voice page), a **Floating button** checkbox (the `desktop.floating_orb` setting) and **Quit Istaryo**.
-  While “Hey Echo” is on, its first line says whether Istaryo listens, with pause, resume and off.
+- The tray offers what the floating button does, shown or not: **Open Dashboard**, **Open Agents**, **New recording…** (the floating button's panel when it is up, otherwise the Recordings page with its consent box) or **Stop recording**, **Float Echo**, **Turn on “Listen Echo”…** (the explanation first, on the Voice page), a **Floating button** checkbox (the `desktop.floating_orb` setting) and **Quit Istaryo**.
+  While “Listen Echo” is on, its first line says whether Istaryo listens, with pause, resume and off.
   The top bar's **Floating Echo** switch shows or hides Echo's window.
 - **The Agents window.** **Open Agents** in the tray, or the floating button's **Agents** action, opens the Agents page in a window of its own, with the page's tabs as its only navigation, or brings it forward ([ADR 0232](adr/0232-agents-get-their-own-desktop-window-and-a-fourth-orb-action.md)).
   It keeps its size and place.

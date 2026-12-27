@@ -67,6 +67,7 @@ Every installation puts both names on `PATH`:
 - The container links both into `/usr/local/bin`, and a WSL home with a connected client gets both in `~/.local/bin`, unless its `imprint` is a Linux installation's ([Clients inside WSL](#clients-inside-wsl)).
 
 Setup also writes a shell alias for each name.
+On Windows it creates no PowerShell profile where the execution policy runs no scripts, as Windows' default does: every new window would show an error, and the command runs from `PATH` without it.
 Updates keep both names, also when an older release runs the update, and uninstall removes both.
 `istaryo version` and `imprint version` each name the command that ran ([ADR 0433](adr/0433-the-istaryo-command-is-a-link-to-imprint-on-linux-and-macos-and-a-copy-on-windows.md)).
 
@@ -175,6 +176,63 @@ To disconnect a selected profile manually:
 
 Use the same user/profile override flags when removing a custom registration. Removal preserves memories and other integrations; it refuses to remove an Istaryo entry that now points to a different runtime while this installation's launcher is still there, and leaves such an entry alone where it wrote no launcher. Windows disable/uninstall also disconnects the WSL profiles previously registered by this installation, including recorded custom users and homes. If a recorded distribution or profile cannot be reached, cleanup fails and uninstall keeps the runtime for a retry. See [ADR 0026](adr/0026-windows-installer-wsl-client-bridge.md) and [platform validation](platform-validation.md).
 
+### Keep Istaryo offline
+
+To keep Istaryo itself off the internet and your network:
+
+```bash
+istaryo config set network.offline true
+istaryo download    # once: the search model and the database, about 670 MB
+```
+
+Then restart the dashboard and any open agent session.
+Memory, search, learning, documents from your folders, the dashboard and the Board work as before.
+Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and other downloads stop.
+In a source checkout, `istaryo ui open` opens the dashboard in the browser, because the desktop window would download Electron.
+The dashboard shows no pictures from the web, and an [Artifact](artifacts.md#the-sandbox) loads nothing from a CDN, so a Mermaid diagram shows its source.
+
+Programs Istaryo starts keep their own connections: the agents' clients, git, `gh`, and `uv` during setup.
+What an agent finds in memory still reaches that agent's provider, as part of its conversation.
+Qdrant runs beside Istaryo and is not covered; Istaryo starts it with its usage statistics off.
+See [ADR 0637](adr/0637-istaryo-can-be-kept-off-the-internet.md).
+
+### Two installations on one computer
+
+To keep two Claude Code profiles apart, such as a personal and a work one, give each a complete installation in a folder of its own.
+Each then has its own memories, workspaces, skills, settings, database and dashboard, and knows nothing of the other.
+
+Bind each installation before you connect it, naming its Claude Code profile folder:
+
+```bash
+istaryo isolate --claude-home ~/.claude --command istaryo-home
+istaryo isolate --claude-home ~/.claude-work --command istaryo-work --port-offset 10   # in the second installation
+```
+
+Run each with that installation's own `bin/istaryo`.
+`isolate` writes only the installation's `config.json`: it connects nothing and learns nothing.
+From then on the installation:
+
+- connects to and learns from that Claude Code profile only, whatever `CLAUDE_CONFIG_DIR` says; name other clients with `--clients claude-code,codex`;
+- learns no conversation until you [choose folders](workspaces.md#learn-only-the-folders-you-choose);
+- stays out of every folder [you gave no workspace](workspaces.md#use-istaryo-only-where-you-say);
+- keeps each agent session [in its own workspace](workspaces.md#keep-a-session-in-its-workspace);
+- uses ports 8420, 8421, 6333 and 6334, plus the offset.
+
+Then run `istaryo setup`, and use the command you named in a new terminal.
+`istaryo isolate` without options shows what the installation may reach.
+
+Setup refuses a client you left out, and stops when it cannot read these limits.
+Run `isolate` again to change them; the clients, command and ports you do not name stay as they are.
+To move an installation to another profile, run `istaryo disconnect` first, then `isolate`, which refuses while a profile you leave out is still connected.
+A client registered in WSL gets the command you named there too.
+
+What the two still share:
+
+- Your user account. A program or agent running as you can read both data folders. Deny each Claude Code the other installation's folder in its permission settings.
+- The desktop app's window profile, which holds no memories. Uninstalling either installation removes it unless you keep the data.
+
+See [ADR 0638](adr/0638-an-installation-can-be-bound-to-chosen-clients-and-one-claude-code-profile.md).
+
 ### Disable and uninstall
 
 `istaryo disable` disconnects this runtime from supported local clients and recorded WSL profiles, removes its hooks, Claude permission and managed instructions, and stops the explicit dashboard daemon and Qdrant. Runtime and memories remain available for `istaryo enable`. Another installation's MCP registration and associated rules are preserved. Cursor/Cline standalone rules are removed only when their contents match the generated rule; edited files are retained and reported. Other settings, servers, hooks and user-authored text are preserved. Configuration backups remain as inert recovery files.
@@ -221,7 +279,7 @@ A source checkout never deletes a separate release installation.
 Keeping data leaves the source or release tree in place.
 Use the native uninstaller to remove installer-owned files and OS shortcuts.
 Remove hosted ChatGPT connectors and project-local configurations installed by hand where you configured them.
-For custom native profiles, use the same setup environment (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`) during cleanup.
+With `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set, setup writes into that profile; keep it set during cleanup.
 
 See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) for client ownership and retry behavior, [ADR 0028](adr/0028-complete-uninstall.md) for process and data removal and [ADR 0074](adr/0074-uninstall-removes-the-shared-desktop-profile.md) for the desktop profile.
 
@@ -387,7 +445,7 @@ The dashboard server is restarted under whoever started it: the desktop app or `
 ### Updating from a release named Imprint
 
 Releases up to v0.75 named the desktop app Imprint.
-An update renames it Istaryo and keeps the rest: the installation folder, your data, the desktop app's profile (`imprint-ui`, with its window positions and "Hey Echo" settings) and the app identifiers that the operating system keys permissions and notifications to ([ADR 0434](adr/0434-the-desktop-app-is-named-istaryo-and-keeps-its-identity.md)).
+An update renames it Istaryo and keeps the rest: the installation folder, your data, the desktop app's profile (`imprint-ui`, with its window positions and "Listen Echo" settings) and the app identifiers that the operating system keys permissions and notifications to ([ADR 0434](adr/0434-the-desktop-app-is-named-istaryo-and-keeps-its-identity.md)).
 
 - **Windows installer.** The installation stays in `%LOCALAPPDATA%\Programs\Imprint`, and Apps & features lists it as Istaryo.
   The update adds the Start menu folder **Istaryo** and removes the shortcuts the earlier release made: **Imprint**, **Repair Imprint** and **Uninstall Imprint** in the Start menu folder **Imprint**, and **Imprint** on the desktop.

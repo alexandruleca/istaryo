@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('recorder-command', listener);
     return () => ipcRenderer.removeListener('recorder-command', listener);
   },
-  // The tray opens the dashboard at a page: Recordings, or Voice with "Hey Echo".
+  // The tray opens the dashboard at a page: Recordings, or Voice with "Listen Echo".
   onDashboardGoto: callback => {
     const listener = (_event, page) => callback(page);
     ipcRenderer.on('dashboard-goto', listener);
@@ -76,7 +76,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('recorder-levels', levels);
     return () => { ipcRenderer.removeListener('recorder-state', state); ipcRenderer.removeListener('recorder-levels', levels); };
   },
-  // "Hey Echo" (ADR 0137): the choice, its state, and Echo's side of a wake.
+  // "Listen Echo" (ADR 0137): the choice, its state, and Echo's side of a wake.
   getWakeState: () => ipcRenderer.invoke('voice-wake-state'),
   onWakeState: callback => {
     const listener = (_event, state) => callback(state);

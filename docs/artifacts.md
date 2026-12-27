@@ -228,6 +228,7 @@ Each Artifact has two links on the dashboard: `http://127.0.0.1:8420/artifacts/?
 The dashboard server also listens on a second loopback port, `artifacts.port` (8421 by default), the **Artifact origin**, which serves nothing but Artifacts' files.
 An Artifact's page runs there in a sandbox at an opaque origin: it cannot read the dashboard, its API, cookies or storage, nor another Artifact's files, and it cannot submit forms.
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
+While [Istaryo is offline](installation.md#keep-istaryo-offline) they load from its own files only.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
 The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins.
@@ -266,11 +267,16 @@ When sync gives one of two Artifacts that drew the same id a new one, search fol
 
 ## The Artifacts page
 
-The library lists the workspace's Artifacts, pinned ones first, then the most recently changed.
+The library lists the workspace's Artifacts, pinned ones first, then the most recently changed, 24 to a page.
 **Gallery** shows each as a card with its thumbnail large; **List** shows dense rows for scanning many at once; the browser remembers the choice.
 Each card or row shows the Kind, title, Project, the latest Version's number and note, who changed it and when, and what waits on it: its open Comments, its live Public links and the Demos made from it.
 Those counts come with the library's one request, from what the device holds, without reading any Artifact's files; Public links' visits are not on the cards.
-Filters narrow it by Project, Kind, the agent or client that made it, device and tag.
+Filters narrow it by Project, Kind, the agent or client that made it, device and tag, and like the search box they look through every page.
+
+**Archive** holds the Artifacts nothing changed for 30 days ([ADR 0644](adr/0644-artifacts-unchanged-for-thirty-days-are-in-an-archive.md)).
+Pinned ones, and those with an open Comment or a live Public link, stay in the library.
+Nothing is deleted: an archived Artifact opens, syncs and keeps its links and Versions as before, and renaming it, pinning it or publishing a Version brings it back.
+A search in the library finds archived ones too and marks them.
 
 Opening one shows its latest Version filling the page in a sandboxed frame, under two floating bars:
 
@@ -540,7 +546,7 @@ A Version shared through a [Public link](#public-links) is marked as shared unti
 
 ## Command line
 
-`istaryo artifacts` lists the workspace's Artifacts, and `show`, `open`, `export` and `delete` act on one:
+`istaryo artifacts` lists the workspace's Artifacts, the [Archive](#the-artifacts-page) only with `--archived` or `--text`, and `show`, `open`, `export` and `delete` act on one:
 
 ```bash
 istaryo artifacts --project site --kind page   # list, pinned first

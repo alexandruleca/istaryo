@@ -8,18 +8,20 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** How the recognizer listens for one turn: on the phone if it can, and in segments, for dictation. */
-internal data class Turn(val offline: Boolean = true, val segments: Boolean = true)
+/** How the recognizer listens for one turn: on the phone if it can, in segments, and with the words as they come. */
+internal data class Turn(val offline: Boolean = true, val segments: Boolean = true, val partial: Boolean = false)
 
 internal interface Hears {
     /** The microphone is open. */
     fun ready() {}
     fun phrase(text: String)
+    /** The words of the phrase being said, so far. */
+    fun partial(text: String) {}
     /** The turn is over, with a SpeechRecognizer error or without one. */
     fun ended(error: Int?)
 }
 
-/** Listens for one turn at a time, on the main thread. Echo asks one question in a turn; dictation takes one after another. */
+/** Listens for one turn at a time, on the main thread. [Question] and [Dictation] take one after another. */
 internal interface Recognizer {
     /** Only once the turn before it [Hears.ended], or after [close]. */
     fun listen(how: Turn, hears: Hears)
@@ -53,13 +55,13 @@ internal class SystemRecognizer(private val context: Context) : Recognizer {
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle) = words(partialResults).let { if (it.isNotEmpty()) hears.partial(it) }
             override fun onEvent(eventType: Int, params: Bundle?) {}
 
-            private fun hear(results: Bundle) {
-                val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                if (text.isNotEmpty()) hears.phrase(text)
-            }
+            private fun hear(results: Bundle) = words(results).let { if (it.isNotEmpty()) hears.phrase(it) }
+
+            private fun words(results: Bundle) =
+                results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
         })
         recognizer.startListening(request(how))
     }
@@ -86,6 +88,7 @@ internal class SystemRecognizer(private val context: Context) : Recognizer {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, how.offline)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, how.partial)
         .apply {
             // From Android 13 a recognizer may hand over each phrase and go on listening until a longer silence.
             // One that does not know it ends at the first pause, as before.

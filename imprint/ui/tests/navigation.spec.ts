@@ -404,7 +404,7 @@ for (const width of [800, 1024, 1280, 1400]) {
       processed: 3, total: 112, unit: 'conversations', created_at: 1, started_at: 1 } } }));
     await page.goto('/agents/#board');
     await expect(page.getByRole('button', { name: 'Update to v0.20.0' })).toBeVisible();
-    await expect(page.getByRole('status', { name: 'Listening for Hey Echo' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Listening for Listen Echo' })).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Floating Echo' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Open the queue/ })).toBeVisible();
     const controls = await page.locator('header').first().evaluate(header => [...header.querySelectorAll('a, button, [role="switch"]')]

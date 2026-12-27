@@ -16,7 +16,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Before anything reads or starts a client: this installation's own
+	// Claude Code profile, not the shell's (ADR 0638).
+	cmd.BindClaudeHome()
+
 	switch os.Args[1] {
+	case "isolate":
+		cmd.Isolate(os.Args[2:])
 	case "setup":
 		// `imprint setup`              → all (try every detected host)
 		// `imprint setup <target>`     → dispatch to a single handler
@@ -80,6 +86,8 @@ func main() {
 		cmd.Migrate(os.Args[2:])
 	case "server":
 		cmd.Server(os.Args[2:])
+	case "download":
+		cmd.Download(os.Args[2:])
 	case "enable":
 		cmd.Enable(os.Args[2:])
 	case "disable":
@@ -149,6 +157,8 @@ Usage:
   istaryo profile set <cpu|gpu|auto>   Swap profile (cpu: CPU build; gpu/auto: GPU build when llama.cpp finds a GPU); reinstalls deps via uv
   istaryo ingest <path>      Index project source files (directory or single file)
   istaryo learn              Index coding-client conversations (incl. WSL profiles) + memory files
+  istaryo learn --folders    List the folders conversations were held in; learn nothing
+  istaryo learn --choose     Choose the only folders whose conversations are learned
   istaryo learn --repair-worktrees [--apply]  Preview or apply worktree conversation project repairs
   istaryo ingest-url <url>   Fetch URL(s), extract content, and index (html/pdf/etc)
   istaryo refresh <dir>      Re-index only files that changed since last index
@@ -190,6 +200,9 @@ Usage:
   istaryo status             Show enabled/disabled state, server pid, hook count, memory stats
   istaryo disable            Disconnect managed clients and stop services (data preserved)
   istaryo enable [target]    Re-wire MCP + hooks + start server (target: %[1]s)
+  istaryo download           Fetch the search model and the database once, also while network.offline is on
+  istaryo isolate [--claude-home DIR] [--clients LIST] [--command NAME] [--port-offset N]
+                             Bind this installation to one Claude Code profile, before setup; shows the limits without options
   istaryo clients [--json]   List the AI clients Istaryo connects to and whether each is connected
   istaryo connect [client]   Register the installed runtime with clients (MCP server, hooks, instructions);
                                installs and starts nothing (client: %[1]s)
@@ -220,6 +233,10 @@ Usage:
   istaryo workspace switch <n>  Switch to workspace (create if new)
   istaryo workspace delete <n>  Delete a workspace and its data
   istaryo workspace use [<n>]   Make this project use a workspace: approve it, write .imprint/workspace.json
+  istaryo workspace access [<n>]  Show which workspaces' sessions may use which, while workspaces are locked
+  istaryo workspace access <n> [--to LIST] [--from LIST]
+                             The workspaces <n>'s sessions use, and whose sessions <n> lets in; it takes both sides.
+                             LIST is names, all or none; add :write to a name to allow changes too
   istaryo workspace roots [add|remove] <path>  Approve filesystem roots (--allow-overlap confirms sharing)
   istaryo workspace map <project> <directory>  Map shared project paths to this device's checkout
   istaryo device            Show this device and the current working directory

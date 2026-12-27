@@ -12,15 +12,15 @@ Settings no code reads say so.
 HELP: dict[str, dict[str, str]] = {
     # ── Embeddings ───────────────────────────────────────────────────────
     "model.name": {
-        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
+        "help": "The Hugging Face repository that holds the embedding model, the model that turns text into the vectors used for search. The default is Qwen's own GGUF (a quantized model file) of Qwen3-Embedding-0.6B. Changing it changes the embedding profile: an existing workspace then refuses to load with an \"Embedding profile mismatch\" error, so you need a new workspace and must reindex your sources. \"ggml-org/embeddinggemma-2-GGUF\" is EmbeddingGemma 2: about half the size, stronger on code and weaker on other text, and it needs no other setting. On Windows it runs only with a GPU. Other repositories usually also need model.file, and may need model.dim and model.pooling.",
         "example": "\"Qwen/Qwen3-Embedding-0.6B-GGUF\", the default: reset to it after trying another model, then switch to a fresh workspace and reindex.",
     },
     "model.revision": {
-        "help": "The Git revision (commit or branch) of the model repository to download. \"auto\" uses the pinned, checksum-verified commit for the default model, and \"main\" for any other repository. The revision is part of the embedding profile, so changing it means a new workspace and a reindex. Set it only to pin a custom model to an exact commit.",
+        "help": "The Git revision (commit or branch) of the model repository to download. \"auto\" uses the pinned, checksum-verified commit for the default model and EmbeddingGemma 2, and \"main\" for any other repository. The revision is part of the embedding profile, so changing it means a new workspace and a reindex. Set it only to pin a custom model to an exact commit.",
         "example": "\"370f27d7550e0def9b39c1f16d3fbaa13aa67728\": pins a custom model repository to a known commit, so a new upload to main cannot change your vectors.",
     },
     "model.file": {
-        "help": "Which GGUF file inside the model repository to load. \"auto\" picks the Q8_0 file of the default model; a custom repository has no automatic choice, so name a file there. The file is part of the embedding profile, so changing it, even to another quantization of the same model, means a new workspace and a reindex.",
+        "help": "Which GGUF file inside the model repository to load. \"auto\" picks the Q8_0 file of the default model and of EmbeddingGemma 2; a custom repository has no automatic choice, so name a file there. The file is part of the embedding profile, so changing it, even to another quantization of the same model, means a new workspace and a reindex.",
         "example": "\"Qwen3-Embedding-0.6B-Q8_0.gguf\": the file to name when model.name points at a repository with several quantizations.",
     },
     "model.device": {
@@ -28,7 +28,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"cpu\": on a laptop without a supported GPU, or to keep the GPU free for games or other work.",
     },
     "model.dim": {
-        "help": "The length of each embedding vector. Qwen3 models can be cut to any size from 32 up to their full width (1024 by default): smaller vectors take less disk and memory but rank slightly worse. Other models must use exactly their own width. The dimension is fixed when a collection is created, so changing it means a new workspace and a reindex.",
+        "help": "The length of each embedding vector. Qwen3 models can be cut to any size from 32 up to their full width (1024 by default): smaller vectors take less disk and memory but rank slightly worse. EmbeddingGemma 2 gives 768 and can be cut to 128 at least. Other models must use exactly their own width. The dimension is fixed when a collection is created, so changing it means a new workspace and a reindex.",
         "example": "512: on a machine with very little disk or RAM, set before you build a new workspace.",
     },
     "model.seq_length": {
@@ -56,11 +56,11 @@ HELP: dict[str, dict[str, str]] = {
         "example": "256: keep the default on a 16 GB Mac that runs several agent chats alongside background upkeep.",
     },
     "model.pooling": {
-        "help": "How the model's per-token outputs are combined into one vector. \"auto\" uses the last token for Qwen3, the CLS (first, summary) token for BGE-M3, and the model file's own setting for other models; \"cls\", \"mean\" and \"last\" force a method. The wrong choice gives poor search results. It is part of the embedding profile, so changing it means a new workspace and a reindex. Leave it on auto unless a custom model's documentation says otherwise.",
+        "help": "How the model's per-token outputs are combined into one vector. \"auto\" uses the last token for Qwen3, the CLS (first, summary) token for BGE-M3, the mean for EmbeddingGemma 2, and the model file's own setting for other models; \"cls\", \"mean\" and \"last\" force a method. The wrong choice gives poor search results. It is part of the embedding profile, so changing it means a new workspace and a reindex. Leave it on auto unless a custom model's documentation says otherwise.",
         "example": "\"mean\": for a custom embedding model whose model card says to use mean pooling and whose GGUF lacks that metadata.",
     },
     "model.query_instruction": {
-        "help": "The task description placed before search queries (as \"Instruct: ... Query: ...\") so the model knows what kind of match to look for; documents never get it. \"auto\" uses Istaryo Imprint's built-in instruction for Qwen3 models (find relevant code, documentation and engineering decisions) and none for other models. It is part of the embedding profile, so changing it means a new workspace and a reindex.",
+        "help": "The task description placed before search queries (as \"Instruct: ... Query: ...\") so the model knows what kind of match to look for; documents never get it. \"auto\" uses Istaryo Imprint's built-in instruction for Qwen3 models (find relevant code, documentation and engineering decisions), \"search result\" for EmbeddingGemma 2 (as \"task: ... | query: ...\") and none for other models. It is part of the embedding profile, so changing it means a new workspace and a reindex.",
         "example": "\"Retrieve meeting notes and decisions relevant to the query\": for a workspace of mostly notes and transcripts rather than code, set before you build that workspace.",
     },
     # ── Hugging Face ─────────────────────────────────────────────────────
@@ -303,8 +303,12 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"/mnt/data/imprint-voice\": when your home drive is short on space.",
     },
     "voice.stt_backend": {
-        "help": "How Echo hears microphone questions. LFM is the default. Eek Whisper Turbo is a trial for Romanian and English. Choosing it downloads it (787 MiB), which needs a Hugging Face account with access to eek/whisper-turbo-ro-en and its token in huggingface.token; Echo hears with LFM until it is there. This leaves Hey Echo detection and speech output unchanged. Choose LFM to switch back.",
+        "help": "How Echo hears microphone questions. LFM is the default. Eek Whisper Turbo is a trial for Romanian and English. Choosing it downloads it (787 MiB), which needs a Hugging Face account with access to eek/whisper-turbo-ro-en and its token in huggingface.token; Echo hears with LFM until it is there. This leaves Listen Echo detection and speech output unchanged. Choose LFM to switch back.",
         "example": "whisper-turbo-ro-en: to ask Echo questions in Romanian.",
+    },
+    "voice.wait_when_unfinished": {
+        "help": "Whether Istaryo Echo waits for the rest when you pause in the middle of a thought, in hands-free (off by default). At each pause the Smart Turn model hears the last 8 seconds of what you are saying, on this computer, and tells whether you sound done. If you do, Echo answers after 0.4 seconds of quiet; if not, it waits up to 2 seconds. Turning it on downloads the model once (31 MiB). It knows English best; Romanian is not one of its languages, but it helps there too. Off, about half a second of quiet ends a question. Push to talk is unchanged.",
+        "example": "true: if Echo answers before you have finished your question.",
     },
     "voice.tts_backend": {
         "help": "Speech synthesis for Istaryo Echo’s Same model as Chat route. Supertonic 3 runs on CPU and requires separate setup. LFM powers the Small voice model route.",
@@ -319,11 +323,11 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"iris\": if you prefer a natural female voice to the robotic one.",
     },
     "voice.wake.idle_seconds": {
-        "help": "How long, in seconds, a conversation that \"Hey Echo\" started waits for you to speak again after Echo's reply, before it ends and Echo goes back where it was (15 by default, 5 to 120). Only wake-started conversations end this way; saying \"stop\" or \"that's all\" ends one at once. Turning \"Hey Echo\" on or off is a choice in Echo's settings in the desktop app, not a setting here.",
+        "help": "How long, in seconds, a conversation that \"Listen Echo\" started waits for you to speak again after Echo's reply, before it ends and Echo goes back where it was (15 by default, 5 to 120). Only wake-started conversations end this way; saying \"stop\" or \"that's all\" ends one at once. Turning \"Listen Echo\" on or off is a choice in Echo's settings in the desktop app, not a setting here.",
         "example": "30: if you often pause to think before a follow-up question.",
     },
     "voice.save_conversations": {
-        "help": "Whether Istaryo Echo saves its conversations in Chat history (on by default). Each answered exchange is saved as text on this device: your question as Echo heard it, the memory searches of the reply and its answer. Audio, \"Hey Echo\" checks and noise never are. Chat history is not synced and Istaryo Imprint does not learn memories from it; delete a conversation on the Chat page. Turning this off stops saving the conversation in progress from its next answer; turning it on saves your next conversation. Also a switch in Echo's Companion settings.",
+        "help": "Whether Istaryo Echo saves its conversations in Chat history (on by default). Each answered exchange is saved as text on this device: your question as Echo heard it, the memory searches of the reply and its answer. Audio, \"Listen Echo\" checks and noise never are. Chat history is not synced and Istaryo Imprint does not learn memories from it; delete a conversation on the Chat page. Turning this off stops saving the conversation in progress from its next answer; turning it on saves your next conversation. Also a switch in Echo's Companion settings.",
         "example": "false: if you want Echo to forget each conversation once you end it or leave it for 30 minutes.",
     },
     # ── Chat ─────────────────────────────────────────────────────────────
@@ -457,6 +461,10 @@ HELP: dict[str, dict[str, str]] = {
     "upkeep.background": {
         "help": "Brings what is already stored up to date by itself whenever the dashboard's queue is idle, after background tagging and Organize: memories synced from paired devices get back the date they were first stored, and large data files this computer indexed are kept whole, as ingest now stores them, without a refresh. It works a piece at a time at low priority, rests between pieces, steps aside whenever another job waits, and takes at most ten minutes of each idle run. A file in a WSL distribution waits until that distribution runs. istaryo upkeep does the same in the foreground. On by default.",
         "example": "false: on a laptop running on battery, to leave the work to the next istaryo upkeep or refresh.",
+    },
+    "learn.settle_seconds": {
+        "help": "How many seconds Istaryo waits after an agent's reply before it learns the conversation. Replies that end while it waits are learned together with the first. Each time, the whole conversation is read again, so on a very long one a longer wait saves work; what was said can be searched only afterwards. A conversation whose wait is cut short, because the computer was switched off, is learned after its next reply. The default is 60.",
+        "example": "600: with conversations that go on for months, so ten minutes of questions and answers are read once.",
     },
     # ── The Board ────────────────────────────────────────────────────────
     "tasks.lease_minutes": {
@@ -641,6 +649,42 @@ HELP: dict[str, dict[str, str]] = {
         "example": "false: to review every move yourself before anything changes project.",
     },
     # ── Workspaces and updates ───────────────────────────────────────────
+    "network.offline": {
+        "help": "Keep Istaryo itself off the internet and your network: it looks up no name and connects only to this computer. Memory, search, learning, documents from your folders, the dashboard and the Board work as before. Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and downloads stop, and pages in the dashboard load nothing from the web. Download the search model and the database once with `istaryo download`. Programs Istaryo starts, such as the agents' clients, git or Qdrant, keep their own connections. Restart the dashboard and open agent sessions after changing it.",
+        "example": "true: so nothing Istaryo stores can leave this computer through Istaryo.",
+    },
+    "clients.only": {
+        "help": "The AI clients this installation belongs to. Setup, `istaryo learn`, skills and the Stop hook then leave every other client on this computer alone: they are neither connected nor read. Empty (the default) means every client found. `istaryo isolate` sets it together with the settings that keep a second installation apart. Disconnecting still reaches every client this installation was connected to. A name that does not exist stops setup and learning, instead of counting as no limit.",
+        "example": "\"claude-code\": so an installation for Claude Code never reads the conversations of Codex, Copilot or Cursor.",
+    },
+    "clients.claude_home": {
+        "help": "The one Claude Code profile folder this installation connects to and learns from, whatever CLAUDE_CONFIG_DIR says in the shell that starts it. Claude Code keeps a profile's settings, sign-in, skills and conversations in such a folder: ~/.claude, or the one CLAUDE_CONFIG_DIR names. With two profiles, such as a personal and a work one, give each its own installation. Empty (the default) follows CLAUDE_CONFIG_DIR, else ~/.claude. Set it with `istaryo isolate` before setup: an installation already connected to another profile has to be disconnected first.",
+        "example": "\"C:\\\\Users\\\\me\\\\.claude-work\": for the installation that belongs to the Claude Code of your job.",
+    },
+    "learn.folders": {
+        "help": "The only folders whose conversations are learned, subfolders included, separated by semicolons. A conversation that was at any point outside them, or that records no folder, is left out by `istaryo learn` and by the Stop hook alike. Empty (the default) learns from every folder; none learns nothing, which is how `istaryo isolate` starts. `istaryo learn --choose` lists the folders your conversations were held in and lets you pick. What was learned before stays; forget it on the Sources page.",
+        "example": "\"C:\\\\code\\\\garden;C:\\\\code\\\\recipes\": to learn from two projects and nothing else.",
+    },
+    "command.name": {
+        "help": "The shell command setup defines for this installation. Empty (the default) defines istaryo and imprint. With two installations on one computer, name at least one of them, or each setup takes the command over from the other. Setup writes it to your shell profile; the earlier name stays there until you remove it.",
+        "example": "\"istaryo-work\": beside a personal installation that keeps the name istaryo.",
+    },
+    "workspace.required": {
+        "help": "Use Istaryo only in folders you gave a workspace, with `istaryo workspace use <name>` in the folder or a workspace root. A session anywhere else gets no Istaryo tools; nothing is searched, stored or learned there, and the session is not listed under Agents. `workspace.unassigned` then has no effect. Off (the default), such a session uses that workspace, or the active one. Apps that name no folder, such as Claude Desktop's chats, have no Istaryo while this is on.",
+        "example": "true: so work in a folder you never set up leaves no trace in any workspace.",
+    },
+    "workspace.locked": {
+        "help": "Keep each agent session in its own workspace. A tool call that names another workspace is refused before it reads or changes anything, use_workspace included, and the session is not told which other workspaces exist. The session's workspace is the one its folder is assigned to; you still change that in the dashboard or with `istaryo workspace`. Off (the default), an agent may search another workspace when you ask. It limits Istaryo's tools, not the agent's other ones: an agent that may run any command can still read this computer's files, so also deny it Istaryo's data folder in the client's own permissions.",
+        "example": "true: so a session on a family project cannot look into the workspace that holds client work.",
+    },
+    "workspace.reaches": {
+        "help": "With workspaces locked, the other workspaces each workspace's sessions may use. It takes both sides: the other workspace must also let this one in with workspace.admits, and the lower of the two levels counts. Write <workspace>=<others>, with several workspaces separated by semicolons and their others by commas; * is every workspace, and :write lets a session change the other one instead of only reading it. A workspace that is not listed reaches none. `istaryo workspace access` sets both sides, shows what they come to and names the side that is missing. What a session reads elsewhere becomes part of its conversation, which is learned into its own workspace.",
+        "example": "\"garden=shared:write;home=*\": garden's sessions may read and change shared, and home's may read every workspace that lets home in.",
+    },
+    "workspace.admits": {
+        "help": "With workspaces locked, whose sessions each workspace lets in, written like workspace.reaches. A workspace that is not listed lets nobody in, whatever the others reach for: that is how a workspace is closed. Set it with `istaryo workspace access <name> --from <others>`.",
+        "example": "\"shared=*;garden=home\": every workspace that asks may read shared, only home may read garden, and any other workspace stays closed.",
+    },
     "workspace.unassigned": {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",
@@ -684,6 +728,10 @@ HELP: dict[str, dict[str, str]] = {
     "desktop.notify_waiting": {
         "help": "In the desktop app, whether a notification says each time an agent on this computer starts waiting for you: its turn ended, or it asked you something. The floating button, its Agents action and the tray show how many wait either way. Off by default, since several agents at once make it noisy. The count follows Live's rules, read from the agents' own transcripts every 30 seconds, and asks no model.",
         "example": "true: to hear when an agent needs you while you work in another window.",
+    },
+    "ui.port": {
+        "help": "The loopback port the dashboard opens on when `istaryo ui` is given none, and the one in the links Istaryo writes to Artifacts and Tasks. Change it when another program, or a second installation, already uses 8420. Takes effect when the dashboard server restarts.",
+        "example": "8430: for a second installation beside one that uses 8420.",
     },
     "ui.mode": {
         "help": "Which dashboard this device shows. Simple keeps the everyday pages (Home, Chat, Search, Voice, Recordings, Reminders, Library, About you, Skills, Devices, Settings), a short list of settings and plain words; Advanced shows every page and every setting. It only changes what is shown: both read and write the same memories and settings, every address works in both, and nothing is turned off. The first start after this setting arrived chose it once: advanced for an installation that had already been used, simple for a new one. The switch is also in the top bar.",

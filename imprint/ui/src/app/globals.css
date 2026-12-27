@@ -140,6 +140,11 @@
   50% { opacity: 0.35; }
 }
 
+/* The bars that show an open microphone in a spoken conversation (satellite/talk.tsx). */
+@keyframes talk-wave {
+  to { height: 18px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-cursor] > div > *::after,
   [data-cursor] > div > * > li::after {

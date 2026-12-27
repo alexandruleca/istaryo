@@ -10,7 +10,14 @@ take_client()
 # workspace (ADR 0072), so another window's switch cannot redirect it.
 from .server import configure_session_tools, mcp, start_session
 configure_session_tools()
-start_session(os.getcwd())
+if off := start_session(os.getcwd()).get('off'):
+    # No workspace here, and the person requires one: answer the client, and
+    # record, renew and prepare nothing (ADR 0642).
+    from .stdio_opening import accept_late_handshake
+    mcp.instructions = off
+    accept_late_handshake(mcp._mcp_server)
+    mcp.run(transport='stdio')
+    raise SystemExit
 
 from .device import current
 from .wsl_paths import client_context

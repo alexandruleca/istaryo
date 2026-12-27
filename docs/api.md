@@ -35,7 +35,7 @@ workspace, the reasoning `engine` (`chat` or `lfm`) and the voice of the
 `voice.avatar` look current when the session was created. The stream's `ready`
 event reports that `voice` and its `effect` (`robot` for Echo, otherwise
 `null`), which the dashboard applies to reply audio. A different look or engine
-takes a new session. A `turn` may carry `"wake": true` (a conversation "Hey Echo"
+takes a new session. A `turn` may carry `"wake": true` (a conversation "Listen Echo"
 started); a whole utterance like "stop" then ends it with an `end` event instead
 of an answer.
 
@@ -63,6 +63,11 @@ starting the worker; `POST /api/voice/conversation/end` (same-origin, empty body
 ends one no socket holds and answers `409` while one does. The API forgets a
 conversation 30 minutes after its socket left with nothing running.
 
+When `ready` carries `"judges": true`, the client may send a hands-free turn while it is spoken: `{"type": "sound", "turn", "at", "audio"}`, with `turn` its own count of such turns, `at` how many of the turn's 20 ms frames were sent by then, and `audio` the new ones as base64 mono PCM16 WAV at 16 kHz, at most a second at once.
+Each is answered with `{"type": "hearing", "turn", "at", "quiet", "wait", "said"}`: the milliseconds of quiet at its end, how many end the turn, and whether anything was said yet ([ADR 0657](adr/0657-echo-hears-when-the-person-is-done.md)).
+`"off": true` in place of these means that no more answers come on this socket.
+The client ends the turn and sends it whole as a `turn`, as before.
+
 While `voice.save_conversations` is on, each answered exchange is also written to
 Chat history as a chat of `kind` `voice`, numbered as Chat stores messages, with
 its running summary ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
@@ -74,7 +79,7 @@ summary become the conversation's, `ready.chat` is `{"id", "title"}` and
 the client's own. An unknown chat answers `404`; another chat takes over an
 idle conversation at once and a busy one after its reply.
 
-The desktop app's "Hey Echo" listener ([ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md))
+The desktop app's "Listen Echo" listener ([ADR 0137](adr/0137-echo-wakes-on-hey-echo-from-a-hidden-desktop-listener.md))
 uses `GET /api/voice/wake/status` (whether the pinned `tiny.en` model is
 installed, its download progress, whether a listener is connected, and
 `idle_seconds`), `POST /api/voice/wake/setup` and `POST /api/voice/wake/setup/cancel`

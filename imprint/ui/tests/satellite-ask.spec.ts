@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dictation, expectPageFrame, rendersWhileTyping } from './satellite-fixtures';
+import { dictation, expectPageFrame, expectTouchTargets, rendersWhileTyping, spoken } from './satellite-fixtures';
 import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
+import { wholeSentences } from '../src/app/satellite/sentences';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
 test.use({ viewport: { width: 360, height: 740 } });
 
 type Reply = unknown | ((body: Record<string, unknown>) => unknown);
 
-async function phone(page: Page, replies: Record<string, Reply>, chat: string[][] = [], opened = '') {
+async function phone(page: Page, replies: Record<string, Reply>, chat: (string[] | Promise<string[]>)[] = [], opened = '') {
   const asked: [string, Record<string, unknown>][] = [];
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} }, board: [], needs: [], live: [],
@@ -20,7 +21,7 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
     const body = req.postDataJSON() ?? {};
     if (path === '/api/satellite/chat') {
       asked.push(['chat', body]);
-      const lines = chat.shift() ?? [];
+      const lines = await chat.shift() ?? [];
       return route.fulfill({ contentType: 'application/x-ndjson', body: lines.map(l => l + '\n').join('') });
     }
     const op = path.split('/').pop()!;
@@ -41,11 +42,12 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
 const event = (value: object) => JSON.stringify(value);
 const kept = { type: 'chat', where: 'home', id: 'c-new', device: 'fp', device_name: 'Laptop', title: 'When is the launch?' };
 
-test('chat streams the laptop reply and Echo speaks the answer to a spoken question', async ({ page }) => {
+test('chat streams the laptop reply, and a spoken question goes to the same chat and is answered aloud', async ({ page }) => {
   const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
     [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'status', text: 'Searching your memory…' }),
       event({ type: 'token', text: 'The launch ' }), event({ type: 'token', text: 'is **Friday**.' })],
-    [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Pack the [tickets](https://x.org).' })],
+    [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Pack the [tickets](https://x.org). ' }),
+      event({ type: 'token', text: 'And a pick' }), event({ type: 'token', text: 'axe.' })],
   ]);
   await expect(page.getByText('Answers come from Laptop, which keeps your chats.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
@@ -55,18 +57,29 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
   await expect(page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true })).toHaveJSProperty('tagName', 'STRONG');
   await expect(page.getByText('From Laptop', { exact: true })).toBeVisible();
 
-  const prompts: [string, string][] = [];
-  page.on('dialog', async dialog => {
-    prompts.push([dialog.message(), dialog.defaultValue()]);
-    await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
-  });
-  // A typed draft gives way to the spoken question, so a later Send does not post it again (T-w81en).
+  const echo = spoken(page);
   await page.getByLabel('Message', { exact: true }).fill('A draft I did not send');
   await page.getByRole('button', { name: 'Talk' }).click();
+  await expect(echo.panel.getByRole('status')).toHaveText('Listening');
+  // The words show as they come, and then the question takes their place.
+  await echo.tell({ words: 'What should I' });
+  await expect(page.getByText('What should I', { exact: true })).toBeVisible();
+  const question = await echo.ask('What should I pack?');
+  await expect(page.getByText('What should I', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'tickets' })).toHaveAttribute('href', 'https://x.org');
+  // Each sentence is read as soon as it is whole, without its Markdown.
+  await expect.poll(() => echo.said).toEqual([
+    { number: question, text: expect.stringMatching(/^Pack the tickets\.\s*$/), last: false }, { number: question, text: 'And a pickaxe.', last: true },
+  ]);
+  await echo.tell({ state: 'speaking' });
+  await expect(echo.panel.getByRole('status')).toHaveText('Tap to stop');
+  await echo.panel.getByRole('button', { name: 'Stop Echo' }).click();
+  await echo.tell({ state: 'listening' });
+  await echo.panel.getByRole('button', { name: 'End the conversation' }).click();
+  await expect(echo.panel).toHaveCount(0);
+  await expect.poll(() => echo.asked).toEqual(['talk start', 'talk tap', 'talk end']);
+  // The spoken question took the draft's place, so a later Send does not post it again (T-w81en).
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('');
-  await expect.poll(() => prompts.length).toBe(2);
-  expect(prompts).toEqual([['listen', ''], ['speak', 'Pack the tickets.']]);
   expect(asked.filter(([op]) => op === 'chat')).toEqual([
     ['chat', { message: 'When is the launch?' }],
     ['chat', { message: 'What should I pack?', chat: { where: 'home', id: 'c-new', device: 'fp' } }],
@@ -75,26 +88,124 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
 });
 
 test("the floating button's Talk listens at once and only once; its Ask does not listen", async ({ page }) => {
-  const prompts: [string, string][] = [];
-  page.on('dialog', async dialog => {
-    prompts.push([dialog.message(), dialog.defaultValue()]);
-    await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
-  });
+  const echo = spoken(page);
   const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } },
     [[event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'The tickets.' })]], '&open=page:talk');
+  await expect(echo.panel).toBeVisible();
+  const question = await echo.ask('What should I pack?');
   await expect(page.getByText('The tickets.')).toBeVisible();
-  await expect.poll(() => prompts).toEqual([['listen', ''], ['speak', 'The tickets.']]);
+  await expect.poll(() => echo.answer(question)).toBe('The tickets.');
   expect(asked.filter(([op]) => op === 'chat')).toEqual([['chat', { message: 'What should I pack?' }]]);
   expect(page.url()).not.toContain('open=');
-  // Coming back to Ask, or opening it from the button while a meeting is recorded, waits for a tap on Talk.
+  // Leaving Ask closes the microphone. Coming back, or opening it from the button while a meeting is recorded, waits for a tap on Talk.
   await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => echo.asked).toEqual(['talk start', 'talk end']);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Talk' })).toBeEnabled();
   await page.evaluate(() => { window.location.hash = 'open=page:ask'; });
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Talk' })).toBeEnabled();
-  expect(prompts).toHaveLength(2);
+  expect(echo.asked).toHaveLength(2);
+});
+
+test("what Echo did with the lights shows in the chat and is read aloud, and Chat is not asked", async ({ page }) => {
+  const echo = spoken(page);
+  const asked = await phone(page, { home: { device: null, cloud: null } }, [], '&open=page:talk');
+  await expect(echo.panel).toBeVisible();
+  const question = await echo.ask('turn off the kitchen lights', 'Kitchen lights are off.');
+  const reply = page.getByRole('article', { name: "Istaryo's reply" });
+  await expect(reply.getByText('Kitchen lights are off.')).toBeVisible();
+  await expect(reply.getByText('Done on this device, not kept in the chat')).toBeVisible();
+  await expect(page.getByText('turn off the kitchen lights')).toBeVisible();
+  await expect.poll(() => echo.said).toEqual([{ number: question, text: 'Kitchen lights are off.', last: true }]);
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([]);
+});
+
+test('speaking over an answer stops it, and the next question is asked once the stopped reply has settled', async ({ page }) => {
+  let late: (lines: string[]) => void = () => {};
+  const echo = spoken(page);
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
+    new Promise<string[]>(resolve => { late = resolve; }),
+    [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Nine doors.' })],
+  ], '&open=page:talk');
+  await expect(echo.panel).toBeVisible();
+  const first = await echo.ask('Tell me about the mine');
+  await expect(echo.panel.getByRole('status')).toHaveText('Thinking');
+  await expect.poll(() => asked.filter(([op]) => op === 'chat').length).toBe(1);
+  await echo.tell({ state: 'interrupted' });
+  await expect(echo.panel.getByRole('status')).toHaveText('Listening');
+  const second = await echo.ask('No, only the doors');
+  late([event({ type: 'token', text: 'The mine is old.' })]);
+  await expect(page.getByText('Nine doors.')).toBeVisible();
+  await expect.poll(() => echo.answer(second)).toBe('Nine doors.');
+  expect(echo.answer(first)).toBe('');
+  await expect(page.getByText('The mine is old.')).toHaveCount(0);
+  expect(asked.filter(([op]) => op === 'chat').map(([, body]) => body.message)).toEqual(['Tell me about the mine', 'No, only the doors']);
+});
+
+test('a conversation can be muted, left for typing with its draft, rests, and says why it ended', async ({ page }) => {
+  await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } });
+  const echo = spoken(page);
+  const box = page.getByLabel('Message', { exact: true });
+  const state = echo.panel.getByRole('status');
+  await box.fill('A draft');
+  await page.getByRole('button', { name: 'Talk' }).click();
+  await expect(box).toBeHidden();
+  await echo.panel.getByRole('button', { name: 'Mute the microphone' }).click();
+  await expect(state).toHaveText('Microphone off');
+  await echo.panel.getByRole('button', { name: 'Mute the microphone' }).click();
+  await expect(state).toHaveText('Listening');
+  await echo.panel.getByRole('button', { name: 'Type instead' }).click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('A draft');
+
+  await page.getByRole('button', { name: 'Talk' }).click();
+  await echo.tell({ state: 'resting' });
+  await expect(state).toHaveText('Tap to go on');
+  await echo.panel.getByRole('button', { name: 'Echo', exact: true }).click();
+  // Another conversation's end is not this one's.
+  await echo.tell({ ended: true, error: 'Not mine.' }, 'older');
+  await expect(echo.panel).toBeVisible();
+  await echo.tell({ ended: true, error: 'The microphone is in use.' });
+  await expect(page.getByText('The microphone is in use.')).toBeVisible();
+  await expect(box).toHaveValue('A draft');
+  await expect(page.getByText('Not mine.')).toHaveCount(0);
+  await expect.poll(() => echo.asked).toEqual(['talk start', 'talk mute', 'talk unmute', 'talk end', 'talk start', 'talk tap', 'talk end']);
+});
+
+for (const [width, height, side] of [[360, 740, 'above'], [800, 1280, 'beside'], [1280, 800, 'beside']] as const) {
+  test(`Echo stands ${side} the turns while it talks, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const echo = spoken(page);
+    await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [[event({ type: 'source', device: 'Laptop' }),
+      event({ type: 'token', text: Array.from({ length: 60 }, (_, i) => `Door ${i + 1}.`).join('\n\n') })]], '&open=page:talk');
+    await expect(echo.panel).toBeVisible();
+    await echo.ask('Name every door');
+    // The latest line stays in view beside Echo, and the page itself does not scroll.
+    await expect(page.getByText('Door 60.', { exact: true })).toBeInViewport();
+    const panel = (await echo.panel.boundingBox())!, line = (await page.getByText('Door 60.', { exact: true }).boundingBox())!;
+    if (side === 'above') expect(line.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+    else expect(line.x + line.width).toBeLessThanOrEqual(panel.x);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => { const el = document.scrollingElement!; return [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]; })).toEqual([0, 0]);
+    await expectTouchTargets(echo.panel);
+    // Echo is drawn as large as the panel lets it, not in a canvas's own 300 by 150.
+    const drawn = (await echo.panel.locator('canvas').boundingBox())!, button = (await echo.panel.getByRole('button', { name: /Echo/ }).boundingBox())!;
+    expect([Math.round(drawn.width), Math.round(drawn.height)]).toEqual([Math.round(button.width), Math.round(button.height)]);
+  });
+}
+
+test('an answer is read by whole sentences, and code, links and list numbers stay whole', () => {
+  const cut = (text: string, from = 0) => text.slice(from, wholeSentences(text, from));
+  expect(cut('The launch is Friday')).toBe('');
+  expect(cut('The launch is Friday. Pack')).toBe('The launch is Friday. ');
+  expect(cut('One. Two! Three')).toBe('One. Two! ');
+  expect(cut('One. Two! Three? Four', 5)).toBe('Two! Three? ');
+  expect(cut('It is 3.5 metres')).toBe('');
+  expect(cut('1. Pickaxe')).toBe('');
+  expect(cut('See [the plan. It')).toBe('');
+  expect(cut('```\nrun it. now\n')).toBe('');
 });
 
 for (const width of [320, 360]) {
@@ -550,4 +661,125 @@ test("Ask's turns: calls end by name, a reply's words gather, and an opened chat
     ['user', 'When?'], ['assistant', ['tool', 'text']], ['assistant', ['text']], ['user', 'Thanks']]);
   expect(turns[1].source).toBe('From Laptop');
   expect(reply()).toEqual({ role: 'assistant', content: '', steps: [], notes: [] });
+});
+
+const model = { able: true, title: 'Qwen3.5 2B', bytes: 1329934944, installed: false, downloading: null, kept: 0, first: true, window: 65536, error: null };
+
+for (const width of [360, 900]) {
+  test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0646)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    let state: Record<string, unknown> = { ...model };
+    const sent: string[] = [];
+    page.on('dialog', async dialog => {
+      if (dialog.message() !== 'model') return dialog.accept('');
+      const action = dialog.defaultValue();
+      if (action) sent.push(action);
+      if (action === 'download') state = { ...state, downloading: 0 };
+      else if (action === 'cancel') state = { ...state, downloading: null, kept: 664967472 };
+      else if (action === 'remove') state = { ...model };
+      else if (action === 'first' || action === 'last') state = { ...state, first: action === 'first' };
+      else if (state.downloading === 0) state = { ...state, downloading: 664967472 };
+      await dialog.accept(JSON.stringify(state));
+    });
+    await phone(page, { home: () => ({ device: null, cloud: { kind: 'openai', title: 'OpenAI', model: 'gpt-x', host: 'api.openai.com', key: true }, model: state, keeps: false }) },
+      [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', here: 'Qwen3.5 2B' }),
+        event({ type: 'status', text: 'Reading… 50 %' }), event({ type: 'token', text: 'By my beard.' })]]);
+    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
+    await page.getByText('Chat without a laptop', { exact: true }).click();
+    const card = page.getByRole('region', { name: 'Model on this device' });
+    await card.getByRole('button', { name: 'Download, 1.3 GB' }).click();
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await expect(card.getByText('50 % of 1.3 GB')).toBeVisible();
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await card.getByRole('button', { name: 'Go on, 50 % of 1.3 GB done' }).click();
+    await expect(card.getByRole('progressbar')).toBeVisible();
+    state = { ...state, downloading: null, kept: 0, installed: true };  // the host has finished and checked the file
+    await expect(card.getByText('It can hold about 49,000 words at once with the memory free now.')).toBeVisible();
+    await expect(page.getByText('Qwen3.5 2B on this device answers without your memory', { exact: false })).toBeVisible();
+    await card.getByLabel('Who answers without a laptop').selectOption('OpenAI');
+    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
+    await card.getByLabel('Who answers without a laptop').selectOption('This device');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await card.getByRole('button', { name: 'Keep' }).click();
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await card.getByRole('button', { name: 'Remove model' }).click();
+    await expect(card.getByRole('button', { name: 'Download, 1.3 GB' })).toBeVisible();
+    expect(sent).toEqual(['download', 'cancel', 'download', 'last', 'first', 'remove']);
+
+    await page.getByLabel('Message', { exact: true }).fill('Hello');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('By my beard.')).toBeVisible();
+    await expect(page.getByText('From Qwen3.5 2B on this device, without your memory')).toBeVisible();
+  });
+}
+
+test('a chat that the first answer starts keeps the conversation, and opening another chat ends it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const echo = spoken(page);
+  await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [{ id: 'c-old', title: 'The mine', updated_at: Date.now() / 1000 }], phone: [], note: '' },
+    'chat-open': { where: 'home', id: 'c-old', device: 'fp', title: 'The mine', messages: [{ role: 'user', content: 'How deep?' }, { role: 'assistant', content: 'Deep.' }] },
+  }, [[event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'token', text: 'On Friday.' })]], '&open=page:talk');
+  await expect(echo.panel).toBeVisible();
+  const question = await echo.ask('When is the launch?');
+  await expect.poll(() => echo.answer(question)).toBe('On Friday.');
+  await echo.tell({ state: 'listening' });
+  await expect(echo.panel).toBeVisible();
+  await page.getByRole('button', { name: 'The mine' }).click();
+  await expect(page.getByText('Deep.', { exact: true })).toBeVisible();
+  await expect(echo.panel).toHaveCount(0);
+  await expect.poll(() => echo.asked).toEqual(['talk start', 'talk end']);
+});
+
+test('what Echo looks up or adds on the device is read aloud and never reaches Chat', async ({ page }) => {
+  const echo = spoken(page);
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true }, echo: { said: 'Nothing waits for you.' } });
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  const question = await echo.ask('what needs me');
+  await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(page.getByText('Done on this device, not kept in the chat')).toBeVisible();
+  await expect.poll(() => echo.said).toEqual([{ number: question, text: 'Nothing waits for you.', last: true }]);
+  expect(asked.filter(([op]) => op === 'echo' || op === 'chat')).toEqual([['echo', { text: 'what needs me' }]]);
+});
+
+test('a long chat says what its answer read, and a chat this phone keeps can be deleted', async ({ page }) => {
+  const older = 'This chat is long: it read the newer messages, its own notes on the older messages and the 3 older parts that fit your question best';
+  const deleted: unknown[] = [];
+  let listed = [{ id: 'p1', title: 'The mine', updated_at: Date.now() / 1000 }];
+  await phone(page, {
+    home: { device: null, cloud: null, model: { ...model, installed: true }, keeps: false },
+    chats: () => ({ device: null, home: [], phone: listed, note: '' }),
+    'chat-open': { where: 'phone', id: 'p1', title: 'The mine', messages: [{ role: 'user', content: 'How deep?' }, { role: 'assistant', content: 'Deep.' }] },
+    'chat-delete': (body: unknown) => { deleted.push(body); listed = []; return { device: null, home: [], phone: [], note: '' }; },
+  }, [[event({ type: 'source', here: 'Qwen3.5 2B' }), event({ type: 'source', here: 'Qwen3.5 2B', older }), event({ type: 'token', text: 'Nine doors.' })]]);
+  await expect(page.getByRole('button', { name: 'Delete chat' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'The mine' }).click();
+  await page.getByLabel('Message', { exact: true }).fill('How many doors?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText(`From Qwen3.5 2B on this device, without your memory. ${older}.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Delete chat' }).click();
+  await page.getByRole('button', { name: 'Keep' }).click();
+  expect(deleted).toEqual([]);
+  await page.getByRole('button', { name: 'Delete chat' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Nine doors.')).toHaveCount(0);
+  expect(deleted).toEqual([{ id: 'p1' }]);
+});
+
+test('a device that cannot run the model shows no card for it', async ({ page }) => {
+  await phone(page, { home: { device: null, cloud: null, model: null, keeps: false } });
+  await page.getByText('Chat without a laptop', { exact: true }).click();
+  await expect(page.getByLabel('Provider')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Model on this device' })).toHaveCount(0);
+});
+
+test('the card says when too little memory is free and why a download failed', async ({ page }) => {
+  const error = 'Not enough space: the model needs 1.3 GB, and some to spare.';
+  await phone(page, { home: { device: null, cloud: null, model: { ...model, installed: true, window: 0, error }, keeps: false } });
+  await page.getByText('Chat without a laptop', { exact: true }).click();
+  await expect(page.getByText('Too little memory is free for it now. Close other apps to use it.')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
 });

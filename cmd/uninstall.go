@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -119,6 +120,10 @@ func runtimeRoots(project string) []string {
 	}
 }
 
+// aliasMarkerRe is the line setupShellAlias writes above an alias, whatever
+// the installation's command is named (command.name, ADR 0638).
+var aliasMarkerRe = regexp.MustCompile(`^# [a-z][a-z0-9-]* CLI alias$`)
+
 func removeManagedAlias(file, project string) error {
 	if file == "" {
 		return nil
@@ -135,7 +140,7 @@ func removeManagedAlias(file, project string) error {
 	changed := false
 	for i := 0; i < len(lines); i++ {
 		marker := strings.TrimSpace(lines[i])
-		if (marker == "# "+LegacyCommandName+" CLI alias" || marker == "# "+CommandName+" CLI alias") && i+1 < len(lines) && belongsToRuntime(strings.TrimSpace(lines[i+1]), project) {
+		if aliasMarkerRe.MatchString(marker) && i+1 < len(lines) && belongsToRuntime(strings.TrimSpace(lines[i+1]), project) {
 			i++
 			changed = true
 			continue

@@ -779,10 +779,16 @@ func setupBackend() backendPaths {
 		imprintBin, _ = filepath.Abs(imprintBin)
 		imprintBin = canonicalBinary(imprintBin)
 	}
-	setupShellAlias(LegacyCommandName, imprintBin)
-	setupShellAlias(CommandName, aliasBinary(imprintBin))
-	setupCommandLinks(imprintBin)
-	installLauncher(projectDir, imprintBin)
+	if name := requireScope(projectDir).command; name != "" {
+		// An installation with a command of its own leaves istaryo and
+		// imprint to another one on this computer (ADR 0638).
+		setupShellAlias(name, aliasBinary(imprintBin))
+	} else {
+		setupShellAlias(LegacyCommandName, imprintBin)
+		setupShellAlias(CommandName, aliasBinary(imprintBin))
+		setupCommandLinks(imprintBin)
+		installLauncher(projectDir, imprintBin)
+	}
 
 	// ── Dashboard UI (pre-built static export) ─────────────────
 	// The Next.js dashboard is pre-built and shipped as static HTML/CSS/JS
@@ -819,7 +825,8 @@ func installedBackend() backendPaths {
 // SetupClaudeCode wires the Imprint MCP server into Claude Code: registers
 // the server, adds permissions, installs hooks (SessionStart reminder +
 // PreToolUse block on Read/Grep until search is called), and writes the
-// managed Imprint section into ~/.claude/CLAUDE.md.
+// managed Imprint section into CLAUDE.md, all in one Claude Code profile
+// (platform.ClaudeConfigDir, ADR 0638).
 func SetupClaudeCode(backend func() backendPaths) {
 	output.Info("Checking for Claude Code CLI...")
 	if claudePath, ok := runner.Exists("claude"); ok {
@@ -1093,10 +1100,31 @@ func bundledBinaryPath(projectDir string) string {
 	return ""
 }
 
+// powershellRunsProfiles says whether a new window of the PowerShell that
+// reads rcFile runs an unsigned script of this computer. One that cannot be
+// asked is taken to. A PowerShell started with -ExecutionPolicy hands its
+// policy to the programs it starts, in a variable that new windows lack.
+var powershellRunsProfiles = func(rcFile string) bool {
+	shell := "powershell"
+	if filepath.Base(filepath.Dir(rcFile)) == "PowerShell" { // DetectShell's choice for PowerShell 7
+		shell = "pwsh"
+	}
+	policy, err := runner.RunCapture(shell, "-NoProfile", "-NonInteractive", "-Command",
+		"Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue; Get-ExecutionPolicy")
+	return err != nil || !slices.Contains([]string{"restricted", "allsigned"}, strings.ToLower(strings.TrimSpace(policy)))
+}
+
 func setupShellAlias(name, targetPath string) {
 	shellName, rcFile := platform.DetectShell()
 	if rcFile == "" {
 		output.Warn("Unknown shell '" + shellName + "' — add alias manually: alias " + name + "=\"" + targetPath + "\"")
+		return
+	}
+
+	if shellName == "powershell" && !platform.FileExists(rcFile) && !powershellRunsProfiles(rcFile) {
+		// Windows' default policy runs no script, the profile included: one
+		// written here would only show an error in every new window.
+		output.Info("PowerShell runs no profile script on this computer, so " + name + " is not defined there. Run it as: & \"" + targetPath + "\"")
 		return
 	}
 
@@ -1231,12 +1259,13 @@ func gitBashFound() bool {
 	return false
 }
 
-// setupGlobalClaudeMD writes the managed Imprint section into
-// ~/.claude/CLAUDE.md, preserving any other user-authored content. The
+// setupGlobalClaudeMD writes the managed Imprint section into the
+// CLAUDE.md of Claude Code's profile (platform.ClaudeConfigDir),
+// preserving any other user-authored content. The
 // section is bracketed with marker comments so re-running setup replaces
 // only the managed block instead of clobbering the file.
 func setupGlobalClaudeMD(dataDir string) {
-	claudeDir := filepath.Join(platform.HomeDir(), ".claude")
+	claudeDir := platform.ClaudeConfigDir()
 	claudeMD := filepath.Join(claudeDir, "CLAUDE.md")
 
 	if !platform.DirExists(claudeDir) {

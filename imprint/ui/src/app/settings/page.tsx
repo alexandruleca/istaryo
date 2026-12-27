@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
-  AppWindow, ArrowUpCircle, Bot, LayoutDashboard, Boxes, RefreshCw, Cpu, Database, FileInput, FolderTree, Gpu, KeyRound, Layers, MessageSquare, Mic, ScrollText, Search, Server,
+  AppWindow, ArrowUpCircle, BookOpen, Bot, LayoutDashboard, Boxes, RefreshCw, Cpu, Database, FileInput, FolderTree, Gpu, KeyRound, Layers, MessageSquare, Mic, ScrollText, Search, Server,
   ClipboardList, MoonStar, Plug, Scissors, Shapes, ShieldCheck, Smartphone, SquareTerminal, Tags, WandSparkles, Workflow, type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +42,7 @@ const GROUPS: Record<string, { title: string; desc: string; icon: LucideIcon }> 
   summarizer: { title: "Session summaries", desc: "An optional step that, after each agent session, has a model write a recap and save the session's decisions, bug causes, patterns and facts as memories. Off by default, and local unless you choose a remote provider.", icon: ScrollText },
   organize: { title: "Organize", desc: "Sorting memories into projects: whether it runs by itself when the queue is idle, and whether moves with strong evidence apply without review. Its moves and proposals reach paired devices.", icon: WandSparkles },
   upkeep: { title: "Upkeep", desc: "Bringing what is already stored up to date while the queue is idle, a piece at a time at low priority: synced memories keep the date they were first stored, and large data files are kept whole without a refresh.", icon: MoonStar },
+  learn: { title: "Learning", desc: "When an agent's conversation becomes memories: how long Istaryo waits after a reply, so that replies close together are learned in one go.", icon: BookOpen },
   tasks: { title: "Forge", desc: "The Board of Tasks agents share: how long a claim lasts before a Task turns Stale or Stalling, and what agents take without being asked once they finish what you asked.", icon: ClipboardList },
   agents: { title: "Hosted sessions", desc: "Cursor, Grok, OpenCode, Claude Code and Codex sessions you start from Live, which Istaryo runs and you talk to there: how many may run at once on this device. Each says what confines it; the Dispatcher's limits do not count them.", icon: SquareTerminal },
   remote: { title: "Remote control", desc: "Which new sessions start with remote control on, so the browser controllers you paired on Devices can see and drive them, and where a session a controller starts on a new idea gets its own git repository.", icon: Smartphone },
@@ -51,9 +52,12 @@ const GROUPS: Record<string, { title: string; desc: string; icon: LucideIcon }> 
   mcp: { title: "MCP tools", desc: "Which tools coding-client sessions list: the smaller core set by default, or the full list. Desktop app registrations and Dispatched sessions keep the full tools they need.", icon: SquareTerminal },
   workspace: {
     title: "Workspace selection",
-    desc: "A project's approved .imprint/workspace.json or roots choose an agent session's workspace; this covers the rest.",
+    desc: "A project's approved .imprint/workspace.json or roots choose an agent session's workspace. This covers the rest: what a session elsewhere uses, whether it does without Istaryo, and whether sessions may use each other's workspaces.",
     icon: FolderTree,
   },
+  clients: { title: "Clients it may reach", desc: "Which AI clients and which Claude Code profile this installation connects to and learns from, for keeping two installations on one computer apart. Set them with istaryo isolate, which checks that nothing stays connected outside them.", icon: Plug },
+  command: { title: "Shell command", desc: "The command setup gives this installation when another one on this computer has istaryo and imprint. It applies the next time setup runs.", icon: SquareTerminal },
+  network: { title: "Network", desc: "Whether Istaryo may use the internet at all. Off the internet, it connects only to this computer, so sync, updates, downloads and remote models stop.", icon: Server },
   share: { title: "Public links", desc: "Choose who delivers the viewer for new links. That operator can read the key and Artifact. Only use a viewer you trust. Your relay’s share token stays on this device.", icon: KeyRound },
   artifacts: { title: "Artifacts", desc: "What agents publish for you to look at: the loopback port that shows Artifacts in a sandbox, the browser that draws their thumbnails, and whether they reach your paired devices.", icon: Shapes },
   sync: { title: "Device sync", desc: "What paired devices exchange beyond memories. Recordings travel only between devices that both turned this on.", icon: RefreshCw },

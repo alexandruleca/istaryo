@@ -85,6 +85,57 @@ Shipped inside every `imprint-<os>-<arch>.{tar.gz,zip}` release archive at `bin/
 
 uv is a statically-linked Rust binary that provisions Imprint's Python venv and installs wheels at first run. Because it is redistributed in binary form, downstream consumers of an Imprint release archive inherit uv's dual Apache-2.0-or-MIT grant. Full license texts are shipped inside every release archive at `licenses/uv/LICENSE-APACHE` and `licenses/uv/LICENSE-MIT` (mirrored from https://github.com/astral-sh/uv at the pinned `UV_VERSION`). No NOTICE file is required (uv's upstream ships none of substance).
 
+## The Android app's model engine
+
+Packed in every arm64 release APK of Istaryo Ranyar ([ADR 0646](docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)):
+
+| Component | License | Source | Pinned via |
+|---|---|---|---|
+| llama.cpp's server and libraries, its official Android build for Snapdragon | MIT | https://github.com/ggml-org/llama.cpp | The release and SHA-256 in [android/app/build.gradle.kts](android/app/build.gradle.kts) |
+
+```text
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The model it runs, Qwen3.5 2B (Apache 2.0), is not in the APK: the person downloads it from https://huggingface.co/unsloth/Qwen3.5-2B-GGUF, at the revision and SHA-256 in `LocalModel.kt`.
+
+## The Android app's voices
+
+Packed in every release APK of Istaryo Ranyar ([ADR 0653](docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)):
+
+| Component | License | Source | Pinned via |
+|---|---|---|---|
+| ONNX Runtime for Android | MIT, Copyright (c) Microsoft Corporation | https://github.com/microsoft/onnxruntime | The version in [android/app/build.gradle.kts](android/app/build.gradle.kts) |
+| Supertonic's Python package 1.3.1, ported to Kotlin in `Supertonic.kt` | MIT, Copyright (c) 2025 Supertone Inc. | https://github.com/supertone-inc/supertonic-py | The port itself |
+
+The MIT text is the one above, under [the Android app's model engine](#the-android-apps-model-engine).
+What ONNX Runtime contains itself is listed in its [third-party notices](https://github.com/microsoft/onnxruntime/blob/v1.23.2/ThirdPartyNotices.txt).
+
+The voices, Supertonic 3 by Supertone, are not in the APK: the person downloads them from https://huggingface.co/supertone-oss-archive/supertonic-3, at the revision and SHA-256s in `Voices.kt`.
+The weights are under the [BigScience Open RAIL-M License](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which allows free and commercial use and forbids the uses in its Attachment A, among them harming others, impersonating someone without their consent and passing its speech on without saying that a machine made it.
+**Devices** shows the licence before the download.
+Audio made with it for the unit tests is in `android/app/src/test/resources/supertonic/`.
+
 ## Vendored JavaScript
 
 Shipped in the source tree and every release, served from Imprint's own files and never fetched from a CDN:
@@ -150,7 +201,8 @@ obscura is an external CLI binary that provides JS-rendered HTML extraction for 
 | Whisper large-v3, CTranslate2 conversion (the default transcription model, ADR 0178) | MIT | https://huggingface.co/Systran/faster-whisper-large-v3 (pinned revision in [`imprint/audio_ingest.py`](imprint/audio_ingest.py); original weights: https://github.com/openai/whisper) |
 | pyannote segmentation-3.0, ONNX export (telling voices apart in recordings, ADR 0180) | MIT, Copyright (c) 2023 CNRS | https://huggingface.co/pyannote/segmentation-3.0 (export: https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0; pinned in [`imprint/diarize.py`](imprint/diarize.py)) |
 | WeSpeaker ResNet34-LM (VoxCeleb), ONNX export (telling voices apart in recordings, ADR 0180) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/): "WeSpeaker ResNet34-LM" by the WeSpeaker team, trained on VoxCeleb; converted to ONNX by k2-fsa, used unmodified (an extra graph output is added in memory at load) | https://github.com/wenet-e2e/wespeaker (export: https://huggingface.co/csukuangfj/speaker-embedding-models; pinned in [`imprint/diarize.py`](imprint/diarize.py)) |
-| Whisper `tiny.en`, CTranslate2 conversion (opt-in: downloaded when the user turns on "Hey Echo") | MIT | https://huggingface.co/Systran/faster-whisper-tiny.en (pinned revision in [`imprint/wake.py`](imprint/wake.py); original weights: https://github.com/openai/whisper) |
+| Whisper `tiny.en`, CTranslate2 conversion (opt-in: downloaded when the user turns on "Listen Echo") | MIT | https://huggingface.co/Systran/faster-whisper-tiny.en (pinned revision in [`imprint/wake.py`](imprint/wake.py); original weights: https://github.com/openai/whisper) |
+| Smart Turn v3.2 (opt-in: downloaded when the user turns on "Wait when you are not done") | BSD-2-Clause, Copyright (c) 2024–2025, Daily | https://huggingface.co/pipecat-ai/smart-turn-v3 (pinned revision in [`imprint/turns.py`](imprint/turns.py); code: https://github.com/pipecat-ai/smart-turn) |
 
 **Gemma is not Apache/MIT.** Users accept the Gemma Terms when downloading weights from HuggingFace. Imprint does not redistribute Gemma weights in source or Docker images. Switch to a differently-licensed model via `imprint config set model.name <repo>`.
 
@@ -173,6 +225,8 @@ These services are called via their official SDKs with user-supplied API keys. T
 | Mistral-7B-Instruct-v0.3, Mistral-Nemo-Instruct-2407 | Apache 2.0 |
 | Phi-4-mini-instruct | MIT |
 | Llama 3.2 1B Instruct, Llama 3.1 8B Instruct (read from bartowski's GGUFs; Meta's repositories are gated) | Llama 3.2 / Llama 3.1 Community License |
+
+`tests/fixtures/turns/` holds one sentence, whole and cut short, from [LibriSpeech](https://www.openslr.org/12) dev-clean by Vassil Panayotov and others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); its `README.md` says what was changed.
 
 ## Attribution Obligations Summary
 

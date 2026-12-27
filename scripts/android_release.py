@@ -20,8 +20,9 @@ import sys
 from pathlib import Path
 
 PACKAGE = 'com.istaryo.satellite'
-# The spike's release APK was 25.3 MiB (docs/evidence/2026-12-19-android-spike.md).
-MAX_BYTES = 40 * 1024 * 1024
+# 49 MiB, about 20 of them the model's engine and 7 the voices' (ADR 0646, ADR 0653).
+# An installed app refuses an update over 64 MiB (Updates.kt).
+MAX_BYTES = 56 * 1024 * 1024
 # The largest versionCode Google Play accepts.
 MAX_CODE = 2_100_000_000
 STABLE = 99

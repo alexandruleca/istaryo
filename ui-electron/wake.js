@@ -1,5 +1,5 @@
 'use strict';
-// "Hey Echo" (ADR 0137). What this desktop profile chose, kept in wake.json in
+// "Listen Echo" (ADR 0137). What this desktop profile chose, kept in wake.json in
 // the app's user-data folder (never a setting, a memory or synced data), and
 // when the hidden listener window should run. The main process derives the
 // listener and every indicator from these, so a live microphone always shows.
@@ -52,9 +52,9 @@ function clockTime(ms) {
 /** The tray's and the orb's words for the state; '' while it is off. */
 function wakeLabel(view) {
   if (!view.enabled) return '';
-  if (view.listening) return 'Listening for “Hey Echo”';
-  if (view.reason === 'paused') return `“Hey Echo” paused until ${clockTime(view.pausedUntil)}`;
-  return `“Hey Echo” ${PAUSED[view.reason] || 'paused'}`;
+  if (view.listening) return 'Listening for “Listen Echo”';
+  if (view.reason === 'paused') return `“Listen Echo” paused until ${clockTime(view.pausedUntil)}`;
+  return `“Listen Echo” ${PAUSED[view.reason] || 'paused'}`;
 }
 
 module.exports = { WAKE_FILE, HOUR, wakeIntent, readWakeIntent, wakeChoice, pauseReason, wakeLabel };

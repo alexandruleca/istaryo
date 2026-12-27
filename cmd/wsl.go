@@ -422,11 +422,12 @@ func readWSLFile(file string) (wslFile, error) {
 	return wslFile{exists: true, regular: true, content: string(content)}, nil
 }
 
-// installWSLCommand writes the imprint command into the profile's home. An
-// imprint there that is not this command, such as the link of a Linux
-// installation, keeps its place, and installWSLCommand reports false.
-func installWSLCommand(p wslProfile, bp backendPaths, local func(string) string, makeExecutable func(string) error) (bool, error) {
-	command := wslCommand(p, LegacyCommandName)
+// installWSLCommand writes this installation's command, imprint or one of its
+// own (command.name), into the profile's home. A command there that is not
+// one of these, such as the link of a Linux installation, keeps its place,
+// and installWSLCommand reports false.
+func installWSLCommand(p wslProfile, bp backendPaths, name string, local func(string) string, makeExecutable func(string) error) (bool, error) {
+	command := wslCommand(p, name)
 	previous, err := readWSLFile(local(command))
 	if err != nil {
 		return false, err
@@ -434,7 +435,7 @@ func installWSLCommand(p wslProfile, bp backendPaths, local func(string) string,
 	if previous.exists && !strings.Contains(previous.content, wslBridgeMarker) {
 		return false, nil
 	}
-	if err := configfile.Write(local(command), []byte(wslLauncher(p, bp, LegacyCommandName, "cli"))); err != nil {
+	if err := configfile.Write(local(command), []byte(wslLauncher(p, bp, name, "cli"))); err != nil {
 		return false, err
 	}
 	return true, makeExecutable(command)
@@ -545,7 +546,11 @@ func releaseWSLCommand(project string, record wslRegistration, local func(string
 			return nil
 		}
 	}
-	for _, name := range wslCommandNames {
+	names := wslCommandNames
+	if scope, err := readScope(platform.DataDir(project)); err == nil && scope.command != "" {
+		names = append(slices.Clone(names), scope.command)
+	}
+	for _, name := range names {
 		command := local(wslCommand(record.Profile, name))
 		content, err := os.ReadFile(command)
 		if os.IsNotExist(err) {
@@ -1117,6 +1122,10 @@ func WSL(args []string) {
 			output.Success("Removed the selected WSL bridge; memories and other integrations are preserved")
 			return
 		}
+		scope := requireScope(project)
+		if !scope.allows(*target) {
+			output.Fail(*target + " is not one of this installation's clients (" + strings.Join(scope.clients, ", ") + "); see istaryo isolate")
+		}
 		bp := backendPaths{ProjectDir: project, VenvPython: platform.VenvPython(project), DataDir: platform.DataDir(project)}
 		if *python != "" {
 			bp.VenvPython = *python
@@ -1142,18 +1151,27 @@ func WSL(args []string) {
 		if err != nil {
 			output.Fail("WSL registration failed: " + err.Error())
 		}
-		installed, err := installWSLCommand(p, bp, files.path, chmod)
+		// With a command of its own, istaryo and imprint are another installation's (ADR 0638).
+		name := LegacyCommandName
+		if scope.command != "" {
+			name = scope.command
+		}
+		installed, err := installWSLCommand(p, bp, name, files.path, chmod)
 		if err != nil {
 			output.Fail("WSL registration failed: " + err.Error())
 		}
-		aliased, err := installWSLAlias(project, p, files.path, chmod)
-		if err != nil {
-			output.Fail("WSL registration failed: " + err.Error())
+		aliased := aliasAbsent
+		if name == LegacyCommandName {
+			if aliased, err = installWSLAlias(project, p, files.path, chmod); err != nil {
+				output.Fail("WSL registration failed: " + err.Error())
+			}
 		}
 		// The user's skills and personas reach the profile's folders now (ADR 0301).
 		applySkills(bp.VenvPython, project, bp.DataDir)
 		if installed {
-			output.Info(fmt.Sprintf("WSL %s runs this Istaryo as %s", p.Distribution, wslCommand(p, LegacyCommandName)))
+			output.Info(fmt.Sprintf("WSL %s runs this Istaryo as %s", p.Distribution, wslCommand(p, name)))
+		} else if name != LegacyCommandName {
+			output.Warn(fmt.Sprintf("Left %s in WSL %s as it is: it is not Istaryo's WSL command", wslCommand(p, name), p.Distribution))
 		} else {
 			output.Warn(fmt.Sprintf("Left %s in WSL %s as it is: it is not Istaryo's WSL command (a Linux installation's link, for one), so %s there is not this Istaryo's either",
 				wslCommand(p, LegacyCommandName), p.Distribution, CommandName))

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] } });
 
-// "Hey Echo" (ADR 0137), driven by a stand-in for the desktop bridge. The
+// "Listen Echo" (ADR 0137), driven by a stand-in for the desktop bridge. The
 // main process owns the hidden listener window and the wake state; here the
 // pages only listen, ask and draw.
 
@@ -54,7 +54,7 @@ function voiceApi(page: Page, wakeStatus: () => object = () => ({ installed: tru
 }
 
 test.describe('the hidden listener page', () => {
-  /** The microphone plays 1.2 s of "speech" (a loud tone) after 0.4 s of quiet. */
+  /** The microphone plays 1.2 s of "speech" (a loud tone) after 1 s of quiet. */
   async function listener(page: Page, sessions: (route: import('@playwright/test').Route) => Promise<void> | void) {
     await page.addInitScript(() => {
       const reports: unknown[] = [];
@@ -62,7 +62,7 @@ test.describe('the hidden listener page', () => {
         const context = new AudioContext();
         const tone = context.createOscillator(), gain = context.createGain(), out = context.createMediaStreamDestination();
         tone.frequency.value = 220; gain.gain.value = 0;
-        gain.gain.setValueAtTime(.5, context.currentTime + .4); gain.gain.setValueAtTime(0, context.currentTime + 1.6);
+        gain.gain.setValueAtTime(.5, context.currentTime + 1); gain.gain.setValueAtTime(0, context.currentTime + 2.2);
         tone.connect(gain).connect(out); tone.start();
         return out.stream;
       };
@@ -99,15 +99,19 @@ test.describe('the hidden listener page', () => {
     expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
     expect(bytes.readUInt32LE(24)).toBe(16000);
     expect(bytes.length - 44).toBeLessThanOrEqual(2 * 16000 * 2);
+    // What came just before is in it: a soft "Listen" passes before the gate opens.
+    let lead = 0;
+    while (Math.abs(bytes.readInt16LE(44 + lead * 2)) < 1000) lead++;
+    expect(lead / 16000).toBeGreaterThan(.3);
     expect(probe.quiet).toBeGreaterThan(0);
     expect(messages.filter(message => message.type === 'probe')).toHaveLength(1);
     expect((await reports(page)).map(report => report.type)).toEqual(['listening', 'checking', 'checking', 'heard', 'question']);
   });
 
   test('a missing model or a refused microphone is reported, and a plain browser listens to nothing', async ({ page }) => {
-    await listener(page, route => route.fulfill({ status: 409, json: { detail: 'Turn on “Hey Echo” to download its model first' } }));
+    await listener(page, route => route.fulfill({ status: 409, json: { detail: 'Turn on “Listen Echo” to download its model first' } }));
     await page.goto('/wake/');
-    await expect.poll(() => reports(page)).toEqual([{ type: 'error', kind: 'model', message: 'Turn on “Hey Echo” to download its model first' }]);
+    await expect.poll(() => reports(page)).toEqual([{ type: 'error', kind: 'model', message: 'Turn on “Listen Echo” to download its model first' }]);
 
     const other = await page.context().newPage();
     let asked = false;
@@ -120,7 +124,7 @@ test.describe('the hidden listener page', () => {
 });
 
 async function openWakeSettings(page: Page) {
-  const wake = page.getByRole('switch', { name: 'Listen for “Hey Echo”', exact: true });
+  const wake = page.getByRole('switch', { name: 'Listen for “Listen Echo”', exact: true });
   // On a busy machine the first click can come before the page's scripts, and then opens nothing.
   await expect(async () => {
     if (!await wake.isVisible()) await page.getByRole('button', { name: 'Companion settings' }).click();
@@ -133,9 +137,9 @@ test('in a browser the switch says it needs the desktop app', async ({ page }) =
   await voiceApi(page);
   await page.goto('/voice/');
   const wake = await openWakeSettings(page);
-  await expect(wake).toHaveAccessibleName('Listen for “Hey Echo”');
+  await expect(wake).toHaveAccessibleName('Listen for “Listen Echo”');
   await expect(wake).toBeDisabled();
-  await expect(page.getByText('“Hey Echo” needs the Istaryo desktop app.')).toBeVisible();
+  await expect(page.getByText('“Listen Echo” needs the Istaryo desktop app.')).toBeVisible();
 });
 
 test('turning it on explains first, asks the OS, downloads the model with its progress, then turns on', async ({ page }) => {
@@ -149,12 +153,11 @@ test('turning it on explains first, asks the OS, downloads the model with its pr
   });
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/voice/wake/setup')) posted = true; });
   await page.goto('/voice/');
-  await page.getByRole('button', { name: 'Companion settings' }).click();
+  const wake = await openWakeSettings(page);
   await expect(page.getByText('Off. Turn it on to wake Echo by voice.')).toBeVisible();
-  const wake = page.getByRole('switch', { name: 'Listen for “Hey Echo”', exact: true });
-  await expect(wake).toHaveAccessibleName('Listen for “Hey Echo”');
+  await expect(wake).toHaveAccessibleName('Listen for “Listen Echo”');
   await wake.click();
-  const sheet = page.getByRole('dialog', { name: 'Listen for “Hey Echo”?' });
+  const sheet = page.getByRole('dialog', { name: 'Listen for “Listen Echo”?' });
   await expect(sheet).toContainText('first two seconds are checked on this computer');
   await expect(sheet).toContainText('78 MB');
   expect((await calls(page)).filter(call => call[0] !== 'microphone')).toEqual([]);
@@ -169,17 +172,17 @@ test('turning it on explains first, asks the OS, downloads the model with its pr
   expect(posted).toBe(true);
   await page.evaluate(state => (window as unknown as { emit: (name: string, value: unknown) => void }).emit('wake', state), LISTENING);
   await page.getByRole('button', { name: 'Companion settings' }).click();
-  await expect(page.getByRole('switch', { name: 'Listen for “Hey Echo”', exact: true })).toBeChecked();
-  await expect(page.locator('.voice-wake-status')).toHaveText('Listening for “Hey Echo”');
+  await expect(page.getByRole('switch', { name: 'Listen for “Listen Echo”', exact: true })).toBeChecked();
+  await expect(page.locator('.voice-wake-status')).toHaveText('Listening for “Listen Echo”');
   await page.getByRole('button', { name: 'Pause for 1 hour' }).click();
   expect(await calls(page)).toContainEqual(['control', 'pause']);
 });
 
-test('the tray\'s Turn on "Hey Echo"… opens the explanation, on arrival or on an open page', async ({ page }) => {
+test('the tray\'s Turn on "Listen Echo"… opens the explanation, on arrival or on an open page', async ({ page }) => {
   await desktop(page, { wake: OFF });
   await voiceApi(page);
   await page.goto('/voice/?wake=on');
-  const sheet = page.getByRole('dialog', { name: 'Listen for “Hey Echo”?' });
+  const sheet = page.getByRole('dialog', { name: 'Listen for “Listen Echo”?' });
   await expect(sheet).toBeVisible();
   await expect(page).toHaveURL(/\/voice\/$/);
   await sheet.getByRole('button', { name: 'Cancel' }).click();
@@ -196,8 +199,8 @@ test('the explanation fits the floating Echo window: its points scroll and Turn 
   await voiceApi(page, () => ({ installed: false, idle_seconds: 20, setup: { stage: 'idle', downloaded: 0, total: 78000000, busy: false } }));
   await page.goto('/companion/');
   await page.getByRole('button', { name: 'Companion settings' }).click();
-  await page.getByRole('switch', { name: 'Listen for “Hey Echo”' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Listen for “Hey Echo”?' });
+  await page.getByRole('switch', { name: 'Listen for “Listen Echo”' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Listen for “Listen Echo”?' });
   await expect(sheet).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('wake-sheet-420.png') });
   const box = (await sheet.boundingBox())!;
@@ -263,7 +266,7 @@ test('a wake during a typed conversation carries it on hands-free instead of sta
   await page.keyboard.press('Escape');
   const emit = (value: unknown) => page.evaluate(event => (window as unknown as { emit: (name: string, value: unknown) => void }).emit('event', event), value);
   await emit({ type: 'start', id: 9 });
-  await expect(page.getByText(/Heard “Hey Echo”/)).toBeVisible();
+  await expect(page.getByText(/Heard “Listen Echo”/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hands-free' })).toHaveAttribute('aria-pressed', 'true');
   await emit({ type: 'question', id: 9, text: 'and yesterday?' });
   await expect.poll(() => turns).toContainEqual({ type: 'turn', id: 2, text: 'and yesterday?', wake: true });
@@ -277,11 +280,11 @@ test('a click in Echo during a wake-started conversation keeps it open', async (
     if (JSON.parse(raw as string).token) socket.send(JSON.stringify({ type: 'ready', workspace: 'default', engine: 'chat' }));
   }));
   await page.goto('/companion/');
-  await expect(page.getByText('Heard “Hey Echo” · ends after 30 s of quiet or when you say “stop”')).toBeVisible();
+  await expect(page.getByText('Heard “Listen Echo” · ends after 30 s of quiet or when you say “stop”')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hands-free' })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.voice-stage').click();
   await expect.poll(() => calls(page)).toContainEqual(['done', 6, false]);
-  await expect(page.getByText(/Heard “Hey Echo”/)).toBeHidden();
+  await expect(page.getByText(/Heard “Listen Echo”/)).toBeHidden();
 });
 
 test('the top bar shows listening with Pause and Off; the orb shows its ear', async ({ page }) => {
@@ -289,17 +292,17 @@ test('the top bar shows listening with Pause and Off; the orb shows its ear', as
   await voiceApi(page);
   // A page the fixture API can feed; the chip is in the top bar of every page.
   await page.goto('/voice/');
-  const chip = page.getByRole('status', { name: 'Listening for Hey Echo' });
-  await expect(chip).toContainText('Listening for “Hey Echo”');
+  const chip = page.getByRole('status', { name: 'Listening for Listen Echo' });
+  await expect(chip).toContainText('Listening for “Listen Echo”');
   await chip.getByRole('button', { name: 'Pause listening for 1 hour' }).click();
-  await chip.getByRole('button', { name: 'Turn off Hey Echo' }).click();
+  await chip.getByRole('button', { name: 'Turn off Listen Echo' }).click();
   expect(await calls(page)).toEqual(expect.arrayContaining([['control', 'pause'], ['control', 'off']]));
   await page.evaluate(state => (window as unknown as { emit: (name: string, value: unknown) => void }).emit('wake', state), OFF);
   await expect(chip).toBeHidden();
 
   await page.setViewportSize({ width: 72, height: 72 });
   await page.goto('/launcher/');
-  await expect(page.getByRole('button', { name: /Listening for Hey Echo$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Listening for Listen Echo$/ })).toBeVisible();
   await expect(page.locator('.orb-ear')).toHaveAttribute('data-state', 'listening');
   await page.evaluate(state => (window as unknown as { emit: (name: string, value: unknown) => void }).emit('launcher', {
     ring: false, panel: null, echo: false, echoSide: 0, activity: null, wake: state,

@@ -47,6 +47,14 @@ type clientCleanup struct {
 
 func claudeCodeRegistrations() []clientCleanup {
 	home := platform.HomeDir()
+	if claudeHomeBound {
+		// A bound installation neither looks at nor cleans another profile (ADR 0638).
+		dir, registry := platform.ClaudeConfigDir(), filepath.Join(home, ".claude.json")
+		if os.Getenv("CLAUDE_CONFIG_DIR") != "" {
+			registry = filepath.Join(dir, ".claude.json")
+		}
+		return []clientCleanup{{registry: registry, keys: []string{"mcpServers"}, hooks: filepath.Join(dir, "settings.json"), rules: filepath.Join(dir, "CLAUDE.md"), permission: true}}
+	}
 	claudeDir := filepath.Join(home, ".claude")
 	registrations := []clientCleanup{{registry: filepath.Join(home, ".claude.json"), keys: []string{"mcpServers"}, hooks: filepath.Join(claudeDir, "settings.json"), rules: filepath.Join(claudeDir, "CLAUDE.md"), permission: true}}
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {

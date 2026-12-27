@@ -40,5 +40,6 @@ def keep(run: dict) -> Path | None:
         return None
     agent_activity.record_transcript(conversation, client, run.get('worktree'), str(path))
     # What the run's own hooks would have had: its workspace, and in a distribution how its paths are read.
-    hook_entry.learn_later(str(path), IMPRINT_WORKSPACE=run['workspace'], **({'IMPRINT_WSL_DISTRO': distro} if distro else {}))
+    hook_entry.learn_later(str(path), IMPRINT_WORKSPACE=run['workspace'], IMPRINT_LEARNS_DISPATCHED_RUN='1',
+                           **({'IMPRINT_WSL_DISTRO': distro} if distro else {}))
     return path

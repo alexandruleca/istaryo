@@ -212,6 +212,29 @@ class PlacementTests(unittest.TestCase):
 
 
 @unittest.skipIf(mlx_runtime.enabled(), "The Apple Silicon runtime uses MLX")
+class StartTests(unittest.TestCase):
+    """A llama.cpp built for a newer processor fails its first start, and a second one never returns (ADR 0658)."""
+
+    def test_a_failed_start_is_not_tried_again_for_the_gpus_or_a_model(self):
+        from imprint import config_schema
+        failed = OSError('[WinError -1073741795] Windows Error 0xc000001d')
+        with patch.object(llama_runtime, '_start_error', None), \
+                patch.object(llama_cpp, 'llama_backend_init', side_effect=failed) as start, \
+                patch.object(llama_runtime, '_construct') as construct:
+            for look in (llama_runtime.gpus, llama_runtime.gpus, lambda: llama_runtime.load('model.gguf', 0)):
+                with self.assertRaisesRegex(RuntimeError, "cannot run on this computer's processor .*0xc000001d"):
+                    look()
+            self.assertEqual(config_schema._gpus(), [])  # Settings still opens
+        start.assert_called_once_with()
+        construct.assert_not_called()
+
+    def test_a_start_that_worked_leaves_no_error(self):
+        with patch.object(llama_runtime, '_start_error', None):
+            llama_runtime.gpus()
+            self.assertIsNone(llama_runtime._start_error)
+
+
+@unittest.skipIf(mlx_runtime.enabled(), "The Apple Silicon runtime uses MLX")
 class LoadTests(unittest.TestCase):
     def test_a_gpu_that_cannot_hold_the_model_leaves_it_on_the_cpu(self):
         model = MagicMock(verbose=True)

@@ -216,6 +216,45 @@ class RuleTests(unittest.TestCase):
             once = redaction.apply(text, redaction.rule_spans(text))
             self.assertEqual(redaction.apply(once, redaction.rule_spans(once)), once)
 
+    def test_a_romanian_personal_number_is_redacted(self):
+        # Built here: 30 February belongs to nobody, 1 January 1900 to a check digit of its own.
+        def cnp(first):
+            return first + redaction._cnp_check(first)
+        one, two = cnp("190010" + "1990" + "01"), cnp("600022" + "9520" + "12")
+        for text, hidden in ((f"Subsemnatul, CNP {one}, declar", one), (f"are {two}.", two), (f"cnp_{one}.pdf", one),
+                             (f'{{"cnp": "{two}"}}', two), (f"CNP{one}", one), (f"{one}\n{two}", one),
+                             (json.dumps(f"Nume\n{two}\tIasi"), two)):
+            with self.subTest(text=text[:12]):
+                redacted = redaction.apply(text, redaction.rule_spans(text))
+                self.assertNotIn(hidden, redacted)
+                self.assertIn(R("cnp", hidden), redacted)
+        # Under its own name it goes even when mistyped or spaced; the length is that of what was written.
+        wrong = one[:-1] + str((int(one[-1]) + 1) % 10)
+        spaced = f"{one[0]} {one[1:7]} {one[7:]}"
+        for value in (wrong, spaced, "1234567890123"):
+            self.assertEqual(redaction.redact(f"CNP: {value}."), f"CNP: {R('cnp', value)}.")
+        # Without the name, a wrong check digit, no such date, and a part of a longer number stay.
+        for text in (f"comanda {wrong}", f"id {cnp('190133' + '199001')}", f"7{one}", f"{one}0", f"44.{one}",
+                     f"{one}.25", f"a{one}", f"{one}f", "ts 1766771248000 ms", "CNP-ul se cere la ghiseu",
+                     "CNP: 12345", "CNP: 12345678901234"):
+            with self.subTest(kept=text[:12]):
+                self.assertEqual(redaction.redact(text), text)
+
+    def test_a_time_in_milliseconds_is_no_personal_number_when_it_is_named(self):
+        # 18 January 2027, read as somebody born on 18 January 1980 in a county that does not exist.
+        first = "180011" + "899012"
+        number = first + redaction._cnp_check(first)
+        for text in ('{"timestamp": %s}', '{\\"startedAtMs\\": \\"%s\\"}', "'ts': %s", "ts %s", "created_at: %s", "CREATED_AT=%s",
+                     '"startTime":%s', "mtime=%s", "new Date(%s)", "fromEpochMilli(%s)", "fromtimestamp(%s / 1000)",
+                     "/feed?t=%s", "<time>%s</time>", "it took %s ms", "%s // 1000", "vite.config.mts.timestamp-%s", "expires => %s"):
+            with self.subTest(kept=text):
+                self.assertEqual(redaction.redact(text % number), text % number)
+        # Words that only look like a time stand next to people: Romanian for data, victims and Mureș county.
+        for text in ("%s", "at %s", "date: %s", "Date personale: %s", "birthDate: %s", "victime: %s", "candidate: %s",
+                     "MS %s", "%s MS", "status=%s", "id=%s", "created by %s", "Popescu Ion;%s;Iasi", "cnp_time: x, cnp: %s"):
+            with self.subTest(hidden=text):
+                self.assertEqual(redaction.redact(text % number), text % R("cnp", number))
+
     def test_kinds_count_the_placeholders(self):
         text = redaction.apply(f"a {SECRETS['jwt']} b {SECRETS['npm-token']} c {SECRETS['jwt']}",
                                redaction.rule_spans(f"a {SECRETS['jwt']} b {SECRETS['npm-token']} c {SECRETS['jwt']}"))

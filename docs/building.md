@@ -38,6 +38,13 @@ for build in onnx-cuda onnx-directml onnx-rocm; do
 done
 ```
 
+Before pinning a new llama.cpp wheel, check that upstream did not build it for newer processors than most people have ([ADR 0658](adr/0658-windows-without-a-gpu-keeps-llama-cpp-python-0-3-36.md)).
+Unpack it and count the AVX-512 instructions, which must be 0:
+
+```bash
+objdump -d --no-show-raw-insn llama_cpp/lib/ggml-cpu.dll | grep -c '%zmm'   # libggml-cpu.so on Linux
+```
+
 Setup installs a GPU build with `base` and `cpu` and uv's `--excludes` naming `onnxruntime`, so the CPU build that faster-whisper requires is left out and the venv keeps one ONNX Runtime ([ADR 0032](adr/0032-one-onnx-runtime-per-environment.md)). AMD publishes `onnxruntime-migraphx` only at `repo.radeon.com/rocm/manylinux/rocm-rel-<ROCm version>/`, one wheel per ROCm release and none on PyPI. `requirements/onnx-rocm.json` pins the cp312 wheel's URL and SHA-256 per ROCm release (`7.2.0` for the `rocm-rel-7.2` folder); add a release by downloading its wheel and recording its digest. Older ROCm releases only have `onnxruntime_rocm` builds of ONNX Runtime 1.21–1.22, whose ROCm provider upstream has since removed, and are not pinned. Keep every NVIDIA pin in `onnx-cuda.txt` at a version with both win_amd64 and manylinux x86_64 wheels.
 
 The base interpreter is managed Python 3.12. Apple Silicon installs the hash-locked MLX packages in `requirements/mlx.lock.txt` for macOS 14+. Refresh that lock with `MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile --python-version 3.12 --python-platform aarch64-apple-darwin --generate-hashes -c requirements/base.lock.txt -c requirements/cpu.lock.txt requirements/mlx.txt -o requirements/mlx.lock.txt`. Linux and Windows use the existing llama.cpp locks. [ADR 0404](adr/0404-apple-silicon-models-run-on-mlx.md)
@@ -190,7 +197,7 @@ How the job signs, and why a release waits for the APK, is [ADR 0517](adr/0517-o
 
 1. It runs `tests/test_android_release.py` and the sync core's satellite tests (`test_satellite`, `test_satellite_sync`), the code the app bundles.
 2. `scripts/android_release.py version` turns the release's version into the APK's version name and code, and fails on a version it cannot encode.
-3. In the image `cimg/android:2026.12.1`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any signing secret; only the [Firebase configuration](#firebase-configuration) can enter it.
+3. In the image `cimg/android:2026.12.1-ndk`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0, NDK), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any signing secret; only the [Firebase configuration](#firebase-configuration) and [Google's Home library](#google-home-library) can enter it.
    uv 0.13.6, checked against `requirements/runtime-manifest.json`, installs the Python 3.13 that Chaquopy compiles with.
    The Gradle 9.4.1 wrapper runs the app's JVM unit tests (`testArm64DebugUnitTest`, in `android/app/src/test`) and `assembleArm64Release` with `-PistaryoUnsignedRelease=true` and the version.
    Before packaging, Gradle downloads Node 22 and runs `npm ci` and the dashboard's static export in `imprint/ui`, whose satellite page the app serves.
@@ -229,7 +236,7 @@ Passwords reach `apksigner` and `keytool` as `file:` arguments, never on a comma
 - `apksigner` verified the APK with scheme v3 (and v2 too if the APK installed below Android 9, which reads only v2) and lists exactly one signer;
 - that signer's certificate SHA-256 is the expected one: for a release, the fingerprint committed in [`android/release-signing-cert.sha256`](../android/release-signing-cert.sha256);
 - the package is `com.istaryo.satellite` with the release's version name and code;
-- the APK is at most 40 MiB; the spike's release APK was 25.3 MiB ([report](evidence/2026-12-19-android-spike.md)).
+- the APK is at most 56 MiB; with the [model's engine](#the-models-engine) and [ONNX Runtime](#echos-voices) it is about 49 MiB.
 
 ### The release key
 
@@ -252,6 +259,32 @@ FCM needs the Firebase project's client configuration in the APK ([ADR 0520](adr
 The build step writes it to a file only its user can read, copies it into the build container only, and removes it when the step ends; Gradle gets it as `-PistaryoFirebaseConfig`.
 It is not a signing secret, and the signing container never sees it.
 Without it, the job prints a notice and builds the APK without FCM. Phones then use UnifiedPush or polling.
+
+### The model's engine
+
+An arm64 build downloads llama.cpp's official Snapdragon build, checks it against the SHA-256 in [`build.gradle.kts`](../android/app/build.gradle.kts) and packs its server and libraries ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+The newest NDK under `$ANDROID_HOME/ndk` strips the debug symbols; without one the build warns and the APK is about 60 MB larger.
+An `x86_64` build has no engine, so the emulator shows no model.
+
+### Echo's voices
+
+ONNX Runtime makes [Echo's voices](android.md#echos-voices) and adds about 7 MiB; Gradle takes it from Maven Central.
+Keep it below version 1.29: later ones report to Microsoft from the moment the app starts ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+
+### Google Home library
+
+The [lights](android.md#lights) need Google's Home library, which may not be downloaded without a Google sign-in, so neither the repository nor a build step has its address ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+The build container reads it from the Docker volume `istaryo-google-home` on the runner's host, when there is one, and `scripts/android-build-apk.sh` checks each file against `android/home-sdk.sha256` before Gradle gets it as `-PistaryoHomeSdk`.
+Without the volume the job warns and builds the APK without lights.
+
+To fill it, copy the unpacked library to the host and run there:
+
+```bash
+docker volume create istaryo-google-home
+docker run --rm -v istaryo-google-home:/to -v "$PWD/maven:/from:ro" alpine:3.22 cp -r /from/com /to/
+```
+
+For a new version of the library, change the version in `android/app/build.gradle.kts`, write the new sums and fill the volume again.
 
 ### Test builds
 

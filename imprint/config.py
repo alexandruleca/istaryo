@@ -35,6 +35,17 @@ def _get(key: str):
     return val
 
 
+# This process and the clients it starts use the Claude Code profile this
+# installation is bound to, whatever shell or client started it (ADR 0638).
+from . import client_scope as _client_scope
+_client_scope.bind_environment()
+
+
+def dashboard_url() -> str:
+    """The address this installation's dashboard opens on when none is named."""
+    return f"http://127.0.0.1:{_get('ui.port')}"
+
+
 # ── Embedding model ─────────────────────────────────────────────
 MODEL_NAME = _get("model.name")
 DEVICE = str(_get("model.device")).lower()
@@ -46,25 +57,27 @@ if (mlx_runtime.enabled() and MODEL_NAME == _profiles.EMBEDDING_REPO
     MODEL_NAME = mlx_runtime.EMBEDDING[0]
     _revision_raw, _model_file_raw = "auto", "auto"
 MODEL_FAMILY = _profiles.family(MODEL_NAME)
+_pinned = _profiles.pinned_embedding(MODEL_NAME)
 if _revision_raw != "auto":
     MODEL_REVISION = _revision_raw
 elif mlx_runtime.enabled() and MODEL_NAME == mlx_runtime.EMBEDDING[0]:
     MODEL_REVISION = mlx_runtime.EMBEDDING[1]
-elif MODEL_NAME == _profiles.EMBEDDING_REPO:
-    MODEL_REVISION = _profiles.EMBEDDING_REVISION
+elif _pinned:
+    MODEL_REVISION = _pinned[0]
 else:
     MODEL_REVISION = "main"
 # A custom GGUF model repo must name its file. MLX uses the checkpoint directory.
-MODEL_FILE = ((_profiles.EMBEDDING_FILE if MODEL_NAME == _profiles.EMBEDDING_REPO else "")
-              if _model_file_raw == "auto" else _model_file_raw)
+MODEL_FILE = (_pinned[1] if _pinned else "") if _model_file_raw == "auto" else _model_file_raw
 EMBEDDING_DIM, _dim_source = _resolve("model.dim")
-if _dim_source == "default" and MODEL_FAMILY == "embeddinggemma":
-    EMBEDDING_DIM = 768
+if _dim_source == "default":
+    EMBEDDING_DIM = _profiles.FAMILY_DIM.get(MODEL_FAMILY, EMBEDDING_DIM)
 MAX_SEQ_LENGTH = _get("model.seq_length")
 POOLING = str(_get("model.pooling")).lower()
 QUERY_INSTRUCTION = _get("model.query_instruction")
 if QUERY_INSTRUCTION == "auto":
-    QUERY_INSTRUCTION = _profiles.QUERY_INSTRUCTION if MODEL_FAMILY == "qwen3" else ""
+    QUERY_INSTRUCTION = {"qwen3": _profiles.QUERY_INSTRUCTION, "embeddinggemma2": _profiles.GEMMA2_TASK}.get(MODEL_FAMILY, "")
+# What goes before every document: nothing, for a model that takes documents bare.
+DOCUMENT_PREFIX = _profiles.GEMMA2_DOCUMENT_PREFIX if MODEL_FAMILY == "embeddinggemma2" else ""
 
 
 _GGUF = (2, _profiles.EMBEDDING_REPO, _profiles.EMBEDDING_REVISION, _profiles.EMBEDDING_FILE)
@@ -89,6 +102,8 @@ def _embedding_identity(encoder: int, repo: str, revision: str, file: str) -> st
     profile = {"encoder": encoder, "repo": repo, "revision": revision,
                "file": file, "dim": EMBEDDING_DIM, "seq_length": MAX_SEQ_LENGTH,
                "pooling": POOLING, "instruction": QUERY_INSTRUCTION}
+    if DOCUMENT_PREFIX:  # left out where there is none, which keeps the identities stored before it
+        profile["document"] = DOCUMENT_PREFIX
     return hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
 
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LayoutGrid, Rows3, Search, X } from "lucide-react";
+import { Pager } from "@/components/review/pager";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,14 @@ export const DENSITY_KEY = "imprint.artifacts.density";
 
 type Filter = "project" | "kind" | "agent" | "device" | "tag";
 const ALL = "";
+const NO_FILTERS: Record<Filter, string> = { project: ALL, kind: ALL, agent: ALL, device: ALL, tag: ALL };
+
+/** Cards on one page: the gallery's rows of two, three and four all fill. */
+export const PAGE_SIZE = 24;
+
+/** What the library shows: its words and filters, the Archive or the rest, and which page. */
+export type LibraryView = { query: string; filters: Record<Filter, string>; archive: boolean; page: number };
+export const FIRST_VIEW: LibraryView = { query: "", filters: NO_FILTERS, archive: false, page: 0 };
 
 function FilterSelect({ label, value, options, onChange, search }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void;
@@ -61,6 +70,20 @@ function useDebounced(value: string, ms: number) {
   return settled;
 }
 
+/** The library, or its Archive: what nothing changed for 30 days (ADR 0644). */
+function ArchiveSwitch({ archive, kept, onChange }: { archive: boolean; kept?: number; onChange: (archive: boolean) => void }) {
+  const look = "px-3 text-muted-foreground aria-pressed:text-foreground";
+  return (
+    <ToggleGroup aria-label="Show" variant="outline" size="sm" spacing={0} value={[archive ? "archive" : "library"]}
+      onValueChange={(next) => { if (next[0]) onChange(next[0] === "archive"); }}>
+      <ToggleGroupItem value="library" className={look}>Library</ToggleGroupItem>
+      <ToggleGroupItem value="archive" className={look} title="Artifacts with no change for 30 days">
+        Archive{!!kept && <span className="tabular-nums">{kept.toLocaleString()}</span>}
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
 /** The density switch: Gallery or List, remembered in this browser. */
 function DensitySwitch({ value, onChange }: { value: LibraryDensity; onChange: (value: LibraryDensity) => void }) {
   return (
@@ -74,24 +97,35 @@ function DensitySwitch({ value, onChange }: { value: LibraryDensity; onChange: (
   );
 }
 
-/** The library: every Artifact of the workspace, pinned first and then the
- * newest (or as the search ranks them), narrowed by the filters and the
- * search box, as a gallery of large
- * pictures or as dense rows. */
-export function ArtifactLibraryView({ onCount }: { onCount?: (count: number | undefined, updating: boolean) => void }) {
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Record<Filter, string>>({ project: ALL, kind: ALL, agent: ALL, device: ALL, tag: ALL });
+/** The library: the workspace's Artifacts a page at a time, pinned first and
+ * then the newest (or as the search ranks them), narrowed by the filters and
+ * the search box, as a gallery of large pictures or as dense rows; and its
+ * Archive. The page that holds it keeps the `view`, so coming back from an
+ * Artifact returns to the same place. */
+export function ArtifactLibraryView({ view, onView, onCount }: {
+  view: LibraryView; onView: (view: LibraryView) => void; onCount?: (count: number | undefined, updating: boolean) => void;
+}) {
+  const { query, filters, archive } = view;
   const [stored, setDensity] = useStoredString(DENSITY_KEY);
   const density: LibraryDensity = stored === "list" ? "list" : "gallery";
   const q = useDebounced(query.trim(), 250);
   const asked: ArtifactFilters = {
     q, project: filters.project, kind: filters.kind, device: filters.device, tag: filters.tag, ...agentFilter(filters.agent),
+    archived: archive, offset: view.page * PAGE_SIZE, limit: PAGE_SIZE,
   };
   const key = `artifacts:${JSON.stringify(asked)}`;
   const list = useCached<ArtifactLibrary>(key, () => getArtifacts(asked), { revalidateOnDataChange: true, workspaceOf: (d) => d.workspace || null });
-  const data = list.data;
+  // The answer shown stays, with its filters and pager, until the next page or filter's own arrives.
+  const [last, setLast] = useState(list.data);
+  if (list.data && list.data !== last) setLast(list.data);
+  const data = list.data ?? (list.error ? undefined : last);
+  const waiting = !list.data && !!data;
   const now = useNow();
-  const set = (name: Filter) => (value: string) => setFilters({ ...filters, [name]: value });
+  const top = useRef<HTMLDivElement>(null);
+  // Other words, filters or the Archive start at their first page.
+  const show = (next: Partial<LibraryView>) => onView({ ...view, page: 0, ...next });
+  const set = (name: Filter) => (value: string) => show({ filters: { ...filters, [name]: value } });
+  const turn = (page: number) => { show({ page }); top.current?.scrollIntoView({ block: "nearest" }); };
   const filtered = !!q || Object.values(filters).some(Boolean);
 
   useEffect(() => { onCount?.(data?.total, list.refreshing); }, [data?.total, list.refreshing, onCount]);
@@ -115,12 +149,12 @@ export function ArtifactLibraryView({ onCount }: { onCount?: (count: number | un
   );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2" data-tour="artifacts-filters">
+    <div className="@container/page space-y-5">
+      <div ref={top} className="flex scroll-mt-4 flex-wrap items-center gap-2" data-tour="artifacts-filters">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input aria-label="Search Artifacts" placeholder="Search titles, descriptions and contents" value={query}
-            onChange={(e) => setQuery(e.target.value)} className="h-8 pl-8" />
+            onChange={(e) => show({ query: e.target.value })} className="h-8 pl-8" />
         </div>
         {options && (
           <>
@@ -136,12 +170,13 @@ export function ArtifactLibraryView({ onCount }: { onCount?: (count: number | un
           </>
         )}
         {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => { setQuery(""); setFilters({ project: ALL, kind: ALL, agent: ALL, device: ALL, tag: ALL }); }}>
+          <Button variant="ghost" size="sm" onClick={() => show({ query: "", filters: NO_FILTERS })}>
             <X /> Clear
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {data && filtered && <span className="text-xs text-muted-foreground tabular-nums" role="status">{data.artifacts.length} of {data.total}</span>}
+          {data && filtered && <span className="text-xs text-muted-foreground tabular-nums" role="status">{data.matched} of {data.total}</span>}
+          {!!data?.total && <ArchiveSwitch archive={archive} kept={data.in_archive} onChange={(next) => show({ archive: next })} />}
           <DensitySwitch value={density} onChange={setDensity} />
         </div>
       </div>
@@ -164,14 +199,24 @@ export function ArtifactLibraryView({ onCount }: { onCount?: (count: number | un
         <div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
       ))}
       {data && (data.artifacts.length ? (
-        <div data-tour="artifacts-list">{grid(data.artifacts)}</div>
+        <div data-tour="artifacts-list" aria-busy={waiting} className={waiting ? "opacity-60 transition-opacity delay-200" : undefined}>
+          {grid(data.artifacts)}
+          {data.matched > data.artifacts.length && (
+            <div className="pt-4">
+              <Pager page={Math.floor(data.offset / PAGE_SIZE)} pages={Math.ceil(data.matched / PAGE_SIZE)} size={PAGE_SIZE}
+                shown={data.artifacts.length} total={data.matched} onPage={turn} />
+            </div>
+          )}
+        </div>
       ) : (
         <Empty className="border border-dashed border-border" data-tour="artifacts-list">
           <EmptyHeader>
-            <EmptyTitle>{filtered ? "No Artifact matches" : "No Artifacts yet"}</EmptyTitle>
+            <EmptyTitle>{filtered ? "No Artifact matches" : archive ? "The Archive is empty" : data.total ? "Everything is in the Archive" : "No Artifacts yet"}</EmptyTitle>
             <EmptyDescription>
               {filtered
                 ? "Try other words, or clear the filters."
+                : archive ? "An Artifact moves here 30 days after its last change, unless it is pinned, has an open Comment or a live Public link. A change brings it back."
+                : data.total ? "No Artifact changed in the last 30 days."
                 : "When an agent makes something for you to look at, such as a page, a report, a diagram or a mockup, it appears here. Ask one: “Make it an Artifact.”"}
             </EmptyDescription>
           </EmptyHeader>

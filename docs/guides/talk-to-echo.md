@@ -31,12 +31,15 @@ A model that runs elsewhere receives your question and what Echo finds in your m
 5. Choose **End conversation** when you are done.
    It is kept as text in **Chat**, never as sound; you can turn that off in **Companion settings**.
 
-## Say "Hey Echo"
+## Say "Listen Echo"
 
 In the desktop app, Echo can wake when you call it.
-Set Echo up first, then open **Companion settings** on the Voice page, tick **Listen for "Hey Echo"** and press **Turn on**.
-From then on, say "Hey Echo" and your question in one go.
-The microphone stays on while this is on, and what it hears before "Hey Echo" is checked on your computer and thrown away.
+Set Echo up first, then open **Companion settings** on the Voice page, tick **Listen for "Listen Echo"** and press **Turn on**.
+From then on, say "Listen Echo" and your question in one go.
+The microphone stays on while this is on, and what it hears before "Listen Echo" is checked on your computer and thrown away.
+
+An Android phone or tablet has [its own switch in Ranyar](../android.md#listen-echo), and listens only while it charges.
+There, Echo also [tells you what your agents do and what is on the Board, and takes notes and reminders](../android.md#ask-echo) without a computer.
 
 ## If it does not work
 
@@ -45,7 +48,7 @@ The microphone stays on while this is on, and what it hears before "Hey Echo" is
   If your computer refused it, press **Open microphone settings**.
 - **It misunderstands you.**
   Echo's voice is made for English.
-- **"Hey Echo" cannot be turned on.**
+- **"Listen Echo" cannot be turned on.**
   It needs the desktop app, not a browser, and Echo has to be set up.
 - **It does not know something.**
   Echo answers from your memory: [add the folder or document](add-to-memory.md) it should know.

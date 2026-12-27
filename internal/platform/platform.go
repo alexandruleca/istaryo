@@ -233,8 +233,10 @@ func HomeDir() string {
 	return home
 }
 
+// ClaudeSettingsPath is where Claude Code reads its hooks and permissions, in
+// the profile ClaudeConfigDir names.
 func ClaudeSettingsPath() string {
-	return filepath.Join(HomeDir(), ".claude", "settings.json")
+	return filepath.Join(ClaudeConfigDir(), "settings.json")
 }
 
 // ClaudeConfigDir is Claude Code's profile directory: CLAUDE_CONFIG_DIR, as
@@ -843,10 +845,16 @@ func AliasLine(shellName, name, targetPath string) string {
 
 // AliasSearchPattern returns the string to grep for when checking if an alias already exists.
 func AliasSearchPattern(shellName, name string) string {
-	if shellName == "powershell" {
-		return "function " + name
+	// The character after the name is part of the pattern: an alias of the
+	// person's own can begin with this name (istaryo-work).
+	switch shellName {
+	case "powershell":
+		return "function " + name + " "
+	case "fish":
+		return "alias " + name + " "
+	default:
+		return "alias " + name + "="
 	}
-	return "alias " + name
 }
 
 // ReplaceAliasBlock replaces an existing alias line for the given name.
@@ -873,7 +881,7 @@ func ReplaceAliasBlock(content, name, newAliasLine string) string {
 	for _, prefix := range []string{
 		`alias ` + name + `=`,
 		`alias ` + name + ` `,
-		`function ` + name,
+		`function ` + name + ` `,
 	} {
 		idx = strings.Index(content, prefix)
 		if idx >= 0 {

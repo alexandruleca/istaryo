@@ -39,6 +39,18 @@ Without the file, the APK builds and runs with FCM off, using UnifiedPush and po
 The release job reads the file from the `ANDROID_FIREBASE_CONFIG` repository secret.
 For tests, `-PistaryoPushGateway=URL` replaces the gateway (`https://push.quentistaryo.com`), and in debug builds only, `-PistaryoDebugReleasesApi=URL` replaces the GitHub releases API.
 
+## Google Home
+
+The lights ([ADR 0645](../docs/adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)) use Google's Home APIs for Android 1.12, which Google offers only behind a sign-in, so the library stays out of this repository.
+
+1. Download `home.android.sdk_1_12_0.zip` from [Google's Home APIs](https://developers.home.google.com/apis/android/sdk) and unpack it outside the repository, or in the ignored `data/` folder.
+2. Name the unpacked folder, the one that holds `com/`, with `-PistaryoHomeSdk=DIR`, or with `istaryo.homeSdk=DIR` in `local.properties`.
+3. In a Google Cloud project, set up the [OAuth consent screen](https://console.cloud.google.com/auth/branding) with your test accounts, and create an Android OAuth client with the app's package and the SHA-1 of the certificate that signs it.
+   Google finds the client by those two, so nothing of it enters the build.
+
+The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating and no music.
+The release job takes the library from a Docker volume on its host ([building](../docs/building.md#google-home-library)).
+
 ## Pair with a laptop
 
 Use an Android 11 or newer device with a screen lock and a laptop running a [satellite-capable build](../docs/sync.md#automatic-sync-between-paired-devices).
@@ -77,27 +89,56 @@ Each request goes to that one laptop and is never repeated on another.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory with read-only tools.
   A chat started while the home device serves `chats` is one of that laptop's Chat sessions, which keeps its history, and continues only there.
-  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept whole in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn to a laptop or a provider ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   **Attach** opens the Android picker or camera and sends the files with your question to that laptop.
   If Android stops Ranyar for the picker, unlock to return to your draft ([ADR 0571](../docs/adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
   The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
-  Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
+  Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and [Echo's voice](#echos-voices) reads the answer.
   When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
-  The microphone opens only after a tap; the phone has no wake word.
+  The microphone opens only after a tap, or for ["Listen Echo"](../docs/android.md#listen-echo) once the person turned that on.
+  What Echo looks up or adds on the device itself is chosen by the rules in `satellite_echo.py` ([ADR 0649](../docs/adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
   **Stop reading aloud** silences the voice.
   Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
+Under **Chat without a laptop**, the person can download a model that runs on the device ([ADR 0646](../docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+`LocalModel.kt` downloads the two pinned files and runs llama.cpp's server for each, one that answers and one that turns text into vectors.
+`satellite_local.py` decides what the model reads of a chat, and `satellite_recall.py` keeps the text of its files, the pieces with their vectors and the model's notes in `phone-chats.sqlite3` ([ADR 0648](../docs/adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+
+There the person can also add one connection of their own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends your redacted text and unchanged pictures to that provider without your memory and labels the answer so.
 The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0572](../docs/adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 Send text files directly or wait for your laptop to read a document.
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
+
+## Echo's voices
+
+`Voice.kt` reads answers aloud, one at a time in the whole app.
+Without a download it uses Android's text-to-speech.
+Once the person downloads them on **Devices**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0653](../docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
+`Sentences.kt` cuts an answer into pieces and finds the language of each, and `Look.kt` keeps which of the three the person chose.
+`OptionalDownload.kt` fetches the pinned files, for the model on the device as well.
+
+ONNX Runtime's Java library also runs on a computer, so the unit tests need no device.
+They compare Ranyar's numbers and sound with what the Python package makes, against a model of a few kilobytes that `scripts/android_voice_fixture.py` writes.
+With the real files, laid out as the desktop installs them ([live voice](../docs/live-voice.md#use-supertonic-3-for-speech-output)), they compare its speech too and print how fast it is:
+
+```bash
+./gradlew testArm64DebugUnitTest --tests '*SupertonicTest' -PistaryoVoiceModel=/path/to/supertonic-3 --info
+```
+
+A debug build measures itself on a device in about a minute and a half, with one, two and four threads: the time to the first sound, how much faster than speech it is, memory and heat.
+Download the voices, keep Ranyar open and run:
+
+```bash
+adb shell am broadcast -n com.istaryo.satellite/.VoiceBench
+adb logcat -s VoiceBench
+```
 
 ## Share to Istaryo
 

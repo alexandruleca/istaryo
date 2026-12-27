@@ -1,0 +1,1 @@
+[{"text": "Hello.", "look": "echo", "language": "en", "samples": 4221, "every997th": [0.9336992, 0.9347957, 0.9348865, 0.9340196, 0.9349309]}, {"text": "Am găsit două notițe despre copia de siguranță.", "look": "iris", "language": "ro", "samples": 5487, "every997th": [0.9336941, 0.9347912, 0.9348819, 0.9340146, 0.9349266, 0.9347394]}]

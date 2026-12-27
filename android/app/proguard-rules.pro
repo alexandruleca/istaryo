@@ -5,6 +5,7 @@
 -keep class com.istaryo.satellite.DashboardAssets { public *; }
 -keep class com.istaryo.satellite.AlarmHost { public *; }
 -keep class com.istaryo.satellite.CloudKeys { public *; }
+-keep class com.istaryo.satellite.LocalModel { public *; }
 
 # WorkManager creates its Room database (WorkDatabase_Impl) and its input mergers
 # by reflection, through their no-argument constructors. The libraries' own rules
@@ -13,3 +14,7 @@
 # gradle.properties turns full mode off; these keep the constructors either way.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.work.InputMerger { public <init>(); }
+
+# ONNX Runtime's library looks its Java classes and their fields up by name, and
+# the package carries no rules of its own (ADR 0653).
+-keep class ai.onnxruntime.** { *; }

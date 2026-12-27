@@ -31,7 +31,7 @@ export type VoiceSnapshot = {
   microphoneSettings: boolean;
   mode: VoiceMode; held: boolean; workspace: string;
   preparation: VoicePreparation | null;
-  /** This conversation was started by "Hey Echo" and ends after quiet (ADR 0137). */
+  /** This conversation was started by "Listen Echo" and ends after quiet (ADR 0137). */
   wake: boolean;
   /** Recent questions and answers, oldest first, queued ones included. */
   turns: VoiceTurn[];
@@ -129,11 +129,18 @@ export async function openVoiceMicrophone(device: string) {
   }
 }
 
+/** What the local service heard in the first `at` frames of an utterance (ADR 0657), in frames of
+ * 20 ms: how long it had been quiet by then, how much quiet ends it, and whether anything was said. */
+export type Heard = { at: number; quiet: number; wait: number; said: boolean };
+
 // Adaptive energy VAD, with onset hysteresis, endpoint silence and pre-roll.
-// This is intentionally separate from the acoustic model; see live-voice.md.
+// It opens every utterance. While the local service's trained detectors keep up,
+// they say when it ends; without them the silence here does. See live-voice.md.
 export class VoiceGate {
   static readonly maxFrames = 1490;
-  constructor(private readonly pauseFrames = 30) {}
+  /** An answer about sound older than this many frames no longer counts. */
+  static readonly lateFrames = 25;
+  constructor(private readonly pauseFrames = 30, private readonly leadFrames = 12) {}
   noise = .003;
   onset = 0;
   silence = 0;
@@ -142,7 +149,8 @@ export class VoiceGate {
   voiced = 0;
   frames: Float32Array[] = [];
   pre: Float32Array[] = [];
-  reset() { this.onset = this.silence = this.voiced = 0; this.active = false; this.frames = []; this.pre = []; }
+  heard: Heard | null = null;
+  reset() { this.heard = null; this.onset = this.silence = this.voiced = 0; this.active = false; this.frames = []; this.pre = []; }
   feed(frame: Float32Array, speaking: boolean, sensitivity: number) {
     const rms = Math.sqrt(frame.reduce((sum, v) => sum + v * v, 0) / frame.length);
     const threshold = Math.max(sensitivity, this.noise * (speaking ? 4.5 : 3));
@@ -150,7 +158,7 @@ export class VoiceGate {
     let began = false;
     if (!this.active) {
       this.pre.push(frame);
-      if (this.pre.length > 12) this.pre.shift();
+      if (this.pre.length > this.leadFrames) this.pre.shift();
       this.onset = voiced ? this.onset + 1 : 0;
       if (!voiced) this.noise = Math.min(.02, this.noise * .98 + rms * .02);
       if (this.onset >= (speaking ? 7 : 5)) {
@@ -162,14 +170,20 @@ export class VoiceGate {
       this.frames.push(frame);
       if (voiced) this.voiced++;
       this.silence = voiced ? 0 : this.silence + 1;
-      if (this.silence >= this.pauseFrames || this.frames.length >= VoiceGate.maxFrames) {
-        const complete = this.frames, spoken = this.voiced;
+      const heard = this.latest();
+      const over = !!heard?.quiet && heard.quiet + this.frames.length - heard.at >= heard.wait;
+      // Told to wait for the rest of a thought. Over Echo's own voice the silence here still ends it.
+      const wait = !!heard && heard.wait > this.pauseFrames && !speaking;
+      if (over || (this.silence >= this.pauseFrames && !wait) || this.frames.length >= VoiceGate.maxFrames) {
+        const complete = this.frames, spoken = heard && !heard.said ? 0 : this.voiced;
         this.reset();
         return { began, complete, voiced: spoken };
       }
     }
     return { began, complete: null, voiced: this.voiced };
   }
+  /** The service's last answer, while it keeps up. */
+  private latest() { return this.heard && this.frames.length - this.heard.at <= VoiceGate.lateFrames ? this.heard : null; }
 }
 
 /** Mono PCM16 WAV, base64: 24 kHz for Echo's turns, 16 kHz for the wake listener. */
@@ -255,6 +269,11 @@ export class VoiceClient {
   /** Reply audio per turn on this connection: samples scheduled and played, for the API's playback credit. */
   private counts = new Map<number, { output: number; played: number }>();
   private gate = new VoiceGate();
+  /** The service hears hands-free speech while it lasts (ADR 0657): whether it does here,
+   * which utterance this is, and how many of its frames were sent. */
+  private judged = false;
+  private utterance = 0;
+  private streamed = 0;
   private heldFrames: Float32Array[] = [];
   /** The user is speaking now (hands-free gate open or push-to-talk held). */
   private hearing = false;
@@ -281,7 +300,7 @@ export class VoiceClient {
   /** The session's voice effect, as the API reports it when the session is ready. */
   private effect: string | null = null;
   private engine: "chat" | "lfm" = "chat";
-  /** A conversation "Hey Echo" started (ADR 0137): hands-free with the microphone
+  /** A conversation "Listen Echo" started (ADR 0137): hands-free with the microphone
    * on for its duration, ending after `idle` ms of quiet once Echo has replied. */
   private wakeSession: { idle: number; mode: VoiceMode; timer?: ReturnType<typeof setTimeout> } | null = null;
   /** Called once when a wake-started conversation ends by itself or is stopped. */
@@ -343,7 +362,7 @@ export class VoiceClient {
     this.update({ wake: false, mode: session.mode });
     this.onWakeEnd?.(reason);
   }
-  /** "Hey Echo" (ADR 0137): an open conversation carries on hands-free with the
+  /** "Listen Echo" (ADR 0137): an open conversation carries on hands-free with the
    * microphone on; otherwise a new one starts that way. */
   wakeUp(engine: "chat" | "lfm", idleSeconds: number) {
     if (!this.snapshot.connected) { void this.start(engine, { wake: { idleSeconds } }); return; }
@@ -376,7 +395,7 @@ export class VoiceClient {
       this.snapshot = { ...this.snapshot, mode: "handsfree", wake: true };
     }
     this.update({ phase: "connecting", elsewhere: false,
-      detail: options.wake ? "Heard “Hey Echo” · getting ready…" : options.resume ? "Picking up your conversation…" : "Preparing audio…" });
+      detail: options.wake ? "Heard “Listen Echo” · getting ready…" : options.resume ? "Picking up your conversation…" : "Preparing audio…" });
     try {
       this.context = new AudioContext();
       let audioTimer: ReturnType<typeof setTimeout> | undefined;
@@ -575,12 +594,27 @@ export class VoiceClient {
     }
     const playing = this.sources.size > 0;
     const result = this.gate.feed(frame, playing, this.sensitivity);
-    if (result.began) { this.hearing = true; this.overlap = playing; this.note = ""; this.duck(true); this.refresh(); }
+    if (result.began) { this.hearing = true; this.overlap = playing; this.note = ""; this.duck(true); this.refresh(); this.utterance++; this.streamed = 0; }
+    this.streamSpeech();
     if (result.complete) {
       this.hearing = false; this.duck(false);
       // A cough, a knock or a word cut short is not a question.
       if (result.voiced >= MIN_SPOKEN_FRAMES) this.submit({ audio: encodeWav(result.complete, this.context!.sampleRate) }, this.overlap);
       else this.refresh();
+    }
+  }
+  /** The utterance goes to the service as it is spoken, 80 ms at a time (ADR 0657). */
+  private streamSpeech() {
+    const frames = this.gate.frames;
+    if (!this.judged || !this.gate.active || frames.length < this.streamed + 4) return;
+    const audio = encodeWav(frames.slice(this.streamed), this.context!.sampleRate, 16000);
+    this.streamed = frames.length;
+    this.send({ type: "sound", turn: this.utterance, at: frames.length, audio });
+  }
+  private heard(event: { turn?: number; at?: number; quiet?: number; wait?: number; said?: boolean; off?: boolean }) {
+    if (event.off) { this.judged = false; this.gate.heard = null; }
+    else if (event.turn === this.utterance && this.gate.active) {
+      this.gate.heard = { at: event.at!, quiet: event.quiet! / 20, wait: event.wait! / 20, said: event.said! };
     }
   }
   /** Lower Echo's voice while the user speaks over it; nothing is skipped. */
@@ -664,7 +698,9 @@ export class VoiceClient {
   private receive(event: { type: string; id?: number; text?: string; data?: string; error?: string; state?: string; name?: string; workspace?: string;
     stage?: string; downloaded?: number; total?: number; effect?: string | null; engine?: string; resumed?: boolean; last_id?: number;
     turns?: ServerTurn[]; reason?: string; chat?: CarriedChat | null; saving?: boolean;
-    question_id?: string; question?: string; options?: string[]; allow_other?: boolean; of?: number }) {
+    question_id?: string; question?: string; options?: string[]; allow_other?: boolean; of?: number;
+    judges?: boolean; turn?: number; at?: number; quiet?: number; wait?: number; said?: boolean; off?: boolean }) {
+    if (event.type === "hearing") { this.heard(event); return; }
     if (event.type === "connecting") { this.update({ detail: "Loading local voice…" }); return; }
     if (event.type === "ready") { this.ready(event); return; }
     if (event.type === "error" && !event.id) { this.fail(event.error || "Voice unavailable."); return; }
@@ -763,8 +799,9 @@ export class VoiceClient {
   /** Output for a turn the user stopped is never shown or played. */
   private stale(id: number) { return this.snapshot.turns.find(turn => turn.id === id)?.state === "stopped"; }
   private ready(event: { workspace?: string; effect?: string | null; resumed?: boolean; last_id?: number; turns?: ServerTurn[];
-    chat?: CarriedChat | null; saving?: boolean }) {
+    chat?: CarriedChat | null; saving?: boolean; judges?: boolean }) {
     this.effect = event.effect ?? null;
+    this.judged = !!event.judges;
     this.id = Math.max(this.id, event.last_id ?? 0);
     const chat = event.chat ?? null, saving = event.saving ?? this.snapshot.saving;
     if (this.snapshot.connected) {

@@ -7,9 +7,25 @@ pluginManagement {
     }
 }
 
+// Google's Home library is not in any public repository: a folder with it, unpacked, turns the lights on
+// (android/README.md#google-home). -PistaryoHomeSdk=DIR, or istaryo.homeSdk=DIR in local.properties.
+val homeSdk = (providers.gradleProperty("istaryoHomeSdk").orNull ?: java.util.Properties().apply {
+    rootDir.resolve("local.properties").takeIf { it.isFile }?.reader(Charsets.UTF_8)?.use { load(it) }
+}.getProperty("istaryo.homeSdk"))?.takeIf { it.isNotBlank() }?.let { file(it) }
+if (homeSdk != null && !homeSdk.resolve("com/google/android/gms/play-services-home").isDirectory)
+    throw GradleException("istaryoHomeSdk names no folder with Google's Home library")
+gradle.extra["istaryoHomeSdk"] = homeSdk != null
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        if (homeSdk != null) exclusiveContent {
+            forRepository { maven { url = uri(homeSdk) } }
+            filter {
+                includeModule("com.google.android.gms", "play-services-home")
+                includeModule("com.google.android.gms", "play-services-home-types")
+            }
+        }
         google()
         mavenCentral()
         exclusiveContent {

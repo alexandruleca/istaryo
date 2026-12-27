@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
+import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,10 @@ import { cn } from "@/lib/utils";
 import { change, hint, PhoneSource, readView, Save } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
+import { DownloadError, DownloadPart, RemovePart, type OptionalPart } from "./optional-download";
 import { useWidth, type Page } from "./shell";
 import type { SizeChoice } from "./size";
+import type { Place } from "./talk";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
  * or an Artifact. A search result or a card on Home opens an Artifact the
@@ -24,8 +26,8 @@ import type { SizeChoice } from "./size";
 export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
   version?: string; behind?: Opened | null };
 
-/** What the floating button over other apps opens (Orb.kt's QuickAction). */
-const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs"] as const;
+/** What the floating button over other apps opens, and where Google's consent returns to (Orb.kt's QuickAction). */
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "devices"] as const;
 export type QuickAction = (typeof QUICK_ACTIONS)[number];
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
@@ -112,7 +114,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights, thermostats and speakers Echo can change, whether it listens for “Listen Echo”, how it shows over other apps and sounds, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -229,6 +231,206 @@ function FloatingButton() {
   </PageCard>;
 }
 
+type LightsState = { available: boolean; on: boolean; reading: boolean; problem: string; lights: { name: string; room: string }[] };
+
+/** Only the Android host answers. "connect" opens Google's own consent screen over Ranyar, which comes back to this page. */
+function lights(action: "status" | "read" | "connect" | "off"): LightsState | null {
+  try {
+    const reply = window.prompt("lights", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The lights, thermostats and speakers of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0654, ADR 0655). */
+function Lights() {
+  // Rendered only once the read answered, so never while the page is exported.
+  const [state, setState] = useState(() => lights("read"));
+  const reading = state?.reading === true;
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => setState(lights("status")), 500);
+    return () => clearInterval(timer);
+  }, [reading]);
+  if (!state?.available) return null;
+  const rooms = [...new Set(state.lights.map(light => light.room))];
+  return <PageCard role="article">
+    <h2 className="font-semibold">Lights</h2>
+    {!state.on ? <>
+      <p>Connect your Google Home, and Echo turns its lights on and off, dims them, sets the heating and asks a speaker for music when you ask. No laptop is needed for it.</p>
+      <div><Button className="min-h-11" onClick={() => setState(lights("connect"))}>Connect Google Home</Button></div>
+    </> : <>
+      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q>, <q>set the heating to 21 degrees</q> or <q>play some jazz</q>.</p>
+      {rooms.map(room => <p key={room}>
+        <strong>{room || "No room"}</strong> · {state.lights.filter(light => light.room === room).map(light => light.name).join(", ")}
+      </p>)}
+      {!state.lights.length && !state.problem && <p role="status">
+        {reading ? "Reading your home…" : "Google Home shared no lights, thermostats or speakers with Ranyar."}
+      </p>}
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("connect"))}>Change what Ranyar may use</Button>
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("off"))}>Disconnect</Button>
+      </div>
+    </>}
+    {state.problem && <p role="alert">{state.problem}</p>}
+    <p className={hint}>
+      Ranyar asks Google for lights, light switches, thermostats and speakers only, never for locks, doors or cameras. Your words are
+      matched to one of them on this device, and Google Home gets only the change, or what to play. {state.on
+        ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
+        : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
+    </p>
+  </PageCard>;
+}
+
+type ListenEchoState = { available: boolean; on: boolean; assistant: boolean; microphone: boolean; charging: boolean; listening: boolean; problem: string };
+
+/** Only the Android host answers. "on" also asks for the microphone, as "microphone" does; "assistant" opens Android's own list. */
+function listenEcho(action: "status" | "on" | "off" | "microphone" | "assistant"): ListenEchoState | null {
+  try {
+    const reply = window.prompt("listen-echo", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+type EchoPlaceState = { available: boolean; place: Place };
+const PLACES: { value: Place; label: string; says: string }[] = [
+  { value: "beside", label: "Beside", says: "in the corner, and the app stays in use" },
+  { value: "card", label: "Card", says: "at the bottom, with the app visible above" },
+  { value: "stage", label: "Stage", says: "on the whole screen, with large words" },
+];
+
+/** Only the Android host answers: "" reads, a place chooses it. */
+function echoPlace(action: Place | ""): EchoPlaceState | null {
+  try {
+    const reply = window.prompt("echo-place", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How Echo shows while another app is open (ADR 0652). */
+function EchoOverApps() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => echoPlace(""));
+  if (!state?.available) return null;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Echo over other apps</h2>
+    <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
+      <legend className="sr-only">Where Echo shows</legend>
+      {PLACES.map(({ value, label, says }) => <label key={value} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+        state.place === value ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <input type="radio" name="echo-place" value={value} checked={state.place === value} className="sr-only" onChange={() => setState(echoPlace(value))} />
+        <span className="min-w-0 flex-1"><b className="font-medium">{label}</b> · {says}</span>
+        {state.place === value && <Check aria-hidden className="size-4 shrink-0" />}
+      </label>)}
+    </fieldset>
+    <p className={hint}>
+      Echo comes when you hold the button of Android&apos;s assistant, once Ranyar is that assistant, or when it hears its phrase.
+      It asks for your PIN before it answers from your memory.
+    </p>
+  </PageCard>;
+}
+
+/** "Listen Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0647). */
+function ListenEcho() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => listenEcho("status"));
+  const on = state?.on === true;
+  useEffect(() => {
+    if (!on) return;
+    // The charger, Android's own questions and its notification change it from outside.
+    const timer = setInterval(() => setState(listenEcho("status")), 2000);
+    return () => clearInterval(timer);
+  }, [on]);
+  if (!state?.available) return null;
+  const step = !state.on ? null
+    : !state.microphone ? <>
+      <p>Ranyar may not use the microphone yet.</p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(listenEcho("microphone"))}>Allow the microphone</Button></div>
+    </> : !state.assistant ? <>
+      <p>
+        Android lets only its default assistant listen while you use other apps. Choose Ranyar in the list Android opens. It
+        takes the place of your assistant now, such as Google&apos;s: that one&apos;s own wake word and gestures stop until you
+        choose it again in the same list. Android warns that an assistant can read your screen. Ranyar never asks for it.
+      </p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(listenEcho("assistant"))}>Choose the assistant</Button></div>
+    </> : <p>{state.listening ? <>Listening. Say, for example, <q>Listen Echo, set a timer for ten minutes</q>.</>
+      : state.charging ? "Starting…" : "It listens once this device charges."}</p>;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Listen Echo</h2>
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span>Listen for <q>Listen Echo</q> while this device charges</span>
+      <Switch checked={state.on} onCheckedChange={on => setState(listenEcho(on ? "on" : "off"))} />
+    </label>
+    {state.problem ? <p role="alert">{state.problem}</p> : step && <div role="status" className="grid gap-2">{step}</div>}
+    <p className={hint}>
+      A notification shows while it listens. Android writes down the first words of what is said near this device, on this device,
+      and Ranyar forgets them unless they begin with <q>Listen Echo</q>. Without your PIN, Echo only sets timers and changes your
+      lights and heating, for anyone it hears. Any other question waits until you unlock Ranyar.
+    </p>
+  </PageCard>;
+}
+
+type VoicesState = OptionalPart & { licence: string; look: string; looks: { id: string; title: string; says: string }[] };
+
+/** Only the Android host answers: "" reads, "look:<id>" chooses, "listen:<id>" speaks a sentence. */
+function voices(action = ""): VoicesState | null {
+  try {
+    const reply = window.prompt("voices", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which of the three looks Echo has here, and its own voices, not there until the person downloads them (ADR 0653). */
+function Voices() {
+  // Rendered only once the read answered, so never while the page is exported.
+  const [state, setState] = useState(() => voices());
+  const loading = state != null && state.downloading !== null;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => setState(voices()), 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
+  if (!state) return null;
+  const act = (action: string) => setState(voices(action));
+  return <PageCard role="article">
+    <h2 className="font-semibold">Echo&apos;s voice</h2>
+    <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
+      <legend className="sr-only">Who speaks</legend>
+      {state.looks.map(({ id, title, says }) => <div key={id} className={cn("flex items-center gap-1 rounded-lg pr-1",
+        state.look === id ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring">
+          <input type="radio" name="satellite-look" value={id} checked={state.look === id} className="sr-only" onChange={() => act("look:" + id)} />
+          <span className="min-w-0 flex-1"><b className="font-medium">{title}</b> · {says}</span>
+          {state.look === id && <Check aria-hidden className="size-4 shrink-0" />}
+        </label>
+        {state.installed && <Button variant="ghost" className="size-11" aria-label={"Listen to " + title} onClick={() => act("listen:" + id)}>
+          <Volume2 />
+        </Button>}
+      </div>)}
+    </fieldset>
+    <DownloadError part={state} />
+    {state.installed ? <>
+      <p className={hint}>The voices are made on this device, in English and Romanian. Android&apos;s voice reads the other languages.</p>
+      <RemovePart what="voices" part={state} remove={() => act("remove")} />
+    </> : <>
+      <p>Until you download these voices, Android&apos;s own voice reads for all three.</p>
+      <DownloadPart part={state} act={act} />
+      <p className={hint}>
+        They come from Hugging Face and then need no network and no laptop. They are Supertonic 3 by Supertone, under
+        the <a href={state.licence} className="underline">OpenRAIL-M licence</a>. It forbids some uses, such as impersonating
+        someone without their consent, and by downloading you agree to it.
+      </p>
+    </>}
+  </PageCard>;
+}
+
 export type Laptop = { fingerprint: string; name: string };
 
 /** The laptop asked first, kept as the phone's sync.home_device; "" asks the one seen last (ADR 0614). */
@@ -342,6 +544,10 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
       <FloatingButton />
+      <Lights />
+      <ListenEcho />
+      <EchoOverApps />
+      <Voices />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

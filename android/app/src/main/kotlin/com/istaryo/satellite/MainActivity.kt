@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -67,11 +68,17 @@ class MainActivity : ComponentActivity() {
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
+    private val lights get() = (application as IstaryoApp).lights
+    private val model get() = (application as IstaryoApp).model
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
-    private val echo = Echo(this, microphone)
+    private val voice by lazy { Voice(this) }
+    private val conversation by lazy {
+        Conversation(OpenEars(this), voice.speaks(), { text, begins, then -> lights.hear(text, unlocked = true, begins, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
+            { on -> keepScreenOn(on, "conversation") }, ::deliver)
+    }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
-        SystemClock::elapsedRealtime, ::keepScreenOn, ::deliver)
+        SystemClock::elapsedRealtime, { on -> keepScreenOn(on, "dictation") }, ::deliver)
     private val picker = AttachmentPicker(this)
     private var pickerLocked = false
     // The theme the page said it shows, for Android's bars; null until it does.
@@ -84,6 +91,7 @@ class MainActivity : ComponentActivity() {
         picker.clearAbandonedCaptures()
         take(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        model.working = { on -> main.post { keepScreenOn(on, "model") } }
         frame = FrameLayout(this)
         frame.setOnApplyWindowInsetsListener { view, insets ->
             val area = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or
@@ -91,7 +99,7 @@ class MainActivity : ComponentActivity() {
             view.setPadding(area.left, area.top, area.right, area.bottom)
             WindowInsets.CONSUMED
         }
-        door = PinDoor(this, ::askToUnlock)
+        door = PinDoor(this, again = ::askToUnlock)
         onBackPressedDispatcher.addCallback(this, back)
         // The lock lies over the page's frame, so nothing under it shows while it is up.
         setContentView(FrameLayout(this).apply {
@@ -149,7 +157,8 @@ class MainActivity : ComponentActivity() {
         microphone.cancel()
         door.stop()
         back.isEnabled = false
-        echo.stop()
+        conversation.end(null)
+        voice.close()
         dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
         // What waited until now was there to see, and the floating button counts from here.
@@ -190,6 +199,7 @@ class MainActivity : ComponentActivity() {
         pickerLocked = false
         replies.clear()
         picker.close()
+        Satellite.background.execute { model.close() }  // The model's memory comes back once Chat is gone.
         val view = web
         val server = dashboard
         web = null
@@ -230,6 +240,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (pickerLocked) closeDashboard()
+        model.working = {}
         super.onDestroy()
     }
 
@@ -266,13 +277,15 @@ class MainActivity : ComponentActivity() {
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
-                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics))
+                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics), model)
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
                         Satellite.executor.execute { server.callAttr("close") }
                     } else {
                         dashboard = server
+                        // Asked with "Listen Echo" while Ranyar was locked: its answer comes first.
+                        if (ListenEcho.asked.waits) target = QuickAction.TALK.target
                         showDashboard(url + (target?.let { "&open=$it" } ?: ""))
                         target = null
                         unlocked()
@@ -352,13 +365,12 @@ class MainActivity : ComponentActivity() {
                         close.saved()
                     } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
-                    } else if (message == "listen") {
-                        if (dictation.active) result.confirm(JSONObject().put("error", "Stop dictation before you talk to Echo.").toString())
-                        else echo.listen(result)
-                    } else if (message == "speak" || message == "hush") {
-                        // An answer read aloud would be written down as the person's words.
-                        if (message == "speak" && value != null && !dictation.active) echo.speak(value) else echo.hush()
+                    } else if (message == "talk") {
+                        talk(value, result)
+                    } else if (message == "talk-say" && value != null) {
                         result.confirm("")
+                        val part = JSONObject(value)
+                        conversation.say(part.getInt("number"), part.getString("text"), part.getBoolean("last"))
                     } else if (message == "open-link") {
                         result.confirm(openLink(value))
                     } else if (message == "dictate") {
@@ -379,6 +391,17 @@ class MainActivity : ComponentActivity() {
                         if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
                     } else if (message == "floating-button") {
                         result.confirm(floatingButton(value))
+                    } else if (message == "lights") {
+                        if (value == "connect") startActivity(Intent(this@MainActivity, LightsActivity::class.java))
+                        result.confirm(lights.card(value))
+                    } else if (message == "listen-echo") {
+                        result.confirm(listenEcho(value))
+                    } else if (message == "echo-place") {
+                        result.confirm(EchoPlace.card(this@MainActivity, value))
+                    } else if (message == "model") {
+                        result.confirm(model.card(value))
+                    } else if (message == "voices") {
+                        result.confirm(app.voices.card(value))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -402,16 +425,46 @@ class MainActivity : ComponentActivity() {
         }.also { frame.addView(it); it.loadUrl(url) }
     }
 
+    /** Start is answered at once with a token, and what is said reaches the page under it. */
+    private fun talk(action: String?, result: JsPromptResult) {
+        if (action != "start") {
+            result.confirm("")
+            when (action) {
+                "tap" -> conversation.tap()
+                "mute", "unmute" -> conversation.mute(action == "mute")
+                "end" -> conversation.end(null)
+            }
+            return
+        }
+        val refusal = if (dictation.active) "Stop dictation before you talk to Echo."
+            else if (RecorderService.holdsMicrophone) "Stop the recording before you talk to Echo." else null
+        if (refusal != null) return result.confirm(JSONObject().put("error", refusal).toString())
+        val token = UUID.randomUUID().toString()
+        // Asked aloud before Ranyar was unlocked.
+        val first = ListenEcho.asked.take()
+        voice.prepare()
+        result.confirm(JSONObject().put("token", token).put("look", Look.chosen(this).id).toString())
+        microphone.use { granted ->
+            conversation.start(token, first?.question, first?.said)
+            if (!granted) conversation.end(Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
+        }
+    }
+
     /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0628). */
     private fun dictate(result: JsPromptResult) {
         val token = UUID.randomUUID().toString()
         result.confirm(token)
-        echo.hush()
+        conversation.end(null)
         dictation.start(token, if (RecorderService.holdsMicrophone) "Stop the recording before dictating." else null)
     }
 
-    private fun keepScreenOn(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    // Dictation and the model on this device each keep the screen on while they work.
+    private val keepingOn = mutableSetOf<String>()
+    private fun keepScreenOn(on: Boolean, why: String) {
+        if (on) keepingOn += why else keepingOn -= why
+        if (keepingOn.isEmpty()) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
     /** Copies a download into Downloads on a thread of its own: an hour of audio must not hold up the recorder or alarms. */
     private fun saveDownload(address: String, name: String, mime: String?) {
@@ -491,6 +544,18 @@ class MainActivity : ComponentActivity() {
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
 
+    /** The Listen Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
+    private fun listenEcho(action: String?): String {
+        if (action == "on" || action == "off") ListenEcho.turn(this, action == "on")
+        if (action == "on" || action == "microphone") microphone.use { ListenEchoService.follow() }
+        if (action == "assistant") try {
+            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            notice("Android offers no choice of assistant on this device.")
+        }
+        return ListenEcho.card(this)
+    }
+
     private fun update(action: String?, result: JsPromptResult) {
         when (action) {
             "check" -> Updates.checkNow(this)
@@ -516,6 +581,7 @@ class MainActivity : ComponentActivity() {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
         if (dictation.active) return result.confirm("Stop dictation before you record a meeting.")
+        conversation.end(null)
         val title = request.optString("title")
         val asked = title to result
         recordAsked = asked

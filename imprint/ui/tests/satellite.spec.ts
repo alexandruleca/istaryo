@@ -156,7 +156,8 @@ test('Devices names the push service and offers updates only through the Android
   page.on('dialog', async dialog => {
     // The PIN's card on the same page asks the host too (ADR 0622).
     if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
-    if (dialog.message() === 'floating-button') return dialog.dismiss();
+    // So do the cards of the floating button, the lights, "Listen Echo", Echo over other apps, Echo's voice and the model, which are not under test here.
+    if (['floating-button', 'lights', 'listen-echo', 'echo-place', 'voices', 'model'].includes(dialog.message())) return dialog.dismiss();
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
@@ -192,7 +193,7 @@ for (const [action, heading] of OPENS) {
 }
 
 test('an unknown page in the address opens Home', async ({ page }) => {
-  await phone(page, true, '&open=page:devices');
+  await phone(page, true, '&open=page:cellar');
   await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
 });
 

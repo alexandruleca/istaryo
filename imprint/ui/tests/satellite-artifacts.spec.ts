@@ -208,6 +208,31 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: SIZES.phone, hasTouch: true });
 
+  test('the library draws 24 cards at a time, and keeps what nothing changed for 30 days in the Archive', async ({ page }) => {
+    const many = [
+      ...Array.from({ length: 30 }, (_, i) => card(`A-more${i}`, 'page', `Sheet ${i + 1}`, 'One of many.', { updated_at: now - 2 * D - i })),
+      card('A-attic', 'document', 'Attic plan', 'An old one.', { updated_at: now - 70 * D, archived: true }),
+    ];
+    await open(page, 'phone', '', { artifacts: () => many });
+    const cards = page.locator('[data-density=gallery] > li');
+    await expect(cards).toHaveCount(24);
+    await expect(page.getByText('24 of 30')).toBeVisible();
+    await page.getByRole('button', { name: 'Show 6 more' }).click();
+    await expect(cards).toHaveCount(30);
+    await expect(page.getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
+
+    const archive = page.getByRole('button', { name: /^Archive/ });
+    await expect(archive).toHaveText(/1$/);
+    await archive.click();
+    await expect(cards).toHaveCount(1);
+    await expect(cardOf(page, 'Attic plan')).toHaveAccessibleName('Attic plan, In the Archive');
+    expect(await smallTargets(page)).toEqual([]);
+    await archive.click();
+    await expect(cards).toHaveCount(24);  // a change of view starts at its first cards
+    await page.getByLabel('Search Artifacts').fill('plan');
+    await expect(cards).toHaveCount(1);  // a search looks through the Archive too
+  });
+
   test('thumbnails load as their cards come into view', async ({ page }) => {
     const reads = await open(page, 'phone');
     await expect(cardOf(page, 'Weekly metrics: bookings and refunds').locator('img[data-thumb=image]')).toBeVisible();

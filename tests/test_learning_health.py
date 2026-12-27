@@ -22,6 +22,10 @@ class LearningHealthTests(unittest.TestCase):
         environment = patch.dict(os.environ, {'IMPRINT_DATA_DIR': folder.name, 'IMPRINT_WORKSPACE': 'default'})
         environment.start()
         self.addCleanup(environment.stop)
+        # These conversations are not on disk, and one that cannot be read belongs nowhere.
+        ours = patch.object(cli_conversations, 'owned', return_value=True)
+        ours.start()
+        self.addCleanup(ours.stop)
 
     def learn(self, transcript, conversation=None, summary=None, summarized=None):
         """One run of the Stop hook's learner whose steps answer, or fail with the error given."""
@@ -90,7 +94,7 @@ class LearningHealthTests(unittest.TestCase):
 
     def test_an_opencode_session_that_cannot_be_exported_counts_until_it_is_learned(self):
         exported = str(self.data / 'opencode_sessions' / '0f' / 'ses_1.jsonl')
-        with patch.object(session_learn, 'SETTLE_SECONDS', 0):
+        with patch.dict(os.environ, {'IMPRINT_LEARN_SETTLE_SECONDS': '0'}):
             def broken():
                 raise OSError('database is locked')
             for _ in range(3):

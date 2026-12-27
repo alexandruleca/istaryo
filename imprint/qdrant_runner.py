@@ -44,7 +44,7 @@ import warnings
 import zipfile
 from pathlib import Path
 
-from . import config, processes
+from . import config, offline, processes
 from . import processes
 from .processes import is_alive
 from .downloads import expected_digest, verify_archive
@@ -479,6 +479,10 @@ def _find_or_download_binary(download_now: bool = False) -> Path:
     if onpath:
         return Path(onpath)
 
+    if offline.active():
+        raise RuntimeError(f"Qdrant is not installed in {_bin_dir()}, and Istaryo is offline (network.offline). "
+                           "The person can download it once with `istaryo download`.")
+
     failure = None if download_now else _recent_download_failure()
     if failure is not None:
         again = time.strftime("%H:%M:%S", time.localtime(failure["at"] + _DOWNLOAD_RETRY_S))
@@ -593,6 +597,8 @@ def _spawn(binary: Path) -> subprocess.Popen:
     # Qdrant settings must not open a cluster listener or enable wildcard CORS.
     env["QDRANT__CLUSTER__ENABLED"] = "false"
     env["QDRANT__SERVICE__ENABLE_CORS"] = "false"
+    # Qdrant reports anonymous usage statistics to its makers unless told not to.
+    env["QDRANT__TELEMETRY_DISABLED"] = "true"
     # Every request but the health probes needs Imprint's key (ADR 0345); an
     # inherited read-only key would let its holder read every memory.
     env["QDRANT__SERVICE__API_KEY"] = api_key()
@@ -617,7 +623,9 @@ def _spawn(binary: Path) -> subprocess.Popen:
         # New process group + detached so it survives parent.
         DETACHED_PROCESS = 0x00000008
         CREATE_NEW_PROCESS_GROUP = 0x00000200
-        kwargs["creationflags"] = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # Searches wait for it, so it never inherits a background job's priority.
+        NORMAL_PRIORITY_CLASS = 0x00000020
+        kwargs["creationflags"] = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS
     else:
         kwargs["start_new_session"] = True
 

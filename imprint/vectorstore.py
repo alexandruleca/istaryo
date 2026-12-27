@@ -798,7 +798,7 @@ def store_batch(records: list[dict], workspace: str | None = None, *, force: boo
 
 
 def _store_redacted(records: list[dict], workspace: str | None, *, force: bool = False,
-                    imported: bool = False) -> tuple[int, int]:
+                    imported: bool = False, describe: Callable[[dict], dict] | None = None) -> tuple[int, int]:
     from .workspace_policy import check_records, workspace_name
     workspace = workspace_name(workspace)
     from . import device
@@ -827,6 +827,8 @@ def _store_redacted(records: list[dict], workspace: str | None, *, force: bool =
     if not new_records:
         _retire_superseded(client, coll, records, workspace)
         return 0, len(records)
+    if describe:
+        new_records = [{**r, **describe(r)} for r in new_records]
 
     texts = [r["content"] for r in new_records]
     vectors = embeddings.embed_documents_batch(texts)
@@ -926,7 +928,8 @@ def _replacing(workspace: str, project: str, source: str):
 
 def replace_source(records: list[dict], source: str, project: str,
                    workspace: str | None = None, *, force: bool = False, batch_size: int | None = None,
-                   progress: Callable[[int, int], None] | None = None) -> tuple[int, int]:
+                   progress: Callable[[int, int], None] | None = None,
+                   describe: Callable[[dict], dict] | None = None) -> tuple[int, int]:
     """Upsert a complete source before pruning old chunks; failures keep old data.
 
     Readers can briefly see old and new chunks. This is not a multi-point
@@ -934,8 +937,11 @@ def replace_source(records: list[dict], source: str, project: str,
     Replacements of one source on this device take turns, so the last one
     leaves its complete version (``_replacing``).
     Chunks already stored keep their embedding and tags. ``batch_size``
-    stores the chunks that many at a time, calling ``progress(done, total)``
-    after each batch.
+    stores the other chunks that many at a time, calling
+    ``progress(done, total)`` after each batch. ``describe`` gives the type
+    and tags of one redacted chunk, and is asked only for chunks not stored
+    yet: a long source whose end changed would otherwise spend most of its
+    time on tags nobody keeps (ADR 0634).
     """
     document = next((r.get('_source_document') for r in records if r.get('_source_document')), None)
     records = [{key: value for key, value in row.items() if key != '_source_document'} for row in records]
@@ -954,14 +960,23 @@ def replace_source(records: list[dict], source: str, project: str,
         document, records = source_memory.tighten(document, records)
         source_snapshot = source_snapshots.prepare(document, records, source, project)
     with _replacing(workspace, project, source):
-        inserted = skipped = 0
-        step = batch_size or len(records)
-        for start in range(0, len(records), step):
-            added, kept = _store_redacted(records[start:start + step], workspace, force=force)
-            inserted, skipped = inserted + added, skipped + kept
-            if progress:
-                progress(min(start + step, len(records)), len(records))
+        inserted = skipped = done = 0
         client, coll = _ensure_collection(workspace)
+        batches = [records]
+        if batch_size:
+            # What is stored needs only lookups, which one request answers for
+            # many chunks; the small batches are for chunks to embed.
+            mids = [_make_id(r["content"], project, source, r.get("chunk_index")) for r in records]
+            held = set() if force else _live_existing_ids(client, coll, mids)
+            batches = [group[start:start + step] for group, step in (
+                ([r for r, mid in zip(records, mids) if mid in held], _GUARDED_BATCH),
+                ([r for r, mid in zip(records, mids) if mid not in held], batch_size))
+                for start in range(0, len(group), step)]
+        for batch in batches:
+            added, kept = _store_redacted(batch, workspace, force=force, describe=describe)
+            inserted, skipped, done = inserted + added, skipped + kept, done + len(batch)
+            if progress:
+                progress(done, len(records))
         ids = list({_point_uuid(_make_id(r["content"], project, source, r.get("chunk_index"))) for r in records})
         # Refresh provenance even when unchanged chunks reused their embeddings.
         provenance = {key: records[0][key] for key in

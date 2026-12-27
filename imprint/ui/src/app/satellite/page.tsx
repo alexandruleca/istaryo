@@ -58,7 +58,7 @@ function syncText(pairs: Pair[]) {
 // What the pages page.tsx frames are for, in their headers from 768 px.
 const HOME = "Ask Istaryo, answer what waits for you, start sessions and see what your laptop remembers.";
 const AGENTS = "The sessions running on your paired devices, those waiting for you first, and the ones this app saw end.";
-const ASK = "Chat with Istaryo: a paired laptop answers from your memory. Talk asks aloud and reads the answer.";
+const ASK = "Chat with Istaryo: a paired laptop answers from your memory. Talk is a spoken conversation with Echo.";
 const NOTES = "Your notes, kept on this device and synced with your laptops. They save as you type, also offline.";
 const MORE_TEXT = "Every page the bottom bar leaves out, by the desktop's areas.";
 
@@ -124,6 +124,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
   // The floating button's Talk to Echo: Ask listens as soon as it shows, once.
   const [talking, setTalking] = useState(false);
+  // A spoken conversation shows in Ask.
+  const [conversing, setConversing] = useState(false);
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
   // What Search shows, as it last told; and what it shows again on the Back from an Artifact opened from its
@@ -146,7 +148,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   // An open session or chat is a conversation, named in the top bar; every other page has its own header from 768 px.
   const conversation = !!open || (page === "Ask" && asking.open);
   // Pages that fill the page's height and scroll their own panes.
-  const fills = page === "Notes" || page === "Artifacts";
+  const fills = page === "Notes" || page === "Artifacts" || (page === "Ask" && conversing);
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
@@ -209,6 +211,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     if (action === "record") return go("Recordings");
     if (action === "agents") return go("Agents");
     if (action === "needs") return seeNeeds();
+    if (action === "devices") return go("Devices");
     go("Ask", action === "ask" ? "composer" : undefined);
     setAsking({ chat: null, open: true });
     setTalking(action === "talk");
@@ -310,9 +313,11 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
               <AgentList activity={activity} open={openSession} />
             </SatellitePage>)}
           {/* An open chat keeps its frame, so the conversation is not drawn again; only the header leaves. */}
-          {page === "Ask" && <SatellitePage title={asking.open ? undefined : "Ask"} description={ASK} layout="conversation" width="reading">
+          {page === "Ask" && <SatellitePage title={asking.open ? undefined : "Ask"} description={ASK}
+            layout={conversing ? "editor" : "conversation"} width={conversing ? "wide" : "reading"}>
             <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
               onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go} talking={talking} onTalking={() => setTalking(false)}
+              conversing={conversing} setConversing={setConversing}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}
           {page === "Search" && <Find openArtifact={openArtifactHere} kept={searchKept} keep={keepSearch} />}

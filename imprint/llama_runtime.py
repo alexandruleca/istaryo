@@ -59,6 +59,8 @@ _log_callback = None  # Referenced for as long as llama.cpp may call it.
 _construct_lock = threading.Lock()
 _loaded = weakref.WeakSet()  # Models still alive, freed at exit.
 _free_lock = threading.Lock()
+_start_lock = threading.Lock()
+_start_error: OSError | None = None  # Why llama.cpp cannot run here, once a start failed.
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,23 @@ class Gpu:
     device: int = field(default=0, compare=False, repr=False)  # ggml_backend_dev_t
 
 
+def _start() -> None:
+    """Start llama.cpp, which does nothing once it runs. On Windows a build
+    with instructions this processor lacks fails its first start with an
+    OSError and never returns from the next one: that waits for the first to
+    finish. So every later start gets the first one's error (ADR 0658)."""
+    global _start_error
+    import llama_cpp
+    with _start_lock:
+        if _start_error is None:
+            try:
+                llama_cpp.llama_backend_init()
+                return
+            except OSError as error:
+                _start_error = error
+        raise RuntimeError(f"llama.cpp cannot run on this computer's processor ({_start_error})") from _start_error
+
+
 def gpus() -> list[Gpu]:
     """The GPUs llama.cpp can offload to, discrete before integrated. Empty
     for a CPU build and for a GPU build that found no GPU."""
@@ -77,7 +96,7 @@ def gpus() -> list[Gpu]:
     from llama_cpp import _ggml
 
     _quiet_logs()
-    llama_cpp.llama_backend_init()
+    _start()
     if not llama_cpp.llama_supports_gpu_offload():
         return []
     registry = _ggml.libggml
@@ -180,6 +199,7 @@ def load(path: str, n_gpu_layers: int, *, cpu_options: dict | None = None, **opt
     from . import _llama_compat
     _llama_compat.apply()
     _quiet_logs()
+    _start()
     place = placement(n_gpu_layers)
     on_cpu = {**options, **(cpu_options or {})}
     if not place["n_gpu_layers"]:
@@ -202,6 +222,9 @@ def _construct(path: str, device: int = 0, **options):
             sys.stderr.write(printed.getvalue())  # Why loading failed, in llama.cpp's words.
             raise
     model.verbose = False
+    if options.get("embedding"):
+        from . import _llama_compat
+        _llama_compat.read_whole_vectors(model)
     _loaded.add(model)
     return model
 

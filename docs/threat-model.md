@@ -136,9 +136,51 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
   A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
   Any app can start Ranyar, which then asks for the PIN and opens Home, or the agent request or Task a notification would name.
-  Only the [floating button](android.md#floating-button), with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
+  Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
+- **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
+  Off until the person connects a Google Home in Google's own consent screen.
+  Ranyar registers lights, light switches, thermostats and speakers only, so Google's library never hands it a lock, a door or a camera.
+  What Echo hears is matched to a light, a thermostat or a speaker by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
+  Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
+  Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
+  That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
+  Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
+  For lights and heating Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
+  Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
+- **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
+  Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
+  While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights and the heating, have a speaker play music, add a Note, a reminder or a Task.
+  Nothing said can answer, start or stop an agent, or approve anything.
+- **"Listen Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
+  Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
+  Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
+  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, and is then sent to Chat as the person's question.
+  The assistant role lets an app ask Android for the text and a picture of the screen. Ranyar turns both off and asks for neither, and it declares none of the other permissions Android gives an assistant except showing over other apps.
+  The question is handed to the page inside Ranyar's process: another app that starts Ranyar cannot put one there.
+- **Echo over other apps** ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
+  It comes only on an unlocked screen, when the person makes the assistant's gesture or the device hears the phrase.
+  Its page is part of the app, has no server, no credential and no way to the network, and gets only the words of the conversation.
+  Before the PIN it changes lights and heating and sets timers; what the PIN opens ends when the window closes.
+  Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
+- **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+  The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
+  The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
+  It listens on a socket in Ranyar's private folder, which Android closes to other apps, and on no network address.
+  It has no tools: an answer changes nothing.
+  A chat kept on the device stays there whole, with the redacted text of its text files and, for a long one, the model's notes and a vector for each piece, in app-private storage ([ADR 0648](adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+  None of it syncs, and **Delete chat** overwrites it in the database.
+  Text a person attached can come back with a later question, so what it says could mislead an answer, as it could when it was first read.
+- **Echo's voices on the device** ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+  The person downloads eight files from a fixed address, and Ranyar uses each only when its SHA-256 matches the one built into the app.
+  ONNX Runtime runs them inside Ranyar's own process, so a fault in it reaches what Ranyar holds; the files are pinned, and the only other thing it reads is numbers Ranyar made from the text.
+  What is read aloud leaves neither the device nor the app, and nothing of it is kept; Android's voice, which reads the rest, is the engine the person chose in Android's settings and may have rules of its own.
+  The version in the app has no reporting of its own: from 1.29 on, ONNX Runtime for Android reports to Microsoft as an app starts, so a newer one may enter only without that.
+- **What Echo does by itself** ([ADR 0649](adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
+  Behind Ranyar's PIN, fixed rules turn a spoken sentence into a lookup on the device or into one new Note, reminder or Backlog Task.
+  No rule deletes or changes anything or reaches an agent, so the worst a misheard sentence or a voice in the room does is add an entry the person can delete.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.

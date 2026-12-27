@@ -3,7 +3,7 @@ title: Secret redaction
 description: How Istaryo replaces credentials with placeholders before memories and facts are stored or synced and before text is sent to background models, the opt-in Privacy Filter model, and istaryo scrub, whose result reaches every synced device.
 ---
 
-Istaryo replaces credentials with placeholders before text is stored, embedded or synced, and before it is sent to a model for tagging or session summaries. A secret becomes `[REDACTED:<kind>:<length>]`, for example `export OPENAI_API_KEY=[REDACTED:openai-key:164]`. The length is that of the text it replaced. Neither the value nor a hash of it is kept. [ADR 0060](adr/0060-redact-secrets-before-memories-are-stored.md) records the design and its trade-offs.
+Istaryo replaces credentials and Romanian personal numbers with placeholders before text is stored, embedded or synced, and before it is sent to a model for tagging or session summaries. A secret becomes `[REDACTED:<kind>:<length>]`, for example `export OPENAI_API_KEY=[REDACTED:openai-key:164]`. The length is that of the text it replaced. Neither the value nor a hash of it is kept. [ADR 0060](adr/0060-redact-secrets-before-memories-are-stored.md) records the design and its trade-offs.
 
 ## Where it applies
 
@@ -63,7 +63,7 @@ Whole secret files (`.env*`, SSH keys, `.key`/`.p12`/`.pfx`) are still skipped b
 
 ## What the rules find
 
-Deterministic rules always run. They aim at credentials in known formats and avoid ordinary code: git SHAs, UUIDs, lockfile hashes and base64 data are left alone.
+Deterministic rules always run. They aim at credentials in known formats and Romanian personal numbers, and avoid ordinary code: git SHAs, UUIDs, lockfile hashes and base64 data are left alone.
 
 | Kind | Matches |
 | --- | --- |
@@ -80,6 +80,7 @@ Deterministic rules always run. They aim at credentials in known formats and avo
 | `password` | The password in `scheme://user:password@host`, and a literal assigned to a password-named key that is not a single plain word |
 | `secret` | A long, random literal (letters and digits, 12+ characters) assigned to a key named like `secret`, `token`, `api_key`, `client_secret`, `access_key` |
 | `basic-auth`, `bearer-token` | `Authorization: Basic` credentials and long random bearer tokens |
+| `cnp` | A Romanian personal number (CNP): 13 digits with a possible birth date and the right check digit, or any 13 digits right after the name `CNP`, also spaced ([ADR 0635](adr/0635-romanian-personal-numbers-are-redacted.md)). A number named or measured as a time, such as `"timestamp": …` or `… ms`, stays ([ADR 0643](adr/0643-a-number-named-as-a-time-is-no-personal-number.md)) |
 
 A credential-named key followed by a reference instead of a value, such as `password = os.environ["DB_PASSWORD"]`, `token: ${{ secrets.GITHUB_TOKEN }}` or `api_key: <your key>`, is not redacted. Several token formats follow [gitleaks](https://github.com/gitleaks/gitleaks)' rules (MIT).
 

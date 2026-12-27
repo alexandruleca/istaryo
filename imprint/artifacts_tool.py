@@ -44,6 +44,8 @@ def _line(state: dict) -> str:
         parts.append(' '.join(f'#{tag}' for tag in state['tags']))
     if state['pinned']:
         parts.append('pinned')
+    if artifacts.is_archived(state):
+        parts.append('archived')
     return ' · '.join(parts)
 
 
@@ -180,16 +182,22 @@ def _comments(state: dict, latest: dict, workspace: str) -> str:
 
 
 def read(action: str, *, artifact: str = '', version: str = '', path: str = '', project: str = '', kind: str = '',
-         tag: str = '', text: str = '', start: int = 0, workspace: str) -> str:
+         tag: str = '', text: str = '', archived: bool = False, start: int = 0, workspace: str) -> str:
     try:
         if action == 'list':
             found = artifacts.listing(project=project or None, kind=kind or None, tag=tag or None,
                                       text=text or None, workspace=workspace)
+            left_out = 0 if archived or text else len(artifacts.narrowed(found, archived=True))
+            kept = (f'{left_out} more in the Archive (no change for {artifacts.ARCHIVE_DAYS} days): '
+                    'pass archived=true or text.') if left_out else ''
+            if left_out:
+                found = artifacts.narrowed(found, archived=False)
             if not found:
-                return f'No Artifacts in workspace {workspace} match.'
+                return f'No Artifacts in workspace {workspace} match.' + (f' {kept}' if kept else '')
             shown = found[:100]
             more = f'\n…and {len(found) - 100} more; narrow with project, kind, tag or text.' if len(found) > 100 else ''
-            return f'{len(found)} Artifacts in workspace {workspace}:\n' + '\n'.join(map(_line, shown)) + more
+            return (f'{len(found)} Artifacts in workspace {workspace}:\n' + '\n'.join(map(_line, shown)) + more
+                    + (f'\n{kept}' if kept else ''))
         if not artifact:
             return 'Error: name the artifact, e.g. "A-7k2pq"'
         if action == 'get':

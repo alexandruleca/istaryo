@@ -3,7 +3,7 @@ title: ADR 0137 — Echo wakes on "Hey Echo" from a hidden desktop listener
 description: On the user's choice, the desktop app keeps a hidden, always-indicated listener window whose energy gate sends the first 2 s of each burst of speech to a local worker running Silero VAD and Whisper tiny.en with the phrase as hotwords; a wake shows Echo without focus with the rest of the sentence as its first question.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-11-05
 - Scope: desktop app only; measured on an Apple M3 with synthetic speech (see Validation); real voices, rooms, and Windows and Linux hardware are unvalidated
 - Amends:
@@ -11,6 +11,7 @@ description: On the user's choice, the desktop app keeps a hidden, always-indica
   - [ADR 0069](0069-echo-opens-the-microphone-only-on-the-users-intent.md) — a standing "Hey Echo" choice is the user's intent for that listener's microphone; a conversation the wake starts turns the microphone on hands-free for its duration, after the same OS consent step
   - [ADR 0096](0096-cpu-whisper-runtime-for-audio-imports.md) — adds the English `tiny.en` model, pinned the same way, downloaded only when the user turns "Hey Echo" on
   - [ADR 0135](0135-the-floating-launcher-is-a-handle-with-its-actions-around-it.md) — the orb shows an "ear" dot while the listener exists, and a pulse when it hears the phrase
+- Amended by: [ADR 0656](0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md) — the phrase is "Listen Echo", with a matcher of its own, and the listener keeps 0.5 s before a burst
 - Related: [ADR 0131](0131-meetings-are-recorded-by-channel-and-transcribed-locally.md), [ADR 0032](0032-one-onnx-runtime-per-environment.md), [ADR 0064](0064-single-slot-command-queue-and-shared-lock.md), [live voice](../live-voice.md)
 
 ## Context

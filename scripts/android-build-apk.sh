@@ -9,6 +9,9 @@
 # FIREBASE_CONFIG, when set, names a google-services.json whose client values
 # turn FCM on (ADR 0520); without it the APK receives push through UnifiedPush.
 #
+# HOME_SDK, when set, names a folder with Google's Home library, which turns the
+# lights on (ADR 0645); each file must match android/home-sdk.sha256.
+#
 # Leaves android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk.
 set -euo pipefail
 : "${VERSION_NAME:?VERSION_NAME is required}" "${VERSION_CODE:?VERSION_CODE is required}"
@@ -28,6 +31,10 @@ bash scripts/fetch-uv.sh linux amd64 /tmp/uv
 /tmp/uv/bin/uv python install 3.13
 BUILD_PYTHON=$(UV_PYTHON_PREFERENCE=only-managed /tmp/uv/bin/uv python find 3.13)
 
+if [ -n "${HOME_SDK:-}" ]; then
+  (cd "$HOME_SDK" && sha256sum --quiet --strict -c /dev/stdin) < android/home-sdk.sha256
+fi
+
 cd android
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew --no-daemon --console=plain \
@@ -36,4 +43,5 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   -PistaryoVersionCode="$VERSION_CODE" \
   -PistaryoUnsignedRelease=true \
   ${FIREBASE_CONFIG:+-PistaryoFirebaseConfig="$FIREBASE_CONFIG"} \
+  ${HOME_SDK:+-PistaryoHomeSdk="$HOME_SDK"} \
   testArm64DebugUnitTest assembleArm64Release
