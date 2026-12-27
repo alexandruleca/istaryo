@@ -50,7 +50,8 @@ class SetupTests(unittest.TestCase):
 
 class Assets:
     def read(self, path):
-        return {'satellite/index.html': b'phone', '_next/static/a.js': b'code'}.get(path)
+        return {'satellite/index.html': b'phone', '_next/static/a.js': b'code', 'models/imprint-echo.glb': b'look',
+                'models/licence.txt': b'text'}.get(path)
 
 
 class DashboardTests(unittest.TestCase):
@@ -143,7 +144,8 @@ class DashboardTests(unittest.TestCase):
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
         self.assertEqual(self.request('/_next/static/a.js'), (200, b'code'))
-        for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/api/satellite/note/list'):
+        self.assertEqual(self.request('/models/imprint-echo.glb'), (200, b'look'))
+        for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/models/licence.txt', '/api/satellite/note/list'):
             self.assertEqual(self.request(path)[0], 404)
         for headers in ({'Origin': 'http://example.org'}, {'Host': 'example.org'}, {'X-Imprint-Dashboard': ''}):
             self.assertEqual(self.request('/api/satellite/read/board', {}, **headers)[0], 403)
