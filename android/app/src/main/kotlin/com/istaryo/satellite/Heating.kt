@@ -41,7 +41,7 @@ internal data class Warmth(val heater: Heater, val to: Int? = null, val on: Bool
     }
 }
 
-/** One spoken command about the heating, or a question what a thermostat measures (ADR 0652). Taken only in the form of
+/** One spoken command about the heating, or a question what a thermostat measures (ADR 0654). Taken only in the form of
  * one, by the rules of [LightOrder]: with a word for the heating, or with a temperature that says its degrees. */
 internal class HeatOrder private constructor(
     private val wish: Wish,

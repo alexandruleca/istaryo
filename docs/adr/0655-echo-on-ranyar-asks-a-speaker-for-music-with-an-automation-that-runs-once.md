@@ -1,5 +1,5 @@
 ---
-title: ADR 0653 — Echo on Ranyar asks a speaker for music with an automation that runs once
+title: ADR 0655 — Echo on Ranyar asks a speaker for music with an automation that runs once
 description: Google lets an app speak to a speaker's assistant only from an automation, so Ranyar makes one, runs it and deletes it. It builds the sentence itself, passes on nothing but music, and does so only in the unlocked app.
 ---
 
@@ -7,7 +7,7 @@ description: Google lets an app speak to a speaker's assistant only from an auto
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar
 - Amends: [ADR 0645](0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md) — Ranyar also registers speakers and Google's assistant on them
-- Related: [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what needs no PIN), [ADR 0650](0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md) (Echo asks for what is missing), [ADR 0651](0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md) (what Echo refuses), [ADR 0652](0652-echo-on-ranyar-sets-the-heating-of-a-google-home.md) (the heating), [threat model](../threat-model.md#a-satellite-device)
+- Related: [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what needs no PIN), [ADR 0650](0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md) (Echo asks for what is missing), [ADR 0651](0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md) (what Echo refuses), [ADR 0654](0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md) (the heating), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context
 

@@ -139,7 +139,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only the [floating button](android.md#floating-button), "Hey Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
-- **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0652](adr/0652-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0653](adr/0653-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
+- **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
   Off until the person connects a Google Home in Google's own consent screen.
   Ranyar registers lights, light switches, thermostats and speakers only, so Google's library never hands it a lock, a door or a camera.
   What Echo hears is matched to a light, a thermostat or a speaker by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.

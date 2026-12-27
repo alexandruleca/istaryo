@@ -6,7 +6,7 @@ internal data class Speaker(val id: String, override val name: String, override 
     override val called get() = if (room != null && bare(name, MusicOrder.KIND).isEmpty()) "$room ${name.lowercase()}" else name
 }
 
-/** What a speaker's own assistant is asked, in words (ADR 0653). That assistant takes any sentence, and could open a door or
+/** What a speaker's own assistant is asked, in words (ADR 0655). That assistant takes any sentence, and could open a door or
  * send a message as the person who connected the home. So only this class makes one: one of four that are fixed, or "play" and
  * a few plain words that name nothing else in a home and begin no second order. */
 internal class SpeakerRequest private constructor(val sentence: String) {
@@ -52,7 +52,7 @@ internal class SpeakerRequest private constructor(val sentence: String) {
     }
 }
 
-/** One spoken command about music: what to ask of a speaker, or how loud it is (ADR 0653). English, by the rules of [LightOrder]. */
+/** One spoken command about music: what to ask of a speaker, or how loud it is (ADR 0655). English, by the rules of [LightOrder]. */
 internal class MusicOrder private constructor(
     private val wish: Wish,
     /** The words that name the speaker; null when they are among what to play. */

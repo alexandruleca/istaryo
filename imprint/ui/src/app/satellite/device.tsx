@@ -241,7 +241,7 @@ function lights(action: "status" | "read" | "connect" | "off"): LightsState | nu
   }
 }
 
-/** The lights, thermostats and speakers of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0652, ADR 0653). */
+/** The lights, thermostats and speakers of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0654, ADR 0655). */
 function Lights() {
   // Rendered only once the read answered, so never while the page is exported.
   const [state, setState] = useState(() => lights("read"));

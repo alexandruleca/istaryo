@@ -31,7 +31,7 @@ internal fun <T : Placed> named(things: List<T>, words: List<String>, kind: Set<
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
 internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
 
-/** The lights, thermostats and speakers of the Google home the person connected (ADR 0645, ADR 0652, ADR 0653). The one implementation,
+/** The lights, thermostats and speakers of the Google home the person connected (ADR 0645, ADR 0654, ADR 0655). The one implementation,
  * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {
@@ -129,7 +129,7 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
 
     /** Do what [text] says to a light, the heating or a speaker, and tell [then] what to say. Null when it is about none,
      * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. A speaker is asked
-     * for something only in the [unlocked] app (ADR 0653). */
+     * for something only in the [unlocked] app (ADR 0655). */
     fun hear(text: String, unlocked: Boolean = false, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
         val last = asked?.first.takeIf { asks }

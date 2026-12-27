@@ -404,7 +404,7 @@ To take back Google's permission as well, remove Ranyar from your Google Account
 
 ### Heating
 
-With your Google Home [connected](#lights), Echo also sets its thermostats ([ADR 0652](adr/0652-echo-on-ranyar-sets-the-heating-of-a-google-home.md)):
+With your Google Home [connected](#lights), Echo also sets its thermostats ([ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md)):
 
 | You say | What happens |
 | --- | --- |
@@ -421,7 +421,7 @@ One that is set to cooling stays as it is: Echo tells you what it is set to.
 
 ### Music
 
-With your Google Home [connected](#lights), Echo also asks its speakers for music ([ADR 0653](adr/0653-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)):
+With your Google Home [connected](#lights), Echo also asks its speakers for music ([ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)):
 
 | You say | What happens |
 | --- | --- |

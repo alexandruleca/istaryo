@@ -1,5 +1,5 @@
 ---
-title: ADR 0652 — Echo on Ranyar sets the heating of a Google home
+title: ADR 0654 — Echo on Ranyar sets the heating of a Google home
 description: Thermostats join the lights that Echo reaches through Google's Home APIs, by the same fixed rules, from 5 to 30 °C, and one that cools is never made to heat.
 ---
 
