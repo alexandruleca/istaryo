@@ -25,6 +25,7 @@ from imprint.tasks.view import project_names
 import satellite_agents
 import satellite_audio
 import satellite_cloud
+import satellite_local
 import satellite_files
 import satellite_home
 import satellite_staged
@@ -606,7 +607,7 @@ def ask(op, body, server):
     """What needs the home device, the phone's cloud key or its share outbox (ADRs 0512, 0525)."""
     if op == 'home':
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
-                'keeps': bool(satellite_home.home('chats'))}
+                'model': satellite_local.public(server.model), 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
         # With nodes: true, the laptop's results as memory nodes (ADR 0558).
         return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
@@ -651,11 +652,12 @@ class Dashboard(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, assets, pairing, cloud=None, real_size=1):
+    def __init__(self, assets, pairing, cloud=None, real_size=1, model=None):
         super().__init__(('127.0.0.1', 0), Handler)
         self.assets = assets
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
+        self.model = model  # the host's model on this device, started only for a turn (ADR 0634)
         self.scales = scales(real_size)
         self.locked = False  # a stopped Activity retaining only a pending file input
         self.token = secrets.token_hex(32)
@@ -794,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict) or not server.token or server.locked:
                 return self.reply(400)
             if route[3]:
-                events = satellite_home.chat(body, server.cloud)
+                events = satellite_home.chat(body, server.cloud, server.model)
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
             elif route[1] == 'staged':

@@ -25,6 +25,7 @@ from imprint import artifacts, chat_attachments, config, live_link, person_notes
 from imprint.redaction import redact
 
 import satellite_cloud
+import satellite_local
 
 SEARCH_TIMEOUT = 20
 RECALL_TIMEOUT = 60      # facts may be condensed by the laptop's model
@@ -609,7 +610,7 @@ def chat_open(where, chat_id, device=None) -> dict:
     raise ValueError('Unknown chat')
 
 
-def chat(body: dict, keys):
+def chat(body: dict, keys, model=None):
     """Check the turn, then return its events: a ``source``, ``status`` and
     ``notice`` lines, the reply's ``token`` parts and its ``tool`` calls,
     each followed by a ``tool_done``, or one ``error``.
@@ -622,7 +623,7 @@ def chat(body: dict, keys):
         message = ''
     else:
         message = _text(message, 'a message', QUERY_CHARS * 4)
-    return _chat(message, kept, keys, retry, body.get('attachments'), files)
+    return _chat(message, kept, keys, model, retry, body.get('attachments'), files)
 
 
 _PROGRESS = {'analysis': 'Thinking…'}
@@ -696,7 +697,17 @@ def _from_cloud(message: str, history: list[dict], keys, files):
         yield {'type': 'error', 'error': str(error)}
 
 
-def _chat(message: str, kept: dict | None, keys, retry: bool, attachments, files):
+def _from_here(chat_id: str, message: str, history: list[dict], model, files):
+    title = satellite_local.public(model)['title']
+    yield {'type': 'source', 'here': title}
+    try:
+        with contextlib.closing(satellite_local.stream(model, chat_id, message, history, files)) as reply:
+            yield from reply
+    except satellite_local.ModelError as error:
+        yield {'type': 'error', 'error': str(error)}
+
+
+def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments, files):
     """Continue where the chat is kept. Pick one answerer before saving the question."""
     body = {'message': message}
     if attachments:
@@ -714,19 +725,24 @@ def _chat(message: str, kept: dict | None, keys, retry: bool, attachments, files
             'title': _title(message)})
         return
     try:
-        yield from _phone_turn(body, kept, keys, retry, files)
+        yield from _phone_turn(body, kept, keys, model, retry, files)
     except OSError:
         yield {'type': 'error', 'error': 'Could not read or save this chat. Check the free space on your phone.'}
 
 
-def _phone_turn(body: dict, kept: dict | None, keys, retry: bool, files: list[chat_attachments.Upload]):
+def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: list[chat_attachments.Upload]):
     """Keep both sides here. Earlier turns cross the live link as text only."""
     message = body['message']
     talker = _home_of('chat')
-    if not talker and not satellite_cloud.public(keys):
-        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
+    cloud = satellite_cloud.public(keys)
+    here = not talker and satellite_local.answers(model, cloud, files)
+    if not talker and not here and not cloud:
+        state = satellite_local.public(model)
+        yield {'type': 'error', 'error': satellite_local.TEXT_ONLY if state and state['installed'] else OFFLINE + (
+            ' To chat without it, download the model or add a cloud key' if state else ' To chat without it, add a cloud key')
+            + ' under Chat without a laptop.'}
         return
-    if not talker and any(f.info['kind'] == 'document' for f in files):
+    if not talker and not here and any(f.info['kind'] == 'document' for f in files):
         yield {'type': 'error', 'error': satellite_cloud.DOCUMENT_NOTE}
         return
     if kept:
@@ -763,13 +779,16 @@ def _phone_turn(body: dict, kept: dict | None, keys, retry: bool, files: list[ch
             return
     if not again:
         _append_phone(found['id'], 'user', redact(message), files=files)
-    events = _from_home(body, *talker) if talker else _from_cloud(message, history, keys, files)
     chat_id = found['id']
+    events = (_from_home(body, *talker) if talker else _from_here(chat_id, message, history, model, files) if here
+              else _from_cloud(message, history, keys, files))
     reply, source = [], None
     try:
         for event in events:
             if event['type'] == 'source':
-                source = 'From ' + event['device'] if event.get('device') else f'From {event["cloud"]}, without your memory'
+                source = ('From ' + event['device'] if event.get('device') else
+                          f'From {event["here"]} on this device, without your memory' if event.get('here') else
+                          f'From {event["cloud"]}, without your memory')
             elif event['type'] == 'token':
                 reply.append(event['text'])
             yield event

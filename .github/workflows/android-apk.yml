@@ -42,8 +42,9 @@ permissions:
   contents: read
 
 env:
-  # Ubuntu 24.04 with OpenJDK 17, Android platform 36 and build-tools 36.0.0.
-  ANDROID_IMAGE: cimg/android:2026.12.1@sha256:df29e99c2a9b458ea2c01a6a0abf2f4edb4f55a75bcabe5a3e1835d1445d0f4a
+  # Ubuntu 24.04 with OpenJDK 17, Android platform 36, build-tools 36.0.0 and the NDK,
+  # whose llvm-strip takes the debug symbols out of the model's engine (ADR 0634).
+  ANDROID_IMAGE: cimg/android:2026.12.1-ndk@sha256:d15f24c73e4d66f7910c9f7bad00775a4123ad4ea5803ebfb801e94175f4f4fa
 
 jobs:
   apk:

@@ -566,3 +566,72 @@ test("Ask's turns: calls end by name, a reply's words gather, and an opened chat
   expect(turns[1].source).toBe('From Laptop');
   expect(reply()).toEqual({ role: 'assistant', content: '', steps: [], notes: [] });
 });
+
+const model = { able: true, title: 'Qwen3.5 2B', bytes: 1214873856, installed: false, downloading: null, first: true, window: 65536, error: null };
+
+for (const width of [360, 900]) {
+  test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0634)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    let state: Record<string, unknown> = { ...model };
+    const sent: string[] = [];
+    page.on('dialog', async dialog => {
+      if (dialog.message() !== 'model') return dialog.accept('');
+      const action = dialog.defaultValue();
+      if (action) sent.push(action);
+      if (action === 'download') state = { ...state, downloading: 0 };
+      else if (action === 'cancel') state = { ...state, downloading: null };
+      else if (action === 'remove') state = { ...model };
+      else if (action === 'first' || action === 'last') state = { ...state, first: action === 'first' };
+      else if (state.downloading === 0) state = { ...state, downloading: 607436928 };
+      await dialog.accept(JSON.stringify(state));
+    });
+    await phone(page, { home: () => ({ device: null, cloud: { kind: 'openai', title: 'OpenAI', model: 'gpt-x', host: 'api.openai.com', key: true }, model: state, keeps: false }) },
+      [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', here: 'Qwen3.5 2B' }),
+        event({ type: 'status', text: 'Reading… 50 %' }), event({ type: 'token', text: 'By my beard.' })]]);
+    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
+    await page.getByText('Chat without a laptop', { exact: true }).click();
+    const card = page.getByRole('region', { name: 'Model on this device' });
+    await card.getByRole('button', { name: 'Download, 1.2 GB' }).click();
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await expect(card.getByText('50 % of 1.2 GB')).toBeVisible();
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await expect(card.getByRole('button', { name: 'Download, 1.2 GB' })).toBeVisible();
+
+    await card.getByRole('button', { name: 'Download, 1.2 GB' }).click();
+    await expect(card.getByRole('progressbar')).toBeVisible();
+    state = { ...state, downloading: null, installed: true };  // the host has finished and checked the file
+    await expect(card.getByText('It can hold about 49,000 words at once with the memory free now.')).toBeVisible();
+    await expect(page.getByText('Qwen3.5 2B on this device answers without your memory', { exact: false })).toBeVisible();
+    await card.getByLabel('Who answers without a laptop').selectOption('OpenAI');
+    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
+    await card.getByLabel('Who answers without a laptop').selectOption('This device');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await card.getByRole('button', { name: 'Keep' }).click();
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await card.getByRole('button', { name: 'Remove model' }).click();
+    await expect(card.getByRole('button', { name: 'Download, 1.2 GB' })).toBeVisible();
+    expect(sent).toEqual(['download', 'cancel', 'download', 'last', 'first', 'remove']);
+
+    await page.getByLabel('Message', { exact: true }).fill('Hello');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('By my beard.')).toBeVisible();
+    await expect(page.getByText('From Qwen3.5 2B on this device, without your memory')).toBeVisible();
+  });
+}
+
+test('a device that cannot run the model shows no card for it', async ({ page }) => {
+  await phone(page, { home: { device: null, cloud: null, model: null, keeps: false } });
+  await page.getByText('Chat without a laptop', { exact: true }).click();
+  await expect(page.getByLabel('Provider')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Model on this device' })).toHaveCount(0);
+});
+
+test('the card says when too little memory is free and why a download failed', async ({ page }) => {
+  const error = 'Not enough space: the model needs 1.2 GB, and some to spare.';
+  await phone(page, { home: { device: null, cloud: null, model: { ...model, installed: true, window: 0, error }, keeps: false } });
+  await page.getByText('Chat without a laptop', { exact: true }).click();
+  await expect(page.getByText('Too little memory is free for it now. Close other apps to use it.')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
+});
