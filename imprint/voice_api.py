@@ -22,7 +22,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 import httpx
 
-from . import config, config_schema, connections, dashboard_auth, dictation, lfm_audio as lfm, mlx_runtime, voice_runtime, voice_setup, voice_supertonic, wake
+from . import config, config_schema, connections, dashboard_auth, dictation, lfm_audio as lfm, mlx_runtime, turns, voice_runtime, voice_setup, voice_supertonic, wake
 from .chat_replies import TURN_TIMEOUT
 from .http_security import from_another_site, local_host, local_origin, loopback_address
 from .voice_memory import INSTRUCTIONS, VoiceMemoryError, _json
@@ -179,6 +179,7 @@ class Sessions:
         self.leases: dict[str, dict] = {}
         self.worker = Worker()
         self.recognizer = dictation.Recognizer()
+        self.turn_models = turns.Models()
         self.supertonic = voice_supertonic.SpeechWorker()
         # One worker request at a time: a question heard during a reply is
         # transcribed between its sentences (ADR 0145).
@@ -190,6 +191,7 @@ class Sessions:
 
     async def stop_speech(self) -> None:
         self.recognizer = dictation.Recognizer()
+        self.turn_models = turns.Models()
         await self.worker.stop()
         await self.supertonic.stop()
 
@@ -771,7 +773,7 @@ class Conversation:
         return {"type": "ready", "workspace": self.workspace, "engine": self.engine, "voice": self.voice,
                 "effect": VOICES[self.voice][1], "resumed": resumed, "last_id": self.last_id,
                 "busy": snapshot["busy"], "turns": snapshot["turns"], "chat": snapshot["chat"],
-                "saving": snapshot["saving"]}
+                "saving": snapshot["saving"], "judges": True}
 
     def remember(self, entries: list[dict]) -> None:
         """Add an exchange to the history and, while saving is on, to its chat
@@ -1282,6 +1284,42 @@ async def conversation_end(request: Request):
     return {"conversation": None}
 
 
+class Hearing:
+    """Judges the sound of a hands-free turn while it is spoken (ADR 0657), beside the socket's
+    other work: the page ends the turn by its loudness when an answer is late or none comes."""
+    def __init__(self, send):
+        self.send = send
+        self.sounds: asyncio.Queue = asyncio.Queue(64)
+        self.task = asyncio.create_task(self.run())
+
+    def take(self, message: dict) -> None:
+        if (type(message.get("turn")) is not int or type(message.get("at")) is not int
+                or not isinstance(message.get("audio"), str) or len(message["audio"]) > turns.CHUNK_TEXT):
+            raise VoiceMemoryError("Invalid voice sound.")
+        if not self.task.done():
+            with contextlib.suppress(asyncio.QueueFull):
+                self.sounds.put_nowait(message)
+
+    async def run(self) -> None:
+        number, turn = None, None
+        while True:
+            message = await self.sounds.get()
+            try:
+                audio = turns.samples(message["audio"])
+                if message["turn"] != number:
+                    models, unfinished = sessions.turn_models, turns.enabled()
+                    await asyncio.to_thread(models.load, unfinished)
+                    number, turn = message["turn"], turns.Turn(models, unfinished, turn)
+                heard = await asyncio.to_thread(turn.feed, audio)
+            except Exception as error:  # noqa: BLE001 - loudness alone decides, as before
+                print(f"[imprint] Echo goes by loudness alone: {type(error).__name__}: {error}", file=sys.stderr)
+                heard = {"off": True}
+            with contextlib.suppress(Exception):  # a closing socket ends the session elsewhere
+                await self.send({"type": "hearing", "turn": message["turn"], "at": message["at"], **heard})
+            if "off" in heard:
+                return
+
+
 def valid_turn(message: dict, last_id: int) -> bool:
     identifier = message.get("id")
     if type(identifier) is not int or identifier <= last_id:
@@ -1301,6 +1339,7 @@ async def stream(websocket: WebSocket):
         return
     await websocket.accept()
     conversation: Conversation | None = None
+    hearing: Hearing | None = None
     claimed = False
     send_lock = asyncio.Lock()
 
@@ -1395,6 +1434,9 @@ async def stream(websocket: WebSocket):
                 if not valid_turn(message, conversation.last_id):
                     raise VoiceMemoryError("Invalid voice turn.")
                 await conversation.intake(Turn(message["id"], message))
+            elif kind == "sound":
+                hearing = hearing or Hearing(send)
+                hearing.take(message)
             elif kind == "answer":
                 # A choice tapped on the question Echo asked (ADR 0159). A
                 # question no longer waiting ignores it: the answer came first.
@@ -1418,6 +1460,8 @@ async def stream(websocket: WebSocket):
         with contextlib.suppress(Exception):
             await send({"type": "error", "error": "Voice session unavailable or expired. Reconnect from the local dashboard."})
     finally:
+        if hearing is not None:
+            hearing.task.cancel()
         if claimed:
             sessions.claimed = False
         if conversation is not None and not conversation.ended:

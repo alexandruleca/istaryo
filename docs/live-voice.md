@@ -344,11 +344,22 @@ pointer or hold Space/Enter while the button is focused. Release sends the
 utterance. Between holds the audio track is disabled. Losing focus discards a
 held recording. This is a focused-window shortcut, not a system-wide hotkey.
 
-**Hands-free** enables the mic track continuously while the visible session is
-active. An adaptive energy VAD keeps 240 ms of pre-roll, requires about 100 ms of
-speech onset (140 ms while playing a reply), and ends the utterance after about
-600 ms of silence. Each question is capped below 30 seconds. The threshold slider
-helps in noisy rooms; this is an energy detector, not a trained speech classifier.
+**Hands-free** enables the mic track continuously while the visible session is active.
+A question opens by loudness: an adaptive level keeps 240 ms of sound from before it and needs about 100 ms of speech, or 140 ms while a reply plays.
+The threshold slider helps in noisy rooms.
+Each question is capped below 30 seconds.
+
+From then on the page sends the question's sound to Istaryo's local service every 80 ms, over the loopback connection, and Silero voice detection says there until when somebody spoke ([ADR 0657](adr/0657-echo-hears-when-the-person-is-done.md)).
+600 ms of quiet end the question, also while a fan or music goes on.
+The service keeps up to the last eight seconds in memory while the question lasts, and writes none of it to disk or to a log.
+Without its answers, or when they come late, loudness alone ends the question as before.
+While Echo speaks, your question never ends later than by loudness alone.
+
+**Wait when you are not done** (Settings, `voice.wait_when_unfinished`, off by default) adds [Smart Turn](https://huggingface.co/pipecat-ai/smart-turn-v3), a model of 31 MiB downloaded once when you turn it on.
+At each pause it hears the question so far and says whether you sound done: then 400 ms of quiet end it, or 1 second when it is less sure, or 2 seconds when you do not sound done.
+It cuts questions with a pause inside about half as often, and in exchange waits 1 or 2 seconds after about one finished question in four.
+It uses about 100 MB of memory and a tenth of a second of one core at each pause.
+Its makers list 23 languages; Romanian is not one of them: there it helps as much at a long pause, but ends one flowing sentence in five early, twice as many as without it.
 
 Browser audio constraints request echo cancellation, noise suppression and gain
 control. Their availability and acoustic performance depend on the browser,
@@ -381,7 +392,7 @@ assumption. The protocol adds the client control `answer` (`question_id`,
 `question`.
 
 Not every sound is a question. Speech with less than about a quarter of a second
-of voice never leaves the page. A spoken question is transcribed as soon as the
+of voice, or a sound in which Silero hears nobody speak, is dropped. A spoken question is transcribed as soon as the
 speech worker is free between sentences; if it holds no words, only fillers or
 sound labels ("um", "[cough]"), it is ignored. If it began while Echo was
 speaking and mostly repeats a run of Echo's own answer, Echo heard itself through

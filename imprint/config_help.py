@@ -306,6 +306,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "How Echo hears microphone questions. LFM is the default. Eek Whisper Turbo is a trial for Romanian and English. Choosing it downloads it (787 MiB), which needs a Hugging Face account with access to eek/whisper-turbo-ro-en and its token in huggingface.token; Echo hears with LFM until it is there. This leaves Listen Echo detection and speech output unchanged. Choose LFM to switch back.",
         "example": "whisper-turbo-ro-en: to ask Echo questions in Romanian.",
     },
+    "voice.wait_when_unfinished": {
+        "help": "Whether Istaryo Echo waits for the rest when you pause in the middle of a thought, in hands-free (off by default). At each pause the Smart Turn model hears the last 8 seconds of what you are saying, on this computer, and tells whether you sound done. If you do, Echo answers after 0.4 seconds of quiet; if not, it waits up to 2 seconds. Turning it on downloads the model once (31 MiB). It knows English best; Romanian is not one of its languages, but it helps there too. Off, about half a second of quiet ends a question. Push to talk is unchanged.",
+        "example": "true: if Echo answers before you have finished your question.",
+    },
     "voice.tts_backend": {
         "help": "Speech synthesis for Istaryo Echo’s Same model as Chat route. Supertonic 3 runs on CPU and requires separate setup. LFM powers the Small voice model route.",
         "example": "supertonic, after completing the optional Supertonic setup in the Echo voice guide.",

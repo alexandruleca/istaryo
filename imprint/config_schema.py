@@ -483,6 +483,16 @@ def _speech_models(key: str, *others: Choice, until: str) -> Callable[[], tuple[
     return options
 
 
+def _smart_turn_state() -> tuple[Choice, ...]:
+    """Off and On, which downloads Smart Turn (ADR 0657). While on, it says
+    how far the download is or why it failed."""
+    from . import turns
+    reason, working = turns.status() if turns.enabled() else ("", False)
+    files = "on this device" if turns.installed() else "downloads 31 MiB when turned on"
+    return Choice(False, "Off"), Choice(True, "On", f"Smart Turn · {files}",
+                                        f"{reason} Until it is here, a pause can end a question." if reason else "", working)
+
+
 AUTO = (Choice("auto", "Auto"),)
 PROVIDER_DEFAULT = (Choice("", "Provider default"),)
 TOOL_FORMATS = (Choice("auto", "Auto", "Detected from the model's chat template"),
@@ -732,6 +742,9 @@ SETTINGS: list[Setting] = [
             "Speech recognition for Echo's microphone questions",
             choices=_speech_models("voice.stt_backend", Choice("lfm", "LFM (default)", "English"),
                                    until="Echo hears with LFM until it is here.")),
+    Setting("voice.wait_when_unfinished", "IMPRINT_VOICE_WAIT_WHEN_UNFINISHED", False, bool,
+            "In hands-free, wait longer at a pause when you do not sound done, and no longer when you do",
+            choices=_smart_turn_state),
     Setting("voice.tts_backend", "IMPRINT_VOICE_TTS_BACKEND", "lfm", str,
             "Speech synthesis for Istaryo Echo’s local Chat route",
             choices=(Choice("lfm", "LFM (default)"), Choice("supertonic", "Supertonic 3 (CPU)"))),
@@ -1542,11 +1555,16 @@ def cli_set(key: str, value: str, until_tasks: str = '', until_commits: str = ''
 def _install_tool(key: str, value: Any) -> None:
     """Turning on an optional tool installs it now (ADR 0121); a failure is
     the setting's effect, which _print_effect reports. Choosing Eek Whisper
-    downloads it the same way (ADR 0472)."""
+    or turning on Smart Turn downloads it the same way (ADR 0472, 0657)."""
     from . import dictation
     if key in dictation.SETTINGS and value == dictation.BACKEND and not dictation.installed():
         print("  Downloading Eek Whisper…", flush=True)
         dictation.install_if_chosen(wait=True)
+        return
+    from . import turns
+    if key == turns.SETTING and value is True and not turns.installed():
+        print("  Downloading Smart Turn…", flush=True)
+        turns.install_if_enabled(wait=True)
         return
     from . import optional_tools
     tool = next((t for t, k in optional_tools.SETTINGS.items() if k == key), None)

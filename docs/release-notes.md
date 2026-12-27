@@ -32,6 +32,11 @@ description: Changes to expect when upgrading Istaryo.
 
 - The phrase changed everywhere, so that Echo no longer answers to words meant for another assistant. If you had it on, it stays on with the new phrase.
 
+### Talking to Echo on the computer
+
+- **Noise no longer holds a question open.** In hands-free, Echo now tells speech from a fan, a keyboard or music, so it answers sooner in a noisy room and starts fewer questions by itself ([hands-free](live-voice.md#talk-wait-and-stop)).
+- **Echo can wait while you think.** Turn on **Wait when you are not done** in **Settings**, a download of 31 MB, and a pause in the middle of a sentence ends far fewer questions. Some finished ones then wait up to two seconds.
+
 ### Artifacts
 
 - **The library opens faster:** it loads in pages, on the desktop and in Ranyar.
