@@ -95,7 +95,7 @@ internal class Voice(private val context: Context) {
         private val main = Handler(Looper.getMainLooper())
         @Volatile private var now: Now? = null
 
-        /** Ranyar reads aloud somewhere, so "Hey Echo" does not listen to it. False while an answer that is still being
+        /** Ranyar reads aloud somewhere, so the wake phrase is not listened for in it. False while an answer that is still being
          * written has nothing more to read. */
         val speaking: Boolean get() = now?.reading?.sounding ?: false
 
