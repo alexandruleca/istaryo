@@ -22,6 +22,9 @@ It reads `/api/agents/tokens`, which counts each device's use per local day, cli
   A device on an older release sends no token numbers and shows none.
 - **By client** lists the last 7 days for each client, with the share of its input read from the cache.
 - **Top models** lists the eight models that used the most tokens in the last 7 days, with their output.
+- **What it was for** lists this device's last 7 days in the workspace on show by Task, with what belongs to no Task as **Unassigned** and why ([a Task's tokens](../tasks.md#tokens-of-a-task)).
+  The Tasks and the unassigned rows add up to the total.
+  It includes sub-agents, which the figures above leave out, so the two differ.
 - Counts show short, such as 12.3k and 4.1M; hover one for the exact number.
 - The tab reads the numbers again every 15 seconds while it is open.
   With nothing counted yet, it says how token use appears and lists the devices.

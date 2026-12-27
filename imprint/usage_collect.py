@@ -34,7 +34,8 @@ PASS = 64 * 1024 * 1024      # and of all files in one pass: a first look at lon
 KEEP = 3600.0                # a session nobody noted for this long is read no more
 REPORTS_CHILDREN = {'claude-code', 'codex', 'opencode'}   # clients that write their sub-agents down
 
-_noted: dict[str, dict] = {}                   # transcript → its client and agent session
+_noted: dict[str, dict] = {}                   # transcript → its client and agent sessions
+_told: dict[str, tuple] = {}                   # transcript → its conversation and sessions as last saved
 _rollouts: dict[str, dict | None] = {}         # a Codex rollout → whose child its first line says it is
 _lock = threading.Lock()                       # of _noted
 _passing = threading.RLock()                   # one reader at a time
@@ -43,9 +44,17 @@ _ROLLOUT_DAY = re.compile(r'(\d{4})[\\/](\d{2})[\\/](\d{2})[\\/][^\\/]+$')
 
 def note(path: str, client: str, session: dict) -> None:
     """Live matched this transcript to this session."""
+    if not session.get('id'):
+        return
+    try:
+        run = (json.loads(session.get('place') or '{}') or {}).get('run')   # as its server recorded it (ADR 0601)
+    except (ValueError, AttributeError):
+        run = None
     with _lock:
-        _noted[path] = {'client': client, 'session': session.get('id'), 'workspace': session.get('workspace') or None,
-                        'at': time.monotonic()}
+        source = _noted.setdefault(path, {'client': client, 'sessions': {}})
+        source['at'] = time.monotonic()
+        source['sessions'][session['id']] = {'workspace': session.get('workspace') or None, 'started_at': session.get('started_at') or 0.0,
+                                             'run': run if isinstance(run, str) and run else None}
 
 
 def forget() -> None:
@@ -53,6 +62,7 @@ def forget() -> None:
     with _lock:
         _noted.clear()
     _rollouts.clear()
+    _told.clear()
     usage_store._ready.clear()
 
 
@@ -134,7 +144,7 @@ def _label(path: Path) -> str | None:
     return kind[:60] if isinstance(kind, str) and kind else None
 
 
-def _read(path: str, client: str, now: float, *, held: dict | None, session: dict | None, budget: int) -> tuple[int, set[str]]:
+def _read(path: str, client: str, now: float, *, held: dict | None, noted: bool, budget: int) -> tuple[int, set[str]]:
     """Take up what a file has grown by: how many bytes, and the
     conversations in it."""
     size = _size(path)
@@ -160,22 +170,32 @@ def _read(path: str, client: str, now: float, *, held: dict | None, session: dic
             break   # a line still being written
         reader.seen.clear()
         found = reader.lines(data[:end])
-        if session and reader.conversation:
+        if noted and reader.conversation:
             reader.seen.setdefault(reader.conversation, (reader.relation, reader.parent))
         offset += end + 1
         taken += end + 1
-        label = reader.label or (_label(Path(path)) if client == 'claude-code' and session is None else None)
+        label = reader.label or (_label(Path(path)) if client == 'claude-code' and not noted else None)
         with usage_store.writing() as conn:
             for name, (relation, parent) in reader.seen.items():
-                own = name == reader.conversation
-                usage_store.save_conversation(
-                    conn, client, name, relation=relation, parent=parent, label=label if relation == 'child' else None, plan=reader.plan,
-                    session=session['session'] if session and own else None,
-                    workspace=session['workspace'] if session and own else None, path=path if own else None)
+                usage_store.save_conversation(conn, client, name, relation=relation, parent=parent, plan=reader.plan,
+                                              label=label if relation == 'child' else None, path=path if name == reader.conversation else None)
             usage_store.save_increments(conn, client, found)
             usage_store.save_file(conn, path, client, reader.conversation, offset, reader.state(), now)
         touched |= reader.seen.keys()
     return taken, touched
+
+
+def _tell(sources: dict[str, dict], names: dict[str, str | None]) -> set[tuple[str, str]]:
+    """Save which agent sessions each conversation was in, where that is news."""
+    told = {path: (names[path], tuple(sorted(source['sessions']))) for path, source in sources.items()
+            if names.get(path) and source['sessions']}
+    news = {path: said for path, said in told.items() if _told.get(path) != said}
+    if news:
+        with usage_store.writing() as conn:
+            for path, (conversation, _) in news.items():
+                usage_store.save_served(conn, sources[path]['client'], conversation, sources[path]['sessions'])
+        _told.update(news)
+    return {(sources[path]['client'], conversation) for path, (conversation, _) in news.items()}
 
 
 def _pass(sources: dict[str, dict], now: float, budget: int) -> set[tuple[str, str]]:
@@ -185,12 +205,12 @@ def _pass(sources: dict[str, dict], now: float, budget: int) -> set[tuple[str, s
         rows = fetch(conn, 'SELECT * FROM files') if conn else []
     held = {row['path']: row for row in rows}
 
-    def take(path: str, client: str, session: dict | None) -> None:
+    def take(path: str, client: str, noted: bool) -> None:
         nonlocal budget
         if budget <= 0:
             return
         try:
-            taken, names = _read(path, client, now, held=held.get(path), session=session, budget=budget)
+            taken, names = _read(path, client, now, held=held.get(path), noted=noted, budget=budget)
         except OSError as error:   # one file must not keep the others from being read
             print(f'[imprint] could not read the token use of a session: {type(error).__name__}', file=sys.stderr)
             return
@@ -198,17 +218,18 @@ def _pass(sources: dict[str, dict], now: float, budget: int) -> set[tuple[str, s
         touched.update((client, name) for name in names)
 
     for path, source in sources.items():
-        take(path, source['client'], source)
+        take(path, source['client'], True)
     with usage_store.reading() as conn:
         rows = fetch(conn, 'SELECT path, conversation FROM files') if conn else []
     names = {row['path']: row['conversation'] for row in rows}
+    touched |= _tell(sources, names)
     done = set(sources)
     codex = {names[path] for path, source in sources.items() if source['client'] == 'codex' and names.get(path)}
     for path, source in sources.items():
         for child in _children(path, source['client'], codex):
             if str(child) not in done:
                 done.add(str(child))
-                take(str(child), source['client'], None)
+                take(str(child), source['client'], False)
     return touched
 
 
@@ -219,7 +240,7 @@ def collect(now: float | None = None) -> set[tuple[str, str]]:
         with _lock:
             for path in [path for path, source in _noted.items() if time.monotonic() - source['at'] > KEEP]:
                 del _noted[path]
-            sources = dict(_noted)
+            sources = {path: {**source, 'sessions': dict(source['sessions'])} for path, source in _noted.items()}
         touched = _pass(sources, now, PASS) if sources else set()
         with usage_store.writing() as conn:
             conn.execute('INSERT OR REPLACE INTO passes (one, at) VALUES (1, ?)', (now,))
@@ -231,6 +252,6 @@ def refresh(client: str, path: str) -> None:
     """Look at one session's sub-agents now, for a question about them."""
     try:
         with _passing:
-            _pass({path: {'client': client, 'session': None, 'workspace': None}}, time.time(), CHUNK)
+            _pass({path: {'client': client, 'sessions': {}}}, time.time(), CHUNK)
     except sqlite3.Error as error:
         print(f'[imprint] could not look for sub-agents: {type(error).__name__}', file=sys.stderr)

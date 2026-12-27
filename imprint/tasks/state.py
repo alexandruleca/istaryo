@@ -306,8 +306,9 @@ _APPLY = {'landing_reconciled': _landing_reconciled, 'renamed': _renamed, 'creat
           'answered': _answered, 'refinement_promoted': _refinement_promoted}
 
 
-def _fold(events: list[dict], on_status=None) -> dict:
-    """The state; ``on_status(status, at)`` hears each change of status, its first one too."""
+def _fold(events: list[dict], on_status=None, on_event=None) -> dict:
+    """The state; ``on_status(status, at)`` hears each change of status, its first one too, and
+    ``on_event(state, event)`` the state as each event left it, which it must not change."""
     tombstone = next((event for event in events if event['kind'] == 'deleted'), None)
     if tombstone is not None:  # Nothing else applies, and the other events lost their content.
         return {'uid': tombstone['task'], 'id': tombstone['data'].get('id'), 'deleted': True,
@@ -331,6 +332,8 @@ def _fold(events: list[dict], on_status=None) -> dict:
         holder = state['holder']
         if holder and event['session'] == holder['session']:  # Anything the holder writes is progress.
             holder['progress_at'] = max(holder['progress_at'], event['recorded_at'])
+        if on_event:
+            on_event(state, event)
     if state is None:
         raise LookupError('task has no created event')
     return state

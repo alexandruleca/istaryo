@@ -41,10 +41,10 @@ class Day:
         self.rows: dict[tuple[str, str, str], dict] = {}
 
     def include(self, path: str, state, session: dict, client: str) -> None:
+        usage_collect.note(path, client, session)
         if path in self.counted:
             return
         self.counted.add(path)
-        usage_collect.note(path, client, session)
         # An unknown workspace counts here but can never match a shared workspace.
         model = state.model
         if not isinstance(model, str) or not 0 < len(model) <= 128 or not model.isprintable() or rule_spans(model):
@@ -160,13 +160,14 @@ def meter(now: float) -> None:
 
 
 async def run() -> None:
+    from . import task_usage
     while True:
         try:
             await asyncio.to_thread(meter, time.time())
         except Exception as error:  # Retry the unfinished pass next minute.
             print(f'[imprint] token meter failed: {type(error).__name__}', file=sys.stderr, flush=True)
         try:
-            await asyncio.to_thread(usage_collect.collect)
+            await asyncio.to_thread(task_usage.meter)
         except Exception as error:  # noqa: BLE001 - nothing was saved of what failed, so the next pass reads it again
             print(f'[imprint] token attribution failed: {type(error).__name__}', file=sys.stderr, flush=True)
         await asyncio.sleep(60)

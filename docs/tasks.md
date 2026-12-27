@@ -412,6 +412,21 @@ Done Tasks whose work no device could check are left out of Landed, and the answ
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
 Use `--project shop` to see one project or `--json` for the same report as [the API](api.md#the-board).
 
+## Tokens of a Task
+
+In the advanced dashboard a Task's drawer shows the tokens it used on this device, by role: refining, work, rework (work after it came back from Review), review, landing and mending ([ADR 0661](adr/0661-each-token-use-is-recorded-once-with-the-session-and-task-it-belongs-to.md)).
+A Feature's drawer adds up its Tasks and the reviews of the Feature as a whole.
+
+- A Task has only what a session used in a Dispatched run on it, or while it held that Task alone.
+  Sub-agents count with the session that started them.
+  What a session used before it claimed the Task, or while it held two, is **Unassigned** in [Tokens](agents/tokens.md).
+- **Missing** names work whose use is not known: Cursor and hosted sessions report no tokens, and a transcript may be gone.
+  A dash means that nothing was recorded, not zero.
+- Runs that failed, were lost or were stopped are part of the figures and named below them.
+- Claims held on another device are counted on that device.
+- Istaryo reads the transcripts once a minute while the dashboard's server runs, and the drawer says when it last did.
+- [`task_usage.py`](../imprint/task_usage.py) gives each use to its Task and [`usage_report.py`](../imprint/usage_report.py) adds them up, from `data/usage.sqlite3`, which is not synced.
+
 ## Agent names
 
 Each agent session chooses a name before its first claim or comment, such as `grimforge`: 2 to 24 letters, digits and hyphens, unique among the workspace's live sessions.

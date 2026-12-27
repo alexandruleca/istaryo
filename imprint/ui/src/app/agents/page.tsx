@@ -22,6 +22,7 @@ import { LiveView, openTask, tokens } from "@/components/agents/live";
 import { HostedTaskLauncher } from "@/components/agents/hosted";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { MendLogView } from "@/components/agents/mend";
+import { UsageByTask } from "@/components/agents/tokens/by-task";
 import { TokensView } from "@/components/agents/tokens/view";
 import { Switch } from "@/components/ui/switch";
 import { TaskLink } from "@/components/agents/board/links";
@@ -79,7 +80,7 @@ export default function AgentsPage() {
         {tab === "features" && <FeaturesView />}
         {tab === "history" && <SessionsView />}
         {tab === "mend" && <MendLogView />}
-        {tab === "tokens" && <TokensView />}
+        {tab === "tokens" && <><TokensView /><UsageByTask onOpenTask={openTask} /></>}
       </div>
       {/* Work on this from any Task card or drawer on the page (ADR 0297). */}
       <HostedTaskLauncher />

@@ -1713,6 +1713,38 @@ export function getTokens() {
   return fetchAPI<TokensReport>("/api/agents/tokens");
 }
 
+export type UsageRole = "refine" | "work" | "rework" | "review" | "landing" | "mend";
+export type UsageReason = "no_task" | "several_tasks" | "shared_session" | "unknown_parent" | "not_yet";
+/** Input, cache reads and writes, and output, added up and apart (ADR 0661). `cache_write`: writes whose kind the client does not say. */
+export type UsageFigures = {
+  tokens: number;
+  counts: Record<"input" | "cache_read" | "cache_write_5m" | "cache_write_1h" | "cache_write" | "output" | "thinking", number>;
+};
+/** Work whose use is not known: the client reports none, its transcript was not found, or it still runs. */
+export type MissingUsage = { role: UsageRole; client: string; why: "not_reported" | "not_found" | "running"; count: number };
+type UsageCounted = { counted_at: number | null; stale: boolean };
+type MaybeFigures = UsageFigures | { tokens: null; counts: null };
+/** What a Task, or a Feature with its Tasks, used on this device. Null tokens: nothing was recorded, which is not zero. */
+export type TaskUsage = MaybeFigures & UsageCounted & {
+  task: string; workspace: string;
+  roles: (MaybeFigures & { role: UsageRole; failed: number; missing: MissingUsage[] })[];
+  missing: MissingUsage[]; elsewhere: number; tasks: { id: string; title: string; tokens: number | null }[];
+};
+/** A workspace's last days on this device: `assigned` and `unassigned` add up to the total. */
+export type WorkspaceUsage = UsageFigures & UsageCounted & {
+  workspace: string; days: number; assigned: UsageFigures;
+  tasks: (UsageFigures & { id: string | null; title: string | null })[]; more_tasks: number;
+  unassigned: (UsageFigures & { why: UsageReason })[]; models: (UsageFigures & { model: string | null })[]; unplaced: number;
+};
+/** What a Task used on this device, by role (ADR 0661). */
+export function getTaskUsage(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/usage`);
+}
+/** The last 7 days of the workspace on show on this device, by Task (ADR 0661). */
+export function getWorkspaceUsage() {
+  return fetchAPI<WorkspaceUsage>("/api/agents/usage");
+}
+
 export function setRemoteControl(folder: string, id: string, on: boolean) {
   return fetchAPI<{ session: RemoteControl }>("/api/agents/remote-control", {
     method: "POST", body: JSON.stringify({ folder, action: on ? "on" : "off", id }),

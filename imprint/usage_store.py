@@ -2,7 +2,8 @@
 in: ``data/usage.sqlite3`` (ADRs 0661, 0663). Never synced.
 
 - ``files``: how far each transcript was read, and the reader's place in it.
-- ``conversations``: who started each, as its client reported it.
+- ``conversations``: who started each, as its client reported it, and
+  ``served``: the agent sessions each was in.
 - ``increments``: each use once, by the client's identity for it, with the
   Task it was given to. What was observed never changes with a price or a
   Task; only the assignment columns are written again.
@@ -48,6 +49,14 @@ CREATE TABLE IF NOT EXISTS conversations (
 );
 CREATE INDEX IF NOT EXISTS conversations_by_parent ON conversations (parent);
 CREATE INDEX IF NOT EXISTS conversations_by_session ON conversations (session);
+CREATE TABLE IF NOT EXISTS served (
+    session      TEXT NOT NULL,   -- agent_sessions.id: a conversation has several after reconnects,
+    client       TEXT NOT NULL,   -- and one server may have several conversations
+    conversation TEXT NOT NULL,
+    run          TEXT,            -- the Dispatched run that started the session
+    PRIMARY KEY (session, client, conversation)
+);
+CREATE INDEX IF NOT EXISTS served_by_conversation ON served (client, conversation);
 CREATE TABLE IF NOT EXISTS increments (
     client       TEXT NOT NULL,
     id           TEXT NOT NULL,
@@ -63,12 +72,13 @@ CREATE TABLE IF NOT EXISTS increments (
     task         TEXT,             -- the Board's uid
     role         TEXT,
     run          TEXT,
-    why          TEXT,
+    why          TEXT,             -- why it has no Task; neither is set until it was looked at
     PRIMARY KEY (client, id)
 );
 CREATE INDEX IF NOT EXISTS increments_by_conversation ON increments (client, conversation);
 CREATE INDEX IF NOT EXISTS increments_by_task ON increments (workspace, task);
 CREATE INDEX IF NOT EXISTS increments_by_time ON increments (at);
+CREATE INDEX IF NOT EXISTS increments_waiting ON increments (client, conversation) WHERE task IS NULL AND why IS NULL;
 CREATE TABLE IF NOT EXISTS passes (
     one INTEGER PRIMARY KEY CHECK (one = 1),
     at  REAL NOT NULL
@@ -130,19 +140,27 @@ def save_file(conn: sqlite3.Connection, path: str, client: str, conversation: st
 
 
 def save_conversation(conn: sqlite3.Connection, client: str, name: str, *, relation: str | None, parent: str | None,
-                      label: str | None = None, plan: str | None = None, session: str | None = None,
-                      workspace: str | None = None, path: str | None = None) -> None:
+                      label: str | None = None, plan: str | None = None, path: str | None = None) -> None:
     """What is known of a conversation. A parent once reported stays: a later
     line that says less of it does not make it unknown."""
     conn.execute("""
-        INSERT INTO conversations (client, id, relation, parent, label, plan, session, workspace, path)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO conversations (client, id, relation, parent, label, plan, path)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (client, id) DO UPDATE SET
             relation = COALESCE(excluded.relation, relation), parent = COALESCE(excluded.parent, parent),
             label = COALESCE(excluded.label, label), plan = COALESCE(excluded.plan, plan),
-            session = COALESCE(excluded.session, session), workspace = COALESCE(excluded.workspace, workspace),
             path = COALESCE(excluded.path, path)
-    """, (client, name, relation, parent, label, plan, session, workspace, path))
+    """, (client, name, relation, parent, label, plan, path))
+
+
+def save_served(conn: sqlite3.Connection, client: str, conversation: str, sessions: dict[str, dict]) -> None:
+    """The agent sessions a conversation was seen in; the one started last has it now."""
+    latest = max(sessions, key=lambda name: sessions[name]['started_at'])
+    conn.execute('UPDATE conversations SET session = ?, workspace = COALESCE(?, workspace) WHERE client = ? AND id = ?',
+                 (latest, sessions[latest]['workspace'], client, conversation))
+    conn.executemany('INSERT INTO served (session, client, conversation, run) VALUES (?, ?, ?, ?)'
+                     ' ON CONFLICT DO UPDATE SET run = COALESCE(excluded.run, run)',
+                     [(name, client, conversation, session['run']) for name, session in sessions.items()])
 
 
 def save_increments(conn: sqlite3.Connection, client: str, found: list[dict]) -> None:
@@ -172,4 +190,6 @@ def tidy(conn: sqlite3.Connection, now: float) -> None:
     before = now - KEEP_DAYS * 86400
     conn.execute('DELETE FROM increments WHERE at < ?', (before,))
     conn.execute('DELETE FROM conversations WHERE last_at < ?', (before,))
+    conn.execute('DELETE FROM served WHERE NOT EXISTS (SELECT 1 FROM conversations c'
+                 ' WHERE c.client = served.client AND c.id = served.conversation)')
     conn.execute('DELETE FROM files WHERE read_at < ?', (before,))

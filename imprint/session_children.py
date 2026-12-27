@@ -79,10 +79,9 @@ def children_of(session: str) -> list[dict] | None:
         return None
 
 
-def _parent(card: dict, own: dict | None, names: dict[str, dict]) -> dict | None:
-    if run := card.get('dispatched'):
-        if run.get('run'):
-            return {'state': 'dispatcher', 'run': run['run']}
+def _parent(card: dict, own: dict | None, names: dict[str, dict], runs: dict[str, str]) -> dict | None:
+    if run := (card.get('dispatched') or {}).get('run') or runs.get(card['id']):
+        return {'state': 'dispatcher', 'run': run}
     if card['client'] not in usage_collect.REPORTS_CHILDREN:
         return {'state': 'unreported'}
     if own is None:
@@ -109,8 +108,12 @@ def attach(cards: list[dict]) -> None:
                                ' OR session IN (SELECT value FROM json_each(?2)) ORDER BY last_at',
                          _ids(cards, conversation_id)) if conn else []
             started = _started(conn, [row['id'] for row in rows]) if rows else {}
+            # A client that names its conversation itself is known by the run its server was started in.
+            runs = {row['session']: row['run'] for row in fetch(
+                conn, 'SELECT session, run FROM served WHERE run IS NOT NULL AND session IN (SELECT value FROM json_each(?))',
+                (json.dumps([card['id'] for card in cards]),))} if conn else {}
     except (sqlite3.Error, OSError):
-        rows, started = [], {}   # Live shows the agents without who started them
+        rows, started, runs = [], {}, {}   # Live shows the agents without who started them
     by_name = {(row['client'], row['id']): row for row in rows}
     by_session = {row['session']: row for row in rows if row['session']}   # the one used last
     own = {}
@@ -120,7 +123,7 @@ def attach(cards: list[dict]) -> None:
     names = {found['id']: card for card in cards if (found := own[card['id']])}
     for card in cards:
         found = own[card['id']]
-        card['parent'] = _parent(card, found, names)
+        card['parent'] = _parent(card, found, names, runs)
         if found is None or card['client'] not in usage_collect.REPORTS_CHILDREN:
             card['children'] = None
             continue
