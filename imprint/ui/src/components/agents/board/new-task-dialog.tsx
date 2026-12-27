@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { BoardOptions, BoardTask, TaskPriority } from "@/lib/api";
 import { useApi } from "@/lib/data-source";
 import { PRIORITY_LABELS } from "./format";
+import { IssueTaken } from "./issue";
 import { PLATFORM_ANY, PLATFORM_OPTIONS } from "./platform";
 
 const PRIORITIES: TaskPriority[] = ["P0", "P1", "P2", "P3"];
@@ -46,31 +47,44 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [issue, setIssue] = useState("");
+  const [taken, setTaken] = useState<BoardTask | null>(null);
 
   const readyBlocked = ready && lines(criteria).length === 0;
 
   function reset() {
     setTitle(""); setDescription(""); setPriority("P2"); setPlatform(PLATFORM_ANY); setCriteria(""); setTags(""); setAssignees("");
     setFeature(defaultFeature ?? NO_FEATURE); setReady(false); setProblem(null);
+    setIssue(""); setTaken(null);
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  function finish(task: BoardTask) {
+    onCreated(task);
+    reset();
+    onOpenChange(false);
+  }
+
+  async function submit(event?: React.FormEvent, newWork = false) {
+    event?.preventDefault();
     setBusy(true);
+    setProblem(null);
+    setTaken(null);
     try {
       const chosen = platform === PLATFORM_ANY ? undefined : platform;
-      const { task } = await api.createTask(isFeature
+      const { task, existing } = await api.createTask(isFeature
         ? { title, project, description, priority, acceptance: lines(criteria), tags: words(tags), kind: "feature",
             ...(chosen ? { platform: chosen } : {}) }
         : {
           title, project, description, priority, status: ready ? "ready" : "backlog", acceptance: lines(criteria),
           tags: words(tags), assignees: words(assignees), feature: feature === NO_FEATURE ? undefined : feature,
-          ...(chosen ? { platform: chosen } : {}),
+          ...(chosen ? { platform: chosen } : {}), ...(issue.trim() ? { external: issue.trim() } : {}), ...(newWork ? { new_work: true } : {}),
         });
+      if (existing) {
+        setTaken(task);
+        return;
+      }
       toast.success(`Created ${task.id}`, { description: task.title });
-      onCreated(task);
-      reset();
-      onOpenChange(false);
+      finish(task);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     } finally {
@@ -139,6 +153,14 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
             <p id={`${id}-tags-help`} className="text-xs text-muted-foreground">Separated by commas.</p>
           </div>
           {!isFeature && <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-issue`}>Issue</Label>
+            <Input id={`${id}-issue`} value={issue} onChange={(e) => { setIssue(e.target.value); setTaken(null); }} aria-describedby={`${id}-issue-help`}
+              placeholder="https://github.com/owner/repo/issues/42" />
+            <p id={`${id}-issue-help`} className="text-xs text-muted-foreground">
+              Its address on GitHub or GitLab, if it is for one. A Task that is already for it is shown instead of making another.
+            </p>
+          </div>}
+          {!isFeature && <div className="grid gap-1.5">
             <Label htmlFor={`${id}-assignees`}>Assign to</Label>
             <Input id={`${id}-assignees`} value={assignees} onChange={(e) => setAssignees(e.target.value)} aria-describedby={`${id}-assign-help`}
               placeholder="codex, user" />
@@ -162,6 +184,7 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
               </p>
             </div>
           </div>}
+          {taken && <IssueTaken task={taken} busy={busy} onOpen={() => finish(taken)} onNewWork={() => void submit(undefined, true)} />}
           {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
         </form>
         <DialogFooter>

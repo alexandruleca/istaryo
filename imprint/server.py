@@ -205,6 +205,8 @@ _CORE_ARGUMENT_HINTS = {
         'files': 'Checkpoint: files touched. Editing: all files and folders you plan to change now; [] when done',
         'category': 'Question category; security, data-loss, spending and access wait for the person',
         'platform': 'windows, linux or macos, optionally -x64 or -arm64; "" for any',
+        'external': 'The issue it is for: GitHub or GitLab URL, or source:repository#issue',
+        'new_work': 'Only when the person says a reopened issue is new work',
     },
     'skills': {'path': 'File inside the named skill'},
     'skill_edit': {'files': 'Map of relative paths to contents; null removes a file'},
@@ -1537,6 +1539,8 @@ def task_edit(
     category: str = "",
     target: str = "",
     pull_requests: list[str] | None = None,
+    external: str | None = None,
+    new_work: bool = False,
     workspace: str = "",
     ctx: Context | None = None,
 ) -> str:
@@ -1590,6 +1594,11 @@ def task_edit(
                   "security", "data-loss", "spending" or "access" (these always wait for the person)
         target: For reconcile_landing, the project base holding the final landing commit
         pull_requests: For reconcile_landing, GitHub PR URLs in source-to-target order (at most ten)
+        external: For create or edit, the issue it is for: its GitHub or GitLab URL, or
+                  "source:repository#issue" ("jira:SHOP#42"); "" for none. When a Task for that issue
+                  exists, create makes nothing and returns that Task
+        new_work: For create with external, make a Task although a closed one is for that issue. Only
+                  when the person said that a reopened issue is new work
         workspace: Target workspace (default: the session's)
     """
     from . import tasks_tool
@@ -1604,13 +1613,13 @@ def task_edit(
                                  description=description or "", status=status, priority=priority or "",
                                  acceptance=acceptance, tags=tags, assignees=assignees, feature=feature or "",
                                  blockers=blockers, kind=kind, platform=platform or "", actor=who,
-                                 workspace=workspace)
+                                 workspace=workspace, external=external or "", new_work=new_work)
     return tasks_tool.change(action, task, actor=who, workspace=workspace, title=title, description=description,
                              project=project, status=status, priority=priority, position=position,
                              acceptance=acceptance, feature=feature, add=add, remove=remove, text=text,
                              token=token, branch=branch, commit=commit, files=files, next_step=next_step, to=to,
                              kind=kind or None, options=options, recommendation=recommendation, category=category,
-                             platform=platform, target=target, pull_requests=pull_requests)
+                             platform=platform, target=target, pull_requests=pull_requests, external=external)
 
 
 # ── Artifacts (ADRs 0406, 0410) ──────────────────────────────────────────

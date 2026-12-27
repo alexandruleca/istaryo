@@ -5,6 +5,7 @@ are checked when a change is made, not here: an event from a paired device is ap
 from __future__ import annotations
 
 from .actors import MEND, _who
+from .external import clean as clean_external
 
 
 def _created(state: dict | None, event: dict) -> dict:
@@ -23,6 +24,8 @@ def _created(state: dict | None, event: dict) -> dict:
         'created_at': event['recorded_at'], 'created_hlc': event['hlc'], 'created_by': _who(event),
         'updated_at': event['recorded_at'], 'ended_at': None, 'status_at': event['recorded_at'], 'former_ids': [],
     }
+    if external := clean_external(data.get('external')):
+        state['external'] = external  # the issue it was made for (ADR 0667)
     # Needs-you versions an assigned row by when the person was last added (ADR 0370).
     if 'user' in assignees:
         state['user_assigned_at'] = event['recorded_at']
@@ -49,6 +52,9 @@ def _edited(state: dict, event: dict) -> dict:
         if field == 'branches':
             # Per-project Feature branch state; person-only mode/pause (Feature branches ADR).
             state['branches'] = merge_branches(state.get('branches'), value, actor=event.get('actor') or '')
+            continue
+        if field == 'external':
+            state['external'] = clean_external(value)
             continue
         if field in _EDITABLE:
             state[field] = value

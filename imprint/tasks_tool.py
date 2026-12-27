@@ -558,6 +558,10 @@ def _ago(seconds: float) -> str:
     return f'{minutes} min ago' if minutes < 120 else f'{minutes // 60} h ago'
 
 
+def _issue(ref: dict) -> str:
+    return f"{ref['source']} {ref['host'] + ' ' if ref.get('host') else ''}{ref['repo']}#{ref['issue']}"
+
+
 def line(state: dict) -> str:
     """One Task on one line: id, priority, title, project, tags, assignees and
     what holds it up."""
@@ -572,6 +576,8 @@ def line(state: dict) -> str:
         text += ' → ' + ', '.join(state['assignees'])
     if state.get('platform'):
         text += f" [platform: {tasks.platform_label(state['platform'])}]"
+    if state.get('possible_duplicates'):
+        text += f" [possible duplicate of {', '.join(d['id'] for d in state['possible_duplicates'])}]"
     if state.get('holder'):
         text += f" [{'stalling, ' if state.get('stalling') else ''}held by {tasks.label(state['holder'])}]"
     elif state.get('stale'):
@@ -651,6 +657,12 @@ def detail(state: dict, *, guide: bool = False, workspace: str | None = None) ->
             lines.append('Board work is off on every device that matches this platform.')
         elif state.get('platform_unserved'):
             lines.append(f"No paired device runs {one_line(state['platform'])} yet.")
+    if state.get('external'):
+        lines.append(f"Issue: {_issue(state['external'])}" + (f" · {state['external']['url']}" if state['external'].get('url') else ''))
+    if state.get('possible_duplicates'):
+        lines.append('Possible duplicate, made apart for the same issue: ' + ', '.join(
+            f"{d['id']} ({STATUS_LABELS[d['status']]}) {one_line(d['title'])}" for d in state['possible_duplicates'])
+            + '. The person decides which one stays')
     if state.get('ready_at') is not None:
         lines.append(f"Ready to go: moves to Ready at {_when(state['ready_at'])}")
     if state.get('feature'):
@@ -962,7 +974,10 @@ def _follow_up(actor: dict, workspace: str) -> int:
 
 def create(*, title: str, project: str, description: str = '', status: str = '', priority: str = '',
            acceptance=None, tags=None, assignees=None, feature: str = '', blockers=None, kind: str = '',
-           platform: str = '', actor: dict, workspace: str = '') -> str:
+           platform: str = '', actor: dict, workspace: str = '', external: str = '', new_work: bool = False) -> str:
+    if new_work and os.environ.get('IMPRINT_DISPATCH_RUN'):
+        raise PermissionError('Whether a reopened issue is new work is the person\'s decision, and nobody is here to take it: '
+                              'ask it as a Question on your Task')
     note = ''
     if status and tasks.status_ref(status) == 'ready' and _follow_up(actor, workspace) >= tasks.LAST_GENERATION:
         # A follow-up's own follow-ups wait for the person: dispatched work cannot feed itself without end.
@@ -973,7 +988,10 @@ def create(*, title: str, project: str, description: str = '', status: str = '',
                         acceptance=acceptance or (), tags=tags or (), assignees=assignees or (),
                         feature=feature or None, blockers=blockers or (), kind=kind or 'task',
                         platform=platform or None, actor=actor, workspace=workspace or None,
-                        generation_session=_dispatch_generation_session(actor, workspace))
+                        generation_session=_dispatch_generation_session(actor, workspace),
+                        external=external or None, new_work=new_work)
+    if made.get('existing'):
+        return f"{existing_note(made)}\n{detail(with_platform_note(made, workspace or None))}"
     made['generation'] = tasks.generation(made['id'], workspace=workspace or None)
     _note_filed(made['id'], workspace)
     return f"{note}Created {made['id']}.\n{detail(with_platform_note(made, workspace or None))}"
@@ -994,6 +1012,20 @@ def editing(files: list[str] | None, task: str, *, actor: dict, folder: str | No
         task = held[0] if len(held) == 1 else ''
     return told + checkout_edits.said(checkout_edits.announce(files, actor=actor, folder=folder, task=task or None,
                                                               workspace=workspace_name(workspace or None)))
+
+
+def issue_taken(state: dict) -> str:
+    """Why a create made nothing: a Task for its issue is on the Board (ADR 0667)."""
+    return f"Nothing was created: {state['id']} is already for {_issue(state['external'])} and is {STATUS_LABELS[state['status']]}."
+
+
+def existing_note(state: dict) -> str:
+    """The same for an agent, with what it may do next."""
+    said = issue_taken(state)
+    if state['status'] in ('done', 'cancelled'):
+        return said + (' If the issue was opened again, whether that is new work is the person\'s decision: ask them, and only on '
+                       'their word create it again with new_work=true.')
+    return said + ' Work on it there, or comment on it.'
 
 
 def _mending() -> bool:
@@ -1022,7 +1054,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
            project=None, status='', priority=None, position=None, acceptance=None, feature=None,
            add=None, remove=None, text='', token='', branch='', commit='', files=None, next_step='', to=None,
            kind=None, options=None, recommendation='', category='', platform=None,
-           target='', pull_requests=None) -> str:
+           target='', pull_requests=None, external=None) -> str:
     """Every task_edit action but create, on one existing Task."""
     if not task:
         raise ValueError('Name the task: task="T-…"')
@@ -1069,7 +1101,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
     elif action == 'edit':
         fields = {k: v for k, v in {'title': title, 'description': description, 'project': project,
                                     'priority': priority, 'acceptance': acceptance, 'position': position,
-                                    'kind': kind or None, 'platform': platform}.items()
+                                    'kind': kind or None, 'platform': platform, 'external': external}.items()
                   if v is not None}
         state = with_platform_note(tasks.edit(task, **fields, **where), workspace or None)
     elif action == 'append':

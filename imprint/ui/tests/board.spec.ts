@@ -202,6 +202,48 @@ test('a new Task is created from the dialog and opens', async ({ page }) => {
   expect(created?.body).toMatchObject({ title: 'Add a coupon field', project: 'shop', status: 'ready', acceptance: ['A valid coupon lowers the total'] });
 });
 
+test('an issue that has a Task shows it; the person decides about a closed one; two made apart name each other (ADR 0667)', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const external = { source: 'github', repo: 'example/shop', issue: '42', url: 'https://github.com/example/shop/issues/42' };
+  const first = task({ id: 'T-aaaa1', title: 'Fix the tax rounding', status: 'done', external,
+    possible_duplicates: [{ id: 'T-bbbb2', title: 'Tax is wrong', status: 'ready' }] });
+  const second = task({ id: 'T-bbbb2', title: 'Tax is wrong', status: 'ready', external,
+    possible_duplicates: [{ id: 'T-aaaa1', title: 'Fix the tax rounding', status: 'done' }] });
+  await mockBoard(page, [first, second]);
+  const sent: Record<string, unknown>[] = [];
+  let answer = { task: first, existing: true };
+  await page.route('**/api/tasks', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 2) answer = { task: { ...second, possible_duplicates: undefined } as unknown as typeof first, existing: false };
+    return route.fulfill({ json: answer });
+  });
+  await page.goto('/agents/#board');
+  // Marked on the card, and linked both ways in the drawer.
+  await expect(page.locator('[data-task="T-bbbb2"]')).toContainText('Possible duplicate');
+  await page.getByRole('button', { name: /^T-bbbb2: Tax is wrong/ }).click();
+  const drawer = (name: RegExp) => page.getByRole('dialog', { name });
+  const issue = drawer(/Tax is wrong/).getByTestId('task-issue');
+  await expect(issue.getByRole('link', { name: 'GitHub example/shop#42' })).toHaveAttribute('href', external.url);
+  await issue.getByRole('group', { name: 'Possible duplicate' }).getByRole('button', { name: 'T-aaaa1' }).click();
+  await expect(drawer(/Fix the tax rounding/).getByRole('group', { name: 'Possible duplicate' })).toContainText('T-bbbb2 Tax is wrong · Ready');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await dialog.getByLabel('Title').fill('Tax is wrong again');
+  await dialog.getByLabel('Project').fill('shop');
+  await dialog.getByLabel('Issue').fill(external.url);
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  const told = dialog.getByRole('alert');
+  await expect(told).toContainText('T-aaaa1 Fix the tax rounding is already for this issue and is Done. Nothing was created.');
+  await expect(told.getByRole('button', { name: 'Open T-aaaa1' })).toBeVisible();
+  await told.getByRole('button', { name: 'Create as new work' }).click();
+  await expect(page.getByText('Created T-bbbb2')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(sent.map(body => [body.external, body.new_work])).toEqual([[external.url, undefined], [external.url, true]]);
+});
+
 test('dragging moves a Task, and a move the Board refuses says why and stays put', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   const asked = await mockBoard(page, board());

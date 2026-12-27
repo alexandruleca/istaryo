@@ -52,6 +52,7 @@ A Task belongs to one workspace and one project, and has:
 | Tags | Free-form words for grouping and filtering |
 | Assignees | `user`, a client (`codex`), a device (`@studio-pc`) or a client on a device (`codex@studio-pc`) |
 | Platform | The one platform its work can be done or checked on, such as `linux` or `macos-arm64`; none by default, meaning any ([below](#platform)) |
+| Issue | The issue it is for in another tracker; none by default ([below](#the-issue-a-task-is-for)) |
 | Blocked | A mark with a reason; the Task keeps its status. A Question is one that asks you to choose ([below](#questions)) |
 
 The project is a name.
@@ -82,6 +83,20 @@ When all devices matching a Task's platform have it off, the Task details say so
 This status is read-only and can lag until the next sync.
 A Windows device with a WSL distribution counts as both Windows and Linux.
 When no device that published its platform, nor this device or session, runs a Task's platform, its `get` view says so: `No paired device runs macos-arm64 yet.`
+
+### The issue a Task is for
+
+A Task can name the issue it is for in another tracker.
+Give its GitHub or GitLab address, or `source:repository#issue` such as `jira:SHOP#42`: in **New task** on the Board, with `istaryo tasks create|edit --issue`, or as `external` in `task_edit`; an empty value on an edit clears it.
+
+Creating a Task for an issue that already has one in the workspace creates nothing and shows that Task with its latest state.
+If that Task is Done or Cancelled and the issue was opened again, you decide whether it is new work: **Create as new work** in the dialog, `--new-work` in a terminal, or `new_work` when an agent has your word.
+Istaryo asks GitHub once for the repository's number as the Task is made, so a renamed repository still matches; without an answer the name decides.
+
+Two devices can each make a Task for the same issue before they sync.
+Both then show **Possible duplicate** with a link to the other.
+Nothing is merged or deleted; the mark goes when you cancel one.
+[ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md) has the reasons.
 
 ## Features
 

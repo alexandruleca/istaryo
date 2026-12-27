@@ -9,7 +9,7 @@ from functools import cached_property
 
 from .. import config, page_reading
 from ..sqlite_rows import fetch
-from . import actors
+from . import actors, external
 from .state import _short
 from .store import PRIORITIES, STATUSES, _events, _events_of, _reading, _state, _states, _uid, _workspace, task_ref
 from .validation import _priority, project_filter, status_ref
@@ -186,6 +186,10 @@ class _View:
         return state['id'] if state else None
 
     @cached_property
+    def by_issue(self) -> dict[tuple, list[dict]]:
+        return external.index(list(self.by_uid.values()))
+
+    @cached_property
     def branch_warnings(self) -> dict[str, list[dict]]:
         from .feature_trials import warnings
         return warnings(self)
@@ -194,6 +198,10 @@ class _View:
         shown = {key: value for key, value in state.items() if key not in ('uid', 'appended', '_landing_at', '_trials')}
         shown['description'] = '\n\n'.join(part for part in [state['description'], *state['appended']] if part)
         shown['platform'] = state.get('platform')  # a projection stored by an earlier release has none (ADR 0438)
+        if issue := external.clean(shown.pop('external', None)):
+            shown['external'] = {**{key: issue[key] for key in ('source', 'host', 'repo', 'issue') if key in issue}, 'url': external.url(issue)}
+            if others := external.duplicates(state, self.by_issue):
+                shown['possible_duplicates'] = [{key: other[key] for key in ('id', 'title', 'status')} for other in others]
         shown['feature'] = self.id(state['feature'])
         shown['feature_title'] = self.by_uid[state['feature']]['title'] if shown['feature'] else None
         if shown['feature']:

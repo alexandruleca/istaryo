@@ -1846,6 +1846,8 @@ export type FeatureRepository = {
     | "merging" | "dependency" | "conflict" | "failed" | "refresh" | "pull" | "land_off" | "no_changes"
     | "landed" | "cancelled" | "disabled";
 };
+/** `url` is null for a tracker whose addresses Istaryo does not know. */
+export type TaskIssue = { source: string; host?: string; repo: string; issue: string; url: string | null };
 export type BoardTask = {
   branches?: Record<string, FeatureBranch>;
   feature_branch?: FeatureBranch;
@@ -1859,6 +1861,9 @@ export type BoardTask = {
   /** OS (and optional arch) this Task runs on; null or missing means any platform. */
   platform?: string | null;
   platform_board_off?: boolean;
+  /** The issue it is for in another tracker, and the other Tasks made apart for the same one (ADR 0667). */
+  external?: TaskIssue;
+  possible_duplicates?: { id: string; title: string; status: TaskStatus }[];
   position: number | null; acceptance: string[]; tags: string[]; assignees: string[];
   feature: string | null; feature_title: string | null; blockers: string[]; open_blockers: string[]; tasks: string[];
   /** Unix seconds when a ready-to-go Refinement can move to Ready. */
@@ -1917,7 +1922,9 @@ export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: Task
 export type NewTask = { title: string; project: string; description?: string; status?: "backlog" | "ready"; priority?: TaskPriority;
   acceptance?: string[]; tags?: string[]; assignees?: string[]; feature?: string; kind?: "task" | "feature";
   /** Omit for any platform; otherwise one of windows / linux / macos (+ optional -x64 / -arm64). */
-  platform?: string };
+  platform?: string;
+  /** Its issue's URL, or source:repository#issue; `new_work` makes a Task although a closed one is for it. */
+  external?: string; new_work?: boolean };
 /** A Feature, how far it is, and its Tasks in the order they can be worked in. */
 export type FeatureEntry = { feature: BoardTask; summary: ProgressEntry; tasks: BoardTask[]; repositories?: FeatureRepository[] };
 export type FeaturesData = { workspace: string; features: FeatureEntry[] };
@@ -2046,8 +2053,9 @@ export function getFeatures(filters: { project?: string; archived?: boolean } = 
 export function getTask(id: string) {
   return fetchAPI<TaskDetails>(`/api/tasks/${encodeURIComponent(id)}`);
 }
+/** `existing`: a Task for that issue was on the Board, so nothing was created and `task` is that one. */
 export function createTask(task: NewTask) {
-  return fetchAPI<{ task: BoardTask }>("/api/tasks", { method: "POST", body: JSON.stringify(task) });
+  return fetchAPI<{ task: BoardTask; existing?: boolean }>("/api/tasks", { method: "POST", body: JSON.stringify(task) });
 }
 /** A change to one Task as the user; the API refuses one that breaks the Board's rules, saying why. */
 export function changeTask(id: string, action: TaskAction, body: Record<string, unknown> = {}) {
