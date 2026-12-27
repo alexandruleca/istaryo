@@ -22,6 +22,7 @@ What such a small model does with old text was measured first, on a chat of 300,
 - **Forbidding misfires.** Told "you cannot open their Notes", it answered 14 of the 40 plainly told facts with "I cannot access…", and later its own refusals hid the fact.
 - **Randomness costs facts.** Given only the right sentence, it gave back 31 at the engine's usual temperature of 0.8 and 37 at 0.2.
 - **A short question must be searched for by itself.** With the message before it in front, the search found 22 of 40 facts, and by itself as well 38.
+- **It cannot sum up a full window.** Asked for notes on 60,000 tokens at once, it said it had no access to past conversations, or wrote one line forty times.
 - **Text put into the message gets answered.** With quotes around it, "Our new cat is called Pixel" brought back an old web page. The search scores cannot tell such a message from a question about the past, so the form had to.
 
 ## Decision
@@ -43,9 +44,14 @@ What such a small model does with old text was measured first, on a chat of 300,
 - **It answers with little randomness** (temperature 0.2).
 - **The search model is Granite Embedding 97M multilingual r2** in 8 bits, 115 MB, pinned by its SHA-256 and downloaded with the other.
   It runs on the processor beside the engine, takes one tenth of its memory, and stops after a minute unused.
-- **Notes and vectors are made between questions.**
-  After an answer the model writes the notes from the chat it still holds, so it reads nothing twice, and then reads the shortened chat ahead of the next question.
-  A question stops this work at once, and it never starts the engine by itself.
+- **Vectors and notes are made between questions.**
+  When a chat fills three quarters of the window, the model reads the shortened chat right after its answer, ahead of the next question.
+  Once nobody has asked anything for 45 seconds, it writes the notes.
+  A question stops this work at once, what is done stays, and none of it ever starts the engine.
+- **The notes are lines written a slice at a time.**
+  A slice is 5,000 characters: what the person said, up to 700 characters of each message, and how each answer began.
+  For each slice the model writes at most 8 lines that begin with "The person", which the app begins for it, and it is stopped at the first line that repeats.
+  All lines together take up to 2,000 tokens; after that the oldest go, and the search still finds what they were about.
 - **The page says so:** the reply names what it read, such as "it read the newer messages, its own notes on the older messages and the 6 older parts that fit your question best".
 - **A long file is read whole on the turn it is attached,** in a larger window if it needs one, and later through its pieces.
 - **Delete chat** removes the messages, the files' text, the pieces, the vectors and the notes.
@@ -53,7 +59,7 @@ What such a small model does with old text was measured first, on a chat of 300,
 ## Rejected alternatives
 
 - **Growing the window to 262,144 tokens.** It reads for eleven minutes and writes 2.5 tokens a second.
-- **A summary alone.** It loses what nobody thought important when it was written.
+- **A summary alone.** It loses what nobody thought important when it was written: of the 40 facts, 17 were in the notes.
 - **Exact words alone.** They found 14 of 40 facts asked about in other words.
 - **Other search models.** Granite 107M found 32 and a multilingual e5-small 19; Granite 311M found 38, but takes four times as long and three times the space.
 - **Longer pieces.** With 1,000 characters each, 8 facts or fewer were found: one sentence disappears in the vector of ten.
@@ -75,13 +81,14 @@ What such a small model does with old text was measured first, on a chat of 300,
 
 ## Validation
 
-- `test_android_satellite_local.py` covers what stays, what is cut, the pieces and their search, the notes, a question that stops the work between two others, files, and deletion; Playwright covers the page's words.
+- `test_android_satellite_local.py` covers what stays, what is cut, the pieces and their search, the notes with their limits, a question that stops the work between two others, files, and deletion; Playwright covers the page's words.
 - With the shipped code and the tablet's own engines (Snapdragon 8 Gen 3), on a chat of 668 messages and 300,000 characters whose older part holds 40 facts, asked for in other words than they were told:
 
   | What the model reads | Facts it gave back |
   |---|---|
   | The newer messages alone, run on a desktop's processor | 4 of 40 |
-  | With the older pieces, and the decision's wording | 37 of 40 |
+  | With the older pieces and the notes, run on a desktop's processor | 40 of 40 |
+  | With the older pieces, before there are notes | 37 of 40 |
   | The same without the message repeated at the end | 35 of 40 |
   | Three other wordings of the instructions | 32 to 34 of 40 |
 

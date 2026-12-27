@@ -5,6 +5,7 @@ import os
 import socketserver
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -292,26 +293,57 @@ class LocalModelTests(phone.PhoneCase):
         self.assertIn('Call the roofer', self.messages()[-1]['content'])
         self.assertEqual(self.messages()[1:3], older[:2])  # what the engine has read already stays as it was
 
-    def test_after_an_answer_the_model_writes_notes_and_reads_the_shortened_chat(self):
+    def test_after_an_answer_the_shortened_chat_is_read_before_the_window_is_full(self):
         chat = self.long_chat((self.KEY, 'Noted.'), size=2100)  # three quarters full, so that the next ones still fit
-        self.engine.answers = [(200, reply('Deep.')), (200, reply('- The key is behind ', 'the flowerpot. Token ' + TOKEN)), (200, reply('x')), (200, reply('Aye.'))]
         with self.online():
             events = self.chat('How deep?', chat)
-            self.tended()
-            whole, notes, read = (self.messages(i) for i in range(3))
-            self.chat('And the key?', chat)
+            while len(self.engine.requests) < 2:
+                time.sleep(.01)
+            whole, read = self.messages(0), self.messages(1)
+            self.chat('And the key?', chat)  # it does not wait for the notes
         self.assertNotIn('older', [e for e in events if e['type'] == 'source'][-1])
         self.assertIn(self.KEY, whole[1]['content'])
-        self.assertEqual(notes[:len(whole)], whole)  # the engine holds the chat: only the request for notes is new
-        self.assertEqual(notes[-1]['content'], satellite_local.WRITE_NOTES)
-        self.assertEqual(self.engine.requests[2][1]['max_tokens'], 1)
+        self.assertEqual(self.engine.requests[1][1]['max_tokens'], 1)
         self.assertLess(len(read), len(whole) // 2)
-        self.assertIn('The key is behind the flowerpot.', read[0]['content'])
-        self.assertNotIn(TOKEN, read[0]['content'])
-        self.assertEqual(self.messages(3)[:len(read)], read)  # the next question adds to what was read
-        self.assertIn(self.KEY, self.messages(3)[-1]['content'])
+        self.assertEqual(self.messages(2)[:len(read)], read)  # the next question adds to what was read
+        self.assertIn(self.KEY, self.messages(2)[-1]['content'])
         self.assertIn(self.KEY, self.engine.embedded)
-        self.tended()
+        self.assertEqual(satellite_recall.state(chat['id'])['notes'], '')
+
+    def test_older_messages_are_noted_slice_by_slice_when_the_person_pauses(self):
+        chat = self.long_chat((self.KEY, 'Noted. ' + 'Keys are old. ' * 40), size=2100)
+        lines = [' keeps the key behind the flowerpot. Token ' + TOKEN, *(f'The person asked about tale {i}.' for i in range(20))]
+        circle = 'asked how deep the mine is.' + '\n- The person asked how deep the mine is.' * 50
+        self.engine.answers = [(200, reply('Deep.')), (200, reply('x')), (200, reply('\n- '.join(lines))), (200, reply(circle))]
+        with patch.object(satellite_local, 'QUIET', 0), self.online():
+            self.chat('How deep?', chat)
+            self.tended()
+        state = satellite_recall.state(chat['id'])
+        self.assertEqual(state['through'], state['start'])
+        notes = state['notes'].splitlines()
+        self.assertIn('- The person keeps the key behind the flowerpot. Token [REDACTED', notes[0])
+        self.assertEqual(notes[1:9], [*(f'- The person asked about tale {i}.' for i in range(7)), '- The person asked how deep the mine is.'])
+        self.assertEqual(len(notes), len(set(notes)))
+        slices = [m[1] for m in self.engine.requests[2:-1]]
+        self.assertGreater(len(slices), 3)
+        self.assertEqual({(m['max_tokens'], m['messages'][-1]['content']) for m in slices}, {(satellite_local.LINES_TOKENS, satellite_local.BEGUN)})
+        asked = [m['messages'][1]['content'] for m in slices]
+        self.assertIn(f'The person: {self.KEY}\nThe assistant: Noted. Keys', asked[0])
+        self.assertNotIn('Keys are old. ' * 10, asked[0])  # how an answer began is enough
+        self.assertEqual(sum(text.count('is told.') for text in asked), state['start'] // 2 - 1)
+        self.assertLess(max(map(len, asked)), satellite_local.SLICE + 2_000)
+        self.assertIn(state['notes'], self.messages()[0]['content'])  # and the chat is read again, with them
+
+    def test_the_oldest_notes_go_when_there_are_too_many(self):
+        chat = self.long_chat((self.KEY, 'Noted.'), size=2100)
+        self.engine.answers = [(200, reply('Deep.')), (200, reply('x')), *((200, reply(f'told tale {i}, ' + 'deep ' * 60)) for i in range(40))]
+        with patch.object(satellite_local, 'QUIET', 0), patch.object(satellite_local, 'NOTES_TOKENS', 300), self.online():
+            self.chat('How deep?', chat)
+            self.tended()
+        notes = satellite_recall.state(chat['id'])['notes']
+        self.assertNotIn('told tale 0,', notes)
+        self.assertIn('told tale', notes)
+        self.assertLess(len(notes), 300 * 7)
 
     def test_a_question_stops_the_work_between_questions(self):
         chat = self.long_chat(size=2100)
@@ -319,32 +351,22 @@ class LocalModelTests(phone.PhoneCase):
         self.addCleanup(go.set)
         ask = satellite_local._ask
 
-        def slow(engine, messages, tokens=satellite_local.REPLY_TOKENS, hold=lambda connection: None):
-            if tokens == satellite_local.NOTES_TOKENS:
+        def slow(engine, messages, tokens=satellite_local.REPLY_TOKENS, hold=lambda connection: None, **sampling):
+            if tokens == satellite_local.LINES_TOKENS:
                 reached.set()
                 go.wait(10)
-            return ask(engine, messages, tokens, hold)
-        with patch.object(satellite_local, '_ask', slow), self.online():
+            return ask(engine, messages, tokens, hold, **sampling)
+        with patch.object(satellite_local, '_ask', slow), patch.object(satellite_local, 'QUIET', 0), self.online():
             self.chat('How deep?', chat)
             self.assertTrue(reached.wait(10))
             tending = satellite_local._tending
             tending.stop()
             go.set()
             tending.join(10)
-            self.assertEqual(satellite_recall.state(chat['id'])['notes'], '')
+            state = satellite_recall.state(chat['id'])
+            self.assertEqual((state['notes'], state['through']), ('', 0))
+            self.assertGreater(state['start'], 0)  # the next question reads the shortened chat, not all of it
             self.assertEqual(self.tokens(self.chat('Still there?', chat)), 'Aye.')
-
-    def test_older_messages_the_engine_never_held_are_noted_slice_by_slice(self):
-        chat = self.long_chat((self.KEY, 'Noted.'), size=6000)
-        with patch.object(satellite_local, 'QUIET', 0), self.online():
-            self.chat('How deep?', chat)
-            self.tended()
-        state = satellite_recall.state(chat['id'])
-        self.assertEqual((state['through'], state['notes']), (state['start'], 'Aye.'))
-        slices = [m[1]['messages'][-1]['content'] for m in self.engine.requests[1:-1]]
-        self.assertIn('The person: ' + self.KEY, slices[0])
-        self.assertIn('Your notes so far:\nAye.', slices[1])
-        self.assertEqual(sum(text.count('is told.') for text in slices), state['start'] // 2 - 1)
 
     def test_a_long_file_is_read_whole_and_the_next_question_finds_its_parts(self):
         text = 'The tunnels were dug by hand. ' * 7000 + 'The hall of Durgan has nine doors. ' + 'Ale was served. ' * 2000
