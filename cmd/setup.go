@@ -1231,12 +1231,13 @@ func gitBashFound() bool {
 	return false
 }
 
-// setupGlobalClaudeMD writes the managed Imprint section into
-// ~/.claude/CLAUDE.md, preserving any other user-authored content. The
+// setupGlobalClaudeMD writes the managed Imprint section into the
+// CLAUDE.md of Claude Code's profile (platform.ClaudeConfigDir),
+// preserving any other user-authored content. The
 // section is bracketed with marker comments so re-running setup replaces
 // only the managed block instead of clobbering the file.
 func setupGlobalClaudeMD(dataDir string) {
-	claudeDir := filepath.Join(platform.HomeDir(), ".claude")
+	claudeDir := platform.ClaudeConfigDir()
 	claudeMD := filepath.Join(claudeDir, "CLAUDE.md")
 
 	if !platform.DirExists(claudeDir) {

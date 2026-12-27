@@ -221,7 +221,7 @@ A source checkout never deletes a separate release installation.
 Keeping data leaves the source or release tree in place.
 Use the native uninstaller to remove installer-owned files and OS shortcuts.
 Remove hosted ChatGPT connectors and project-local configurations installed by hand where you configured them.
-For custom native profiles, use the same setup environment (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`) during cleanup.
+With `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set, setup writes into that profile; keep it set during cleanup.
 
 See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) for client ownership and retry behavior, [ADR 0028](adr/0028-complete-uninstall.md) for process and data removal and [ADR 0074](adr/0074-uninstall-removes-the-shared-desktop-profile.md) for the desktop profile.
 

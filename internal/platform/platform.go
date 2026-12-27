@@ -233,8 +233,10 @@ func HomeDir() string {
 	return home
 }
 
+// ClaudeSettingsPath is where Claude Code reads its hooks and permissions, in
+// the profile ClaudeConfigDir names.
 func ClaudeSettingsPath() string {
-	return filepath.Join(HomeDir(), ".claude", "settings.json")
+	return filepath.Join(ClaudeConfigDir(), "settings.json")
 }
 
 // ClaudeConfigDir is Claude Code's profile directory: CLAUDE_CONFIG_DIR, as
