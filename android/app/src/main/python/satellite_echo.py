@@ -1,4 +1,4 @@
-"""What Echo answers and does on this device by itself (ADR 0637).
+"""What Echo answers and does on this device by itself (ADR 0649).
 
 A sentence becomes one of a fixed list of actions or none, by fixed rules in
 plain code. An action reads what the device has synced, or adds one Note,

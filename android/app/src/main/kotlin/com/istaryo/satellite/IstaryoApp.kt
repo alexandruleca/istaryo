@@ -7,10 +7,10 @@ class IstaryoApp : Application() {
     /** The only one: what an entry covers ends for the whole app when the person leaves it (ADR 0623). */
     internal val pin by lazy { AppPin.of(this) }
 
-    /** The lights of the Google home the person connected, if any (ADR 0633). */
+    /** The lights of the Google home the person connected, if any (ADR 0645). */
     internal val lights by lazy { Lights.of(this) }
 
-    /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0634). */
+    /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }
 
     /** Android asks for memory back: the model holds the most of it. */

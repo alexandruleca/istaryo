@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 PACKAGE = 'com.istaryo.satellite'
-# 42.0 MiB with the model's engine, about 20 of them its own (ADR 0634).
+# 42.0 MiB with the model's engine, about 20 of them its own (ADR 0646).
 # An installed app refuses an update over 64 MiB (Updates.kt).
 MAX_BYTES = 50 * 1024 * 1024
 # The largest versionCode Google Play accepts.

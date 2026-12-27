@@ -241,7 +241,7 @@ function lights(action: "status" | "read" | "connect" | "off"): LightsState | nu
   }
 }
 
-/** The lights of the person's Google home, for Echo; off until they connect it (ADR 0633). */
+/** The lights of the person's Google home, for Echo; off until they connect it (ADR 0645). */
 function Lights() {
   // Rendered only once the read answered, so never while the page is exported.
   const [state, setState] = useState(() => lights("read"));
@@ -293,7 +293,7 @@ function heyEcho(action: "status" | "on" | "off" | "microphone" | "assistant"): 
   }
 }
 
-/** "Hey Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0635). */
+/** "Hey Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0647). */
 function HeyEcho() {
   // Rendered only once the status read answered, so never while the page is exported.
   const [state, setState] = useState(() => heyEcho("status"));

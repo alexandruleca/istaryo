@@ -24,10 +24,10 @@ import java.util.concurrent.TimeUnit
 
 /** One file Ranyar downloads, pinned by its size and SHA-256. */
 internal enum class ModelFile(val file: String, val from: String, val bytes: Long, val sha256: String) {
-    /** Answers Chat (ADR 0634). */
+    /** Answers Chat (ADR 0646). */
     CHAT("Qwen3.5-2B-Q4_0.gguf", "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae",
         1_214_873_856L, "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1"),
-    /** Finds the older parts of a long chat that fit a question (ADR 0636). */
+    /** Finds the older parts of a long chat that fit a question (ADR 0648). */
     SEARCH("granite-embedding-97M-multilingual-r2-Q8_0.gguf",
         "mykor/granite-embedding-97m-multilingual-r2-GGUF/resolve/45ce642d3fab2033d167ec09641a159010f7d9d9",
         115_061_088L, "25155b89638e501ac33495fa278d551d7545e1e2f62722a499bba1f064c080f2");
@@ -43,7 +43,7 @@ internal enum class ModelFile(val file: String, val from: String, val bytes: Lon
 /** How much text the model can hold at once, in tokens of about four letters, and the memory that takes. */
 internal object ModelWindow {
     val SIZES = listOf(8_192, 32_768, 65_536, 131_072, 262_144)
-    /** What Android and the other apps keep. A tablet that ran out of memory stopped and restarted (ADR 0634). */
+    /** What Android and the other apps keep. A tablet that ran out of memory stopped and restarted (ADR 0646). */
     const val SPARE_MB = 2_500
     /** Less than this left while the model works, and it is stopped at once. */
     const val STOP_MB = 1_200
@@ -80,7 +80,7 @@ internal object ModelProcessor {
     }
 }
 
-/** The model that answers Chat on this device while no laptop is reachable (ADR 0634): off until the person
+/** The model that answers Chat on this device while no laptop is reachable (ADR 0646): off until the person
  * downloads it. The engine is a program of its own, on a socket in Ranyar's private folder, so that its memory
  * comes back when it stops and its faults stay outside the app. Python asks through [state], [open] and [close]. */
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.

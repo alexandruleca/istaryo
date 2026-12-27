@@ -40,7 +40,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Listens for "Hey Echo" while the device charges (ADR 0635). Android keeps it bound while Ranyar is the default
+/** Listens for "Hey Echo" while the device charges (ADR 0647). Android keeps it bound while Ranyar is the default
  * assistant, and lets only such a service open the microphone from the background; its notification says so.
  *
  * [Ear] finds speech in the sound. Android's own recognizer, on the device, writes down the first words of each burst,

@@ -1,4 +1,4 @@
-"""What Echo answers and adds on the device by itself (ADR 0637)."""
+"""What Echo answers and adds on the device by itself (ADR 0649)."""
 import time
 import unittest
 from datetime import datetime

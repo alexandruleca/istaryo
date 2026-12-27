@@ -354,7 +354,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 
 ### Lights
 
-Echo can turn the lights of your Google Home on and off and dim them, without a laptop ([ADR 0633](adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+Echo can turn the lights of your Google Home on and off and dim them, without a laptop ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
 It is off until you connect your home.
 
 1. In **Devices → Lights**, tap **Connect Google Home**.
@@ -387,7 +387,7 @@ To take back Google's permission as well, remove Ranyar from your Google Account
 
 ### Ask Echo
 
-Tap **Talk** and ask what is going on, or have Echo write something down ([ADR 0637](adr/0637-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
+Tap **Talk** and ask what is going on, or have Echo write something down ([ADR 0649](adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
 Echo answers these on the device, at once, from what it has synced:
 
 | You say | What Echo does |
@@ -409,7 +409,7 @@ Typed in Chat, the same questions are looked up only when the [model on this dev
 
 ### Hey Echo
 
-Say "Hey Echo" from across the room instead of tapping **Talk** ([ADR 0635](adr/0635-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
+Say "Hey Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
 It is off until you turn it on, works on Android 13 and later, and listens only while the device charges.
 
 1. In **Devices → Hey Echo**, turn on **Listen for "Hey Echo" while this device charges** and allow the microphone.
@@ -445,12 +445,12 @@ To go back, choose the other assistant in the same list, or turn the switch off 
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0634](adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 It is off until you tap **Download**: 1.3 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
 Once it is there, it answers Chat and Talk whenever no laptop is reachable, also without a network, and the reply says so.
 What you ask stays on the device.
 
-- **Long chats stay whole** ([ADR 0636](adr/0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+- **Long chats stay whole** ([ADR 0648](adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
   Past about 50,000 words the model no longer rereads all of a chat for each question.
   It reads the newer messages word for word, its own notes on the older ones, and the older parts that fit your question, which a second small model finds by meaning.
   The reply says how many parts it used, and every message stays in the chat for you to scroll back to.

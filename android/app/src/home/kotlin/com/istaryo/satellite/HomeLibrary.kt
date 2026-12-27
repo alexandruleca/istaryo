@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeout
 internal fun homeLights(context: Context): HomeLights? = GoogleLights(context)
 
 /** Google's Home APIs, for lights and light switches alone: what is not registered here, such as a lock, a door
- * or a camera, the library never shows Ranyar (ADR 0633). */
+ * or a camera, the library never shows Ranyar (ADR 0645). */
 private class GoogleLights(private val context: Context) : HomeLights {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val types: List<DeviceTypeFactory<out DeviceType>> = listOf(OnOffLightDevice, DimmableLightDevice,

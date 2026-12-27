@@ -1,4 +1,4 @@
-"""What a long chat on this device keeps beside the model's window (ADR 0636).
+"""What a long chat on this device keeps beside the model's window (ADR 0648).
 
 The chat stays whole: its messages in the phone's chat file, and here the text
 of the files that came with them. The model's window holds the newer messages

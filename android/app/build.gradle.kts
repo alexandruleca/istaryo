@@ -63,7 +63,7 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(dashboard, DashboardAssetsTask::output)
 }
 
-// Whether settings.gradle.kts was given Google's Home library, which only src/home uses (ADR 0633).
+// Whether settings.gradle.kts was given Google's Home library, which only src/home uses (ADR 0645).
 val homeSdk = gradle.extra["istaryoHomeSdk"] as Boolean
 
 dependencies {
@@ -86,7 +86,7 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
-// The engine of the model on this device (ADR 0634): llama.cpp's own build for Snapdragon,
+// The engine of the model on this device (ADR 0646): llama.cpp's own build for Snapdragon,
 // pinned by its SHA-256. Its server runs as a program, so it is packaged as a library.
 abstract class ModelEngineTask : DefaultTask() {
     @get:Input abstract val address: Property<String>
@@ -273,7 +273,7 @@ android {
 
     packaging {
         // Android unpacks the native libraries as it installs the app: the model's engine is a
-        // program, which cannot start from inside an APK (ADR 0634). The APK is smaller for it.
+        // program, which cannot start from inside an APK (ADR 0646). The APK is smaller for it.
         jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libggml-htp-*.so" }
     }
 }

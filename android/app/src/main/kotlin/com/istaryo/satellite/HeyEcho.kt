@@ -14,7 +14,7 @@ import android.speech.SpeechRecognizer
 import kotlin.math.sqrt
 import org.json.JSONObject
 
-/** "Hey Echo" (ADR 0635): whether the person wants it, and what Android still needs for it. [HeyEchoService] listens. */
+/** "Hey Echo" (ADR 0647): whether the person wants it, and what Android still needs for it. [HeyEchoService] listens. */
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.
 internal object HeyEcho {
     /** What the person asked aloud, until Ranyar is unlocked and its page takes it. */

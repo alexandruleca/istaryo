@@ -43,7 +43,7 @@ permissions:
 
 env:
   # Ubuntu 24.04 with OpenJDK 17, Android platform 36, build-tools 36.0.0 and the NDK,
-  # whose llvm-strip takes the debug symbols out of the model's engine (ADR 0634).
+  # whose llvm-strip takes the debug symbols out of the model's engine (ADR 0646).
   ANDROID_IMAGE: cimg/android:2026.12.1-ndk@sha256:d15f24c73e4d66f7910c9f7bad00775a4123ad4ea5803ebfb801e94175f4f4fa
 
 jobs:
@@ -101,7 +101,7 @@ jobs:
             echo '::notice::ANDROID_FIREBASE_CONFIG is not set, so this APK has no FCM: phones get push through UnifiedPush or poll.'
           fi
           export FIREBASE_CONFIG
-          # Google's Home library, for the lights, is not public: a volume on the host has it (ADR 0633).
+          # Google's Home library, for the lights, is not public: a volume on the host has it (ADR 0645).
           HOME_LIBRARY=()
           if docker volume inspect istaryo-google-home >/dev/null 2>&1; then
             HOME_LIBRARY=(-v istaryo-google-home:/home-sdk:ro -e HOME_SDK=/home-sdk)

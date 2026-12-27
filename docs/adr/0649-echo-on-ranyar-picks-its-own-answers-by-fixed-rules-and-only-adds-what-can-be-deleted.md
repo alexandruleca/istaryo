@@ -1,12 +1,12 @@
 ---
-title: ADR 0637 — Echo on Ranyar picks its own answers by fixed rules, and only adds what can be deleted
+title: ADR 0649 — Echo on Ranyar picks its own answers by fixed rules, and only adds what can be deleted
 description: Asked by voice, Echo says which agents work or wait, what is on the Board and what is due, and adds a Note, a reminder or a Task, from what the device holds; fixed rules choose the action, since they beat both models on the device.
 ---
 
 - Status: Accepted
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar
-- Related: [ADR 0633](0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md) (lights by fixed rules), [ADR 0634](0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) (the model on the device), [ADR 0635](0635-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what needs the PIN), [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (a laptop's Chat and search)
+- Related: [ADR 0645](0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md) (lights by fixed rules), [ADR 0646](0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) (the model on the device), [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what needs the PIN), [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (a laptop's Chat and search)
 
 ## Context
 

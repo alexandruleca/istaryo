@@ -8,7 +8,7 @@ import org.json.JSONObject
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
 internal data class Light(val id: String, val name: String, val room: String?, val dims: Boolean)
 
-/** The lights of the Google home the person connected (ADR 0633). The one implementation, in src/home, is
+/** The lights of the Google home the person connected (ADR 0645). The one implementation, in src/home, is
  * the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {

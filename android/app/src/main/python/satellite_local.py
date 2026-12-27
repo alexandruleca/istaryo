@@ -1,4 +1,4 @@
-"""The model on this device, for Chat while no laptop is reachable (ADRs 0634, 0636).
+"""The model on this device, for Chat while no laptop is reachable (ADRs 0646, 0648).
 
 The Android host downloads the model, starts its engine (llama.cpp's server)
 as a program of its own and gives its address: a socket in the app's private

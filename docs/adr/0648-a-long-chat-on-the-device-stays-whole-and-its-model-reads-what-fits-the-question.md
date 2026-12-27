@@ -1,16 +1,16 @@
 ---
-title: ADR 0636 — A long chat on the device stays whole, and its model reads what fits the question
+title: ADR 0648 — A long chat on the device stays whole, and its model reads what fits the question
 description: Past 64k tokens the model on a phone or tablet reads the newer messages word for word, its own notes on the older ones, and the older pieces that fit the question by meaning or by exact words; the chat itself loses nothing.
 ---
 
 - Status: Accepted
 - Date: 2026-12-27
 - Scope: chats kept on a phone or tablet and answered by its own model
-- Related: [ADR 0634](0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) (the model on the device, whose invalidation condition on long chats this answers), [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) (where a chat is kept), [threat model](../threat-model.md#a-satellite-device)
+- Related: [ADR 0646](0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) (the model on the device, whose invalidation condition on long chats this answers), [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) (where a chat is kept), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context
 
-The model on the device can hold 262,144 tokens, but beyond 64k the AI chip no longer keeps the text's memory: reading takes three times as long for each token and writing four times ([ADR 0634](0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+The model on the device can hold 262,144 tokens, but beyond 64k the AI chip no longer keeps the text's memory: reading takes three times as long for each token and writing four times ([ADR 0646](0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 A chat that grew past that made every answer slow, and one past the largest window that fits the free memory could not go on.
 The device also kept only a chat's last 400 messages, and no text of the files attached to it.
 

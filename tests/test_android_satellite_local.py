@@ -1,4 +1,4 @@
-"""The model on this device answers Chat while no laptop is reachable (ADRs 0634, 0636)."""
+"""The model on this device answers Chat while no laptop is reachable (ADRs 0646, 0648)."""
 import http.server
 import json
 import os
@@ -246,7 +246,7 @@ class LocalModelTests(phone.PhoneCase):
             self.assertEqual(self.tokens(self.chat('Write down three ideas for dinner')), 'Aye.')
         self.assertEqual(phone.person_notes.list_notes()['notes'], [])
 
-    # ── A long chat (ADR 0636) ──
+    # ── A long chat (ADR 0648) ──
 
     KEY = 'The spare key hangs behind the blue flowerpot.'
 

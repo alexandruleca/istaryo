@@ -10,7 +10,7 @@
 # turn FCM on (ADR 0520); without it the APK receives push through UnifiedPush.
 #
 # HOME_SDK, when set, names a folder with Google's Home library, which turns the
-# lights on (ADR 0633); each file must match android/home-sdk.sha256.
+# lights on (ADR 0645); each file must match android/home-sdk.sha256.
 #
 # Leaves android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk.
 set -euo pipefail

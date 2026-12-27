@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /** Push-to-talk Echo on the phone: the system's speech recognizer hears one
  * question, the page asks Chat, and text-to-speech reads the answer. What it
- * hears about the person's lights is done here instead (ADR 0633). The
+ * hears about the person's lights is done here instead (ADR 0645). The
  * microphone opens only when the person taps Talk, and closes when they stop
  * speaking; "Hey Echo" is [HeyEchoService]'s. */
 internal class Echo(private val activity: ComponentActivity, private val microphone: Microphone, private val lights: () -> Lights) {

@@ -15,7 +15,7 @@ class LocalModelTest {
         for (window in ModelWindow.SIZES) assertTrue(ModelWindow.largest(ModelWindow.needs(window) + ModelWindow.SPARE_MB)!! >= window)
     }
 
-    /** What the tablet used, in MB: ADR 0634. Too low a need once ended in a restart of the whole tablet. */
+    /** What the tablet used, in MB: ADR 0646. Too low a need once ended in a restart of the whole tablet. */
     @Test fun theNeedCoversWhatWasMeasured() {
         assertTrue(ModelWindow.needs(131_072) >= 3_635)
         assertTrue(ModelWindow.needs(262_144) >= 5_645)

@@ -87,7 +87,7 @@ uv is a statically-linked Rust binary that provisions Imprint's Python venv and 
 
 ## The Android app's model engine
 
-Packed in every arm64 release APK of Istaryo Ranyar ([ADR 0634](docs/adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)):
+Packed in every arm64 release APK of Istaryo Ranyar ([ADR 0646](docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)):
 
 | Component | License | Source | Pinned via |
 |---|---|---|---|

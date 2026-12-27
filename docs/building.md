@@ -255,13 +255,13 @@ Without it, the job prints a notice and builds the APK without FCM. Phones then 
 
 ### The model's engine
 
-An arm64 build downloads llama.cpp's official Snapdragon build, checks it against the SHA-256 in [`build.gradle.kts`](../android/app/build.gradle.kts) and packs its server and libraries ([ADR 0634](adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+An arm64 build downloads llama.cpp's official Snapdragon build, checks it against the SHA-256 in [`build.gradle.kts`](../android/app/build.gradle.kts) and packs its server and libraries ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 The newest NDK under `$ANDROID_HOME/ndk` strips the debug symbols; without one the build warns and the APK is about 60 MB larger.
 An `x86_64` build has no engine, so the emulator shows no model.
 
 ### Google Home library
 
-The [lights](android.md#lights) need Google's Home library, which may not be downloaded without a Google sign-in, so neither the repository nor a build step has its address ([ADR 0633](adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+The [lights](android.md#lights) need Google's Home library, which may not be downloaded without a Google sign-in, so neither the repository nor a build step has its address ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
 The build container reads it from the Docker volume `istaryo-google-home` on the runner's host, when there is one, and `scripts/android-build-apk.sh` checks each file against `android/home-sdk.sha256` before Gradle gets it as `-PistaryoHomeSdk`.
 Without the volume the job warns and builds the APK without lights.
 

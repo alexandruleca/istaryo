@@ -623,7 +623,7 @@ def ask(op, body, server):
         satellite_home.remove_chat(body.get('id'))
         return satellite_home.chats()
     if op == 'echo':
-        # What Echo heard and can deal with here, or null for Chat (ADR 0637).
+        # What Echo heard and can deal with here, or null for Chat (ADR 0649).
         return {'said': satellite_echo.answer(str(body.get('text') or '')[:4000])}
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
@@ -664,7 +664,7 @@ class Dashboard(ThreadingHTTPServer):
         self.assets = assets
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
-        self.model = model  # the host's model on this device, started only for a turn (ADR 0634)
+        self.model = model  # the host's model on this device, started only for a turn (ADR 0646)
         self.scales = scales(real_size)
         self.locked = False  # a stopped Activity retaining only a pending file input
         self.token = secrets.token_hex(32)

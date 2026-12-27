@@ -1,5 +1,5 @@
 ---
-title: ADR 0633 — Echo on Ranyar turns Google Home lights through Google's Home APIs, with its own matching
+title: ADR 0645 — Echo on Ranyar turns Google Home lights through Google's Home APIs, with its own matching
 description: Lights and light switches only, off until the person connects a home; fixed rules on the device match the words to a light, and Google's library stays out of the public repository and optional in a build.
 ---
 

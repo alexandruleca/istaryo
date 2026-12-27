@@ -30,7 +30,7 @@ function ask<T>(op: string, fields: object = {}): Promise<T> {
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
-/** The model on this device (ADR 0634). `window` is the most tokens that fit in its memory now, 0 for none. */
+/** The model on this device (ADR 0646). `window` is the most tokens that fit in its memory now, 0 for none. */
 type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; kept: number; first: boolean; window: number; error: string | null };
 type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
@@ -96,7 +96,7 @@ function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Mode
 
 const gigabytes = (bytes: number) => (bytes / 1e9).toFixed(1) + " GB";
 
-/** The model on this device (ADR 0634): nothing until the person downloads it, and gone again with Remove. */
+/** The model on this device (ADR 0646): nothing until the person downloads it, and gone again with Remove. */
 function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | null; changed: () => void }) {
   const [state, setState] = useState(model);
   const act = useCallback((action = "") => {
@@ -372,7 +372,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
   }
 
-  // What Echo did itself (ADRs 0633, 0637): shown here and read aloud, and no chat keeps it.
+  // What Echo did itself (ADRs 0645, 0649): shown here and read aloud, and no chat keeps it.
   function answerHere(message: string, said: string) {
     if (listing) onOpen(null);
     view.current?.follow();
@@ -395,7 +395,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     setTalked(n => n + 1);
     if (heard.said) return answerHere(heard.text, heard.said);
     // Agents, the Board and what is due are looked up on this device, and Notes, reminders and Tasks are added
-    // here (ADR 0637). A lookup that fails is one more question for Chat.
+    // here (ADR 0649). A lookup that fails is one more question for Chat.
     const own = await ask<{ said: string | null } | null>("echo", { text: heard.text }).catch(() => null);
     if (own?.said) return answerHere(heard.text, own.said);
     await send(heard.text, true);

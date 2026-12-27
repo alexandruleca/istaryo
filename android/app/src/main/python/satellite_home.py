@@ -520,7 +520,7 @@ def _append_phone(chat_id: str, role: str, content: str, source: str | None = No
 
 
 def remove_chat(chat_id) -> None:
-    """Delete a chat kept on this phone, with its files and what was made from it (ADR 0636)."""
+    """Delete a chat kept on this phone, with its files and what was made from it (ADR 0648)."""
     satellite_local.rest(wait=10)  # nothing may be kept for it afterwards
     with _chats:
         items = _read_chats()
@@ -720,7 +720,7 @@ def _from_cloud(message: str, history: list[dict], keys, files):
 
 
 def _from_echo(said: str):
-    """What the device looked up itself: a small model asked about the agents would make something up (ADR 0637)."""
+    """What the device looked up itself: a small model asked about the agents would make something up (ADR 0649)."""
     yield {'type': 'source', 'here': 'Echo'}
     yield {'type': 'token', 'text': said}
 

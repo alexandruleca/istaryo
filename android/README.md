@@ -41,7 +41,7 @@ For tests, `-PistaryoPushGateway=URL` replaces the gateway (`https://push.quenti
 
 ## Google Home
 
-The lights ([ADR 0633](../docs/adr/0633-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)) use Google's Home APIs for Android 1.12, which Google offers only behind a sign-in, so the library stays out of this repository.
+The lights ([ADR 0645](../docs/adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)) use Google's Home APIs for Android 1.12, which Google offers only behind a sign-in, so the library stays out of this repository.
 
 1. Download `home.android.sdk_1_12_0.zip` from [Google's Home APIs](https://developers.home.google.com/apis/android/sdk) and unpack it outside the repository, or in the ignored `data/` folder.
 2. Name the unpacked folder, the one that holds `com/`, with `-PistaryoHomeSdk=DIR`, or with `istaryo.homeSdk=DIR` in `local.properties`.
@@ -98,15 +98,15 @@ Each request goes to that one laptop and is never repeated on another.
   Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
   When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   The microphone opens only after a tap, or for ["Hey Echo"](../docs/android.md#hey-echo) once the person turned that on.
-  What Echo looks up or adds on the device itself is chosen by the rules in `satellite_echo.py` ([ADR 0637](../docs/adr/0637-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
+  What Echo looks up or adds on the device itself is chosen by the rules in `satellite_echo.py` ([ADR 0649](../docs/adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
   **Stop reading aloud** silences the voice.
   Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, the person can download a model that runs on the device ([ADR 0634](../docs/adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+Under **Chat without a laptop**, the person can download a model that runs on the device ([ADR 0646](../docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 `LocalModel.kt` downloads the two pinned files and runs llama.cpp's server for each, one that answers and one that turns text into vectors.
-`satellite_local.py` decides what the model reads of a chat, and `satellite_recall.py` keeps the text of its files, the pieces with their vectors and the model's notes in `phone-chats.sqlite3` ([ADR 0636](../docs/adr/0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+`satellite_local.py` decides what the model reads of a chat, and `satellite_recall.py` keeps the text of its files, the pieces with their vectors and the model's notes in `phone-chats.sqlite3` ([ADR 0648](../docs/adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
 
 There the person can also add one connection of their own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends your redacted text and unchanged pictures to that provider without your memory and labels the answer so.

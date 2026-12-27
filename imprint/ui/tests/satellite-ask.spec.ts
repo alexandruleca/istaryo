@@ -570,7 +570,7 @@ test("Ask's turns: calls end by name, a reply's words gather, and an opened chat
 const model = { able: true, title: 'Qwen3.5 2B', bytes: 1329934944, installed: false, downloading: null, kept: 0, first: true, window: 65536, error: null };
 
 for (const width of [360, 900]) {
-  test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0634)`, async ({ page }) => {
+  test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0646)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     let state: Record<string, unknown> = { ...model };
     const sent: string[] = [];
