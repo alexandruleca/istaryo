@@ -78,7 +78,8 @@ dependencies {
     if (homeSdk) {
         implementation("com.google.android.gms:play-services-home:17.12.0")
         implementation("com.google.android.gms:play-services-home-types:17.12.0")
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+        // Google's library names 1.7.3 but calls what came with 1.11.0: with less, connecting a home closes the app.
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     }
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub on the JVM; push notices, release lists and the alarm plan are JSON.
