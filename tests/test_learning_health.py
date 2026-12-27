@@ -94,7 +94,7 @@ class LearningHealthTests(unittest.TestCase):
 
     def test_an_opencode_session_that_cannot_be_exported_counts_until_it_is_learned(self):
         exported = str(self.data / 'opencode_sessions' / '0f' / 'ses_1.jsonl')
-        with patch.object(session_learn, 'SETTLE_SECONDS', 0):
+        with patch.dict(os.environ, {'IMPRINT_LEARN_SETTLE_SECONDS': '0'}):
             def broken():
                 raise OSError('database is locked')
             for _ in range(3):

@@ -3,9 +3,10 @@ title: ADR 0077 — The Stop hook hands its turn to one waiting learner under th
 description: The Stop hook starts a detached learner and returns; at most one learner per conversation waits, it lets a burst of turns settle, then learns in one process while holding the queue lock.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-10-26
 - Amends: [ADR 0064](0064-single-slot-command-queue-and-shared-lock.md) — the Stop hook's learning takes the queue lock instead of running alongside jobs, and waits for it instead of handing over to the dashboard
+- Amended by: [ADR 0634](0634-a-learner-does-only-the-work-of-what-is-new.md) — the settle period is a setting, and the learner runs at a lower priority
 - Related: [ADR 0003](0003-local-mcp-and-portable-hooks.md) (portable hooks), [ADR 0026](0026-windows-installer-wsl-client-bridge.md) (WSL hooks run the Windows runtime), [ADR 0060](0060-redact-secrets-before-memories-are-stored.md) (the privacy filter loads per process), [ADR 0067](0067-background-llm-tagging-that-yields-to-every-job.md) (learners stop background tagging), [ADR 0068](0068-merge-identical-waiting-jobs.md) (the dashboard's merging of identical jobs), [ADR 0072](0072-projects-name-their-workspace-and-each-device-approves-it.md) (a turn is learned in its session's workspace), [queue](../queue.md)
 
 ## Context
