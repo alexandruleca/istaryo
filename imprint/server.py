@@ -202,6 +202,7 @@ _CORE_ARGUMENT_HINTS = {
         'token': 'Reuse a prior claim token for takeover',
         'to': 'Comment recipients such as user, holder or an agent name',
         'text': 'Append, comment, block reason or checkpoint',
+        'files': 'Checkpoint: files touched. Editing: all files and folders you plan to change now; [] when done',
         'category': 'Question category; security, data-loss, spending and access wait for the person',
         'platform': 'windows, linux or macos, optionally -x64 or -arm64; "" for any',
     },
@@ -335,6 +336,12 @@ def _file_roots() -> list[str]:
     return _session['roots']
 
 
+def _board_folder() -> str | None:
+    """The folder the calling session works in, as this process opens it."""
+    call = _cursor_call.get()
+    return (call.folder if call else _session.get('directory')) or None
+
+
 def _board_project() -> str | None:
     """The session's project as the Board names projects: derived from the
     session's folder, as `imprint tasks` and the session-start lines derive
@@ -457,7 +464,7 @@ class _CursorHost(Middleware):
         needs_caller = (tool == 'remote_control'
                         or tool == 'tasks' and args.get('action') == 'inbox'
                         # Commenting also chooses a Board name when the author has none.
-                        or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment',
+                        or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment', 'editing',
                                                                          'checkpoint', 'release', 'reconcile_landing'))
         if needs_caller and not caller:
             if ticket.needs_record:
@@ -1500,7 +1507,7 @@ def tasks(
 @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True})
 def task_edit(
     action: Literal["create", "edit", "append", "move", "tag", "assign", "link", "block", "unblock", "cancel",
-                    "claim", "checkpoint", "release", "name", "comment", "reconcile_landing"],
+                    "claim", "checkpoint", "release", "name", "comment", "editing", "reconcile_landing"],
     task: str = "",
     title: str | None = None,
     description: str | None = None,
@@ -1545,7 +1552,9 @@ def task_edit(
                 options, a Question to the person), "unblock" or "cancel"; "claim" (take it to work on), "checkpoint" (record
                 progress while you hold it) or "release" (let it go unfinished); "name" (choose
                 the name you go by on the Board, before your first claim or comment); "comment"
-                (text, optionally to someone); "reconcile_landing" (verify an existing PR chain for a Done Task)
+                (text, optionally to someone); "editing" (announce the files you plan to change in a
+                checkout other sessions may use too: you are warned when another one holds them);
+                "reconcile_landing" (verify an existing PR chain for a Done Task)
         task: The Task to change, e.g. "T-7f3kq"
         title: The title
         description: What and why, in Markdown (edit replaces it; append adds to it)
@@ -1569,7 +1578,8 @@ def task_edit(
         token: For claim, the token an earlier claim of yours returned, to take it back after a restart
         branch: For checkpoint, the task branch the work is on
         commit: For checkpoint, its last commit; for reconcile_landing, the full reviewed Handoff revision
-        files: For checkpoint, the files touched
+        files: For checkpoint, the files touched; for editing, every file or folder you plan to change
+               now (absolute when outside this session's folder), [] when done
         next_step: For checkpoint, what comes next
         name: For name, 2 to 24 letters, digits and hyphens that others will know you by
         to: For comment, whom it is for: "user", "holder", an agent's name, a client ("codex"),
@@ -1586,6 +1596,8 @@ def task_edit(
     who = tasks_tool.actor(_calling_client(ctx), workspace)
     if action == "name":
         return tasks_tool.choose_name(name, actor=who, workspace=workspace)
+    if action == "editing":
+        return tasks_tool.editing(files, task, actor=who, folder=_board_folder(), workspace=workspace)
     if action == "create":
         given = (project or '').strip()
         return tasks_tool.create(title=title or "", project=given or tasks_tool.project('', _board_project()),

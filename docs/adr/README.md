@@ -443,6 +443,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0218](0218-imprint-renames-a-task-whose-id-another-device-gave-out.md) **Imprint renames a Task whose id another device gave out.** The older keeps the id; the other takes one derived from its identity, recorded by Imprint; former ids stay searchable.
 - [ADR 0217](0217-the-simple-dashboard-lists-the-board-as-tasks.md) **The simple dashboard lists the Board as Tasks.** A twelfth simple page after Reminders: the Agents page as the Board alone; Sessions stays advanced. Amended by [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) (Live beside the Board) and [ADR 0442](0442-the-dashboard-navigates-by-a-top-row-of-tabs-with-no-sidebar.md) (its tabs are listed by their own names, not as Tasks).
 - [ADR 0216](0216-agents-choose-their-own-names.md) **Agents choose their own names.** A session names itself before its first claim or comment; unique among live sessions, kept across a resume, shown wherever it acts and addressable in comments; a fallback when it does not choose.
+- [ADR 0666](0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md) **A session announces the files it plans to change, and an overlap in one checkout is a warning.** The later session is told who holds the file and for which Task; it ends on release, with the session or after an hour, and worktrees stay independent.
 
 - [ADR 0618](0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) **Existing nested squash landings are reconciled from verified pull request chains.** An explicit Board action verifies merged GitHub PR heads, squash contents and target ancestry, then records an audited landing without changing Handoffs, claims or status. Amended by [ADR 0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) (intermediate branch-name continuity).
 - [ADR 0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) **Intermediate squash chain continuity is proved by ancestry.** The first PR head matches the Handoff branch; subsequent heads may have different names when each contains the preceding merge and every squash preserves its PR's changes.
@@ -1400,6 +1401,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0657](0657-echo-hears-when-the-person-is-done.md) | 2026-12-27 | Accepted | Echo hears when the person is done |
 | [0658](0658-windows-without-a-gpu-keeps-llama-cpp-python-0-3-36.md) | 2026-12-27 | Accepted | Windows without a GPU keeps llama-cpp-python 0.3.36 |
 | [0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) | 2026-12-27 | Accepted | One PIN lets Echo answer over other apps for half an hour |
+| [0666](0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md) | 2026-12-27 | Accepted | A session announces the files it plans to change, and an overlap in one checkout is a warning |
 
 ## How to write and maintain ADRs
 

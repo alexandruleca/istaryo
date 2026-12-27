@@ -38,6 +38,7 @@ import { PromptAnswer } from "./prompt-answer";
 import { useRemoteControls } from "./remote-control";
 import { arrives, noTurn, sent, stops, write } from "./remote-write";
 import { STOP_LABEL, StopDialog } from "./stop-dialog";
+import { Editing } from "./editing";
 import { clientName, folderName, isHosted, messageState } from "./format";
 import { ago } from "./board/format";
 import { TaskLink } from "./board/links";
@@ -573,6 +574,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
       ) : (
         <p className="text-xs text-muted-foreground">No Task on the Board.</p>
       )}
+      <Editing agent={agent} />
 
       {agent.tokens && (simple ? (
         <Collapsible>
@@ -690,6 +692,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
             <span className="min-w-0 truncate text-sm" title={agent.task.title}>{agent.task.title}</span>
           </p>
         ) : <p className="text-muted-foreground">No Task on the Board.</p>}
+        <Editing agent={agent} overlapsOnly />
       </div>
       <div className="text-xs text-muted-foreground tabular-nums" title={figures ? `Context ${tokens(figures.context)}${figures.window ? ` of ${tokens(figures.window)}` : ""}` : undefined}>
         {figures ? (

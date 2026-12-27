@@ -1522,6 +1522,9 @@ export type LiveAgent = {
     stalling: boolean; next: string | null; checkpoint_at: number | null } | null;
   /** Its Dispatched run, with the sessions known to end with it (undefined from a device on an earlier release). */
   dispatched: { run: string; role: string | null; children?: RunChild[] } | null;
+  /** What it announced that it plans to change in its checkout, and the other sessions that announced the same (ADR 0666). */
+  editing?: { files: string[]; until: number | null;
+    overlaps: { name: string | null; client: string | null; task: string | null; first: boolean; files: string[] }[] } | null;
   actions: LiveAction[]; tokens: LiveTokens | null; transcript: boolean; last_call_at: number | null;
   /** The person's last messages to it, oldest first (ADR 0245). */
   messages?: AgentMessage[];

@@ -197,6 +197,30 @@ for (const mode of ['simple', 'advanced'] as const) for (const width of [360, 12
   });
 }
 
+test('sessions that plan to change the same file in one checkout show each other, on the card and in the row (ADR 0666)', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const [first, second, ...rest] = agents();
+  const sharing = [
+    { ...first, name: 'anvil', editing: { files: ['src/cart.py', 'README.md'], until: now + 3000, overlaps: [
+      { name: 'bellows', client: 'codex', task: 'T-ffff6', first: false, files: ['src/cart.py'] }] } },
+    { ...second, name: 'bellows', editing: { files: ['src'], until: now + 3000, overlaps: [
+      { name: 'anvil', client: 'claude-code', task: null, first: true, files: ['src/cart.py'] },
+      { name: null, client: 'cursor', task: null, first: false, files: ['.'] }] } },
+    ...rest];
+  await mockLive(page, report(sharing));
+  await page.goto('/agents/#live');
+  const card = (id: string) => page.locator(`li[data-agent="${id}"]`).getByRole('group', { name: 'Files it plans to change' });
+  await expect(card(first.id)).toContainText('Plans to change src/cart.py, README.md');
+  await expect(card(first.id)).toContainText('bellows (Codex) plans to change src/cart.py in the same checkout · T-ffff6');
+  await expect(card(second.id)).toContainText('anvil (Claude Code) plans to change src/cart.py in the same checkout, and said so first');
+  await expect(card(second.id)).toContainText('A session in another workspace plans to change the whole checkout');
+  await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: 'List' }).click();
+  await expect(card(first.id)).toContainText('bellows (Codex) plans to change src/cart.py');
+  await expect(card(first.id)).not.toContainText('README.md');  // the row keeps to the warning
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test('Live opens a Task, a History entry, messages an agent and stops only a Dispatched one', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   const asked = await mockLive(page);

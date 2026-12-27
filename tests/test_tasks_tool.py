@@ -69,6 +69,15 @@ class TasksToolTests(unittest.TestCase):
             self.assertIn(text, got)
         self.assertIn(task_id, listed)
 
+    def test_editing_takes_paths_from_the_sessions_folder(self):
+        repo = self.data / 'shop'
+        (repo / '.git').mkdir(parents=True)
+        with patch.dict(self.server._session, {'directory': str(repo)}):
+            _, [(_, told), (_, none)] = self.call(('task_edit', {'action': 'editing', 'files': ['src/cart.py']}),
+                                                  ('task_edit', {'action': 'editing', 'files': []}))
+        self.assertIn('Announced for an hour: src/cart.py.', told)
+        self.assertIn('Released', none)
+
     def test_reconcile_landing_is_available_in_the_mcp_schema(self):
         state = tasks.create('Historical work', project='imprint', workspace='default')
         state['landing_commit'] = {'reviewed': 'a' * 40, 'commit': 'b' * 40}

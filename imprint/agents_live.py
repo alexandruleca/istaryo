@@ -32,7 +32,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from . import agent_activity, live_stores, live_transcripts, session_stops, token_days
+from . import agent_activity, checkout_edits, live_stores, live_transcripts, session_stops, token_days
 from .sqlite_rows import fetch
 
 WAITING_MINUTES = 15      # after a turn ends, the agent waits for you this long, then counts as idle
@@ -1040,6 +1040,9 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
                 agent['task'] = _task(_holding(agent, boards), None)
         return {'agents': agents, 'prompts': unmatched}
     from . import remote_control
+    announced = checkout_edits.shown(now)
+    for agent in agents:  # what each plans to change in its checkout, and who else does (ADR 0666)
+        agent['editing'] = announced.get(agent.get('board_session'))
     remote_control.attach(agents, {s['id']: s['remote_conversation'] for s in sessions if 'remote_conversation' in s})
     device = actors._device()
     others = [{'name': t['holder'].get('name'), 'client': t['holder'].get('client'), 'device': t['holder'].get('device'),
@@ -1172,7 +1175,8 @@ def _remote_agent(agent) -> dict | None:
             'model': _short(agent.get('model'), 120), 'directory': _short(agent.get('directory'), 1000),
             'project': _short(agent.get('project'), 200) or '', 'started_at': since if started is None else started,
             'activity': doing, 'question': _short(agent.get('question')), 'task': task,
-            'dispatched': session_stops.remote_shown(agent.get('dispatched')), 'actions': actions, 'tokens': tokens,
+            'dispatched': session_stops.remote_shown(agent.get('dispatched')),
+            **({'editing': checkout_edits.remote_shown(agent['editing'])} if 'editing' in agent else {}), 'actions': actions, 'tokens': tokens,
             'transcript': agent.get('transcript') is not False, 'messages': messages,
             'prompts': _records(agent.get('prompts'))}
 

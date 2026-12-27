@@ -979,6 +979,23 @@ def create(*, title: str, project: str, description: str = '', status: str = '',
     return f"{note}Created {made['id']}.\n{detail(with_platform_note(made, workspace or None))}"
 
 
+def editing(files: list[str] | None, task: str, *, actor: dict, folder: str | None, workspace: str = '') -> str:
+    """Announce the files this session plans to change in a checkout (ADR 0666)."""
+    from . import checkout_edits
+    from .workspace_policy import workspace_name
+    if files is None:
+        raise ValueError('Name the files and folders you plan to change in files; files=[] releases them')
+    actor, told = _named(actor, workspace)
+    if task:
+        task = tasks.get(task, workspace=workspace or None)['id']
+    elif files:
+        held = [t['id'] for t in tasks.listing(holder=actor['name'], workspace=workspace or None)
+                if (t.get('holder') or {}).get('session') == actor['session']]
+        task = held[0] if len(held) == 1 else ''
+    return told + checkout_edits.said(checkout_edits.announce(files, actor=actor, folder=folder, task=task or None,
+                                                              workspace=workspace_name(workspace or None)))
+
+
 def _mending() -> bool:
     """Whether this server runs for a Mend session (ADRs 0311, 0496)."""
     if not os.environ.get('IMPRINT_DISPATCH_RUN'):
@@ -1088,4 +1105,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
         state = tasks.unblock(task, **where)
     else:
         raise ValueError(f'Unknown action {action!r}')
+    if action in ('release', 'move', 'cancel') and state['status'] != 'in_progress':
+        from . import checkout_edits
+        checkout_edits.release(actor['session'], task=state['id'])  # the work on it is over (ADR 0666)
     return detail(state)
