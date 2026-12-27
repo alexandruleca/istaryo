@@ -10,9 +10,11 @@ class QuestionTest {
     private val ear = PlayedRecognizer()
     private val time = PlayedTime()
     private val question = Question(ear, time::later, time::now)
-    private val answers = mutableListOf<Pair<String, String?>>()
+    private val answers = mutableListOf<Pair<String, Int?>>()
 
-    private fun ask() = question.ask { text, problem -> answers += text to problem }
+    private val words = mutableListOf<String>()
+
+    private fun ask() = question.ask({ words += it }) { text, error -> answers += text to error }
 
     private fun says(vararg partial: String, ms: Long = 300) = partial.forEach {
         ear.now.partial(it)
@@ -56,6 +58,7 @@ class QuestionTest {
         ear.now.phrase("What is on my board?")
         time.pass(100)
         assertEquals(listOf("What is on my board?" to null), answers)
+        assertEquals("the page shows them once", listOf("what is on my board"), words)
     }
 
     @Test fun aRecognizerThatEndsAtThePauseIsStartedAgain() {
@@ -112,7 +115,7 @@ class QuestionTest {
         ear.now.ended(null)
         ask()
         ear.now.ended(SpeechRecognizer.ERROR_AUDIO)
-        assertEquals(listOf("" to "Echo heard nothing. Try again.", "" to "Echo heard nothing. Try again.", "" to "The microphone could not record."), answers)
+        assertEquals(listOf("" to SpeechRecognizer.ERROR_NO_MATCH, "" to SpeechRecognizer.ERROR_NO_MATCH, "" to SpeechRecognizer.ERROR_AUDIO), answers)
         // Words said before the trouble are not lost.
         ask()
         ear.now.phrase("What is due")

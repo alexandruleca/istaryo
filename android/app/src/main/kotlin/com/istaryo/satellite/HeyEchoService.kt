@@ -18,6 +18,7 @@ import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.media.ToneGenerator
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -401,7 +402,12 @@ internal class Burst private constructor(val sound: ParcelFileDescriptor, privat
 }
 
 /** The microphone, on a thread of its own. Nothing it reads is kept but the last 0.7 s, in memory. */
-internal class Ear private constructor(private val record: AudioRecord, private val tell: (Ear, Burst, News) -> Unit) : Thread("istaryo-ear") {
+internal class Ear private constructor(
+    private val record: AudioRecord,
+    /** Also while Echo speaks. */
+    private val always: Boolean,
+    private val tell: (Ear, Burst, News) -> Unit,
+) : Thread("istaryo-ear") {
     enum class News { BEGAN, LONG_ENOUGH, ENDED, FAILED }
 
     val session = record.audioSessionId
@@ -422,7 +428,7 @@ internal class Ear private constructor(private val record: AudioRecord, private 
                     if (open) say(Burst.open(), News.FAILED)
                     break
                 }
-                if (Voice.speaking) {
+                if (Voice.speaking && !always) {
                     burst?.close()
                     burst = null
                     gate.reset()
@@ -458,17 +464,22 @@ internal class Ear private constructor(private val record: AudioRecord, private 
         const val RATE = 16_000
         private val main = Handler(Looper.getMainLooper())
 
-        /** Null when Android gives no microphone. The caller has checked the permission. */
+        /** Null when Android gives no microphone. The caller has checked the permission. In a [conversation] it
+         * goes on while Echo speaks, where the device can take Echo's own voice out of the sound. */
         @SuppressLint("MissingPermission")
-        fun open(tell: (Ear, Burst, News) -> Unit): Ear? {
+        fun open(tell: (Ear, Burst, News) -> Unit, conversation: Boolean = false): Ear? {
             val least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val record = try {
-                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioRecord(if (conversation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(least, RATE))
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            if (record.state == AudioRecord.STATE_INITIALIZED) return Ear(record, tell)
+            if (record.state == AudioRecord.STATE_INITIALIZED) {
+                val clean = conversation && AcousticEchoCanceler.isAvailable() &&
+                    AcousticEchoCanceler.create(record.audioSessionId)?.run { enabled = true; enabled } == true
+                return Ear(record, clean, tell)
+            }
             record.release()
             return null
         }

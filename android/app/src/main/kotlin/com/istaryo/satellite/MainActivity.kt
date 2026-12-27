@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -71,7 +72,15 @@ class MainActivity : ComponentActivity() {
     private val model get() = (application as IstaryoApp).model
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
-    private val echo = Echo(this, microphone) { lights }
+    private val voice by lazy { Voice(this) }
+    private val conversation by lazy {
+        Conversation(OpenEars(this), object : Speaks {
+            override val level get() = Voice.level
+            override fun more(text: String, last: Boolean, done: () -> Unit) = voice.more(text, last, done)
+            override fun hush() = voice.hush()
+        }, { text, then -> lights.hear(text, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
+            { on -> keepScreenOn(on, "conversation") }, ::deliver)
+    }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
         SystemClock::elapsedRealtime, { on -> keepScreenOn(on, "dictation") }, ::deliver)
     private val picker = AttachmentPicker(this)
@@ -152,7 +161,8 @@ class MainActivity : ComponentActivity() {
         microphone.cancel()
         door.stop()
         back.isEnabled = false
-        echo.stop()
+        conversation.end(null)
+        voice.close()
         dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
         // What waited until now was there to see, and the floating button counts from here.
@@ -359,13 +369,12 @@ class MainActivity : ComponentActivity() {
                         close.saved()
                     } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
-                    } else if (message == "listen") {
-                        if (dictation.active) result.confirm(JSONObject().put("error", "Stop dictation before you talk to Echo.").toString())
-                        else echo.listen(result)
-                    } else if (message == "speak" || message == "hush") {
-                        // An answer read aloud would be written down as the person's words.
-                        if (message == "speak" && value != null && !dictation.active) echo.speak(value) else echo.hush()
+                    } else if (message == "talk") {
+                        talk(value, result)
+                    } else if (message == "talk-say" && value != null) {
                         result.confirm("")
+                        val part = JSONObject(value)
+                        conversation.say(part.getInt("number"), part.getString("text"), part.getBoolean("last"))
                     } else if (message == "open-link") {
                         result.confirm(openLink(value))
                     } else if (message == "dictate") {
@@ -416,11 +425,35 @@ class MainActivity : ComponentActivity() {
         }.also { frame.addView(it); it.loadUrl(url) }
     }
 
+    /** Start is answered at once with a token, and what is said reaches the page under it. */
+    private fun talk(action: String?, result: JsPromptResult) {
+        if (action != "start") {
+            result.confirm("")
+            when (action) {
+                "tap" -> conversation.tap()
+                "mute", "unmute" -> conversation.mute(action == "mute")
+                "end" -> conversation.end(null)
+            }
+            return
+        }
+        val refusal = if (dictation.active) "Stop dictation before you talk to Echo."
+            else if (RecorderService.holdsMicrophone) "Stop the recording before you talk to Echo." else null
+        if (refusal != null) return result.confirm(JSONObject().put("error", refusal).toString())
+        val token = UUID.randomUUID().toString()
+        // Asked aloud before Ranyar was unlocked.
+        val first = HeyEcho.asked.take()
+        result.confirm(JSONObject().put("token", token).toString())
+        microphone.use { granted ->
+            conversation.start(token, first)
+            if (!granted) conversation.end(Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
+        }
+    }
+
     /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0628). */
     private fun dictate(result: JsPromptResult) {
         val token = UUID.randomUUID().toString()
         result.confirm(token)
-        echo.hush()
+        conversation.end(null)
         dictation.start(token, if (RecorderService.holdsMicrophone) "Stop the recording before dictating." else null)
     }
 
@@ -547,6 +580,7 @@ class MainActivity : ComponentActivity() {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
         if (dictation.active) return result.confirm("Stop dictation before you record a meeting.")
+        conversation.end(null)
         val title = request.optString("title")
         val asked = title to result
         recordAsked = asked

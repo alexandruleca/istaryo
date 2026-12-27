@@ -42,12 +42,15 @@ internal class Question(private val recognizer: Recognizer, private val later: (
     private var said = ""
     private var saying = ""
     private var finishing = false
-    private var then: ((String, String?) -> Unit)? = null
+    private var words: (String) -> Unit = {}
+    private var then: ((String, Int?) -> Unit)? = null
     private val text get() = "$said $saying".trim()
 
-    /** [then] gets what was said, or why nothing was. Once. */
-    fun ask(then: (text: String, problem: String?) -> Unit) {
+    /** [words] gets what was said so far, each time it grows. [then] gets all of it, or why nothing was heard, as one of
+     * SpeechRecognizer's errors: ERROR_NO_MATCH for a silence. Once. */
+    fun ask(words: (String) -> Unit = {}, then: (text: String, error: Int?) -> Unit) {
         close()
+        this.words = words
         this.then = then
         said = ""
         saying = ""
@@ -90,7 +93,7 @@ internal class Question(private val recognizer: Recognizer, private val later: (
                 when {
                     finishing -> done()
                     said.isEmpty() && error != null && Speech.retryOnline(error, offline) -> again(offline = false)
-                    said.isEmpty() -> done(Speech.problem(error ?: SpeechRecognizer.ERROR_NO_MATCH))
+                    said.isEmpty() -> done(error?.takeIf { it != SpeechRecognizer.ERROR_SPEECH_TIMEOUT } ?: SpeechRecognizer.ERROR_NO_MATCH)
                     error != null && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> done()
                     // It ended at a pause: listen on for as long as the words allow. One that ends at once does not listen.
                     caught || now() - since >= WORKING_MS -> listen(offline)
@@ -112,6 +115,7 @@ internal class Question(private val recognizer: Recognizer, private val later: (
         if (finishing || text.isEmpty() || Spoken.words(text) == before) return
         val mine = ++wait
         later(Pause.after(text)) { if (mine == wait) finish() }
+        words(text)
     }
 
     /** The recognizer writes the last words better once it knows that they are the last. */
@@ -122,11 +126,11 @@ internal class Question(private val recognizer: Recognizer, private val later: (
         later(LAST_WORDS_MS) { if (mine == wait) done() }
     }
 
-    private fun done(problem: String? = null) {
+    private fun done(error: Int? = null) {
         val then = then ?: return
         val text = text
         close()
-        then(text, problem)
+        then(text, error)
     }
 
     companion object {
