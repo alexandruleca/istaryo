@@ -64,6 +64,80 @@ test('long replies report completed playback per turn and need no history acknow
   assert.equal(client.snapshot.turns.at(-1).state, 'stopped');
 });
 
+// Speaks for a second, then stays quiet until the gate ends the turn, at most two seconds more.
+// `hear` is what the local service said about the frames so far, in frames of 20 ms (ADR 0650).
+function quietUntilOver(hear, speaking = false) {
+  const gate = new VoiceGate();
+  let result, quiet = 0;
+  for (let i = 0; i < 50; i++) result = gate.feed(frame(.2), speaking, .016);
+  assert.equal(result.complete, null);
+  while (!result.complete && quiet < 100) {
+    gate.heard = hear(quiet, gate.frames.length);
+    result = gate.feed(frame(), speaking, .016); quiet++;
+  }
+  return { quiet, ...result };
+}
+
+test('without an answer from the local service 600 ms of quiet ends a turn', () => {
+  assert.equal(quietUntilOver(() => null).quiet, 30);
+});
+
+test('a turn ends sooner at a clear end and later in the middle of a thought', () => {
+  assert.equal(quietUntilOver((quiet, at) => ({ at, quiet, wait: 20, said: true })).quiet, 20);
+  assert.equal(quietUntilOver((quiet, at) => ({ at, quiet, wait: 100, said: true })).quiet, 100);
+});
+
+test('noise that keeps the sound loud does not keep a turn open once the voice has stopped', () => {
+  const gate = new VoiceGate();
+  let result;
+  for (let i = 0; i < 50; i++) result = gate.feed(frame(.2), false, .016);
+  for (let i = 0; i < 20 && !result.complete; i++) {
+    gate.heard = { at: gate.frames.length, quiet: i, wait: 20, said: true };
+    result = gate.feed(frame(.2), false, .016);
+  }
+  assert.ok(result.complete);
+});
+
+test('an answer that comes too late is not used: the quiet here ends the turn', () => {
+  assert.equal(quietUntilOver(() => ({ at: 40, quiet: 1, wait: 100, said: true })).quiet, 30);
+});
+
+test('over Echo’s own voice a turn never waits longer than the quiet here', () => {
+  assert.equal(quietUntilOver((quiet, at) => ({ at, quiet, wait: 100, said: true }), true).quiet, 30);
+});
+
+test('a sound in which nobody spoke counts as no speech', () => {
+  assert.equal(quietUntilOver((_quiet, at) => ({ at, quiet: 0, wait: 30, said: false })).voiced, 0);
+  assert.ok(quietUntilOver((quiet, at) => ({ at, quiet, wait: 20, said: true })).voiced >= exportsObject.MIN_SPOKEN_FRAMES);
+});
+
+test('a hands-free turn goes to the service while it lasts, unless it cannot judge it', () => {
+  const client = new exportsObject.VoiceClient(() => {}), sent = [];
+  client.context = { currentTime: 0, sampleRate: 48000 };
+  client.socket = { readyState: 1, send: data => sent.push(JSON.parse(data)) };
+  client.snapshot.connected = true; client.snapshot.mode = 'handsfree';
+  const sounds = () => sent.filter(c => c.type === 'sound');
+  const speak = (frames, volume) => { for (let i = 0; i < frames; i++) client.frame(frame(volume)); };
+  speak(20, .2);
+  assert.equal(sounds().length, 0);
+  client.gate.reset(); client.judged = true;
+  speak(20, .2);
+  assert.ok(sounds().length >= 3);
+  assert.deepEqual([...new Set(sounds().map(c => c.turn))], [client.utterance]);
+  assert.ok(client.gate.frames.length - sounds().at(-1).at < 4);  // At most 60 ms behind.
+  // An answer about an earlier utterance is not used; one about this one is.
+  client.receive({ type: 'hearing', turn: client.utterance - 1, at: 4, quiet: 0, wait: 480, said: true });
+  assert.equal(client.gate.heard, null);
+  client.receive({ type: 'hearing', turn: client.utterance, at: 8, quiet: 160, wait: 400, said: true });
+  assert.deepEqual({ ...client.gate.heard }, { at: 8, quiet: 8, wait: 20, said: true });
+  // The service failed: nothing more is sent, and the quiet here decides again.
+  client.receive({ type: 'hearing', turn: client.utterance, off: true });
+  const count = sounds().length;
+  speak(20, .2);
+  assert.equal(sounds().length, count);
+  assert.equal(client.gate.heard, null);
+});
+
 test('an utterance remembers how much of it was voiced, so a cough is told from a question', () => {
   const gate = new VoiceGate();
   let result;

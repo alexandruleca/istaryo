@@ -185,6 +185,7 @@ obscura is an external CLI binary that provides JS-rendered HTML extraction for 
 | pyannote segmentation-3.0, ONNX export (telling voices apart in recordings, ADR 0180) | MIT, Copyright (c) 2023 CNRS | https://huggingface.co/pyannote/segmentation-3.0 (export: https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0; pinned in [`imprint/diarize.py`](imprint/diarize.py)) |
 | WeSpeaker ResNet34-LM (VoxCeleb), ONNX export (telling voices apart in recordings, ADR 0180) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/): "WeSpeaker ResNet34-LM" by the WeSpeaker team, trained on VoxCeleb; converted to ONNX by k2-fsa, used unmodified (an extra graph output is added in memory at load) | https://github.com/wenet-e2e/wespeaker (export: https://huggingface.co/csukuangfj/speaker-embedding-models; pinned in [`imprint/diarize.py`](imprint/diarize.py)) |
 | Whisper `tiny.en`, CTranslate2 conversion (opt-in: downloaded when the user turns on "Hey Echo") | MIT | https://huggingface.co/Systran/faster-whisper-tiny.en (pinned revision in [`imprint/wake.py`](imprint/wake.py); original weights: https://github.com/openai/whisper) |
+| Smart Turn v3.2 (opt-in: downloaded when the user turns on "Wait when you are not done") | BSD-2-Clause, Copyright (c) 2024–2025, Daily | https://huggingface.co/pipecat-ai/smart-turn-v3 (pinned revision in [`imprint/turns.py`](imprint/turns.py); code: https://github.com/pipecat-ai/smart-turn) |
 
 **Gemma is not Apache/MIT.** Users accept the Gemma Terms when downloading weights from HuggingFace. Imprint does not redistribute Gemma weights in source or Docker images. Switch to a differently-licensed model via `imprint config set model.name <repo>`.
 
@@ -207,6 +208,8 @@ These services are called via their official SDKs with user-supplied API keys. T
 | Mistral-7B-Instruct-v0.3, Mistral-Nemo-Instruct-2407 | Apache 2.0 |
 | Phi-4-mini-instruct | MIT |
 | Llama 3.2 1B Instruct, Llama 3.1 8B Instruct (read from bartowski's GGUFs; Meta's repositories are gated) | Llama 3.2 / Llama 3.1 Community License |
+
+`tests/fixtures/turns/` holds one sentence, whole and cut short, from [LibriSpeech](https://www.openslr.org/12) dev-clean by Vassil Panayotov and others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); its `README.md` says what was changed.
 
 ## Attribution Obligations Summary
 

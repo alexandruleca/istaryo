@@ -54,7 +54,7 @@ Read the page for an area before changing it.
 | Agents page, hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) | `imprint/agents_live.py`, `imprint/hosted/` | [live](docs/agents/live.md), [hosted sessions](docs/agents/hosted-cursor.md) |
 | Remote control: the session switch, controllers, the relay's `/_remote`, starts on other devices, push | `imprint/remote_control.py`, `imprint/remote_host.py`, `imprint/remote_controllers.py`, `imprint/cli_rc.py`, `cmd/relay_remote.go`, `viewer/remote/` | [remote control](docs/sync.md#remote-control-channel), [live](docs/agents/live.md), [threat model](docs/threat-model.md#remote-control) |
 | Notes (the person's documents, not the *note journal* of stored memories) | `imprint/person_notes.py` | [notes](docs/notes.md) |
-| Echo and Hey Echo | `imprint/voice_api.py`, `imprint/wake_worker.py` | [live voice](docs/live-voice.md) |
+| Echo and Hey Echo | `imprint/voice_api.py`, `imprint/turns.py`, `imprint/wake_worker.py` | [live voice](docs/live-voice.md) |
 | Desktop app and orb | `ui-electron/main.js`, `ui-electron/companion.js` | [desktop app](docs/dashboard.md#desktop-app) |
 
 ## Tools, settings and commands

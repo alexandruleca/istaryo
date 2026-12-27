@@ -1052,3 +1052,69 @@ test('a typed answer to Echo is shown on its question, not as a new question', a
   await expect(page.locator('.voice-turn')).toHaveCount(1);
   await expect(page.locator('.voice-turn[data-state=queued]')).toHaveCount(0);
 });
+
+// ── The local service hears a hands-free turn while it lasts (ADR 0650) ──
+
+/** A hands-free conversation whose microphone plays a tone the test switches on and off. */
+async function handsFree(page: Page, ready: object) {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext(), tone = context.createOscillator(), level = context.createGain(), out = context.createMediaStreamDestination();
+      level.gain.value = 0;
+      tone.connect(level).connect(out); tone.start();
+      (window as unknown as { speak: (on: boolean) => void }).speak = on => { level.gain.value = on ? .3 : 0; };
+      return out.stream;
+    };
+  });
+  const server = await prepare(page, { ready });
+  await page.goto('/voice/');
+  await page.getByRole('button', { name: 'Start conversation' }).click();
+  await page.getByRole('button', { name: 'Hands-free', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable microphone' }).click();
+  await expect(page.locator('.voice-listening')).toHaveText('Listening');
+  return { ...server,
+    speak: (on: boolean) => page.evaluate(on => (window as unknown as { speak: (on: boolean) => void }).speak(on), on),
+    sounds: () => server.controls.filter(c => c.type === 'sound'),
+    turns: () => server.controls.filter(c => c.type === 'turn').length };
+}
+
+test('a pause in the middle of a thought does not end a hands-free question; its end does, over noise too', async ({ page }) => {
+  const echo = await handsFree(page, { judges: true });
+  const hearing = (quiet: number, wait: number) => {
+    const last = echo.sounds().at(-1) as unknown as { turn: number; at: number };
+    echo.send({ type: 'hearing', turn: last.turn, at: last.at, quiet, wait, said: true });
+  };
+  await echo.speak(true);
+  await expect.poll(() => echo.sounds().length).toBeGreaterThan(5);
+  await echo.speak(false);
+  // Quiet for 1.5 s, more than twice what ends a turn by loudness, while the service says there is more to come.
+  for (let i = 0; i < 15; i++) { hearing(160, 2000); await page.waitForTimeout(100); }
+  expect(echo.turns()).toBe(0);
+  await expect(page.locator('.voice-listening')).toHaveText('Hearing you');
+  await echo.speak(true);
+  hearing(400, 400);
+  await expect.poll(echo.turns).toBe(1);
+  expect(echo.controls.find(c => c.type === 'turn')!.audio!.length).toBeGreaterThan(24000 * 2 * 1.5);
+});
+
+test('without the service’s detectors a pause ends a hands-free question as before', async ({ page }) => {
+  const echo = await handsFree(page, { judges: true });
+  await echo.speak(true);
+  await expect.poll(() => echo.sounds().length).toBeGreaterThan(5);
+  echo.send({ type: 'hearing', turn: 1, off: true });
+  await page.waitForTimeout(300);
+  const sent = echo.sounds().length;
+  await echo.speak(false);
+  await expect.poll(echo.turns).toBe(1);
+  expect(echo.sounds().length).toBe(sent);
+});
+
+test('a service that cannot judge speech is sent no sound before the question is complete', async ({ page }) => {
+  const echo = await handsFree(page, {});
+  await echo.speak(true);
+  await expect(page.locator('.voice-listening')).toHaveText('Hearing you');
+  await page.waitForTimeout(600);
+  await echo.speak(false);
+  await expect.poll(echo.turns).toBe(1);
+  expect(echo.sounds()).toEqual([]);
+});

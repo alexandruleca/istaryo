@@ -25,6 +25,7 @@ export function settingTitle(key: string) {
   if (key === "chat.local_model") return "Local chat model";
   if (key === "voice.stt_backend") return "Speech recognition";
   if (key === "voice.tts_backend") return "Speech output";
+  if (key === "voice.wait_when_unfinished") return "Wait when you are not done";
   if (key === "audio.model") return "Speech recognition model";
   if (key === "chat.analysis_workers") return "Sequential analysis workers";
   if (key === "chat.research_timeout_sec") return "Research time budget (seconds)";

@@ -63,6 +63,11 @@ starting the worker; `POST /api/voice/conversation/end` (same-origin, empty body
 ends one no socket holds and answers `409` while one does. The API forgets a
 conversation 30 minutes after its socket left with nothing running.
 
+When `ready` carries `"judges": true`, the client may send a hands-free turn while it is spoken: `{"type": "sound", "turn", "at", "audio"}`, with `turn` its own count of such turns, `at` how many of the turn's 20 ms frames were sent by then, and `audio` the new ones as base64 mono PCM16 WAV at 16 kHz, at most a second at once.
+Each is answered with `{"type": "hearing", "turn", "at", "quiet", "wait", "said"}`: the milliseconds of quiet at its end, how many end the turn, and whether anything was said yet ([ADR 0650](adr/0650-echo-hears-when-the-person-is-done.md)).
+`"off": true` in place of these means that no more answers come on this socket.
+The client ends the turn and sends it whole as a `turn`, as before.
+
 While `voice.save_conversations` is on, each answered exchange is also written to
 Chat history as a chat of `kind` `voice`, numbered as Chat stores messages, with
 its running summary ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
