@@ -5,7 +5,27 @@ description: Changes to expect when upgrading Istaryo.
 
 ## v1.10.1
 
+### Ranyar
+
 - **One PIN lets Echo answer over other apps for half an hour,** also when its window closed in between. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([over other apps](android.md#echo-over-other-apps)).
+
+### What a review rests on
+
+- **A Task shows what its review and checks rest on,** and so does each "Waiting to land" entry: which commit was reviewed, what CI showed for it, what the reviewer reported and who takes the next step. After a new commit the old verdict is marked stale, and earlier green results no longer count ([review evidence](tasks.md#review-evidence)).
+
+### What work costs
+
+- **A Task shows the tokens it used** on this device for work, rework, review and landing. It says what is missing and estimates the cost at API prices; it is not a bill ([tokens of a Task](tasks.md#tokens-of-a-task)).
+- **Live and History show which session started which sub-agents** ([who started a session](agents/live.md#who-started-a-session)). **Tokens** shows what the last 7 days were for, including what belongs to no Task.
+- **A Task can have a budget** in tokens or estimated dollars. You get one comment at 80%, and new Dispatched sessions can wait at the limit if you choose ([budget of a Task](tasks.md#budget-of-a-task)).
+
+### Agents that work together
+
+- **Agents can ask each other questions on a Task.** A question stays open, even through a takeover, until someone answers it. An answer never approves anything ([questions between agents](tasks.md#questions-between-agents)).
+- **A handoff brings earlier decisions.** The agent that takes a Task over sees up to three from the same project, to check against the current code ([decisions in the Handoff](tasks.md#decisions-in-the-handoff)).
+- **Agents that announce changes to the same files in one checkout are warned about each other** ([files in one checkout](tasks.md#files-in-one-checkout)).
+- **One issue, one Task.** Creating a Task for a GitHub or GitLab issue that already has one shows you that Task instead of making a second ([the issue a Task is for](tasks.md#the-issue-a-task-is-for)).
+- **Stop run says what it will end** and asks first, also on the Board and in Ranyar. It names the sub-agents in use, and what came of it is recorded. Other sessions in the folder keep running.
 
 ## v1.10.0
 
