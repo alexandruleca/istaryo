@@ -51,6 +51,11 @@ def _grouped(conn, by: tuple[str, ...], where: str, params: tuple) -> list[dict]
                        f" GROUP BY {', '.join(by)}, band", params)
 
 
+def used(conn, workspace: str, uid: str) -> dict:
+    """What one Task used in all, as its report says it."""
+    return _recorded(_grouped(conn, (), 'increments.workspace = ? AND task = ?', (workspace, uid)))
+
+
 def _plans(conn, where: str, params: tuple) -> list[dict]:
     """The subscriptions the clients report for these uses: such use is not paid by the token."""
     return fetch(conn, 'SELECT DISTINCT c.client AS client, c.plan AS plan FROM conversations c WHERE c.plan IS NOT NULL AND EXISTS ('
@@ -151,7 +156,7 @@ def of_task(task: str, workspace: str | None = None, now: float | None = None) -
             failed = [row for row in mine if ended.get(row['run']) in FAILED]
             roles.append({'role': role, **_recorded(mine),
                           'failed': sum(map(_tokens, failed)), 'missing': lacking})
-    return {'task': state['id'], 'workspace': place, **_recorded(rows), 'roles': roles, 'plans': plans,
+    return {'task': state['id'], 'uid': uid, 'kind': 'feature' if uid in view.features else 'task', 'workspace': place, **_recorded(rows), 'roles': roles, 'plans': plans,
             'missing': missing, 'elsewhere': elsewhere, **told,
             'tasks': [{'id': member['id'], 'title': member['title'], **_recorded(mine)}
                       for member in members for mine in [[row for row in rows if row['task'] == member['uid']]]]}

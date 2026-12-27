@@ -41,7 +41,7 @@ export function EstimateNote({ estimate, plans }: { estimate: UsageEstimate | nu
         {estimate.unpriced.length > listed.length && ` and ${estimate.unpriced.length - listed.length} more`}.
       </p>}
       <p>
-        An estimate from the prices published on {new Date(`${estimate.checked}T12:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" })}, not a bill.
+        An estimate from the providers&apos; prices as of {new Date(`${estimate.checked}T12:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" })}, not a bill.
         {plans?.length ? <> {plans.map((p) => `${clientName(p.client)} uses the ${p.plan} subscription`).join(" and ")}, which is not paid by the token.</>
           : " A subscription is not paid by the token."}
       </p>

@@ -1734,11 +1734,18 @@ export type UsagePlan = { client: string; plan: string };
 export type MissingUsage = { role: UsageRole; client: string; why: "not_reported" | "not_found" | "running"; count: number };
 type UsageCounted = { counted_at: number | null; stale: boolean };
 type MaybeFigures = UsageFigures | { tokens: null; counts: null; estimate: null };
+/** What the person lets a Task use on this device (ADR 0663). `used` and `share` are null when nothing it can count was recorded. */
+export type TaskBudget = {
+  unit: "tokens" | "usd"; amount: number; pause: boolean; warned_at: number | null;
+  used: number | null; share: number | null; reached: boolean; warn_percent: number;
+};
 /** What a Task, or a Feature with its Tasks, used on this device. Null tokens: nothing was recorded, which is not zero. */
 export type TaskUsage = MaybeFigures & UsageCounted & {
   task: string; workspace: string;
   roles: (MaybeFigures & { role: UsageRole; failed: number; missing: MissingUsage[] })[];
   missing: MissingUsage[]; elsewhere: number; plans: UsagePlan[]; tasks: (MaybeFigures & { id: string; title: string })[];
+  /** Null while it has none; left out for a Feature. */
+  budget?: TaskBudget | null;
 };
 /** A workspace's last days on this device: `assigned` and `unassigned` add up to the total. */
 export type WorkspaceUsage = UsageFigures & UsageCounted & {
@@ -1749,6 +1756,12 @@ export type WorkspaceUsage = UsageFigures & UsageCounted & {
 /** What a Task used on this device, by role (ADR 0661). */
 export function getTaskUsage(id: string) {
   return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/usage`);
+}
+export function setTaskBudget(id: string, budget: Pick<TaskBudget, "unit" | "amount" | "pause">) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "PUT", body: JSON.stringify(budget) });
+}
+export function removeTaskBudget(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "DELETE" });
 }
 /** The last 7 days of the workspace on show on this device, by Task (ADR 0661). */
 export function getWorkspaceUsage() {

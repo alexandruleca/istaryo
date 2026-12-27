@@ -266,6 +266,9 @@ def assign(now: float | None = None) -> int:
 
 
 def meter(now: float | None = None) -> None:
-    """The token meter's pass: read what is new, then say what it was for."""
+    """The token meter's pass: read what is new, say what it was for, and
+    tell the person of a Task near its budget."""
+    from . import task_budgets
     usage_collect.collect(now)
     assign(now)
+    task_budgets.check(now)

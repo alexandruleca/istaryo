@@ -79,6 +79,16 @@ CREATE INDEX IF NOT EXISTS increments_by_conversation ON increments (client, con
 CREATE INDEX IF NOT EXISTS increments_by_task ON increments (workspace, task);
 CREATE INDEX IF NOT EXISTS increments_by_time ON increments (at);
 CREATE INDEX IF NOT EXISTS increments_waiting ON increments (client, conversation) WHERE task IS NULL AND why IS NULL;
+CREATE TABLE IF NOT EXISTS budgets (
+    workspace TEXT NOT NULL,
+    task      TEXT NOT NULL,      -- the Board's uid
+    unit      TEXT NOT NULL,      -- tokens, or usd at API prices
+    amount    REAL NOT NULL,
+    pause     INTEGER NOT NULL,   -- 1: no new Dispatched session at the limit
+    warned_at REAL,
+    set_at    REAL NOT NULL,
+    PRIMARY KEY (workspace, task)
+);
 CREATE TABLE IF NOT EXISTS passes (
     one INTEGER PRIMARY KEY CHECK (one = 1),
     at  REAL NOT NULL

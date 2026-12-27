@@ -45,3 +45,4 @@ A Task's drawer, **What it was for** and History show what the tokens would cost
   It has Anthropic's, OpenAI's and xAI's models, with new input, cache reads, both kinds of cache write and output apart.
 - These have no price: a model whose price is not confirmed, or that was reached through another cloud; a request that was not served the standard way; a cache write whose kind the client does not say; and thinking that Grok and OpenCode count apart.
 - The amount is worked out when it is shown, so a release with new prices changes past amounts and no recorded tokens.
+- A Task can have a [budget](../tasks.md#budget-of-a-task) in tokens or in these dollars.

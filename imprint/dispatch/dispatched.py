@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 
-from .. import OWN_ENV, dashboard_auth, git_isolation, processes, tasks
+from .. import OWN_ENV, dashboard_auth, git_isolation, processes, task_budgets, tasks
 from ..tasks import refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
@@ -1178,6 +1178,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         if under:  # one session a Task on this device: a reviewer never shares a worker's worktree (T-2tsmh)
             raise ValueError(f"{state['id']} already has a Dispatched session on this device "
                              f"({under['role']}, run {under['id']}): one at a time")
+        if not combined and (reason := task_budgets.held(state, workspace)):
+            raise LookupError(f"{state['id']}: {reason}")
     folder = folder if folder and folder.get('ok') else folders.resolve(state['project'], workspace)
     if not folder['ok']:
         raise LookupError(folder['reason'])

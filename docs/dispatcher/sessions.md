@@ -113,6 +113,9 @@ At `dispatch.daily_limit`, Work and Review wait until tomorrow.
 A due [mending](../tasks.md#mending) or one you ask for can still start, up to Mend's own `dispatch.mend.daily_limit` ([ADR 0579](../adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
 Both kinds of session wait when all `dispatch.concurrency` slots are in use or the temp disk is short of space.
 
+A Task that used up its [budget](../tasks.md#budget-of-a-task) is passed over when you chose to hold it there, and others go on ([ADR 0663](../adr/0663-a-task-budget-warns-once-and-holds-new-dispatched-starts-only-when-the-person-asks.md)).
+That wait is not a symptom and gets no mending: it ends when you raise or remove the budget.
+
 Even when no session can start, the Dispatcher rechecks the Tasks it passed over.
 It forgets a Task that left the queue and checks again for a missing project folder or missing work on this device so the symptom clears once the problem is fixed.
 

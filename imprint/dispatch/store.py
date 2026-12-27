@@ -693,7 +693,7 @@ def recent(limit: int = 20) -> list[dict]:
 def remember_pass_over(workspace: str, task: str, role: str, reason: str, since: float, *,
                        check: str = 'start') -> None:
     """Record that ``task`` in ``workspace`` is being passed over for ``reason`` since ``since``;
-    ``check`` says what gave the reason: 'guard' (checked again on a held pass) or 'start'."""
+    ``check`` says what gave the reason: 'guard' or 'budget' (checked again on a held pass) or 'start'."""
     with closing(_connect()) as conn, conn:
         conn.execute(
             'INSERT INTO pass_overs (workspace, task, role, reason, since, "check") VALUES (?, ?, ?, ?, ?, ?) '

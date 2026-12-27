@@ -1,6 +1,7 @@
 "use client";
 
-// What a Task used on this device, by role, with what is missing (ADR 0661) and an estimate at API prices (ADR 0662).
+// What a Task used on this device, by role, with what is missing (ADR 0661), an estimate at API prices (ADR 0662)
+// and the budget the person set for it (ADR 0663).
 import { useId } from "react";
 import { Timestamp } from "@/components/timestamp";
 import type { BoardTask, TaskUsage } from "@/lib/api";
@@ -12,6 +13,7 @@ import { compact, exact } from "../tokens/data";
 import { Amount, EstimateNote } from "../tokens/estimate";
 import { missingText, ROLE_HINTS, ROLE_NAMES } from "../tokens/usage";
 import { TaskLink } from "./links";
+import { TaskBudgetControl } from "./task-budget";
 
 /** A Feature's Tasks listed before "and N more". */
 const TASKS_SHOWN = 6;
@@ -71,6 +73,7 @@ export function TaskCost({ task, now, onOpenTask }: { task: BoardTask; now: Date
         {data.elsewhere > 0 && <li>{plural(data.elsewhere, "claim")} on other devices: each device counts its own.</li>}
       </ul>
       <EstimateNote estimate={data.estimate} plans={data.plans} />
+      {data.budget !== undefined && <TaskBudgetControl key={task.id} usage={data} budget={data.budget} onChange={usage.mutate} />}
       {tasks.length > 0 && (
         <ul aria-label="Its Tasks by tokens" className="grid gap-0.5 text-xs">
           {tasks.slice(0, TASKS_SHOWN).map((t) => (
