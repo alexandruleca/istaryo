@@ -146,6 +146,10 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Whoever holds the phone with Ranyar open can turn the lights on and off.
   Google Home gets which light changed and when, not the words; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
+- **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
+  Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
+  While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights, add a Note, a reminder or a Task.
+  Nothing said can answer, start or stop an agent, or approve anything.
 - **"Hey Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.

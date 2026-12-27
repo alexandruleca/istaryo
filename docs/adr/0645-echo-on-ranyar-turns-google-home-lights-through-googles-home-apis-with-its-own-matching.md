@@ -3,9 +3,10 @@ title: ADR 0645 — Echo on Ranyar turns Google Home lights through Google's Hom
 description: Lights and light switches only, off until the person connects a home; fixed rules on the device match the words to a light, and Google's library stays out of the public repository and optional in a build.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, and its release build
+- Amended by: [ADR 0650](0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md) — a command without a value, or that fits several lights, asks for what is missing
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (Talk), [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (a private file in the build), [ADR 0632](0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md) (quick actions), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

@@ -244,6 +244,9 @@ class LocalModelTests(phone.PhoneCase):
             self.assertIn({'type': 'source', 'here': 'Echo'}, events)
             self.assertEqual(self.engine.requests, [])
             self.assertEqual(self.tokens(self.chat('Write down three ideas for dinner')), 'Aye.')
+            # The model would claim that it did it.
+            self.assertIn('nothing has changed', self.tokens(self.chat('set the study')))
+            self.assertEqual(len(self.engine.requests), 1)
         self.assertEqual(phone.person_notes.list_notes()['notes'], [])
 
     # ── A long chat (ADR 0648) ──

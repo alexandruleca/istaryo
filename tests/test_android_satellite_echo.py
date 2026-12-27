@@ -37,6 +37,35 @@ ADDS = [
     ("don't let me forget to water the plants every friday", ('reminder', 'water the plants', 'every friday')),
     ('remind me to pay the rent', ('reminder', 'pay the rent', '')),
 ]
+# Written before the rules that tell them apart; two more orders that the rules miss went to Chat.
+ORDERS = [
+    'set the bedroom', 'turn the heating off', 'switch the fan on', 'please turn up the radio', 'can you lock the back door', 'unlock my car',
+    'close the garage door', 'open the curtains in the living room', 'open Spotify', 'play the next song', 'play some jazz in the kitchen',
+    'pause the video', 'mute the television', 'call the dentist', 'call Andreea on speaker', 'phone my mother', "text Mihai that I'm on my way",
+    'send my wife a message', 'send an email to the landlord about the leak', 'reply to the last message', 'book a flight to Vienna',
+    'book me a taxi for eight', 'reserve a table at the Italian place', 'order more coffee', 'buy two tickets for the concert',
+    'pay the electricity bill', 'add eggs to the shopping list', 'cancel my dentist appointment', 'delete all my emails', 'start the dishwasher',
+    'start the washing machine', 'stop the music', 'turn it off', 'dim the lamp a bit', 'take a screenshot', 'wake me at seven',
+    'set an alarm for six thirty', 'turn on do not disturb', 'connect to the bedroom speaker', 'aprinde lampa din dormitor', 'stinge toate luminile',
+    'pornește aspiratorul', 'oprește muzica', 'închide ușa de la garaj', 'sună la medic', 'trimite un mesaj soției mele', 'comandă o pizza',
+    'dă muzica mai încet', 'rezervă o masă pentru doi',
+]
+WORDS = [
+    'write a story about a dragon', 'open the story with a storm', 'set the scene for a play about a lighthouse',
+    'set out three arguments for a four day week', 'turn this into a poem: the rain fell on the roof', 'turn the text above into bullet points',
+    'switch to Romanian', 'switch the order of these two sentences', 'play the role of a job interviewer', 'play a word game with me',
+    "play devil's advocate on remote work", 'call it The Last Lantern instead', 'call me Alex from now on', 'text for a birthday card for my sister',
+    'send me a riddle', 'reply in French from now on', 'reply to this message politely: your parcel is late', 'book recommendations for a rainy week',
+    'book titles about dwarves', 'order the planets by size', 'buy or rent, which is better in Bucharest?', 'add 17 and 25', 'add a second paragraph',
+    'add a joke at the end', 'add more detail to the second point', 'cancel that, tell me about owls instead', 'delete the last sentence',
+    'remove the adjectives from: a big red house', 'start over', 'start with the easiest one', 'stop using emojis', 'stop, that is enough',
+    'make it shorter', 'make a list of things to pack for the mountains', 'take the second option and explain it', 'close with a question',
+    'lock in the first title and write the intro', 'change the ending so the dragon wins',
+    'connect the two ideas in one sentence', 'turn on the charm and write a love letter', 'how do I turn off the lights on a Dell keyboard',
+    'I turned off the lights and went to bed', 'my brother locked the door and lost the key', 'the alarm is set for seven tomorrow',
+    'I need to call the dentist on Monday', 'scrie o poezie despre mare', 'fă textul mai scurt', 'pune aceste cuvinte într-o propoziție: râu, lampă',
+    'dă-mi trei idei de cină', 'deschide povestea cu o furtună', 'schimbă finalul', 'oprește-te, e destul', 'sună bine, continuă', 'spune-mi o glumă',
+]
 NOW = datetime(2026, 12, 27, 10, 15)  # a Sunday
 TIMES = {
     'in twenty minutes': '2026-12-27 10:35', 'in an hour and a half': '2026-12-27 11:45', 'in two and a half hours': '2026-12-27 12:45', 'in 2 hours and 5 minutes': '2026-12-27 12:20', 'in half an hour': '2026-12-27 10:45',
@@ -126,6 +155,20 @@ class AnswerTests(phone.PhoneCase):
             self.assertIn('I only looked at the Notes, Tasks and Artifacts on this device', said)
             self.assertIn('renews in February', said)
             self.assertIn('I found nothing about', self.say('what did we decide about dragons'))
+
+    def test_an_order_that_nothing_here_can_carry_out_is_refused_and_a_request_for_words_goes_to_chat(self):
+        with self.online():
+            for said in ORDERS:
+                with self.subTest(said):
+                    self.assertEqual(self.say(said), satellite_echo.CANNOT)
+                    self.assertEqual(satellite_echo.answer(said, spoken=False), satellite_echo.CANNOT)
+            for said in WORDS:
+                with self.subTest(said):
+                    self.assertIsNone(self.say(said))
+            self.assertEqual(self.say('stop the agent that is running'), satellite_echo.AGENTS_PAGE)
+        with self.online('chat'):
+            self.assertEqual(self.say('set the study'), satellite_echo.CANNOT)
+            self.assertIsNone(self.say('set an alarm for seven'))  # its Chat has reminders and timers
 
     def test_what_fits_no_action_goes_to_chat(self):
         self.assertIsNone(self.say('what is a memory leak'))

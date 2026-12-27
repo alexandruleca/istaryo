@@ -343,16 +343,30 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   It continues only on that laptop: while it is away, the chat says so.
   A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.
   The page says under the box where answers come from and where the chat is kept.
-- **Talk** is Echo's push-to-talk: tap it and ask.
-  Echo waits as long as your words allow: under a second after a whole command, a second and a half after a sentence, and four seconds after words that cannot be the end, such as "and", "the" or "set the study".
-  Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
-  Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
-  Talk needs a speech recognition service on the phone, such as the one in Google's app.
-  It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
-  What you say about [your lights](#lights) is done on the device instead, and [what Echo looks up or adds](#ask-echo) as well.
+- **Talk** is a [spoken conversation with Echo](#talk-with-echo).
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
+
+### Talk with Echo
+
+Tap **Talk** in **Ask** and speak: Echo answers aloud and then listens again, until you end it ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
+Echo stands beside the conversation on a tablet and above it on a phone, and what you both say shows in the chat.
+
+- **Pauses are fine.** Echo waits under a second after a whole command, a second and a half after a sentence, and four seconds after words that cannot be the end, such as "and", "the" or "set the study".
+- **Interrupt it by speaking.** Two words, or just "stop" or "wait", stop Echo, and what you say next is your next question. Where the device cannot take Echo's own voice out of the microphone's sound, tap Echo instead.
+- **Go on before it answers,** and both parts become one question.
+- **Mute** closes the microphone while the conversation stays; **Type instead** goes back to the box with your draft.
+- **Say "goodbye" or tap End** to stop. After half a minute without a word the microphone closes by itself, and a tap on Echo opens it again.
+
+Android's speech recognizer turns your words into text, on the device when it has a speech pack for its language.
+Without one, Talk may use the recognizer's online service, waits for its turn, and is stopped with a tap.
+Talk needs such a service, for example the one in Google's app.
+Your words are sent once you pause; to read a question before you send it, [dictate](#dictate).
+Starting a dictation or a recording ends the conversation.
+
+What you say about [your lights](#lights) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
+Told to do something that Istaryo cannot, such as "lock the front door" or "call my sister", Echo says that nothing has changed ([ADR 0651](adr/0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md)).
 
 ### Lights
 
@@ -378,7 +392,7 @@ Then tap **Talk** and name a light or a room:
 
 Echo says what it did, and which lights did not answer.
 When your words match no light, it says so and changes nothing.
-When they match several, or give no value, it asks, and for half a minute takes your next words as the answer.
+When they match several, or give no value, it asks and takes your next words as the answer.
 It takes commands in English.
 Anything that is not such a command, such as a question about your lights, goes to Chat as before.
 
@@ -406,7 +420,7 @@ Echo answers these on the device, at once, from what it has synced:
 
 Echo says what it added, and you can delete it on its page.
 It never answers, messages, starts or stops an agent: you do that on **Agents**.
-It takes these in English; anything else goes to Chat as before.
+It takes these in English; any other question goes to Chat.
 
 Typed in Chat, the same questions are looked up only when the [model on this device](#chat-without-a-laptop) would answer, and typed words add nothing.
 
