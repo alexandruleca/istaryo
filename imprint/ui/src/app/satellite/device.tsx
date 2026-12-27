@@ -114,7 +114,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights, thermostats and speakers Echo can change, whether it listens for “Listen Echo”, how it shows over other apps and sounds, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, what Echo can change in your home, whether it listens for “Listen Echo”, how it shows over other apps and sounds, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -244,7 +244,7 @@ function lights(action: "status" | "read" | "connect" | "off"): LightsState | nu
   }
 }
 
-/** The lights, thermostats and speakers of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0654, ADR 0655). */
+/** The lights and other devices of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0671). */
 function Lights() {
   // Rendered only once the read answered, so never while the page is exported.
   const [state, setState] = useState(() => lights("read"));
@@ -259,15 +259,15 @@ function Lights() {
   return <PageCard role="article">
     <h2 className="font-semibold">Lights</h2>
     {!state.on ? <>
-      <p>Connect your Google Home, and Echo turns its lights on and off, dims them, sets the heating and asks a speaker for music when you ask. No laptop is needed for it.</p>
+      <p>Connect your Google Home, and Echo changes its lights and heating, asks a speaker for music and works plugs, fans, televisions, blinds and vacuums when you ask. No laptop is needed for it.</p>
       <div><Button className="min-h-11" onClick={() => setState(lights("connect"))}>Connect Google Home</Button></div>
     </> : <>
-      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q>, <q>set the heating to 21 degrees</q> or <q>play some jazz</q>.</p>
+      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q>, <q>set the heating to 21 degrees</q>, <q>play some jazz</q> or <q>close the blinds</q>.</p>
       {rooms.map(room => <p key={room}>
         <strong>{room || "No room"}</strong> · {state.lights.filter(light => light.room === room).map(light => light.name).join(", ")}
       </p>)}
       {!state.lights.length && !state.problem && <p role="status">
-        {reading ? "Reading your home…" : "Google Home shared no lights, thermostats or speakers with Ranyar."}
+        {reading ? "Reading your home…" : "Google Home shared no lights and no other devices with Ranyar."}
       </p>}
       <div className="flex flex-wrap gap-2">
         <Button className="min-h-11" variant="outline" onClick={() => setState(lights("connect"))}>Change what Ranyar may use</Button>
@@ -276,8 +276,8 @@ function Lights() {
     </>}
     {state.problem && <p role="alert">{state.problem}</p>}
     <p className={hint}>
-      Ranyar asks Google for lights, light switches, thermostats, temperature sensors and speakers only, never for locks, doors or cameras. Your words are
-      matched to one of them on this device, and Google Home gets only the change, or what to play. {state.on
+      Ranyar never asks Google for locks, doors, alarm systems or cameras. Your words are
+      matched to a device here, on this phone or tablet, and Google Home gets only the change, or what to play. {state.on
         ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
         : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
     </p>

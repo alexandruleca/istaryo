@@ -373,7 +373,7 @@ Talk needs such a service, for example the one in Google's app.
 Your words are sent once you pause; to read a question before you send it, [dictate](#dictate).
 Starting a dictation or a recording ends the conversation.
 
-What you say about [your lights](#lights), [the heating](#heating) and [music](#music) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
+What you say about [your lights](#lights), [the heating](#heating), [music](#music) and [other devices](#other-devices) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
 Told to do something that Istaryo cannot, such as "lock the front door" or "call my sister", Echo says that nothing has changed ([ADR 0651](adr/0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md)).
 
 ### Lights
@@ -383,7 +383,7 @@ It is off until you connect your home.
 
 1. In **Devices → Lights**, tap **Connect Google Home**.
 2. In Google's own screen, choose your account and the home Ranyar may use.
-   Ranyar then asks for its PIN and shows your lights, thermostats and speakers by room.
+   Ranyar then asks for its PIN and shows your lights and other devices by room.
 
 Until Google has approved Ranyar, only accounts on its test list can connect.
 The card shows only in a build with [Google's library](https://github.com/alexandruleca/istaryo/blob/main/android/README.md#google-home), as each release has, and needs Google Play services on the device.
@@ -399,14 +399,14 @@ Then tap **Talk** and name a light or a room:
 | "Set the desk lamp" | Echo asks what to: say "off", "on" or "40 percent". |
 
 Echo says what it did, and which lights did not answer.
-When your words match no light, it says so and changes nothing.
+When your words match no light and no [other device](#other-devices), it says so and changes nothing.
 When they match several, or give no value, it asks and takes your next words as the answer.
 It takes commands in English.
 Anything that is not such a command, such as a question about your lights, goes to Chat as before.
 
 The answer shows in Ask, and no chat keeps it.
 
-Ranyar asks Google for lights, light switches, thermostats, temperature sensors and speakers only, so it never sees your locks, doors, cameras or plugs.
+Ranyar never asks Google for locks, doors, garage doors, gates, alarm systems or cameras, so it never sees yours.
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
 
@@ -451,7 +451,31 @@ It refuses a sentence that sounds like more, such as "play jazz and open the gar
 That also refuses some music with such a word in its name: ask the speaker for it yourself.
 
 Music needs the unlocked app; after ["Listen Echo"](#listen-echo) it waits for your PIN.
-Televisions and other devices that Google Home does not list as a speaker are not found.
+Televisions and other devices that Google Home does not list as a speaker are not asked for music.
+
+### Other devices
+
+With your Google Home [connected](#lights), Echo also works most other devices in it ([ADR 0671](adr/0671-echo-on-ranyar-works-the-other-devices-of-a-google-home-but-nothing-that-opens-a-way-in.md)):
+
+| You say | What happens |
+| --- | --- |
+| "Turn on the coffee machine", "Turn off the bedroom fan", "Turn on the TV" | A plug, a fan, an air purifier, an extractor hood, an air conditioner, a television or another device that Google can switch goes on or off. |
+| "Set the bedroom fan to 50 percent" | It blows at that speed, when it takes one. |
+| "Set the air conditioner to 22 degrees" | It cools to 22 °C, from 16 to 30, when it is already cooling. |
+| "Close the bedroom blinds", "Open the curtains halfway", "Stop the blinds" | Blinds, curtains, shades, shutters and awnings move. A percentage is how far they are open. |
+| "Start the vacuum", "Pause the vacuum", "Send the vacuum home" | The robot vacuum cleans, waits or goes back to its dock. It cannot be sent to one room from here. |
+| "Pause the TV", "Resume the TV" | It pauses or plays, when it lets Google do that. |
+| "How long does the washing machine need?", "Is the dishwasher done?" | Echo says what a washing machine, a dryer, a dishwasher or an oven is doing. It does not start or stop one. |
+| "How humid is it in the bathroom?", "How is the air in the study?", "Is the kitchen window open?", "Is there any movement in the hall?", "Is there a water leak?" | Echo says what that sensor or smoke alarm reports. |
+
+Name the kind of device, or use its name in Google Home; a room alone means its lights.
+With several that fit, Echo asks which, or say "all the fans".
+
+These need the unlocked app, as [music](#music) does.
+If you connected your home before Ranyar knew these devices, tap **Change what Ranyar may use** in **Devices → Lights** to share them.
+
+Echo leaves a plug or a blind alone when its name speaks of a door, a gate, a lock, an alarm or a garage, because it may open one.
+Ranyar does not ask Google for kettles, cooktops, water valves and sprinklers either.
 
 ### Ask Echo
 

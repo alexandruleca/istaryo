@@ -16,17 +16,69 @@ import com.google.home.PermissionsResultStatus
 import com.google.home.Structure
 import com.google.home.automation.Automation
 import com.google.home.automation.automation
+import com.google.home.Trait
+import com.google.home.TraitFactory
 import com.google.home.google.AssistantFulfillment
+import com.google.home.google.GoogleAirCoolerDevice
+import com.google.home.google.GoogleAirFreshenerDevice
+import com.google.home.google.GoogleAudioVideoReceiverDevice
+import com.google.home.google.GoogleCoffeeMakerDevice
+import com.google.home.google.GoogleGameConsoleDevice
+import com.google.home.google.GoogleSetTopBoxDevice
+import com.google.home.google.GoogleSoundbarDevice
+import com.google.home.google.GoogleStreamingBoxDevice
+import com.google.home.google.GoogleStreamingSoundbarDevice
+import com.google.home.google.GoogleStreamingStickDevice
+import com.google.home.google.GoogleTVDevice
+import com.google.home.google.GoogleVentilatorDevice
+import com.google.home.google.GoogleWaterLeakSensorDevice
+import com.google.home.matter.standard.AirPurifierDevice
+import com.google.home.matter.standard.AirQuality
+import com.google.home.matter.standard.AirQualitySensorDevice
+import com.google.home.matter.standard.AirQualityTrait.AirQualityEnum
+import com.google.home.matter.standard.BasicVideoPlayerDevice
+import com.google.home.matter.standard.BooleanState
+import com.google.home.matter.standard.CastingVideoPlayerDevice
 import com.google.home.matter.standard.ColorDimmerSwitchDevice
 import com.google.home.matter.standard.ColorTemperatureLightDevice
+import com.google.home.matter.standard.ContactSensorDevice
 import com.google.home.matter.standard.DimmableLightDevice
+import com.google.home.matter.standard.DimmablePlugInUnitDevice
 import com.google.home.matter.standard.DimmerSwitchDevice
+import com.google.home.matter.standard.DishwasherDevice
 import com.google.home.matter.standard.ExtendedColorLightDevice
+import com.google.home.matter.standard.ExtractorHoodDevice
+import com.google.home.matter.standard.FanControl
+import com.google.home.matter.standard.FanControlTrait.FanModeEnum
+import com.google.home.matter.standard.FanDevice
+import com.google.home.matter.standard.HumiditySensorDevice
+import com.google.home.matter.standard.LaundryDryerDevice
+import com.google.home.matter.standard.LaundryWasherDevice
 import com.google.home.matter.standard.LevelControl
 import com.google.home.matter.standard.LevelControlTrait
+import com.google.home.matter.standard.MediaPlayback
+import com.google.home.matter.standard.MediaPlaybackTrait
+import com.google.home.matter.standard.MountedDimmableLoadControlDevice
+import com.google.home.matter.standard.MountedOnOffControlDevice
+import com.google.home.matter.standard.OccupancySensing
+import com.google.home.matter.standard.OccupancySensorDevice
 import com.google.home.matter.standard.OnOff
 import com.google.home.matter.standard.OnOffLightDevice
 import com.google.home.matter.standard.OnOffLightSwitchDevice
+import com.google.home.matter.standard.OnOffPluginUnitDevice
+import com.google.home.matter.standard.OperationalState
+import com.google.home.matter.standard.OperationalStateTrait
+import com.google.home.matter.standard.OvenDevice
+import com.google.home.matter.standard.RelativeHumidityMeasurement
+import com.google.home.matter.standard.RoboticVacuumCleanerDevice
+import com.google.home.matter.standard.RoomAirConditionerDevice
+import com.google.home.matter.standard.RvcOperationalState
+import com.google.home.matter.standard.RvcOperationalStateTrait
+import com.google.home.matter.standard.RvcRunMode
+import com.google.home.matter.standard.RvcRunModeTrait
+import com.google.home.matter.standard.SmokeCOAlarmDevice
+import com.google.home.matter.standard.SmokeCoAlarm
+import com.google.home.matter.standard.SmokeCoAlarmTrait
 import com.google.home.matter.standard.SpeakerDevice
 import com.google.home.matter.standard.TemperatureMeasurement
 import com.google.home.matter.standard.TemperatureSensorDevice
@@ -35,6 +87,12 @@ import com.google.home.matter.standard.ThermostatDevice
 import com.google.home.matter.standard.ThermostatTrait.SystemModeEnum
 import com.google.home.matter.standard.ThermostatUserInterfaceConfiguration
 import com.google.home.matter.standard.ThermostatUserInterfaceConfigurationTrait.TemperatureDisplayModeEnum
+import com.google.home.matter.standard.WaterLeakDetectorDevice
+import com.google.home.matter.standard.WindowCovering
+import com.google.home.matter.standard.WindowCoveringDevice
+import com.istaryo.satellite.Gadget.Act
+import com.istaryo.satellite.Gadget.Doing
+import com.istaryo.satellite.Gadget.Kind
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,17 +106,32 @@ import kotlinx.coroutines.withTimeout
 
 internal fun homeLights(context: Context): HomeLights? = GoogleLights(context)
 
-/** Google's Home APIs, for lights, light switches, thermostats and speakers alone: what is not registered here, such as a
- * lock, a door or a camera, the library never shows Ranyar (ADR 0645, ADR 0654, ADR 0655). */
+/** Google's Home APIs. What is not registered here, such as a lock, a garage door, an alarm system or a camera, the library
+ * never shows Ranyar (ADR 0645, ADR 0654, ADR 0655, ADR 0671). */
 private class GoogleLights(private val context: Context) : HomeLights {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val types: List<DeviceTypeFactory<out DeviceType>> = listOf(OnOffLightDevice, DimmableLightDevice,
         ColorTemperatureLightDevice, ExtendedColorLightDevice, OnOffLightSwitchDevice, DimmerSwitchDevice, ColorDimmerSwitchDevice)
+    /** The other devices, by what Ranyar takes them for. */
+    private val others: List<Pair<DeviceTypeFactory<out DeviceType>, Kind>> = listOf(
+        // A plug that also names itself something better is that.
+        FanDevice to Kind.FAN, GoogleVentilatorDevice to Kind.FAN, AirPurifierDevice to Kind.PURIFIER, ExtractorHoodDevice to Kind.HOOD,
+        RoomAirConditionerDevice to Kind.CONDITIONER, GoogleAirCoolerDevice to Kind.CONDITIONER,
+        GoogleTVDevice to Kind.TV, CastingVideoPlayerDevice to Kind.TV, BasicVideoPlayerDevice to Kind.TV,
+        WindowCoveringDevice to Kind.COVER, RoboticVacuumCleanerDevice to Kind.VACUUM,
+        LaundryWasherDevice to Kind.WASHER, LaundryDryerDevice to Kind.DRYER, DishwasherDevice to Kind.DISHWASHER, OvenDevice to Kind.OVEN,
+        SmokeCOAlarmDevice to Kind.SMOKE, WaterLeakDetectorDevice to Kind.LEAK, GoogleWaterLeakSensorDevice to Kind.LEAK,
+        ContactSensorDevice to Kind.CONTACT, OccupancySensorDevice to Kind.MOTION, AirQualitySensorDevice to Kind.AIR, HumiditySensorDevice to Kind.HUMIDITY,
+        GoogleCoffeeMakerDevice to Kind.OTHER, GoogleAirFreshenerDevice to Kind.OTHER, GoogleAudioVideoReceiverDevice to Kind.OTHER, GoogleGameConsoleDevice to Kind.OTHER,
+        GoogleSetTopBoxDevice to Kind.OTHER, GoogleSoundbarDevice to Kind.OTHER, GoogleStreamingSoundbarDevice to Kind.OTHER, GoogleStreamingBoxDevice to Kind.OTHER, GoogleStreamingStickDevice to Kind.OTHER,
+        OnOffPluginUnitDevice to Kind.PLUG, DimmablePlugInUnitDevice to Kind.PLUG, MountedOnOffControlDevice to Kind.PLUG, MountedDimmableLoadControlDevice to Kind.PLUG,
+    )
+    private val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, TemperatureMeasurement, AssistantFulfillment,
+        FanControl, WindowCovering, RvcRunMode, RvcOperationalState, OperationalState, MediaPlayback, BooleanState, OccupancySensing, RelativeHumidityMeasurement, AirQuality, SmokeCoAlarm)
     // Made when the person first asks for it: nothing of Google's runs before.
     private val client by lazy {
         Home.getClient(context, HomeConfig(coroutineContext = Dispatchers.IO,
-            factoryRegistry = FactoryRegistry(traits = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, TemperatureMeasurement, AssistantFulfillment),
-                types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice)))
+            factoryRegistry = FactoryRegistry(traits = traits, types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice + others.map { it.first })))
     }
     // The automations of this run of the app, each of which it deletes itself.
     private val made = mutableSetOf<Id>()
@@ -171,6 +244,135 @@ private class GoogleLights(private val context: Context) : HomeLights {
             checkNotNull(type(SpeakerDevice).first().trait(LevelControl)).moveToLevel((percent * BRIGHTEST / 100.0).roundToInt().toUByte(),
                 null, LevelControlTrait.OptionsBitmap(), LevelControlTrait.OptionsBitmap())
         }
+
+    override fun gadgets(then: (Result<List<Gadget>>) -> Unit) = answer(LIST_MS, then) {
+        inRooms { room ->
+            // A light or a speaker is no plug, and a purifier that measures the air is no sensor.
+            if (light() != null || has(SpeakerDevice)) null else others.firstOrNull { (type, _) -> has(type) }?.let { (type, kind) -> gadget(type(type).first(), kind, room) }
+        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} other devices: ${found.groupingBy { it.kind }.eachCount()}") }
+    }
+
+    private suspend fun HomeDevice.gadget(type: DeviceType, kind: Kind, room: String?): Gadget {
+        val takes = mutableSetOf<Act>()
+        val none = Gadget(id.id, name, room, kind, takes)
+        val power = type.trait(OnOff)
+        return when (kind) {
+            Kind.PLUG, Kind.OTHER, Kind.TV, Kind.CONDITIONER, Kind.FAN, Kind.PURIFIER, Kind.HOOD -> {
+                val fan = type.trait(FanControl)
+                val blows = kind != Kind.PLUG && fan != null
+                if (power != null || (blows && kind != Kind.CONDITIONER)) takes += setOf(Act.ON, Act.OFF)
+                if (blows && fan.supports(FanControl.Attribute.percentSetting)) takes += Act.LEVEL
+                type.trait(MediaPlayback)?.let { media ->
+                    if (media.supports(MediaPlayback.Command.Play)) takes += Act.START
+                    if (media.supports(MediaPlayback.Command.Pause)) takes += Act.PAUSE
+                }
+                // What it cools to is only worth saying, and setting, while it cools.
+                val cools = type.trait(Thermostat)?.takeIf { kind == Kind.CONDITIONER && it.systemMode == SystemModeEnum.Cool }?.occupiedCoolingSetpoint?.toInt()
+                if (cools != null) takes += Act.COOL
+                none.copy(on = power?.onOff ?: if (blows) fan.fanMode?.let { it != FanModeEnum.Off } else null,
+                    percent = if (blows) fan.percentSetting?.toInt()?.takeIf { it in 1..100 } else null, cools = cools)
+            }
+            Kind.COVER -> {
+                val cover = type.trait(WindowCovering) ?: return none
+                takes += setOf(Act.OPEN, Act.CLOSE)
+                if (cover.supports(WindowCovering.Command.StopMotion)) takes += Act.PAUSE
+                if (cover.supports(WindowCovering.Command.GoToLiftPercentage)) takes += Act.LEVEL
+                none.copy(percent = cover.shut()?.let { 100 - it })
+            }
+            Kind.VACUUM -> {
+                val state = type.trait(RvcOperationalState)
+                if (type.trait(RvcRunMode)?.cleans() != null) takes += Act.START
+                if (state?.supports(RvcOperationalState.Command.Pause) == true) takes += Act.PAUSE
+                if (state?.supports(RvcOperationalState.Command.GoHome) == true) takes += Act.DOCK
+                none.copy(doing = when (state?.operationalState?.toULong()) {
+                    RvcOperationalStateTrait.OperationalStateEnum.Stopped.value -> Doing.STOPPED
+                    RvcOperationalStateTrait.OperationalStateEnum.Running.value -> Doing.RUNNING
+                    RvcOperationalStateTrait.OperationalStateEnum.Paused.value -> Doing.PAUSED
+                    RvcOperationalStateTrait.OperationalStateEnum.Error.value -> Doing.TROUBLED
+                    RvcOperationalStateTrait.OperationalStateEnum.SeekingCharger.value -> Doing.RETURNING
+                    RvcOperationalStateTrait.OperationalStateEnum.Charging.value -> Doing.CHARGING
+                    RvcOperationalStateTrait.OperationalStateEnum.Docked.value -> Doing.DOCKED
+                    else -> null
+                })
+            }
+            Kind.WASHER, Kind.DRYER, Kind.DISHWASHER, Kind.OVEN -> {
+                val state = type.trait(OperationalState)
+                none.copy(on = power?.onOff, left = state?.countdownTime?.let { (it.toLong() / 60.0).roundToInt() }, doing = when (state?.operationalState) {
+                    OperationalStateTrait.OperationalStateEnum.Stopped -> Doing.STOPPED
+                    OperationalStateTrait.OperationalStateEnum.Running -> Doing.RUNNING
+                    OperationalStateTrait.OperationalStateEnum.Paused -> Doing.PAUSED
+                    OperationalStateTrait.OperationalStateEnum.Error -> Doing.TROUBLED
+                    else -> null
+                })
+            }
+            Kind.HUMIDITY -> none.copy(percent = type.trait(RelativeHumidityMeasurement)?.measuredValue?.let { (it.toInt() / 100.0).roundToInt() })
+            Kind.AIR -> none.copy(air = when (type.trait(AirQuality)?.airQuality) {
+                AirQualityEnum.Good -> "good"
+                AirQualityEnum.Fair -> "fair"
+                AirQualityEnum.Moderate -> "moderate"
+                AirQualityEnum.Poor -> "poor"
+                AirQualityEnum.VeryPoor -> "very poor"
+                AirQualityEnum.ExtremelyPoor -> "extremely poor"
+                else -> null
+            })
+            Kind.MOTION -> none.copy(on = type.trait(OccupancySensing)?.occupancy?.occupied)
+            // A contact that touches is a closed window.
+            Kind.CONTACT -> none.copy(on = type.trait(BooleanState)?.stateValue?.not())
+            Kind.LEAK -> none.copy(on = type.trait(BooleanState)?.stateValue)
+            Kind.SMOKE -> none.copy(on = type.trait(SmokeCoAlarm)?.let { alarm ->
+                val states = listOfNotNull(alarm.smokeState, alarm.coState).filter { it != SmokeCoAlarmTrait.AlarmStateEnum.UnknownValue }
+                if (states.isEmpty()) null else states.any { it != SmokeCoAlarmTrait.AlarmStateEnum.Normal }
+            })
+        }
+    }
+
+    override fun work(jobs: List<Job>, then: (List<Gadget>) -> Unit) = tell(jobs, { it.gadget.id }, { left -> then(left.map(Job::gadget)) }) { job ->
+        val type = type(others.first { (type, kind) -> kind == job.gadget.kind && has(type) }.first).first()
+        when (job.act) {
+            Act.ON, Act.OFF -> {
+                val power = type.trait(OnOff)
+                val on = job.act == Act.ON
+                if (power == null) checkNotNull(type.trait(FanControl)).update { setFanMode(if (on) FanModeEnum.On else FanModeEnum.Off) }
+                else if (on) power.on() else power.off()
+            }
+            Act.LEVEL -> if (job.gadget.kind == Kind.COVER) checkNotNull(type.trait(WindowCovering)).goToLiftPercentage((100 - job.value!!).toUShort())
+                else {
+                    // One that is off may only remember the speed.
+                    if (job.value!! > 0) type.trait(OnOff)?.takeIf { it.onOff == false }?.on()
+                    checkNotNull(type.trait(FanControl)).update { setPercentSetting(job.value.toUByte()) }
+                }
+            Act.COOL -> checkNotNull(type.trait(Thermostat)).update { setOccupiedCoolingSetpoint(job.value!!.toShort()) }
+            Act.OPEN -> checkNotNull(type.trait(WindowCovering)).upOrOpen()
+            Act.CLOSE -> checkNotNull(type.trait(WindowCovering)).downOrClose()
+            Act.START -> if (job.gadget.kind == Kind.VACUUM) type.startVacuum()
+                else check(checkNotNull(type.trait(MediaPlayback)).play().status == MediaPlaybackTrait.StatusEnum.Success) { "It did not play" }
+            Act.PAUSE -> when (job.gadget.kind) {
+                Kind.VACUUM -> checkNotNull(type.trait(RvcOperationalState)).pause().commandResponseState.agreed()
+                Kind.COVER -> checkNotNull(type.trait(WindowCovering)).stopMotion()
+                else -> check(checkNotNull(type.trait(MediaPlayback)).pause().status == MediaPlaybackTrait.StatusEnum.Success) { "It did not pause" }
+            }
+            Act.DOCK -> checkNotNull(type.trait(RvcOperationalState)).goHome().commandResponseState.agreed()
+        }
+    }
+
+    /** One that paused goes on where it was. */
+    private suspend fun DeviceType.startVacuum() {
+        val state = trait(RvcOperationalState)
+        if (state?.operationalState?.toULong() == RvcOperationalStateTrait.OperationalStateEnum.Paused.value && state.supports(RvcOperationalState.Command.Resume))
+            return state.resume().commandResponseState.agreed()
+        val modes = checkNotNull(trait(RvcRunMode))
+        check(modes.changeToMode(checkNotNull(modes.cleans())).status.toInt() == 0) { "The vacuum did not start" }
+    }
+
+    /** The mode in which it cleans: its maker numbers them. */
+    private fun RvcRunMode.cleans() = supportedModes?.firstOrNull { mode -> mode.modeTags.any { it.value.toULong() == RvcRunModeTrait.ModeTag.Cleaning.value } }?.mode
+
+    /** A vacuum answers a command it does not follow with the reason. */
+    private fun RvcOperationalStateTrait.ErrorStateStruct.agreed() =
+        check(errorStateId.toULong() == RvcOperationalStateTrait.ErrorStateEnum.NoError.value) { "The vacuum did not follow" }
+
+    /** How far it is closed, in percent. */
+    private fun WindowCovering.shut() = (currentPositionLiftPercentage?.toInt() ?: currentPositionLiftPercent100ths?.let { (it.toInt() / 100.0).roundToInt() })?.takeIf { it in 0..100 }
 
     /** What [make] makes of each device, given its room. */
     private suspend fun <T : Any> inRooms(make: suspend HomeDevice.(String?) -> T?): List<T> {

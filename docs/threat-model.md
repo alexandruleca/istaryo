@@ -139,16 +139,18 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
-- **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
+- **Lights, heating, music and other devices of a Google home** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md), [ADR 0671](adr/0671-echo-on-ranyar-works-the-other-devices-of-a-google-home-but-nothing-that-opens-a-way-in.md)).
   Off until the person connects a Google Home in Google's own consent screen.
-  Ranyar registers lights, light switches, thermostats, temperature sensors and speakers only, so Google's library never hands it a lock, a door or a camera.
-  What Echo hears is matched to a light, a thermostat or a speaker by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  Ranyar does not register locks, doors, garage doors, gates, alarm systems, cameras, valves, kettles or cooktops, so Google's library never hands it one.
+  What Echo hears is matched to a device by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
+  Plugs, fans, air conditioners, televisions, blinds, vacuums and every sensor need the unlocked app, and never follow "Listen Echo" on a locked one.
+  A plug or a blind may still open something that Google does not know of: Echo leaves it alone when its name speaks of a door, a gate, a lock, an alarm or a garage, in English only, so do not share one with Ranyar under another name.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
   Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
   That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
   Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
-  For lights and heating Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
+  For everything but music Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
 - **A model server of the person's own** ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
   With each question in Chat or Echo it gets up to 8 memories that a laptop found, redacted there, so whoever runs or reads that server reads them.

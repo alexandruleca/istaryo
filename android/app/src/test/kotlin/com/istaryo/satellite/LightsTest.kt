@@ -26,7 +26,7 @@ class LightsTest {
         assertEquals(text, lights.toList() to percent, (plan as LightPlan.Change).lights to plan.percent)
     }
 
-    private fun says(text: String, said: String, lights: List<Light> = all) = assertEquals(text, LightPlan.Say(said), plan(text, lights))
+    private fun says(text: String, said: String, lights: List<Light> = all) = assertEquals(text, said, (plan(text, lights) as? LightPlan.Words)?.text)
 
     private fun asks(text: String, asked: String) = assertEquals(text, LightPlan.Ask(asked), plan(text))
 
@@ -102,6 +102,8 @@ class LightsTest {
         var speakers = emptyList<Speaker>()
         val requests = mutableListOf<Pair<List<Speaker>, String>>()
         val levels = mutableListOf<Pair<Speaker, Int>>()
+        var gadgets = emptyList<Gadget>()
+        val jobs = mutableListOf<Job>()
         var taken = true
         override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
         override fun list(then: (Result<List<Light>>) -> Unit) {
@@ -125,6 +127,11 @@ class LightsTest {
         }
         override fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit) {
             this.levels += levels
+            then(emptyList())
+        }
+        override fun gadgets(then: (Result<List<Gadget>>) -> Unit) = then(lights.map { gadgets })
+        override fun work(jobs: List<Job>, then: (List<Gadget>) -> Unit) {
+            this.jobs += jobs
             then(emptyList())
         }
     }
@@ -269,11 +276,37 @@ class LightsTest {
         assertNull(heard(lights, "play a word game", unlocked = true))
     }
 
+    @Test fun otherDevicesAreWorkedAndToldOfOnlyInTheUnlockedApp() {
+        val switched = setOf(Gadget.Act.ON, Gadget.Act.OFF)
+        val fan = Gadget("f", "Fan", "Bedroom", Gadget.Kind.FAN, switched)
+        val office = Gadget("g", "Fan", "Office", Gadget.Kind.FAN, switched)
+        val plug = Gadget("p", "Hall lamp", "Hall", Gadget.Kind.PLUG, switched)
+        val motion = Gadget("m", "Motion sensor", "Hall", Gadget.Kind.MOTION, on = true)
+        val home = Home(Result.success(all)).apply { gadgets = listOf(fan, office, plug, motion) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        for (text in listOf("turn off the bedroom fan", "is there any movement in the hall", "turn on the TV", "start the vacuum"))
+            assertNull("$text waits for the PIN", heard(lights, text))
+        assertEquals("I found no light or room called hall.", heard(lights, "turn on the hall lamp"))
+        assertEquals("Bedroom fan is off.", heard(lights, "turn off the bedroom fan", unlocked = true))
+        assertEquals("Hall motion sensor notices movement.", heard(lights, "is there any movement in the hall", unlocked = true))
+        assertEquals("Google Home shared no TV with Ranyar.", heard(lights, "turn on the TV", unlocked = true))
+        // A lamp on a plug, which Google does not count among the lights.
+        assertEquals("Hall lamp is on.", heard(lights, "turn on the hall lamp", unlocked = true))
+        assertEquals("I found no light or room called attic.", heard(lights, "turn on the attic lamp", unlocked = true))
+        assertEquals("I found Bedroom fan and Office fan. Say which one, or say all of them.", heard(lights, "turn on the fan", unlocked = true))
+        assertNull("the answer waits for the PIN too", heard(lights, "the office"))
+        heard(lights, "turn on the fan", unlocked = true)
+        assertEquals("Office fan is on.", heard(lights, "the office one", unlocked = true))
+        assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp", unlocked = true))
+        assertEquals(listOf(fan to Gadget.Act.OFF, plug to Gadget.Act.ON, office to Gadget.Act.ON), home.jobs.map { it.gadget to it.act })
+        assertNull(heard(lights, "is anyone working on the release", unlocked = true))
+    }
+
     @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {
-        val lights = Lights(Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", null, Heater.Mode.HEATS, 2000)) }, Kept(on = true))
+        val lights = Lights(Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", null, Heater.Mode.HEATS, 2000)); gadgets = listOf(Gadget("v", "Vacuum", null, Gadget.Kind.VACUUM)) }, Kept(on = true))
         val card = JSONObject(lights.card("read").let { lights.card(null) })
         assertTrue(card.getBoolean("on"))
-        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light", "Thermostat"),
+        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light", "Thermostat", "Vacuum"),
             card.getJSONArray("lights").let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("name") } })
         val off = JSONObject(lights.card("off"))
         assertFalse(off.getBoolean("on"))

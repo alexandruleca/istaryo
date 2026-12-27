@@ -48,7 +48,7 @@ The lights ([ADR 0645](../docs/adr/0645-echo-on-ranyar-turns-google-home-lights-
 3. In a Google Cloud project, set up the [OAuth consent screen](https://console.cloud.google.com/auth/branding) with your test accounts, and create an Android OAuth client with the app's package and the SHA-1 of the certificate that signs it.
    Google finds the client by those two, so nothing of it enters the build.
 
-The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating and no music.
+The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating, no music and no other device of a home.
 The release job takes the library from a Docker volume on its host ([building](../docs/building.md#google-home-library)).
 
 ## Pair with a laptop

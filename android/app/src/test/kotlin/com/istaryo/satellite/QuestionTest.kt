@@ -22,7 +22,7 @@ class QuestionTest {
     }
 
     @Test fun theWaitDependsOnTheWords() {
-        for (text in listOf("turn off the kitchen lights", "Set the study to 40 percent.", "turn the lights on", "set a timer for ten minutes", "never mind"))
+        for (text in listOf("turn off the kitchen lights", "Set the study to 40 percent.", "turn the lights on", "set a timer for ten minutes", "close the bedroom blinds", "start the vacuum", "never mind"))
             assertEquals(text, Pause.SHORT, Pause.after(text))
         for (text in listOf("What is on my board?", "tell me about the train to Brasov", "what is Codex up to", "what is it like", "Ce am de făcut mâine",
             "40 percent")) assertEquals(text, Pause.ORDINARY, Pause.after(text))
