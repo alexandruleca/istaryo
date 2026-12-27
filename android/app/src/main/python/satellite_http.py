@@ -704,8 +704,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; "
-                         "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
-                         "img-src 'self' data:; media-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' blob:; "
+                         "img-src 'self' data: blob:; media-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
                          "form-action 'none'")
         self.end_headers()
 
@@ -771,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*answer)
         if path == '/satellite/':
             path += 'index.html'
-        elif not re.fullmatch(r'/_next/static/[-a-zA-Z0-9._/]+', path) or '..' in path:
+        elif not re.fullmatch(r'/_next/static/[-a-zA-Z0-9._/]+|/models/imprint-[a-z]+\.glb', path) or '..' in path:
             return self.reply(404)
         data = self.server.assets.read(path[1:])
         if data is None:

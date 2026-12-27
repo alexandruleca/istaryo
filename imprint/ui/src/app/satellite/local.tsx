@@ -40,7 +40,8 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
     async function read() {
       try {
         const data = await request("read/" + view, body);
-        if (!closed) setResult({ body, data });
+        // The same answer to a poll draws nothing: Home's status is read every two seconds.
+        if (!closed) setResult(now => now?.body === body && now.data !== undefined && JSON.stringify(now.data) === JSON.stringify(data) ? now : { body, data });
       } catch (e) {
         if (!closed) setResult({ body, error: String(e) });
       }

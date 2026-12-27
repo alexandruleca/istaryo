@@ -50,6 +50,8 @@ abstract class DashboardAssetsTask : DefaultTask() {
             // aapt omits directories starting with an underscore. DashboardAssets
             // maps Next's public /_next/static/... addresses to static/... here.
             from(export.dir("_next")) { include("static/**"); exclude("**/*.map") }
+            // Echo's looks, for a spoken conversation, with their licences.
+            from(export) { include("models/*.glb", "models/*.md", "models/*.txt") }
             into(output)
         }
     }

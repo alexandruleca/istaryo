@@ -114,7 +114,8 @@ export const phoneWaitingAgents = (asking = true) => [
  * gives a host element a new props object only when the component that
  * renders it runs again, so the same object after typing means the
  * conversation stayed as it was while only the box changed. It first waits
- * for `target` to settle: a reply's words gather for a while after it ends. */
+ * for `target` to settle: a reply's words gather for a while after it ends,
+ * and focus opens the keyboard, which draws the page once. */
 export async function rendersWhileTyping(target: Locator, box: Locator, text: string) {
   const mark = () => target.evaluate(element => {
     const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
@@ -125,12 +126,12 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
     const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
     return probed !== element || (element as unknown as Record<string, unknown>)[key] !== props;
   });
+  await box.focus();
   await expect.poll(async () => {
     await mark();
     await target.page().waitForTimeout(500);
     return rendered();
   }, { timeout: 10_000 }).toBe(false);
-  await box.focus();
   await mark();
   const before = await box.inputValue();
   await box.pressSequentially(text);
@@ -187,4 +188,28 @@ export function dictation(page: Page, others: (dialog: Dialog) => Promise<unknow
     } else await others(dialog);
   });
   return host;
+}
+
+/** Ranyar's side of a spoken conversation (Conversation.kt), played by the test: it notes what the page asks of it
+ * (`start`, `tap`, `mute`, `end`) and what it gives Echo to say, and tells the page what was heard. */
+export function spoken(page: Page, start: object = { token: 't1' }) {
+  const asked: string[] = [];
+  const said: { number: number; text: string; last: boolean }[] = [];
+  let number = 0;
+  page.on('dialog', async dialog => {
+    if (dialog.message() === 'talk-say') said.push(JSON.parse(dialog.defaultValue()));
+    else asked.push(`${dialog.message()} ${dialog.defaultValue()}`);
+    await dialog.accept(dialog.message() === 'talk' && dialog.defaultValue() === 'start' ? JSON.stringify(start) : '');
+  });
+  const tell = (detail: object, token = 't1') => page.evaluate(told => {
+    window.dispatchEvent(new CustomEvent('ranyar-talk', { detail: told }));
+  }, { token, ...detail });
+  return {
+    asked, said, tell,
+    panel: page.getByRole('region', { name: 'Conversation with Echo' }),
+    /** A whole question, with what Echo itself answered to it. */
+    ask: async (words: string, answer: string | null = null) => { await tell({ asked: words, number: ++number, said: answer }); return number; },
+    /** What Echo was given to say to question `n`, joined. */
+    answer: (n: number) => said.filter(s => s.number === n).map(s => s.text).join(''),
+  };
 }
