@@ -10,7 +10,9 @@ import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.speech.SpeechRecognizer
+import android.util.Log
 import kotlin.math.sqrt
 import org.json.JSONObject
 
@@ -49,16 +51,22 @@ internal object HeyEcho {
 
     /** One question, kept in memory for as long as it takes to unlock. */
     class Asked(private val clock: () -> Long) {
-        private var question: String? = null
-        private var at = 0L
-        val waits get() = question != null && clock() - at < KEPT_MS
+        /** [said] is what Echo did about it already, which the page only shows and says. */
+        data class Kept(val question: String, val said: String?)
 
-        fun keep(text: String) {
-            question = text
+        private var kept: Kept? = null
+        private var at = 0L
+        val waits get() = kept != null && clock() - at < KEPT_MS
+
+        fun keep(text: String, said: String? = null): Kept {
             at = clock()
+            return Kept(text, said).also { kept = it }
         }
 
-        fun take(): String? = question.takeIf { waits }.also { question = null }
+        /** Whether [mine] still waited; it does no more. */
+        fun drop(mine: Kept): Boolean = (kept === mine).also { if (it) kept = null }
+
+        fun take(): Kept? = kept.takeIf { waits }.also { kept = null }
     }
 
     private const val KEPT_MS = 2 * 60_000L
@@ -186,6 +194,16 @@ internal data class TimerOrder(val seconds: Int) {
         val parts = listOf(seconds / 3600 to "hour", seconds / 60 % 60 to "minute", seconds % 60 to "second")
             .filter { it.first > 0 }.map { (count, unit) -> "$count $unit${if (count == 1) "" else "s"}" }
         return if (parts.size < 2) parts.joinToString() else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+    }
+
+    /** Has the device's clock app keep it; what Echo says about that. */
+    fun set(context: Context) = try {
+        context.startActivity(Intent(AlarmClock.ACTION_SET_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        "Timer set for ${spoken()}."
+    } catch (error: RuntimeException) {
+        Log.w("Istaryo", "No timer was set (${error.javaClass.simpleName})")
+        "This device has no clock app that sets timers."
     }
 
     companion object {

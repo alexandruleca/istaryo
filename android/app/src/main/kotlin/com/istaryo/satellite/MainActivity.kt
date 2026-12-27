@@ -74,11 +74,7 @@ class MainActivity : ComponentActivity() {
     private val microphone = Microphone(this)
     private val voice by lazy { Voice(this) }
     private val conversation by lazy {
-        Conversation(OpenEars(this), object : Speaks {
-            override val level get() = Voice.level
-            override fun more(text: String, last: Boolean, done: () -> Unit) = voice.more(text, last, done)
-            override fun hush() = voice.hush()
-        }, { text, then -> lights.hear(text, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
+        Conversation(OpenEars(this), voice.speaks(), { text, then -> lights.hear(text, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
             { on -> keepScreenOn(on, "conversation") }, ::deliver)
     }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
@@ -103,7 +99,7 @@ class MainActivity : ComponentActivity() {
             view.setPadding(area.left, area.top, area.right, area.bottom)
             WindowInsets.CONSUMED
         }
-        door = PinDoor(this, ::askToUnlock)
+        door = PinDoor(this, again = ::askToUnlock)
         onBackPressedDispatcher.addCallback(this, back)
         // The lock lies over the page's frame, so nothing under it shows while it is up.
         setContentView(FrameLayout(this).apply {
@@ -400,6 +396,8 @@ class MainActivity : ComponentActivity() {
                         result.confirm(lights.card(value))
                     } else if (message == "hey-echo") {
                         result.confirm(heyEcho(value))
+                    } else if (message == "echo-place") {
+                        result.confirm(EchoPlace.card(this@MainActivity, value))
                     } else if (message == "model") {
                         result.confirm(model.card(value))
                     } else if (message == "record" && value != null) {
@@ -444,7 +442,7 @@ class MainActivity : ComponentActivity() {
         val first = HeyEcho.asked.take()
         result.confirm(JSONObject().put("token", token).toString())
         microphone.use { granted ->
-            conversation.start(token, first)
+            conversation.start(token, first?.question, first?.said)
             if (!granted) conversation.end(Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
         }
     }

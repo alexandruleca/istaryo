@@ -10,7 +10,14 @@ internal interface Speaks {
     fun hush()
 }
 
-/** A spoken conversation in Chat (ADR 0650): the person speaks, the page has Chat answer, Echo reads the answer aloud
+/** This voice, as a conversation uses it. */
+internal fun Voice.speaks() = object : Speaks {
+    override val level get() = Voice.level
+    override fun more(text: String, last: Boolean, done: () -> Unit) = this@speaks.more(text, last, done)
+    override fun hush() = this@speaks.hush()
+}
+
+/** A spoken conversation in Chat (ADR 0650) or over another app (ADR 0652): the person speaks, the page has Chat answer, Echo reads the answer aloud
  * and listens again, until the person ends it. What is said about the lights is done here (ADR 0645). While Echo thinks
  * or speaks, the person's own words stop it, when the device can take Echo's voice out of the microphone's sound.
  * The page starts it under a token, which every event names. Main thread only. */
@@ -23,6 +30,8 @@ internal class Conversation(
     /** Keeps the screen on. */
     private val awake: (Boolean) -> Unit,
     private val deliver: (String) -> Unit,
+    /** Nobody speaks for this long: the microphone closes. */
+    private val quiet: Long = QUIET_MS,
 ) {
     /** RESTING: nobody spoke for a while, and the microphone is closed until a tap. */
     private enum class State { OFF, LISTENING, THINKING, SPEAKING, RESTING }
@@ -30,7 +39,8 @@ internal class Conversation(
     private val question = Question(ears, later, now)
     private var state = State.OFF
     private var token = ""
-    private var muted = false
+    var muted = false
+        private set
     // The question being answered, and its number: what the page still sends of an earlier answer is not read.
     private var asked = ""
     private var number = 0
@@ -43,15 +53,23 @@ internal class Conversation(
     /** Dictation and recordings are refused meanwhile. */
     val active get() = state != State.OFF
 
-    /** [first] was asked aloud before Ranyar was unlocked. */
-    fun start(token: String, first: String? = null) {
+    /** [first] was asked aloud before the page could listen, and [said] is what Echo did about it already. */
+    fun start(token: String, first: String? = null, said: String? = null) {
         end(null)
         this.token = token
         muted = false
         begun = ""
         own = emptySet()
         turnToPerson()
-        if (first != null) heard(first)
+        if (first != null) heard(first, said)
+    }
+
+    /** A question that the person did not ask just now; [said] as in [start]. */
+    fun ask(question: String, said: String? = null) {
+        if (state == State.OFF) return
+        if (state == State.THINKING || state == State.SPEAKING) interrupt()
+        begun = ""
+        heard(question, said)
     }
 
     private fun turnToPerson() {
@@ -86,7 +104,7 @@ internal class Conversation(
         tell { put("words", "$begun $text".trim()) }
     }
 
-    private fun heard(text: String) {
+    private fun heard(text: String, done: String? = null) {
         if (state == State.THINKING || state == State.SPEAKING) {
             if (!meant(text)) return listen()
             interrupt()
@@ -103,9 +121,10 @@ internal class Conversation(
         asked = whole
         state = State.THINKING
         silence++
-        lights(whole) { answer ->
+        val pass = { answer: String? ->
             if (mine == number && state == State.THINKING) tell { put("asked", whole).put("number", mine).put("said", answer ?: JSONObject.NULL) }
         }
+        if (done != null) pass(done) else lights(whole, pass)
         listen()
     }
 
@@ -170,7 +189,7 @@ internal class Conversation(
 
     private fun waitForWords() {
         val mine = ++silence
-        if (!muted) later(QUIET_MS) { if (mine == silence && state == State.LISTENING) rest() }
+        if (!muted) later(quiet) { if (mine == silence && state == State.LISTENING) rest() }
     }
 
     private fun rest() {
@@ -199,7 +218,6 @@ internal class Conversation(
         deliver("dispatchEvent(new CustomEvent('ranyar-talk',{detail:${JSONObject().put("token", token).apply(detail)}}))")
 
     companion object {
-        /** Nobody speaks for this long: the microphone closes. */
         const val QUIET_MS = 30_000L
         private const val MOUTH_MS = 66L
         private val HUSH = setOf("stop", "wait", "no", "no no", "hold on", "one moment", "never mind", "nevermind", "be quiet", "quiet", "enough", "stop it",

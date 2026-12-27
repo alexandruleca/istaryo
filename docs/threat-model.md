@@ -153,9 +153,14 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **"Hey Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
-  Anyone the device hears, a television included, can set a timer or change the connected lights; everything else waits for Ranyar's PIN, for two minutes, and is then sent to Chat as the person's question.
+  Anyone the device hears, a television included, can set a timer or change the connected lights; everything else waits for Ranyar's PIN, for two minutes at most, and is then sent to Chat as the person's question.
   The assistant role lets an app ask Android for the text and a picture of the screen. Ranyar turns both off and asks for neither, and it declares none of the other permissions Android gives an assistant except showing over other apps.
   The question is handed to the page inside Ranyar's process: another app that starts Ranyar cannot put one there.
+- **Echo over other apps** ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
+  It comes only on an unlocked screen, when the person makes the assistant's gesture or the device hears the phrase.
+  Its page is part of the app, has no server, no credential and no way to the network, and gets only the words of the conversation.
+  Before the PIN it changes lights and sets timers; what the PIN opens ends when the window closes.
+  Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
   The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.

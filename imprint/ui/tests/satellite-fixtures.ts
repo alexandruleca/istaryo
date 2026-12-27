@@ -191,15 +191,16 @@ export function dictation(page: Page, others: (dialog: Dialog) => Promise<unknow
 }
 
 /** Ranyar's side of a spoken conversation (Conversation.kt), played by the test: it notes what the page asks of it
- * (`start`, `tap`, `mute`, `end`) and what it gives Echo to say, and tells the page what was heard. */
-export function spoken(page: Page, start: object = { token: 't1' }) {
+ * (`start`, `tap`, `mute`, `end`) and what it gives Echo to say, and tells the page what was heard. `reply` answers its
+ * other prompts. */
+export function spoken(page: Page, start: object = { token: 't1' }, reply: (message: string) => string = () => '') {
   const asked: string[] = [];
   const said: { number: number; text: string; last: boolean }[] = [];
   let number = 0;
   page.on('dialog', async dialog => {
     if (dialog.message() === 'talk-say') said.push(JSON.parse(dialog.defaultValue()));
     else asked.push(`${dialog.message()} ${dialog.defaultValue()}`);
-    await dialog.accept(dialog.message() === 'talk' && dialog.defaultValue() === 'start' ? JSON.stringify(start) : '');
+    await dialog.accept(dialog.message() === 'talk' && dialog.defaultValue() === 'start' ? JSON.stringify(start) : reply(dialog.message()));
   });
   const tell = (detail: object, token = 't1') => page.evaluate(told => {
     window.dispatchEvent(new CustomEvent('ranyar-talk', { detail: told }));

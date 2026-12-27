@@ -25,7 +25,6 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.Process
-import android.provider.AlarmClock
 import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
@@ -74,7 +73,10 @@ class HeyEchoService : VoiceInteractionService() {
         }
     }
     private val resume = Runnable(::listen)
-    private val forget = Runnable { called = false }
+    private val forget = Runnable {
+        called = false
+        EchoSession.go()
+    }
 
     /** The person chose Ranyar as the assistant, or the device started with it. */
     override fun onReady() {
@@ -263,6 +265,7 @@ class HeyEchoService : VoiceInteractionService() {
                 of.again = true
                 chime()
                 main.postDelayed(forget, QUESTION_MS)
+                if (EchoSession.fits(this)) showSession(Bundle(), 0)
             }
             // A cough after the phrase does not end the wait for the question.
             else -> if (called) main.postDelayed(forget, QUESTION_MS)
@@ -290,26 +293,37 @@ class HeyEchoService : VoiceInteractionService() {
         if (WakePhrase.nothing(question)) return
         (application as IstaryoApp).lights.hear(question) { said ->
             if (!listening) return@hear
-            val timer = if (said == null) TimerOrder.of(question) else null
-            voice.speak(said ?: timer?.let(::set) ?: open(question))
+            val done = said ?: TimerOrder.of(question)?.set(this)
+            when {
+                EchoSession.fits(this) -> show(question, done)
+                done != null -> speak(done)
+                else -> open(question)
+            }
         }
     }
 
-    private fun set(timer: TimerOrder) = try {
-        startActivity(Intent(AlarmClock.ACTION_SET_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(AlarmClock.EXTRA_LENGTH, timer.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-        "Timer set for ${timer.spoken()}."
-    } catch (error: RuntimeException) {
-        Log.w(TAG, "No timer was set (${error.javaClass.simpleName})")
-        "This device has no clock app that sets timers."
+    /** Echo comes over the app in use, to say what was [done] or to answer. Should its window not come, all goes on without it. */
+    private fun show(question: String, done: String?) {
+        val kept = HeyEcho.asked.keep(question, done)
+        showSession(Bundle(), 0)
+        main.postDelayed({
+            if (HeyEcho.asked.drop(kept)) if (done != null) speak(done) else open(question)
+        }, WINDOW_MS)
     }
 
-    /** What to say meanwhile; nothing when Ranyar is open already and answers itself. */
-    private fun open(question: String): String {
+    /** What Echo asks back, such as which room, is answered without the phrase. */
+    private fun speak(text: String) = voice.speak(text) {
+        if (!listening || !(application as IstaryoApp).lights.asks) return@speak
+        called = true
+        main.postDelayed(forget, QUESTION_MS)
+    }
+
+    /** Ranyar answers it, once it is unlocked. */
+    private fun open(question: String) {
         val app = application as IstaryoApp
         HeyEcho.asked.keep(question)
         startActivity(QuickAction.intent(this, QuickAction.TALK))
-        return if (app.screen.visible && app.pin.open()) "" else "Unlock Ranyar, and I will answer."
+        if (!app.screen.visible || !app.pin.open()) voice.speak("Unlock Ranyar, and I will answer.")
     }
 
     private fun notification(): Notification {
@@ -337,6 +351,7 @@ class HeyEchoService : VoiceInteractionService() {
         private const val LAST_WORDS_MS = 2_500L
         private const val QUESTION_MS = 7_000L
         private const val FREE_MS = 5_000L
+        private const val WINDOW_MS = 3_000L
         private const val RETRY_MS = 60_000L
 
         private val main = Handler(Looper.getMainLooper())
@@ -345,6 +360,9 @@ class HeyEchoService : VoiceInteractionService() {
         /** The notification shows, whether or not another app holds the microphone just now. */
         var listening = false
             private set
+
+        /** The phrase came alone just now, and the service still listens for the question. */
+        val expects get() = running?.run { called && ear != null } == true
 
         /** Why it stopped by itself. */
         var problem = ""
@@ -486,20 +504,9 @@ internal class Ear private constructor(
     }
 }
 
-/** The person held the home or power button, Android's way to its assistant: Echo listens in Ranyar, after its PIN. */
+/** The person held the home or power button, Android's way to its assistant, or [HeyEchoService] heard them. */
 class AssistantSessions : VoiceInteractionSessionService() {
-    override fun onNewSession(args: Bundle?) = object : VoiceInteractionSession(this) {
-        override fun onCreate() {
-            super.onCreate()
-            setUiEnabled(false)
-        }
-
-        override fun onShow(args: Bundle?, showFlags: Int) {
-            super.onShow(args, showFlags)
-            startAssistantActivity(QuickAction.intent(context, QuickAction.TALK))
-            hide()
-        }
-    }
+    override fun onNewSession(args: Bundle?): VoiceInteractionSession = EchoSession(this)
 }
 
 /** Android offers no assistant that names no recognizer. Ranyar has none to offer: speech stays with Android's own. */

@@ -111,11 +111,24 @@ class HeyEchoTest {
         asked.keep("what is on my board")
         now = 60_000
         assertTrue(asked.waits)
-        assertEquals("what is on my board", asked.take())
+        assertEquals(HeyEcho.Asked.Kept("what is on my board", null), asked.take())
         assertNull(asked.take())
         asked.keep("what is on my board")
         now += 120_000
         assertFalse(asked.waits)
         assertNull(asked.take())
+    }
+
+    @Test fun whatEchoDidAlreadyIsSaidOnceByItsWindowOrWithoutIt() {
+        val asked = HeyEcho.Asked { 0 }
+        val first = asked.keep("turn off the lights", "The lights are off.")
+        assertEquals("The lights are off.", asked.take()?.said)
+        assertFalse(asked.drop(first))
+        val second = asked.keep("turn on the lights", "The lights are on.")
+        assertTrue(asked.drop(second))
+        assertNull(asked.take())
+        val third = asked.keep("what is on my board")
+        assertFalse(asked.drop(second))
+        assertEquals(third, asked.take())
     }
 }

@@ -10,3 +10,24 @@ export function wholeSentences(text: string, from: number) {
   }
   return end;
 }
+
+/** Reads an answer aloud while it is still being written: whole sentences as they come, the rest at its end. */
+export function aloud(say: (text: string, last: boolean) => void) {
+  let text = "", read = 0;
+  return {
+    more(part: string) {
+      text += part;
+      const whole = wholeSentences(text, read);
+      if (whole > read) say(spoken(text.slice(read, whole)), false);
+      read = whole;
+    },
+    /** `trouble` is why it stopped too early. */
+    end(trouble = "") { say([spoken(text.slice(read)), trouble].filter(Boolean).join(" "), true); },
+  };
+}
+
+/** What text-to-speech should read: the words, without Markdown marks. */
+export function spoken(text: string) {
+  return text.replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>|~]+/g, "").replace(/\s+/g, " ").trim();
+}

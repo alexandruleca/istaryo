@@ -46,7 +46,7 @@ abstract class DashboardAssetsTask : DefaultTask() {
     @TaskAction fun copyDashboard() {
         check(export.file("satellite/index.html").get().asFile.isFile) { "Run make dashboard-build first" }
         files.sync {
-            from(export) { include("satellite/index.html") }
+            from(export) { include("satellite/index.html", "satellite/echo/index.html") }
             // aapt omits directories starting with an underscore. DashboardAssets
             // maps Next's public /_next/static/... addresses to static/... here.
             from(export.dir("_next")) { include("static/**"); exclude("**/*.map") }

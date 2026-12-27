@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Keyboard, Mic, MicOff, X } from "lucide-react";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const EchoAvatar = dynamic(() => import("@/components/echo-avatar"), { ssr: false });
@@ -14,11 +13,13 @@ type Told = {
 };
 
 export type TalkPhase = "listening" | "thinking" | "speaking" | "resting";
+/** How Echo shows over another app (ADR 0652). */
+export type Place = "card" | "stage" | "beside";
 /** Hands the next sentences of an answer to Echo's voice. */
 export type Say = (text: string, last: boolean) => void;
 
 export type Talk = {
-  phase: TalkPhase; words: string; muted: boolean; look: string;
+  token: string; phase: TalkPhase; words: string; muted: boolean; look: string; place: Place;
   /** How loud Echo speaks now, 0 to 1. */
   energy: () => number;
   tap: () => void; mute: () => void; end: () => void;
@@ -27,11 +28,13 @@ export type Talk = {
 const host = (action: string) => window.prompt("talk", action);
 
 /** A spoken conversation (ADR 0650): Ranyar listens and reads aloud, the page has Chat answer. `answer` gets each
- * question and `say` for its answer; `interrupted` means that the person spoke or tapped meanwhile. */
-export function useTalk({ answer, interrupted }: {
-  answer: (question: string, said: string | null, say: Say) => void; interrupted: () => void;
+ * question, its number and `say` for its answer; `interrupted` means that the person spoke or tapped meanwhile, and
+ * `failed` says why it did not start or ended by itself. */
+export function useTalk({ answer, interrupted, failed }: {
+  answer: (question: string, said: string | null, say: Say, number: number) => void; interrupted: () => void;
+  failed: (why: string) => void;
 }): { talk: Talk | null; start: () => boolean } {
-  const [on, setOn] = useState<{ token: string; look: string } | null>(null);
+  const [on, setOn] = useState<{ token: string; look: string; place: Place } | null>(null);
   const [phase, setPhase] = useState<TalkPhase>("listening");
   const [words, setWords] = useState("");
   const [muted, setMuted] = useState(false);
@@ -44,16 +47,16 @@ export function useTalk({ answer, interrupted }: {
     if (told.asked !== undefined) {
       setWords("");
       setPhase("thinking");
-      const number = told.number;
+      const number = told.number!;
       return answer(told.asked, told.said ?? null, (text, last) => {
         window.prompt("talk-say", JSON.stringify({ number, text, last }));
-      });
+      }, number);
     }
     level.current = 0;
     if (told.ended) {
       setOn(null);
       interrupted();
-      if (told.error) toast.error(told.error);
+      if (told.error) failed(told.error);
       return;
     }
     if (told.state === "interrupted") interrupted();
@@ -72,19 +75,19 @@ export function useTalk({ answer, interrupted }: {
     return () => { window.removeEventListener("ranyar-talk", listen); host("end"); };
   }, [token]);
 
-  const start = useCallback(() => {
+  const start = () => {
     const told = host("start");
-    if (!told) { toast.error("Echo needs Istaryo Ranyar, the Android app."); return false; }
-    const { token, error, look } = JSON.parse(told) as { token?: string; error?: string; look?: string };
-    if (!token) { toast.error(error || "Echo could not listen. Try again."); return false; }
+    if (!told) { failed("Echo needs Istaryo Ranyar, the Android app."); return false; }
+    const { token, error, look, place } = JSON.parse(told) as { token?: string; error?: string; look?: string; place?: Place };
+    if (!token) { failed(error || "Echo could not listen. Try again."); return false; }
     setPhase("listening");
     setWords("");
     setMuted(false);
-    setOn({ token, look: look ?? "echo" });
+    setOn({ token, look: look ?? "echo", place: place ?? "card" });
     return true;
-  }, []);
+  };
   const talk = on && {
-    phase, words, muted, look: on.look, energy,
+    token: on.token, phase, words, muted, look: on.look, place: on.place, energy,
     tap: () => { host("tap"); },
     mute: () => { host(muted ? "unmute" : "mute"); setMuted(!muted); },
     end: () => { setOn(null); interrupted(); },
@@ -95,18 +98,27 @@ export function useTalk({ answer, interrupted }: {
 const STATES: Record<TalkPhase, string> = { listening: "Listening", thinking: "Thinking", speaking: "Tap to stop", resting: "Tap to go on" };
 const TOOL = "grid size-14 place-items-center rounded-full bg-[#a5d0e31f] outline-none hover:bg-[#a5d0e333] focus-visible:ring-3 focus-visible:ring-[#8bdefe]";
 
+export function talkState({ phase, muted }: Talk) {
+  return muted && phase !== "speaking" ? "Microphone off" : STATES[phase];
+}
+
+/** Echo itself, which a tap stops while it thinks or speaks. */
+export function EchoButton({ talk, className }: { talk: Talk; className?: string }) {
+  const { phase } = talk;
+  return <button type="button" onClick={talk.tap} aria-label={phase === "speaking" || phase === "thinking" ? "Stop Echo" : "Echo"}
+    className={cn("relative outline-none focus-visible:ring-3 focus-visible:ring-[#8bdefe] [&>.echo-canvas]:absolute [&>.echo-canvas]:inset-0", className)}>
+    <EchoAvatar phase={phase === "resting" ? "ready" : phase} energy={talk.energy} model={talk.look} compact />
+  </button>;
+}
+
 /** Echo itself, beside the conversation on a tablet and above it on a phone (layout In Chat of Artifact A-6hk31). */
 export function TalkPanel({ talk, type }: { talk: Talk; type: () => void }) {
   const { phase, muted } = talk;
-  const state = muted && phase !== "speaking" ? "Microphone off" : STATES[phase];
   return <section aria-label="Conversation with Echo" data-phase={phase}
     className="flex h-[46%] min-h-60 shrink-0 flex-col items-center gap-2 rounded-3xl p-3 text-[#e6f0f5] md:h-auto md:w-[42%] md:max-w-[460px]"
     style={{ background: "radial-gradient(90% 60% at 50% 42%, #10232f, #070d12)" }}>
-    <button type="button" onClick={talk.tap} aria-label={phase === "speaking" || phase === "thinking" ? "Stop Echo" : "Echo"}
-      className="relative min-h-0 w-full flex-1 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-[#8bdefe] [&>.echo-canvas]:absolute [&>.echo-canvas]:inset-0">
-      <EchoAvatar phase={phase === "resting" ? "ready" : phase} energy={talk.energy} model={talk.look} compact />
-    </button>
-    <p role="status" className="flex items-center gap-2.5 text-sm text-[#9fb2be]"><Wave on={phase === "listening" && !muted} />{state}</p>
+    <EchoButton talk={talk} className="min-h-0 w-full flex-1 rounded-2xl" />
+    <p role="status" className="flex items-center gap-2.5 text-sm text-[#9fb2be]"><Wave on={phase === "listening" && !muted} />{talkState(talk)}</p>
     <div className="flex gap-3.5">
       <button type="button" className={TOOL} aria-pressed={muted} aria-label="Mute the microphone" title={muted ? "Turn the microphone on" : "Mute the microphone"}
         onClick={talk.mute}>{muted ? <MicOff className="size-5.5" /> : <Mic className="size-5.5" />}</button>
@@ -117,7 +129,7 @@ export function TalkPanel({ talk, type }: { talk: Talk; type: () => void }) {
 }
 
 /** Seven bars that move while the microphone is open. */
-function Wave({ on }: { on: boolean }) {
+export function Wave({ on }: { on: boolean }) {
   return <span aria-hidden className="inline-flex h-5 items-center gap-[3px]">{[0, 1, 2, 3, 4, 5, 6].map(i =>
     <i key={i} className={cn("h-1 w-[3px] rounded-full bg-[#9fb2be]", on && "animate-[talk-wave_.7s_ease-in-out_infinite_alternate] bg-[#8bdefe] motion-reduce:animate-none")}
       style={{ animationDelay: `${-i * 137 % 700}ms` }} />)}</span>;

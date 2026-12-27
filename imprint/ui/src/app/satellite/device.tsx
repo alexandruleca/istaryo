@@ -15,6 +15,7 @@ import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
 import { useWidth, type Page } from "./shell";
 import type { SizeChoice } from "./size";
+import type { Place } from "./talk";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
  * or an Artifact. A search result or a card on Home opens an Artifact the
@@ -293,6 +294,46 @@ function heyEcho(action: "status" | "on" | "off" | "microphone" | "assistant"): 
   }
 }
 
+type EchoPlaceState = { available: boolean; place: Place };
+const PLACES: { value: Place; label: string; says: string }[] = [
+  { value: "beside", label: "Beside", says: "in the corner, and the app stays in use" },
+  { value: "card", label: "Card", says: "at the bottom, with the app visible above" },
+  { value: "stage", label: "Stage", says: "on the whole screen, with large words" },
+];
+
+/** Only the Android host answers: "" reads, a place chooses it. */
+function echoPlace(action: Place | ""): EchoPlaceState | null {
+  try {
+    const reply = window.prompt("echo-place", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How Echo shows while another app is open (ADR 0652). */
+function EchoOverApps() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => echoPlace(""));
+  if (!state?.available) return null;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Echo over other apps</h2>
+    <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
+      <legend className="sr-only">Where Echo shows</legend>
+      {PLACES.map(({ value, label, says }) => <label key={value} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+        state.place === value ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <input type="radio" name="echo-place" value={value} checked={state.place === value} className="sr-only" onChange={() => setState(echoPlace(value))} />
+        <span className="min-w-0 flex-1"><b className="font-medium">{label}</b> · {says}</span>
+        {state.place === value && <Check aria-hidden className="size-4 shrink-0" />}
+      </label>)}
+    </fieldset>
+    <p className={hint}>
+      Echo comes when you hold the button of Android&apos;s assistant, once Ranyar is that assistant, or when it hears its phrase.
+      It asks for your PIN before it answers from your memory.
+    </p>
+  </PageCard>;
+}
+
 /** "Hey Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0647). */
 function HeyEcho() {
   // Rendered only once the status read answered, so never while the page is exported.
@@ -448,6 +489,7 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       <FloatingButton />
       <Lights />
       <HeyEcho />
+      <EchoOverApps />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

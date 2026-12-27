@@ -18,7 +18,7 @@ import { AndroidDictate } from "./dictate";
 import { hint, PhoneSource, request, Save } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
-import { wholeSentences } from "./sentences";
+import { aloud } from "./sentences";
 import { TalkPanel, useTalk, type Say } from "./talk";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
@@ -42,12 +42,6 @@ export type ChatRef = { where: "home" | "phone"; id: string; device?: string; de
 type ChatRow = { id: string; title: string; updated_at: number; kind?: string; device?: string };
 export type ChatList = { device: string | null; home: ChatRow[]; phone: ChatRow[]; note?: string };
 type Opened = { where: string; id: string; title: string; messages: OpenedRow[] };
-
-/** What text-to-speech should read: the words, without Markdown marks. */
-export function spoken(text: string) {
-  return text.replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>|~]+/g, "").replace(/\s+/g, " ").trim();
-}
 
 /** Ask the native host. Only the Android app answers these prompts. */
 function native(message: string, value = ""): string | null {
@@ -305,7 +299,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     const update = (change: (turn: Turn) => Turn) => {
       if (stop.current === controller) setTurns(all => [...all.slice(0, -1), change(all[all.length - 1])]);
     };
-    let reply = "", read = 0, trouble = "";
+    const reading = say && aloud(say);
+    let trouble = "";
     try {
       const response = await fetch("/api/satellite/chat", {
         method: "POST", signal: controller.signal,
@@ -341,10 +336,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
           } else if (event.type === "status") setStatus(event.text);
           else if (event.type === "notice") update(t => ({ ...t, notes: [...t.notes, event.text] }));
           else if (event.type === "token") {
-            reply += event.text;
-            const whole = wholeSentences(reply, read);
-            if (say && whole > read) say(spoken(reply.slice(read, whole)), false);
-            read = whole;
+            reading?.more(event.text);
             setStatus("");
             update(t => ({ ...t, steps: withText(t.steps, event.text) }));
           } else if (event.type === "tool") {
@@ -371,7 +363,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
       refresh();
       onChanged();
     }
-    if (!controller.signal.aborted) say?.([spoken(reply.slice(read)), trouble].filter(Boolean).join(" "), true);
+    if (!controller.signal.aborted) reading?.end(trouble);
   }
 
   // Retry asks the last question again, as desktop Chat does, or reads again a chat that did not open.
@@ -398,6 +390,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
   const answering = useRef(Promise.resolve());
   const latest = useRef(0);
   const { talk, start } = useTalk({
+    failed: why => toast.error(why),
     interrupted: () => { latest.current++; stop.current?.abort(); },
     answer: (question, said, say) => {
       const mine = ++latest.current;

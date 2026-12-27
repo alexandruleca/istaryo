@@ -441,11 +441,12 @@ Then say "Hey Echo" and what you want in one go, or say it alone, wait for the s
 | --- | --- |
 | "Hey Echo, turn off the kitchen lights" | [Your lights](#lights) change, and Echo says so. |
 | "Hey Echo, set a timer for ten minutes" | The device's clock app keeps the timer. |
-| "Hey Echo, what is on my Board today?" | Echo asks you to unlock Ranyar, then answers in **Ask**, aloud too. |
+| "Hey Echo, what is on my Board today?" | Echo asks for your PIN, then answers. |
 | "Hey Echo, never mind" | Nothing. |
 
 Lights and timers are all Echo does without your PIN, and it does them for anyone it hears.
-Any other question waits in memory for two minutes until you unlock Ranyar, and is then asked as if you had tapped **Talk**.
+On an unlocked screen Echo comes [over the app you use](#echo-over-other-apps), and asks for the PIN there before it answers anything else.
+With the screen locked or off it only speaks, and another question waits in memory for two minutes until you unlock Ranyar.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
 Speak after a short pause: Ranyar looks for the phrase in the first words after a silence.
@@ -455,10 +456,31 @@ Ranyar keeps the words only while it looks for the phrase, never writes them dow
 The microphone closes while Talk, dictation, a meeting's recording, a call or another app uses it, and as soon as you unplug the device.
 
 While Ranyar is the assistant, your assistant before it, such as Google's, no longer answers its own wake word or the gesture that opens it.
-That gesture opens Ranyar's **Talk** instead, after your PIN.
+That gesture brings [Echo](#echo-over-other-apps) instead.
 Android warns that an assistant can read your screen; Ranyar never asks for it.
 Android also lets its assistant show over other apps, which the [floating button](#floating-button) uses once you turn that on.
 To go back, choose the other assistant in the same list, or turn the switch off to keep Ranyar as the assistant without listening.
+
+### Echo over other apps
+
+Once Ranyar is Android's default assistant, Echo comes over the app you use when you make the assistant's gesture or say its phrase ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
+You talk with it as in [Talk](#talk-with-echo), and the app under it goes on.
+
+Choose how it shows in **Devices → Echo over other apps**:
+
+| Layout | How Echo shows |
+| --- | --- |
+| Beside | In the corner, with speech bubbles. You can go on using the app. Tablets start with it. |
+| Card | On a card at the bottom, with the app visible above it. Phones start with it. |
+| Stage | On the whole screen, with the words like subtitles. |
+
+- **Lights and timers need no PIN.** For anything else, tap **Enter PIN**, and Echo answers the question you asked.
+- **The keyboard button** opens **Ask** in Ranyar, to type instead.
+- **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word, and then needs the PIN again.
+
+Gestures differ between devices: usually you hold the power button, or swipe up from a lower corner.
+Echo comes over other apps on Android 13 and later, once Ranyar may use the microphone.
+On a locked screen the gesture opens Ranyar at its PIN.
 
 ### Chat without a laptop
 

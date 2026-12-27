@@ -381,3 +381,21 @@ test('a device that cannot hear the phrase by itself shows no Hey Echo card', as
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hey Echo', exact: true })).toHaveCount(0);
 });
+
+test('a person chooses where Echo shows over other apps', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+  let place = 'card';
+  page.on('dialog', async dialog => {
+    if (dialog.message() !== 'echo-place') return dialog.dismiss();
+    place = dialog.defaultValue() || place;
+    await dialog.accept(JSON.stringify({ available: true, place }));
+  });
+  await page.goto('/satellite/#dashboard=unlock&open=page:devices');
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Echo over other apps' }) });
+  await expect(card.getByRole('radio', { name: 'Card' })).toBeChecked();
+  await card.getByText('Beside').click();
+  await expect(card.getByRole('radio', { name: 'Beside' })).toBeChecked();
+  expect(place).toBe('beside');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

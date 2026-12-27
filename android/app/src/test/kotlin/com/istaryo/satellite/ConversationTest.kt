@@ -204,4 +204,33 @@ class ConversationTest {
         assertEquals(listOf("ended"), page())
         assertFalse(reader.speaking || ears.microphone)
     }
+
+    @Test fun whatEchoDidBeforeItsWindowCameIsNotDoneAgain() {
+        val talk = conversation()
+        talk.start("t", "turn off the lights", "All done.")
+        assertEquals(listOf("listening", "1 turn off the lights -> All done."), page())
+        talk.say(1, "All done.", last = true)
+        reader.done()
+        page()
+        talk.ask("turn on the lights", "Already on.")
+        assertEquals(listOf("2 turn on the lights -> Already on."), page())
+    }
+
+    @Test fun aQuestionIsAskedOnceMoreAfterThePin() {
+        val talk = conversation()
+        talk.start("t")
+        says("what is on my board")
+        talk.say(1, "That needs the PIN.", last = true)
+        talk.mute(true)
+        assertTrue(talk.muted && !ears.microphone)
+        page()
+        talk.mute(false)
+        talk.ask("what is on my board")
+        assertFalse(reader.speaking)
+        assertEquals(listOf("interrupted", "3 what is on my board"), page())
+        talk.end(null)
+        page()
+        talk.ask("what is on my board")
+        assertEquals(emptyList<String>(), page())
+    }
 }
