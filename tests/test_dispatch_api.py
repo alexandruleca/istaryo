@@ -143,7 +143,7 @@ class StripTests(DispatchApiCase):
             run, proc = dispatched.start(self.task)
             session = dispatched.Session(run, proc)
             shown = self.api.get('/api/tasks/dispatch').json()
-            self.assertEqual([(r['id'], r['children']) for r in shown['running']], [(run['id'], [])])
+            self.assertEqual([(r['id'], r['children']) for r in shown['running']], [(run['id'], None)])  # no sub-agents are known: its conversation was not read
 
             response = self.api.post(f"/api/tasks/dispatch/{run['id']}/stop")
             self.assertEqual((response.status_code, response.json()['outcome']), (200, 'stopped'), response.text)
