@@ -25,7 +25,7 @@ SOURCES = {
     'anthropic': ('https://platform.claude.com/docs/en/about-claude/pricing',
                   'https://platform.claude.com/docs/en/build-with-claude/prompt-caching'),
     'openai': ('https://developers.openai.com/api/docs/pricing',),
-    'xai': ('https://docs.x.ai/developers/pricing',),
+    'xai': ('https://docs.grok.com/developers/pricing',),   # where docs.x.ai sends its readers
 }
 
 
@@ -50,8 +50,9 @@ def _claude(given: float, read: float, output: float) -> Rate:
 
 
 def _gpt(given: float, read: float, output: float) -> Price:
-    """Over 272,000 tokens OpenAI doubles input and cache and takes 1.5 times the output. Its cache writes have two
-    prices, and Codex does not say which applied, so they have none here."""
+    """Over 272,000 tokens OpenAI doubles input and cache and takes 1.5 times the output, for the models its page says
+    so of; the others are a plain :class:`Price`. Its cache writes have two prices, and Codex does not say which
+    applied, so they have none here."""
     return Price(Rate(given, read, output), 272_000, Rate(given * 2, read * 2, output * 1.5))
 
 
@@ -73,26 +74,27 @@ PRICES: dict[str, dict[str, Price]] = {
         'claude-haiku-5-5': Price(_claude(0.10, 0.01, 0.50), 100_000, _claude(0.50, 0.05, 2.50)),
         'claude-haiku-4-5': Price(_claude(1, 0.10, 5)),
     },
-    # gpt-5.6-sol is left out: OpenAI's pages give both a promotional and a standard price.
     'openai': {
-        'gpt-6.3-astra': _gpt(8, 0.40, 40),
-        'gpt-6.1-sol': _gpt(2, 0.10, 10),
+        **dict.fromkeys(('gpt-6.3-astra', 'gpt-6.2-astra'), _gpt(8, 0.40, 40)),
+        **dict.fromkeys(('gpt-6.2-sol', 'gpt-6.1-sol'), _gpt(2, 0.10, 10)),
+        'gpt-6.1-terra': _gpt(1, 0.05, 5),
         'gpt-6-astra': _gpt(10, 1, 50),
         'gpt-6-sol': _gpt(2, 0.20, 10),
         'gpt-6-luna': _gpt(0.10, 0.01, 0.50),
+        **dict.fromkeys(('gpt-5.6-sol', 'gpt-5.5'), _gpt(5, 0.50, 30)),
         'gpt-5.6-terra': _gpt(2, 0.20, 12),
         'gpt-5.6-luna': _gpt(0.20, 0.02, 1.20),
-        'gpt-5.5': _gpt(5, 0.50, 30),
         'gpt-5.4': _gpt(2.50, 0.25, 15),
-        **dict.fromkeys(('gpt-5.3-codex', 'gpt-5.2-codex'), _gpt(1.75, 0.175, 14)),
-        **dict.fromkeys(('gpt-5.1-codex', 'gpt-5-codex', 'gpt-5'), _gpt(1.25, 0.125, 10)),
-        'gpt-5.1-codex-mini': _gpt(0.25, 0.025, 2),
+        'gpt-5.4-mini': Price(Rate(0.75, 0.075, 4.50)),
+        'gpt-5.4-nano': Price(Rate(0.20, 0.02, 1.25)),
+        **dict.fromkeys(('gpt-5.3-codex', 'gpt-5.2'), Price(Rate(1.75, 0.175, 14))),
+        'gpt-5.1': Price(Rate(1.25, 0.125, 10)),
     },
-    # grok-code-fast-1 is left out: xAI's pages disagree about it.
+    # grok-code-fast-1 and grok-build-0.1 are left out: xAI's page does not list them.
     'xai': {
         **dict.fromkeys(('grok-4.7', 'grok-4.6'), _grok(2, 0.50, 6)),
         'grok-4.5': _grok(2, 0.30, 6),
-        'grok-build-0.1': _grok(1, 0.20, 2),
+        'grok-4.3': _grok(1.25, 0.20, 2.50),
     },
 }
 

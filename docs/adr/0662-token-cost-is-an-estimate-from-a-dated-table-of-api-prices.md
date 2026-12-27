@@ -35,7 +35,7 @@ Most agents run on subscriptions, which are not paid by the token, and a price l
 
 - The table ages. Its date shows with every estimate, and a release has to renew it.
 - What was used before a price changed is shown at the later price.
-- Models without a price here on 2026-12-27: `gpt-5.6-sol` (OpenAI's pages give a promotional and a standard price), `grok-code-fast-1` (xAI's pages disagree), and every model of other providers.
+- Models without a price here on 2026-12-27: those the providers' price pages no longer list, such as `gpt-5.2-codex`, `gpt-5.1-codex`, `gpt-5`, `grok-code-fast-1` and `grok-build-0.1`, and every model of other providers.
 - Grok and OpenCode count thinking apart without saying whether the output has it, so it counts as not priced.
 - Codex names its service only when its settings are written into the session. A faster service that it does not name is priced as the standard one.
 
@@ -48,5 +48,5 @@ Most agents run on subscriptions, which are not paid by the token, and a price l
 
 - `tests/test_token_prices.py`: the date and sources, each kind's rate, what has no price and why, long prompts, a new price that leaves the records as they were, a session with its sub-agents, a subscription.
 - `imprint/ui/tests/task-cost.spec.ts` and `history.spec.ts`: coverage before the amount, the words, and a report without any price.
-- The prices were read through web search on the providers' own domains, not from the pages themselves.
+- Every price was compared with the providers' own pages on 2026-12-27. A first table made from web search lacked models and held some that the pages no longer list, so read the pages themselves when renewing it.
 - Not run: a comparison with a real invoice.

@@ -22,7 +22,7 @@ class RateTests(unittest.TestCase):
     def test_every_rate_is_dated_has_a_source_and_reads_cost_less_than_new_input(self):
         self.assertRegex(token_prices.CHECKED, r'^\d{4}-\d\d-\d\d$')
         self.assertEqual(PRICES.keys(), token_prices.SOURCES.keys())
-        official = {'anthropic': 'claude.com', 'openai': 'openai.com', 'xai': 'x.ai'}
+        official = {'anthropic': 'claude.com', 'openai': 'openai.com', 'xai': 'grok.com'}
         for provider, models in PRICES.items():
             for source in token_prices.SOURCES[provider]:
                 self.assertTrue(urlsplit(source).hostname.endswith(official[provider]), source)
@@ -56,6 +56,11 @@ class RateTests(unittest.TestCase):
         self.assertEqual(estimate([use('gpt-6-sol', 'openai', client='codex', band=limit - 1, input=M, output=M)])['usd'], 2 + 10)
         together = estimate([use('gpt-6-sol', 'openai', client='codex', band=limit, single=0, input=M)])
         self.assertEqual((together['usd'], together['unpriced'][0]['why']), (None, 'size'))
+
+    def test_a_model_without_a_long_rate_costs_the_same_at_any_size(self):
+        limit = token_prices._LIMITS.index(272_000) + 1
+        for single in (0, 1):
+            self.assertEqual(estimate([use('gpt-5.3-codex', 'openai', client='codex', band=limit, single=single, output=M)])['usd'], 14)
 
     def test_thinking_an_export_keeps_apart_is_not_priced(self):
         found = estimate([use('grok-4.7', 'xai', client='grok', single=0, input=3 * M, thinking=M)])
