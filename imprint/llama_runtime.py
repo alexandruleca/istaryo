@@ -202,6 +202,9 @@ def _construct(path: str, device: int = 0, **options):
             sys.stderr.write(printed.getvalue())  # Why loading failed, in llama.cpp's words.
             raise
     model.verbose = False
+    if options.get("embedding"):
+        from . import _llama_compat
+        _llama_compat.read_whole_vectors(model)
     _loaded.add(model)
     return model
 

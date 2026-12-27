@@ -10,7 +10,7 @@ Its vectors then match the Q8_0 GGUF's: on 48 real conversation memories, a mean
 So a Mac and a GGUF device share one embedding identity and keep each other's vectors.
 Releases before this fix read the vector at the chat template's `<|im_end|>`, with a mean cosine of 0.48 to the GGUF's; those vectors are retired.
 
-On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.36). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
+On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.38). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
 
 ## MLX memory
 
@@ -68,7 +68,23 @@ On Windows and Linux the default artifact is `Qwen3-Embedding-0.6B-Q8_0.gguf`, 6
 
 Q8_0 matches the full-precision model closely. On 160 real conversation chunks (1,726 tokens on average) and 8 queries, compared with the full-precision model run through transformers in fp32, Q8_0 on an RTX 4080 Laptop GPU had a mean cosine of 0.9994 (minimum 0.995), and its query top 10 matched the full model's 100%; on the CPU, 0.9990 and 95%. The int8 ONNX export used before: 0.84 (minimum 0.74) and 58% ([ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)).
 
-On Windows and Linux, other models need a GGUF that llama.cpp runs as an embedding model. `model.pooling=auto` uses the last token for Qwen3, CLS for BGE-M3 and the GGUF's own pooling metadata for any other model; `cls`, `mean` and `last` override it. Matryoshka truncation applies to the Qwen3 family only; for other models `model.dim` must equal the model's width. EmbeddingGemma-300M infers 768 dimensions if `model.dim` is not explicitly set, but its legacy prompt contract is not implemented here. Review and test any custom model before use.
+On Windows and Linux, other models need a GGUF that llama.cpp runs as an embedding model. `model.pooling=auto` uses the last token for Qwen3, CLS for BGE-M3 and the GGUF's own pooling metadata for any other model; `cls`, `mean` and `last` override it. Matryoshka truncation applies to the Qwen3 family and [EmbeddingGemma 2](#embeddinggemma-2) only; for other models `model.dim` must equal the model's width. EmbeddingGemma-300M infers 768 dimensions if `model.dim` is not explicitly set, but its legacy prompt contract is not implemented here. Review and test any custom model before use.
+
+## EmbeddingGemma 2
+
+On Windows and Linux, one setting chooses [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) instead of Qwen3-Embedding-0.6B:
+
+```bash
+istaryo config set model.name ggml-org/embeddinggemma-2-GGUF
+```
+
+It downloads the text part alone, `embeddinggemma-2-Q8_0.gguf`, 310 MB, at a pinned revision with a SHA256 in [`model_profiles.py`](../imprint/model_profiles.py).
+Vectors have 768 dimensions; `model.dim` may cut them to 128 at least.
+Queries read `task: search result | query: <query>` and documents `title: none | text: <document>`, as the model card asks. `model.query_instruction` replaces `search result`.
+
+By its authors' figures it is stronger than Qwen3-Embedding-0.6B on code (MTEB Code 78.7 against 75.4) and weaker on multilingual text (61.4 against 64.3) and its retrieval (60.8 against 64.6).
+Search shows results by the rule for unmeasured models: a similarity of at least 0.2 or any shared word ([ADR 0364](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md)).
+Choose it before storing anything, or [rebuild](#rebuild-for-a-different-embedding-profile). See [ADR 0636](adr/0636-embeddinggemma-2-can-replace-qwen-for-search.md).
 
 ## Search without the model
 
