@@ -3,6 +3,7 @@ package com.istaryo.satellite
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
 import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 import kotlin.math.log10
@@ -92,6 +93,30 @@ class SupertonicTest {
         val folder = System.getProperty("istaryo.voiceModel")
         assumeTrue(folder != null)
         for (threads in listOf(1, 2, 4)) VoiceMeasure.run(File(folder!!), threads) { println(it) }
+        for (threads in listOf(1, 2, 4)) for (kind in listOf("cold", "warm"))
+            println("$threads threads: first sound, $kind: ${firstSound(File(folder!!), threads, kind == "warm")} ms")
+    }
+
+    /** Milliseconds from the words of an answer to the first sound for the speaker. */
+    private fun firstSound(folder: File, threads: Int, warm: Boolean): Long {
+        class Ear<T>(val hears: () -> Unit) : Mouth<T> {
+            override fun add(piece: T) = hears()
+            override val idle = true
+            override val level = 0f
+            override fun stop() {}
+        }
+        val engine = lazy { Supertonic(folder, threads) }
+        if (warm) engine.value.say("Yes.", "en", "M1")
+        val heard = CountDownLatch(1)
+        val reading = Reading(Ear(heard::countDown), Ear {}, "en", { true }, true) { piece, language, stopped ->
+            engine.value.say(piece, language, "M1", stopped)
+        }
+        val from = System.nanoTime()
+        reading.start()
+        reading.add("You have two meetings today. The first one starts at nine in the big room, and the second one at half past three.")
+        reading.end { engine.value.close() }
+        heard.await()
+        return VoiceMeasure.ms(from)
     }
 
     @Test fun theRobotKeepsLengthAndItsWaveGoesOnAcrossPieces() {

@@ -134,7 +134,7 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(self.problems(badging=badging_output(package='com.example')))
 
     def test_an_apk_over_the_budget_fails(self):
-        self.assertEqual(release.MAX_BYTES, 50 * 1024 * 1024)
+        self.assertEqual(release.MAX_BYTES, 56 * 1024 * 1024)
         self.assertEqual(self.problems(max_bytes=1024), [])
         self.assertIn('over the 1,023 byte budget', self.problems(max_bytes=1023)[0])
 

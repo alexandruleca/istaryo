@@ -136,6 +136,7 @@ Echo's own `voice.stt_backend` setting and the wake listener stay unchanged.
 
 LFM is the default speech backend.
 Supertonic 3 is an opt-in CPU voice for **Same model as Chat** and supports English and Romanian output.
+The Android app speaks with the same voices, [made on the phone or tablet](android.md#echos-voices).
 Echo still needs the normal LFM runtime for default microphone recognition and the **Small voice model** route.
 The Supertonic process receives only the phrase to speak, the look's preset voice and the language hint.
 Once installed, speech runs offline and uses Echo's existing playback, avatar effect and stop controls.
