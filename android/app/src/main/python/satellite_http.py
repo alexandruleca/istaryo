@@ -27,6 +27,7 @@ import satellite_audio
 import satellite_cloud
 import satellite_local
 import satellite_files
+import satellite_echo
 import satellite_home
 import satellite_staged
 
@@ -621,6 +622,9 @@ def ask(op, body, server):
     if op == 'chat-delete':
         satellite_home.remove_chat(body.get('id'))
         return satellite_home.chats()
+    if op == 'echo':
+        # What Echo heard and can deal with here, or null for Chat (ADR 0637).
+        return {'said': satellite_echo.answer(str(body.get('text') or '')[:4000])}
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
     if op in ('cloud-save', 'cloud-clear'):

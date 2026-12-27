@@ -347,7 +347,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
   It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
-  What you say about [your lights](#lights) is done on the device instead.
+  What you say about [your lights](#lights) is done on the device instead, and [what Echo looks up or adds](#ask-echo) as well.
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
@@ -384,6 +384,28 @@ The answer shows in Ask, and no chat keeps it.
 Ranyar asks Google for lights and light switches only, so it never sees your locks, doors, cameras or plugs.
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
+
+### Ask Echo
+
+Tap **Talk** and ask what is going on, or have Echo write something down ([ADR 0637](adr/0637-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
+Echo answers these on the device, at once, from what it has synced:
+
+| You say | What Echo does |
+| --- | --- |
+| "What are my agents doing?" | Says which agents wait for you, work or are idle on your reachable laptops. |
+| "Does anything need me?" | Names the agents and Tasks that wait for you. |
+| "What is on the Board?", "What is in review?" | Counts the Tasks and names up to three. |
+| "What is due today?" | Reads the reminders that rang and those coming up. |
+| "What did we decide about the relay?" | A reachable laptop searches your memories and answers. Without one, Echo looks in the Notes, Tasks and Artifacts on the device and says so. |
+| "Remind me tomorrow at nine to call the bank" | Sets a reminder on all your devices. Without a time, Echo asks for one. |
+| "Take a note: the meter reads 4,512" | Adds a Note. |
+| "Add a task to renew the certificate" | Adds a Task to the Backlog of the project you used last. |
+
+Echo says what it added, and you can delete it on its page.
+It never answers, messages, starts or stops an agent: you do that on **Agents**.
+It takes these in English; anything else goes to Chat as before.
+
+Typed in Chat, the same questions are looked up only when the [model on this device](#chat-without-a-laptop) would answer, and typed words add nothing.
 
 ### Hey Echo
 

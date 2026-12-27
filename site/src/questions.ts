@@ -319,7 +319,7 @@ const ranyar: Page = {
     {
       id: 'without-a-computer',
       q: 'Does it work without my computer?',
-      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. A transcript already on the phone opens offline too. Your memory and Echo need a paired computer that is on, and so does writing a new transcript. Without that computer, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
+      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. A transcript already on the phone opens offline too. Echo tells you what is on the Board or due, and takes notes and reminders. Your memory needs a paired computer that is on, and so does writing a new transcript. Without that computer, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model you download to the device or a model connection of your own, without your memory.',
     },
     {
       id: 'who-reads-notifications',

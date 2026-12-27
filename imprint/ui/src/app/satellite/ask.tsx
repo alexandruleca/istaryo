@@ -372,7 +372,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
   }
 
-  // What Echo did itself, with the lights (ADR 0633): shown here and read aloud, and no chat keeps it.
+  // What Echo did itself (ADRs 0633, 0637): shown here and read aloud, and no chat keeps it.
   function answerHere(message: string, said: string) {
     if (listing) onOpen(null);
     view.current?.follow();
@@ -394,6 +394,10 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     // The spoken question takes the place of a typed draft, as Send would (T-w81en).
     setTalked(n => n + 1);
     if (heard.said) return answerHere(heard.text, heard.said);
+    // Agents, the Board and what is due are looked up on this device, and Notes, reminders and Tasks are added
+    // here (ADR 0637). A lookup that fails is one more question for Chat.
+    const own = await ask<{ said: string | null } | null>("echo", { text: heard.text }).catch(() => null);
+    if (own?.said) return answerHere(heard.text, own.said);
     await send(heard.text, true);
   }
 

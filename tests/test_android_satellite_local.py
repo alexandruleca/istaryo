@@ -236,6 +236,15 @@ class LocalModelTests(phone.PhoneCase):
         again = satellite_local.stream(self.host, 'c', 'Go on', [{'role': 'user', 'content': 'Count'}, {'role': 'assistant', 'content': 'One '}])
         self.assertEqual(''.join(e['text'] for e in again if e['type'] == 'token'), 'Fine.')
 
+    def test_typed_questions_about_the_agents_are_looked_up_and_typed_requests_add_nothing(self):
+        with self.online():
+            events = self.chat('How are the agents doing?')
+            self.assertIn('no paired computer is reachable', self.tokens(events))
+            self.assertIn({'type': 'source', 'here': 'Echo'}, events)
+            self.assertEqual(self.engine.requests, [])
+            self.assertEqual(self.tokens(self.chat('Write down three ideas for dinner')), 'Aye.')
+        self.assertEqual(phone.person_notes.list_notes()['notes'], [])
+
     # ── A long chat (ADR 0636) ──
 
     KEY = 'The spare key hangs behind the blue flowerpot.'

@@ -39,6 +39,7 @@ From then on, say "Hey Echo" and your question in one go.
 The microphone stays on while this is on, and what it hears before "Hey Echo" is checked on your computer and thrown away.
 
 An Android phone or tablet has [its own switch in Ranyar](../android.md#hey-echo), and listens only while it charges.
+There, Echo also [tells you what your agents do and what is on the Board, and takes notes and reminders](../android.md#ask-echo) without a computer.
 
 ## If it does not work
 

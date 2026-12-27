@@ -26,6 +26,7 @@ from imprint import artifacts, chat_attachments, config, live_link, person_notes
 from imprint.redaction import redact
 
 import satellite_cloud
+import satellite_echo
 import satellite_local
 import satellite_recall
 
@@ -718,6 +719,12 @@ def _from_cloud(message: str, history: list[dict], keys, files):
         yield {'type': 'error', 'error': str(error)}
 
 
+def _from_echo(said: str):
+    """What the device looked up itself: a small model asked about the agents would make something up (ADR 0637)."""
+    yield {'type': 'source', 'here': 'Echo'}
+    yield {'type': 'token', 'text': said}
+
+
 def _from_here(chat_id: str, message: str, rows: list[dict], model, files):
     title = satellite_local.public(model)['title']
     yield {'type': 'source', 'here': title}
@@ -803,7 +810,8 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
     if not again:
         _append_phone(found['id'], 'user', redact(message), files=files)
     chat_id = found['id']
-    events = (_from_home(body, *talker) if talker else _from_here(chat_id, message, earlier, model, files) if here
+    said = satellite_echo.answer(message, spoken=False) if here and not files else None
+    events = (_from_home(body, *talker) if talker else (_from_echo(said) if said else _from_here(chat_id, message, earlier, model, files)) if here
               else _from_cloud(message, history, keys, files))
     reply, source = [], None
     try:
@@ -820,7 +828,7 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
         events.close()
         if reply:
             _append_phone(chat_id, 'assistant', ''.join(reply), source)
-            if here:
+            if here and not said:
                 satellite_local.tend(model, chat_id, lambda: (_phone_chat(chat_id) or {}).get('messages') or [])
 
 

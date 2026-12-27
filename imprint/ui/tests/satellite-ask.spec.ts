@@ -619,6 +619,20 @@ for (const width of [360, 900]) {
   });
 }
 
+test('what Echo looks up or adds on the device is read aloud and never reaches Chat', async ({ page }) => {
+  const prompts: string[][] = [];
+  page.on('dialog', async dialog => {
+    prompts.push([dialog.message(), dialog.defaultValue()]);
+    await dialog.accept(dialog.message() === 'listen' ? '{"text":"what needs me"}' : '');
+  });
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true }, echo: { said: 'Nothing waits for you.' } });
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(page.getByText('Done on this device, not kept in the chat')).toBeVisible();
+  await expect.poll(() => prompts).toEqual([['listen', ''], ['speak', 'Nothing waits for you.']]);
+  expect(asked.filter(([op]) => op === 'echo' || op === 'chat')).toEqual([['echo', { text: 'what needs me' }]]);
+});
+
 test('a long chat says what its answer read, and a chat this phone keeps can be deleted', async ({ page }) => {
   const older = 'This chat is long: it read the newer messages, its own notes on the older messages and the 3 older parts that fit your question best';
   const deleted: unknown[] = [];
