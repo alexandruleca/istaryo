@@ -3,8 +3,9 @@ title: ADR 0635 — Romanian personal numbers are redacted
 description: The always-on rules also replace a Romanian CNP, recognised by its date and check digit or by the name before it, in everything Istaryo stores and in prompts to background models.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
+- Amended by: [ADR 0638](0638-a-number-named-as-a-time-is-no-personal-number.md) — which numbers without the name `CNP` are hidden, and how often a timestamp is
 - Related: [ADR 0060](0060-redact-secrets-before-memories-are-stored.md), [docs/redaction.md](../redaction.md#what-the-rules-find)
 
 ## Context

@@ -240,6 +240,21 @@ class RuleTests(unittest.TestCase):
             with self.subTest(kept=text[:12]):
                 self.assertEqual(redaction.redact(text), text)
 
+    def test_a_time_in_milliseconds_is_no_personal_number_when_it_is_named(self):
+        # 18 January 2027, read as somebody born on 18 January 1980 in a county that does not exist.
+        first = "180011" + "899012"
+        number = first + redaction._cnp_check(first)
+        for text in ('{"timestamp": %s}', '{\\"startedAtMs\\": \\"%s\\"}', "'ts': %s", "ts %s", "created_at: %s", "CREATED_AT=%s",
+                     '"startTime":%s', "mtime=%s", "new Date(%s)", "fromEpochMilli(%s)", "fromtimestamp(%s / 1000)",
+                     "/feed?t=%s", "<time>%s</time>", "it took %s ms", "%s // 1000", "vite.config.mts.timestamp-%s", "expires => %s"):
+            with self.subTest(kept=text):
+                self.assertEqual(redaction.redact(text % number), text % number)
+        # Words that only look like a time stand next to people: Romanian for data, victims and Mureș county.
+        for text in ("%s", "at %s", "date: %s", "Date personale: %s", "birthDate: %s", "victime: %s", "candidate: %s",
+                     "MS %s", "%s MS", "status=%s", "id=%s", "created by %s", "Popescu Ion;%s;Iasi", "cnp_time: x, cnp: %s"):
+            with self.subTest(hidden=text):
+                self.assertEqual(redaction.redact(text % number), text % R("cnp", number))
+
     def test_kinds_count_the_placeholders(self):
         text = redaction.apply(f"a {SECRETS['jwt']} b {SECRETS['npm-token']} c {SECRETS['jwt']}",
                                redaction.rule_spans(f"a {SECRETS['jwt']} b {SECRETS['npm-token']} c {SECRETS['jwt']}"))

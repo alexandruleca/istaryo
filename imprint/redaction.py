@@ -228,6 +228,15 @@ _CNP = re.compile(r"(?:(?<![A-Za-z0-9])|(?<=(?i:cnp))|(?<=\\[nrt]))(?<![0-9][.,]
                   r"[1-9][0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{6}(?![A-Za-z0-9]|[.,][0-9])")
 _NAMED_CNP = re.compile(r"(?i:cnp)[^A-Za-z0-9]{0,8}(?P<s>[0-9](?:[ .-]?[0-9]){12})(?![A-Za-z0-9])")
 _CNP_WEIGHTS = (2, 7, 9, 1, 4, 6, 3, 5, 8, 2, 7, 9)
+# For about 13 days in every 116, a time in milliseconds reads like the birth date in a personal number, and one in
+# eleven of those has the right check digit. What it is called tells it apart. Left out for what they mean next to a
+# person: "date" (Romanian for data), "MS" (Mureș county) and words that only end in "time" ("victime").
+_TIME_NAME = re.compile(
+    r"""(?:(?i:timestamps?|epoch|millis?|milliseconds)[\\"'`\s\])]*(?:=>|[-\s:=(>])
+         |(?:(?<![A-Za-z0-9])(?:(?i:[acm]?time|created|updated|modified|expires|start|end|when)|ts|t)
+            |_(?i:at|time|ms|ts)|[a-z0-9](?:At|Time|Ms|Ts)|(?<![A-Za-z0-9])Date(?=\())[\\"'`\s\])]*(?:=>|[:=(>])
+         |(?<![A-Za-z0-9])ts\s)[\\"'`\s\[(]*$""", re.VERBOSE)
+_TIME_UNIT = re.compile(r"\s*(?:ms\b|milli|//?\s*1000\b)")
 
 
 def _cnp_check(digits: str) -> str:
@@ -236,9 +245,14 @@ def _cnp_check(digits: str) -> str:
     return str(1 if rest == 10 else rest)
 
 
+def _is_time(text: str, start: int, end: int) -> bool:
+    """Whether the number at ``start`` is named or measured as a time."""
+    return bool(_TIME_NAME.search(text[max(0, start - 64):start]) or _TIME_UNIT.match(text, end))
+
+
 def _personal_number_spans(text: str):
     for match in _CNP.finditer(text):
-        if match.group()[12] == _cnp_check(match.group()[:12]):
+        if match.group()[12] == _cnp_check(match.group()[:12]) and not _is_time(text, *match.span()):
             yield match.start(), match.end(), "cnp"
     for match in _NAMED_CNP.finditer(text):
         yield match.start("s"), match.end("s"), "cnp"
