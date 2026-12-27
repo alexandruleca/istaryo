@@ -401,7 +401,7 @@ Anything that is not such a command, such as a question about your lights, goes 
 
 The answer shows in Ask, and no chat keeps it.
 
-Ranyar asks Google for lights, light switches, thermostats and speakers only, so it never sees your locks, doors, cameras or plugs.
+Ranyar asks Google for lights, light switches, thermostats, temperature sensors and speakers only, so it never sees your locks, doors, cameras or plugs.
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
 
@@ -415,11 +415,13 @@ With your Google Home [connected](#lights), Echo also sets its thermostats ([ADR
 | "Make the bedroom 21.5 degrees" | The thermostats in that room are set. "Set the bedroom to 21", without "degrees", dims its lights to 21%. |
 | "Turn the heating up", "Turn the bedroom heating down by two degrees" | One degree up, two degrees down. |
 | "Turn the heating off", "Turn the heating on" | It goes off or on, when the thermostat can. |
-| "What is the temperature in the bedroom?" | Echo says what the thermostat there measures and what it is set to. |
+| "What is the temperature in the bedroom?", "How warm is it in the bedroom?", "Bedroom temperature" | Echo says what the thermostat there measures and what it is set to, or what a temperature sensor there measures. |
 
 Echo sets 5 to 30 °C, and less when a thermostat takes less; outside that it changes nothing and says so.
 It counts in °C, or in Fahrenheit when you say it or the thermostat shows it.
 A thermostat that is off is turned on when you name a temperature, and Echo says so.
+In a room of your home where nothing measures the temperature, Echo says that; any other place, such as a city, is a question for Chat.
+If you connected your home before Ranyar read temperature sensors, tap **Change what Ranyar may use** in **Devices → Lights** to share them.
 One that is set to cooling stays as it is: Echo tells you what it is set to.
 
 ### Music

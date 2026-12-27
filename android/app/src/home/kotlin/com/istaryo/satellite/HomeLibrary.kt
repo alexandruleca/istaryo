@@ -28,6 +28,8 @@ import com.google.home.matter.standard.OnOff
 import com.google.home.matter.standard.OnOffLightDevice
 import com.google.home.matter.standard.OnOffLightSwitchDevice
 import com.google.home.matter.standard.SpeakerDevice
+import com.google.home.matter.standard.TemperatureMeasurement
+import com.google.home.matter.standard.TemperatureSensorDevice
 import com.google.home.matter.standard.Thermostat
 import com.google.home.matter.standard.ThermostatDevice
 import com.google.home.matter.standard.ThermostatTrait.SystemModeEnum
@@ -55,8 +57,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
     // Made when the person first asks for it: nothing of Google's runs before.
     private val client by lazy {
         Home.getClient(context, HomeConfig(coroutineContext = Dispatchers.IO,
-            factoryRegistry = FactoryRegistry(traits = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, AssistantFulfillment),
-                types = types + ThermostatDevice + SpeakerDevice)))
+            factoryRegistry = FactoryRegistry(traits = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, TemperatureMeasurement, AssistantFulfillment),
+                types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice)))
     }
     // The automations of this run of the app, each of which it deletes itself.
     private val made = mutableSetOf<Id>()
@@ -84,9 +86,12 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) = tell(lights, Light::id, then) { turn(percent) }
 
+    override fun rooms(then: (Result<List<String>>) -> Unit) = answer(LIST_MS, then) { client.rooms().list().map { it.name } }
+
     override fun heaters(then: (Result<List<Heater>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
-            if (!has(ThermostatDevice)) return@inRooms null
+            if (!has(ThermostatDevice)) return@inRooms if (!has(TemperatureSensorDevice)) null
+                else Heater(id.id, name, room, Heater.Mode.MEASURES, target = null, now = type(TemperatureSensorDevice).first().trait(TemperatureMeasurement)?.measuredValue?.toInt())
             val type = type(ThermostatDevice).first()
             val thermostat = type.trait(Thermostat) ?: return@inRooms null
             val mode = when (thermostat.systemMode) {
@@ -106,7 +111,7 @@ private class GoogleLights(private val context: Context) : HomeLights {
                 least = if (limited) least else HeatOrder.LEAST, most = if (limited) most else HeatOrder.MOST,
                 switches = thermostat.supports(Thermostat.Attribute.systemMode),
                 fahrenheit = type.trait(ThermostatUserInterfaceConfiguration)?.temperatureDisplayMode == TemperatureDisplayModeEnum.Fahrenheit)
-        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} thermostats: ${found.groupingBy { it.mode }.eachCount()}") }
+        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} thermostats and sensors: ${found.groupingBy { it.mode }.eachCount()}") }
     }
 
     override fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit) =

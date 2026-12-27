@@ -141,7 +141,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
 - **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
   Off until the person connects a Google Home in Google's own consent screen.
-  Ranyar registers lights, light switches, thermostats and speakers only, so Google's library never hands it a lock, a door or a camera.
+  Ranyar registers lights, light switches, thermostats, temperature sensors and speakers only, so Google's library never hands it a lock, a door or a camera.
   What Echo hears is matched to a light, a thermostat or a speaker by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.

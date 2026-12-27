@@ -3,6 +3,14 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.12.0
+
+### Ranyar
+
+- **Fixed: choosing Echo's voice left a blank screen.** So did choosing where Echo shows, the theme, the size and the default device. The page had moved off the screen.
+- **Ask how warm a room is in your own words:** "how warm is it in the bedroom", "bedroom temperature" or "is it cold in the kitchen". Temperature sensors answer too, once you share them in **Devices → Lights → Change what Ranyar may use** ([heating](android.md#heating)).
+- **Fixed: Ranyar closed, and a recording ended, when Android took the memory of its page.** Now only the page opens again.
+
 ## v1.11.0
 
 ### Ranyar

@@ -112,6 +112,7 @@ class LightsTest {
             changes += lights to percent
             then(emptyList())
         }
+        override fun rooms(then: (Result<List<String>>) -> Unit) = then(lights.map { listOf("Kitchen", "Living room") })
         override fun heaters(then: (Result<List<Heater>>) -> Unit) = then(lights.map { heaters })
         override fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit) {
             warmths += changes

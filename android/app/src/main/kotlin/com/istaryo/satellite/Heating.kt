@@ -2,7 +2,7 @@ package com.istaryo.satellite
 
 import kotlin.math.roundToInt
 
-/** A thermostat in the person's Google home. Temperatures are in hundredths of a degree Celsius, as Google's library has them. */
+/** A thermostat in the person's Google home, or a sensor that only measures. Temperatures are in hundredths of a degree Celsius, as Google's library has them. */
 internal data class Heater(
     val id: String,
     override val name: String,
@@ -19,7 +19,7 @@ internal data class Heater(
     /** The unit it shows. */
     val fahrenheit: Boolean = false,
 ) : Placed {
-    enum class Mode { HEATS, COOLS, OFF, OTHER }
+    enum class Mode { HEATS, COOLS, OFF, OTHER, MEASURES }
 
     /** Many homes call each of them "Thermostat". */
     override val called get() = if (room != null && bare(name, HeatOrder.KIND).isEmpty()) "$room ${name.lowercase()}" else name
@@ -80,15 +80,42 @@ internal class HeatOrder private constructor(
         return if (name.isEmpty()) null else HeatOrder(wish, target + name, guess = true)
     }
 
-    override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = home.heaters { then(it.map(::plan)) }
+    override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = home.heaters { heaters ->
+        val plan = heaters.map(::plan)
+        if (!question || plan.isFailure || plan.getOrNull() != null) then(plan)
+        // A room of this home where nothing measures. Any other place, Paris or outside, is Chat's.
+        else home.rooms { rooms -> then(rooms.map(::missing)) }
+    }
 
-    /** What to do with these [heaters]; null when the words name none of them and do not speak of the heating. */
-    fun plan(heaters: List<Heater>): LightPlan? {
+    /** What to say about one of these [rooms], where nothing measures the temperature. */
+    fun missing(rooms: List<String>): LightPlan? {
+        val asked = places().map { bare(it, KIND) }
+        val room = rooms.firstOrNull { room -> bare(room, KIND).let { it.isNotEmpty() && it in asked } } ?: return null
+        return LightPlan.Say("I know no thermostat or temperature sensor in the $room, so I cannot say how warm it is.")
+    }
+
+    /** The places a question may mean: its words, "the bedroom's" without the s, and each part of "the bedroom and the study". */
+    private fun places(): List<List<String>> = listOf(target, target.map { it.removeSuffix("s") }) + parts()
+    private fun parts() = target.joinToString(" ").split(" and ").map { it.split(" ") }.takeIf { it.size > 1 }.orEmpty()
+
+    /** What [named] finds. A question is taken in more forms: it changes nothing. */
+    private fun meant(heaters: List<Heater>): Pair<List<Heater>, Boolean> {
+        val first = named(heaters, target, KIND)
+        if (!question || first.first.isNotEmpty()) return first
+        val parts = parts().filter { bare(it, KIND).isNotEmpty() }.map { named(heaters, it, KIND).first }
+        if (parts.isNotEmpty() && parts.none { it.isEmpty() }) return parts.flatten().distinct() to true
+        return named(heaters, target.map { it.removeSuffix("s") }, KIND)
+    }
+
+    /** What to do with these thermostats and sensors; null when the words name none of them and do not speak of the heating. */
+    fun plan(shared: List<Heater>): LightPlan? {
         val lost = !question && !guess && about
+        // A sensor can be asked, not told.
+        val heaters = if (question) shared else shared.filter { it.mode != Heater.Mode.MEASURES }
         if (heaters.isEmpty()) return if (lost) LightPlan.Say("Google Home shared no thermostat with Ranyar.") else null
         val words = bare(target, KIND)
         if (wish == Wish.Open && !about && words.isEmpty()) return null
-        val (named, together) = named(heaters, target, KIND)
+        val (named, together) = meant(heaters)
         if (words.isNotEmpty() && named.isEmpty()) return if (lost) LightPlan.Say("I found no thermostat or room called ${words.joinToString(" ")}.") else null
         val meant = named.ifEmpty { heaters }
         if (wish is Wish.To && meant.none { wish.of(it) in LEAST..MOST }) return LightPlan.Say(range(wish.fahrenheit ?: meant.first().fahrenheit))
@@ -140,7 +167,7 @@ internal class HeatOrder private constructor(
         val set = heater.target?.let { heater.degrees(it) }
         return when {
             heater.mode == Heater.Mode.OFF -> "$now and is off."
-            set == null || heater.mode == Heater.Mode.OTHER -> "$now."
+            set == null || heater.mode == Heater.Mode.OTHER || heater.mode == Heater.Mode.MEASURES -> "$now."
             heater.mode == Heater.Mode.COOLS -> "$now and cools to $set."
             else -> "$now and is set to $set."
         }
@@ -154,10 +181,11 @@ internal class HeatOrder private constructor(
         const val LEAST = 500
         const val MOST = 3000
 
-        private val HEAT = setOf("heating", "heat", "heater", "heaters", "thermostat", "thermostats", "temperature", "radiator", "radiators")
+        private val HEAT = setOf("heating", "heat", "heater", "heaters", "thermostat", "thermostats", "temperature", "temp", "radiator", "radiators")
         private val EVERY = setOf("all", "every", "everywhere", "everything", "whole", "both")
         /** Words that tell no thermostat from another. */
-        val KIND = HEAT + setOf("it", "them", "room", "rooms", "house", "home", "flat", "apartment", "everywhere", "everything", "whole", "here")
+        val KIND = HEAT + setOf("it", "them", "room", "rooms", "house", "home", "flat", "apartment", "everywhere", "everything", "whole", "here", "inside",
+            "sensor", "sensors", "thermometer")
         private val TURN = setOf("turn", "switch", "put", "bring")
         private val TURNED = setOf("on", "off", "up", "down")
         private val RAISE = setOf("raise", "increase")
@@ -165,11 +193,27 @@ internal class HeatOrder private constructor(
         private val VERBS = TURN + RAISE + LOWER + setOf("set", "change", "adjust", "make", "heat", "warm", "keep")
         private val OPEN = setOf("set", "change", "adjust")
         private val ABOUT_IT = setOf("turn", "switch", "set", "put", "make", "it", "them", "to", "at")
-        private val SET_TO = setOf("set", "to", "now", "right", "currently")
         private val UNITS = mapOf("c" to false, "celsius" to false, "centigrade" to false, "f" to true, "fahrenheit" to true)
         private val A_BIT = listOf(listOf("a", "little", "bit"), listOf("a", "bit"), listOf("a", "little"), listOf("slightly"))
-        private val READ = Regex("^(?:what is|whats|tell me|check) (?:the|my)(?: current)?( .*?)?? (?:temperature|heating|thermostat)(?: (?:set|right|to|at|in|of|for|on|inside))*( .*)?$")
-        private val WARM = Regex("^how (?:warm|hot|cold) is (?:it in )?(.+)$")
+        // A question what a thermostat measures. The words left over name a place, and the home decides whether it is one.
+        private const val LEAD = "(?:(?:do you know|tell me|give me|show me|say|check|read) )?"
+        private const val WHAT = "(?:the |my |our )?(?:current |exact )?"
+        private const val NOUN = "(?:temperature|temp|heating|thermostat)"
+        private const val FILL = "(?: (?:is|are|it|its|like|set|right|now|currently|at|to|in|of|for|on|inside|there|do|we|have|say|show|read|measure))*"
+        private const val PLACE = "((?: \\w+){1,8}?)?"
+        private const val END = "(?: (?:is|set to|right now|right|now|currently|at the moment))*$"
+        private val READS = listOf(
+            // "What is the bedroom temperature", "tell me what the temperature is in the bedroom", "what does the thermostat say".
+            Regex("^$LEAD(?:what is|whats|what does|what|how is|hows) $WHAT$NOUN$FILL$PLACE$END"),
+            Regex("^(?:$LEAD(?:what is|whats|how is|hows|(?:what does|what) (?:the|my|our))|tell me|give me|show me|say|check|read) $WHAT((?:\\w+ ){1,4}?)$NOUN$FILL$PLACE$END"),
+            Regex("^(?:tell me|give me|show me|say|check|read) $WHAT$NOUN$FILL$PLACE$END"),
+            Regex("^${LEAD}how many degrees$FILL$PLACE$END"),
+            Regex("^${LEAD}how (?:warm|hot|cold|cool)(?: (?:is|are|it|in|inside))*$PLACE$END"),
+            Regex("^is it (?:too |very )?(?:warm|hot|cold|cool)(?: (?:in|inside))?((?: \\w+){1,5})$"),
+            Regex("^is (?!it )((?:\\w+ ){1,5}?)(?:too |very )?(?:warm|hot|cold|cool)$"),
+        )
+        // "Bedroom temperature": no question in form, so only what is no command.
+        private val BARE = Regex("^$WHAT((?:\\w+ ){1,4}?)?(?:temperature|temp)(?: (?:right|now|at|in|of|for|on|inside))*$PLACE$END")
         // More words than this are a sentence, not a name.
         private const val NAMES = 7
 
@@ -193,9 +237,13 @@ internal class HeatOrder private constructor(
         fun of(text: String): HeatOrder? {
             val words = words(text)
             val sentence = words.joinToString(" ")
-            (READ.find(sentence) ?: WARM.find(sentence))?.let { read ->
-                return HeatOrder(Wish.Read, read.groupValues.drop(1).flatMap { Spoken.words(it) }.filter { it !in SET_TO } + "temperature")
-            }
+            READS.firstNotNullOfOrNull { it.find(sentence) }?.let { return reads(it) }
+            return command(words) ?: BARE.find(sentence)?.takeIf { words[0] !in VERBS && words.none { word -> word in TURNED || Spoken.number(listOf(word)) != null } }?.let(::reads)
+        }
+
+        private fun reads(found: MatchResult) = HeatOrder(Wish.Read, found.groupValues.drop(1).flatMap { Spoken.words(it) } + "temperature")
+
+        private fun command(words: List<String>): HeatOrder? {
             val verb = words.firstOrNull()?.takeIf { it in VERBS }
             val rest = A_BIT.firstOrNull { words.takeLast(it.size) == it }?.let { words.dropLast(it.size) } ?: words
             // "Heating to 21", "bedroom heating off": without a verb, only right after the word for it.

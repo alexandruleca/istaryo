@@ -45,7 +45,10 @@ internal interface HomeLights {
     /** Turn each light off at 0, on at null, or to a percentage. Answers with those that did not follow. */
     fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit)
 
-    /** The thermostats Ranyar may use. */
+    /** The names of the home's rooms. */
+    fun rooms(then: (Result<List<String>>) -> Unit)
+
+    /** The thermostats Ranyar may use, and the sensors that measure a temperature. */
     fun heaters(then: (Result<List<Heater>>) -> Unit)
 
     /** Tell each thermostat what is asked of it. Answers with those that did not follow. */
