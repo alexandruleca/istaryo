@@ -8,7 +8,7 @@ test.use({ viewport: { width: 360, height: 740 } });
 
 type Reply = unknown | ((body: Record<string, unknown>) => unknown);
 
-async function phone(page: Page, replies: Record<string, Reply>, chat: string[][] = []) {
+async function phone(page: Page, replies: Record<string, Reply>, chat: string[][] = [], opened = '') {
   const asked: [string, Record<string, unknown>][] = [];
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} }, board: [], needs: [], live: [],
@@ -31,7 +31,8 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
     }
     await route.fulfill({ json: data[op] ?? {} });
   });
-  await page.goto('/satellite/#dashboard=unlock');
+  await page.goto('/satellite/#dashboard=unlock' + opened);
+  if (opened) return asked;
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ask' })).toBeVisible();
   return asked;
@@ -71,6 +72,29 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
     ['chat', { message: 'What should I pack?', chat: { where: 'home', id: 'c-new', device: 'fp' } }],
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test("the floating button's Talk listens at once and only once; its Ask does not listen", async ({ page }) => {
+  const prompts: [string, string][] = [];
+  page.on('dialog', async dialog => {
+    prompts.push([dialog.message(), dialog.defaultValue()]);
+    await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
+  });
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } },
+    [[event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'The tickets.' })]], '&open=page:talk');
+  await expect(page.getByText('The tickets.')).toBeVisible();
+  await expect.poll(() => prompts).toEqual([['listen', ''], ['speak', 'The tickets.']]);
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([['chat', { message: 'What should I pack?' }]]);
+  expect(page.url()).not.toContain('open=');
+  // Coming back to Ask, or opening it from the button while a meeting is recorded, waits for a tap on Talk.
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Talk' })).toBeEnabled();
+  await page.evaluate(() => { window.location.hash = 'open=page:ask'; });
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Talk' })).toBeEnabled();
+  expect(prompts).toHaveLength(2);
 });
 
 for (const width of [320, 360]) {

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useApi, type LocalApi } from "@/lib/data-source";
 import type { PairedDevice } from "@/lib/sync-api";
 import type { ThemeChoice } from "@/lib/theme";
@@ -23,25 +24,33 @@ import type { SizeChoice } from "./size";
 export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
   version?: string; behind?: Opened | null };
 
+/** What the floating button over other apps opens (Orb.kt's QuickAction). */
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs"] as const;
+export type QuickAction = (typeof QUICK_ACTIONS)[number];
+
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
  * address's fragment, at unlock or later while the page is open. The page
  * also takes `open=artifact:<id>`, which no notification sends yet
- * (MainActivity passes only agent and task targets). */
-export function useOpened() {
-  const [opened, setOpened] = useState<Opened>();
+ * (MainActivity passes only agent and task targets). The floating button's
+ * actions come the same way, as `open=page:<action>`, and go to `quick`. */
+export function useAddress(open: (item: Opened) => void, quick: (action: QuickAction) => void) {
+  const show = useEffectEvent(open);
+  const act = useEffectEvent(quick);
   useEffect(() => {
     function read() {
       const part = window.location.hash.replace(/^#/, "").split("&").find(p => p.startsWith("open="));
       if (!part) return;
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      const found = /^(agent|task|artifact):([A-Za-z0-9._:-]{1,80})$/.exec(decodeURIComponent(part.slice(5)));
-      if (found) setOpened({ kind: found[1] as Opened["kind"], id: found[2], at: Date.now() });
+      const target = decodeURIComponent(part.slice(5));
+      const action = QUICK_ACTIONS.find(name => target === "page:" + name);
+      if (action) return act(action);
+      const found = /^(agent|task|artifact):([A-Za-z0-9._:-]{1,80})$/.exec(target);
+      if (found) show({ kind: found[1] as Opened["kind"], id: found[2], at: Date.now() });
     }
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
-  return [opened, setOpened] as const;
 }
 
 const GATEWAY = "push.quentistaryo.com";
@@ -103,7 +112,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -175,6 +184,48 @@ function Unlocking() {
     </p>
     <div><Button className="min-h-11" variant="outline" onClick={() => { pin("change"); }}>Change PIN</Button></div>
     <p className={hint}>If you forget it, tap <b>Forgot PIN?</b> on the lock screen. Android&apos;s own screen lock then lets you choose a new one.</p>
+  </PageCard>;
+}
+
+type FloatingState = { on: boolean; allowed: boolean };
+
+/** Only the Android host answers. "on" also opens Android's setting while it does not allow the button, as "allow" does. */
+function floating(action: "status" | "on" | "off" | "allow"): FloatingState | null {
+  try {
+    const reply = window.prompt("floating-button", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The button over other apps, off until the person turns it on, as the desktop's floating orb is. */
+function FloatingButton() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => floating("status"));
+  const hosted = state !== null;
+  useEffect(() => {
+    if (!hosted) return;
+    // Its notification turns it off too, over the open page.
+    const read = () => setState(floating("status"));
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [hosted]);
+  if (!state) return null;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Floating button</h2>
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span>Show it over other apps</span>
+      <Switch checked={state.on} onCheckedChange={on => setState(floating(on ? "on" : "off"))} />
+    </label>
+    {state.on && !state.allowed && <div role="status" className="grid gap-2">
+      <p>Android does not let Ranyar show over other apps yet. In its <b>Display over other apps</b> list, choose Ranyar and allow it.</p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(floating("allow"))}>Open Android&apos;s setting</Button></div>
+    </div>}
+    <p className={hint}>
+      It stays at the edge of the screen while you use other apps. Tap it to open Ranyar, talk to Echo, record a meeting or
+      see your agents, and drag it to move it. Ranyar still asks for its PIN when it opens.
+    </p>
   </PageCard>;
 }
 
@@ -290,6 +341,7 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       {/* With one laptop there is nothing to choose. */}
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
+      <FloatingButton />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

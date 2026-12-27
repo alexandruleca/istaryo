@@ -253,3 +253,40 @@ test.describe('the PIN', () => {
     await expect(page.getByRole('heading', { name: 'Unlocking' })).toHaveCount(0);
   });
 });
+
+test.describe('the floating button', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+
+  test('Devices turns it on, says while Android does not allow it, and follows its notification', async ({ page }) => {
+    const state = { on: false, allowed: false };
+    const asked: string[] = [];
+    await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+    page.on('dialog', async dialog => {
+      if (dialog.message() !== 'floating-button') return dialog.dismiss();
+      const action = dialog.defaultValue();
+      if (action !== 'status') asked.push(action);
+      if (action === 'on' || action === 'off') state.on = action === 'on';
+      if (action === 'allow') state.allowed = true;
+      await dialog.accept(JSON.stringify(state));
+    });
+    await page.goto('/satellite/#dashboard=unlock');
+    await devices(page);
+    const shown = page.getByRole('switch', { name: 'Show it over other apps' });
+    await expect(shown).not.toBeChecked();
+    await expect(page.getByText('Display over other apps')).toHaveCount(0);
+    await shown.click();
+    await expect(shown).toBeChecked();
+    await expect(page.getByText('Display over other apps')).toBeVisible();
+    await page.getByRole('button', { name: "Open Android's setting" }).click();
+    await expect(page.getByText('Display over other apps')).toHaveCount(0);
+    expect(asked).toEqual(['on', 'allow']);
+    // Turned off in its notification, over the open page.
+    state.on = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(shown).not.toBeChecked();
+    await shown.click();
+    await shown.click();
+    await expect(shown).not.toBeChecked();
+    expect(asked).toEqual(['on', 'allow', 'on', 'off']);
+  });
+});

@@ -50,6 +50,8 @@ internal object Push {
     const val INSTANCE = "default"
     const val FCM = "fcm"
     const val UNIFIED_PUSH = "unifiedpush"
+    /** The tag of the notifications that something needs the person. */
+    const val NOTICE = "push"
 
     private fun prefs(context: Context) = context.getSharedPreferences("push", Context.MODE_PRIVATE)
 
@@ -179,7 +181,7 @@ internal object Push {
             .setContentTitle("Istaryo")
             .setContentText("Something needs you")
             .build()
-        manager.notify("push", id, Notification.Builder(context, "needs")
+        manager.notify(NOTICE, id, Notification.Builder(context, "needs")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(notice.heading)
             .setContentText(notice.text)
@@ -187,8 +189,10 @@ internal object Push {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden)
             .setContentIntent(open)
+            .setDeleteIntent(OrbService.dismissed(context))
             .setAutoCancel(true)
             .build())
+        OrbService.refresh()
         Log.i(TAG, "Showed a notification (${notice.kind})")
     }
 

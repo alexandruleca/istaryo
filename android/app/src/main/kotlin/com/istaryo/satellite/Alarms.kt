@@ -177,11 +177,12 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Alarms do not survive a restart or an update of the app: set the next one again. */
+/** Alarms and the floating button do not survive a restart or an update of the app: set the next one again, and show it. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext
+        Orb.start(app, boot = true)
         val result = goAsync()
         Satellite.background.execute {
             try {

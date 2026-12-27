@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The floating button, off until the person turns it on and allows it in Android's settings. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Synced reminders ring at their time (ADR 0524). The APK ships directly,
          outside Google Play's limits on USE_EXACT_ALARM. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -67,6 +70,10 @@
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <service android:name=".SyncService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".RecorderService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".OrbService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="A floating button with quick actions over other apps, which the person turns on" />
+        </service>
         <!-- WorkManager runs an expedited exchange as a foreground service below Android 12. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
