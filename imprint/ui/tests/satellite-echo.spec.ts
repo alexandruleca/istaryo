@@ -107,8 +107,10 @@ test('beside an app, Echo tells Android exactly what it covers', async ({ page }
   await echo.ask('Turn off the hallway lights', 'The hallway lights are off.');
   await expect.poll(() => areas().length).toBe(3);
   // The corner once it has risen, then the two bubbles; the app's middle stays free.
-  const corner = (await echo.over.locator('.corner').boundingBox())!;
-  await expect.poll(() => areas().some(([left, top]) => Math.abs(left - corner.x) <= 1 && Math.abs(top - corner.y) <= 1)).toBe(true);
+  await expect.poll(async () => {
+    const corner = (await echo.over.locator('.corner').boundingBox())!;
+    return areas().some(([left, top]) => Math.abs(left - corner.x) <= 1 && Math.abs(top - corner.y) <= 1);
+  }).toBe(true);
   expect(areas().every(([left, top, right, bottom]) => !(left < 500 && right > 500 && top < 300 && bottom > 300))).toBe(true);
 });
 
