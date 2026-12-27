@@ -70,4 +70,6 @@ A person in the room is not necessarily the owner, and a television talks too.
 - Through the shipped code on a tablet with a Snapdragon 8 Gen 3, with sound from files in place of the microphone:
   of 80 commands in 8 synthetic voices, half of them as quiet as from across a room, 78 were heard; of 160 sentences that sound like the phrase, none was taken for it.
 - Through the tablet's own speaker and microphone: a timer was set 0.9 s after the last word; a question opened Ranyar at its PIN and was asked after the unlock; the microphone was free 37 ms after Talk began.
-- Not measured: real voices, other devices, hours of ordinary speech, the power it takes, and the lights by voice.
+- 183 minutes of ordinary read speech, played to it at four times the speed: no false wake.
+- Listening while Ranyar was open took 1.33 s of processor time in 30 s, 4.4% of one core, read once.
+- Not measured: real voices, other devices, the power it takes, and the lights by voice.
