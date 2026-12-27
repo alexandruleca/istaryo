@@ -1,5 +1,6 @@
 """What this installation may reach: its clients, its Claude Code profile and
-the folders whose conversations it learns (ADRs 0638, 0639).
+the folders whose conversations it learns (ADRs 0638, 0639), and whether its
+sessions are kept in their own workspace (ADR 0640).
 
 One computer can hold several installations, such as one for personal work and
 one for a job, each with its own data folder. These settings, kept in that
@@ -7,7 +8,7 @@ folder's config.json, are what keeps one from reading or writing the other's
 clients. They only ever narrow: with none set, everything is reached as before.
 
 A limit that cannot be read is never taken for no limit. The functions here
-raise ``ValueError`` then.
+raise ``ValueError`` then, and ``workspace_locked`` answers True.
 
 Keep imports stdlib-only, Imprint's own included: hooks load this module.
 """
@@ -105,6 +106,15 @@ def refuses_transcript(path: str) -> str:
         if not kept.is_relative_to(Path(os.path.realpath(home))):
             return f'it is not in the Claude Code profile this installation is bound to ({home})'
     return ''
+
+
+def workspace_locked() -> bool:
+    """Whether a session keeps to its own workspace and those opened to it
+    (``workspace_access``). Settings that cannot be read lock it."""
+    try:
+        return bool(config_schema.resolve_strict('workspace.locked'))
+    except ValueError:
+        return True
 
 
 def describe() -> str:

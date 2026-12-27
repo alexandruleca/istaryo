@@ -100,6 +100,49 @@ def learn_folders(raw: Any) -> str:
     return ";".join(dict.fromkeys(absolute_folder(item) for item in items))
 
 
+EVERY_WORKSPACE = "*"  # in `workspace.reaches` and `workspace.admits`
+
+
+def workspace_rules(raw: Any) -> dict[str, dict[str, str]]:
+    """``home=shared,notes:write;work=*`` as {workspace: {other: "read" or "write"}}, without those that list none."""
+    rules: dict[str, dict[str, str]] = {}
+    for item in _items(raw, ";"):
+        workspace, separator, listed = item.partition("=")
+        workspace = _rule_workspace(workspace)
+        if not separator or workspace in rules:
+            raise ValueError(f"{workspace} is listed twice" if separator else f"expected <workspace>=<others>, not {item!r}")
+        rules[workspace] = others = {}
+        for entry in _items(listed, ","):
+            other, separator, level = (part.strip() for part in entry.partition(":"))
+            if other in ("all", "none"):
+                raise ValueError("write * for every workspace, and leave a workspace out to list none")
+            if other != EVERY_WORKSPACE:
+                other = _rule_workspace(other)
+            if other == workspace or other in others:
+                raise ValueError(f"{workspace} lists {'itself' if other == workspace else other + ' twice'}")
+            if separator and level not in ("read", "write"):
+                raise ValueError(f"expected read or write after {other}:, not {level!r}")
+            others[other] = level or "read"
+    return {workspace: others for workspace, others in rules.items() if others}
+
+
+def _rule_workspace(raw: str) -> str:
+    name = raw.strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
+        raise ValueError(f"{name!r} is not a workspace's name")
+    return name
+
+
+def workspace_rules_text(rules: dict[str, dict[str, str]]) -> str:
+    return ";".join(f"{workspace}=" + ",".join(other + (":write" if level == "write" else "") for other, level in others.items())
+                    for workspace, others in rules.items() if others)
+
+
+def workspace_access(raw: Any) -> str:
+    """One side of which workspaces use which (ADR 0641), or empty for none."""
+    return workspace_rules_text(workspace_rules(raw))
+
+
 def _items(raw: Any, separator: str) -> list[str]:
     values = raw if isinstance(raw, (list, tuple)) else str(raw).split(separator)
     return [item for value in values if (item := str(value).strip())]
@@ -912,6 +955,13 @@ SETTINGS: list[Setting] = [
     Setting("workspace.unassigned", "IMPRINT_UNASSIGNED_WORKSPACE", "", str,
             "Workspace for agent sessions outside an assigned project, such as desktop app chats (empty: the active workspace)",
             choices=_workspaces),
+    Setting("workspace.locked", "IMPRINT_WORKSPACE_LOCKED", False, bool,
+            "Refuse an agent's call that names a workspace other than its session's own"),
+    # The two sides of an exception to the lock; both have to list the other (ADR 0641).
+    Setting("workspace.reaches", "IMPRINT_WORKSPACE_REACHES", "", workspace_access,
+            "While locked, the workspaces each workspace's sessions may use beside their own, if those admit it (empty: none)"),
+    Setting("workspace.admits", "IMPRINT_WORKSPACE_ADMITS", "", workspace_access,
+            "While locked, the workspaces whose sessions each workspace lets in (empty: none)"),
 
     # ── Device sync (ADR 0177) ────────────────────────────────
     Setting("sync.push", "IMPRINT_SYNC_PUSH", True, bool,

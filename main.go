@@ -233,6 +233,10 @@ Usage:
   istaryo workspace switch <n>  Switch to workspace (create if new)
   istaryo workspace delete <n>  Delete a workspace and its data
   istaryo workspace use [<n>]   Make this project use a workspace: approve it, write .imprint/workspace.json
+  istaryo workspace access [<n>]  Show which workspaces' sessions may use which, while workspaces are locked
+  istaryo workspace access <n> [--to LIST] [--from LIST]
+                             The workspaces <n>'s sessions use, and whose sessions <n> lets in; it takes both sides.
+                             LIST is names, all or none; add :write to a name to allow changes too
   istaryo workspace roots [add|remove] <path>  Approve filesystem roots (--allow-overlap confirms sharing)
   istaryo workspace map <project> <directory>  Map shared project paths to this device's checkout
   istaryo device            Show this device and the current working directory

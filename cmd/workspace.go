@@ -82,6 +82,7 @@ func collectionName(workspace string) string {
 //	imprint workspace <n>          — switch to a workspace that exists
 //	imprint workspace delete <n>   — delete workspace data
 //	imprint workspace use [<n>]    — this folder's workspace (ADR 0072)
+//	imprint workspace access       — which workspaces use which (ADR 0641)
 func Workspace(args []string) {
 	projectDir := platform.FindProjectDir()
 	dataDir := platform.DataDir(projectDir)
@@ -105,6 +106,8 @@ func Workspace(args []string) {
 		workspaceList(dataDir)
 	case "use":
 		workspaceUse(projectDir, dataDir, args[1:])
+	case "access":
+		workspaceAccess(projectDir, dataDir, args[1:])
 	case "delete":
 		if len(args) != 2 {
 			output.Fail("usage: istaryo workspace delete <name>")
@@ -132,7 +135,7 @@ func switchTarget(args, known []string) (string, error) {
 	}
 	if !slices.Contains(known, args[0]) {
 		return "", fmt.Errorf("%q is neither a workspace on this device nor a command, so nothing changed.\n"+
-			"  Commands: list, use, switch, delete, map, roots, exclusions\n"+
+			"  Commands: list, use, switch, delete, access, map, roots, exclusions\n"+
 			"  To create a workspace: istaryo workspace switch <name>", args[0])
 	}
 	if len(args) != 1 {

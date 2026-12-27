@@ -294,6 +294,8 @@ istaryo workspace          # list workspaces and show active
 istaryo workspace switch <name>  # switch to workspace (creates if new)
 istaryo workspace delete <name>  # delete a workspace and its data
 istaryo workspace use [name]     # make this project use a workspace (writes .imprint/workspace.json)
+istaryo workspace access [name] [--to LIST] [--from LIST]
+                           # which workspaces' sessions may use which, while workspaces are locked
 istaryo wipe [--force]     # wipe active workspace
 istaryo wipe --all         # wipe everything (all workspaces)
 istaryo sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]
