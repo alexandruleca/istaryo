@@ -637,18 +637,6 @@ def runs_of(task: str) -> list[dict]:
         return fetch(conn, f'SELECT {_LISTED} FROM runs WHERE task = ? ORDER BY started_at DESC', (task,))
 
 
-def remote_stops(session: str) -> list[dict]:
-    """The stop requests from a paired device for this agent's conversation."""
-    if not _db_path().exists():
-        return []
-    conversation = session.removeprefix('conversation:') if session.startswith('conversation:') else None
-    with closing(_connect()) as conn:
-        return [dict(row) for row in conn.execute(
-            'SELECT id, ended_at, stop_reason FROM runs WHERE (session = ? OR conversation = ?)'
-            ' AND stop_reason LIKE ? ORDER BY started_at DESC LIMIT 10',
-            (session, conversation, REMOTE_STOP_PREFIX + '%'))]
-
-
 def unfinished() -> list[dict]:
     """Runs that have not recorded how they ended, oldest first."""
     with closing(_connect()) as conn:

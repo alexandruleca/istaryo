@@ -865,7 +865,7 @@ class RemoteHostTests(DataCase):
             sent = (await browser.request('message', {'agent': sid, 'text': 'Check the fixture'}))['body']
             self.assertEqual(sent['message']['text'], f'From {label}: Check the fixture')
             self.assertEqual((await browser.request('stop', {'agent': sid, 'run': 'fixture-run'}))['body'],
-                             {'stopped': True})
+                             {'stopped': True, 'outcome': 'stopped', 'detail': 'Its client ended'})
             trail = (await browser.request('trail', {'agent': sid}))['body']
             self.assertIn(f'Answered from {label}', [entry['text'] for entry in trail['remote_actions']])
             self.assertEqual(trail['messages'][0]['text'], f'From {label}: Check the fixture')

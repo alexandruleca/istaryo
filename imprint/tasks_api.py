@@ -315,12 +315,16 @@ def mend(task_id: str):
 
 @router.post("/dispatch/{run_id}/stop")
 def dispatch_stop(run_id: str):
-    """Stop a running Dispatched session, as `istaryo tasks dispatch stop` does."""
-    from .dispatch import dispatched
+    """Stop a running Dispatched session, as `istaryo tasks dispatch stop`
+    does, and say what came of it. A stop that ended nothing is an error."""
+    from . import session_stops
     try:
-        return {'run': dispatched.request_stop(run_id)}
-    except (ValueError, LookupError) as error:
+        result = session_stops.stop(run_id)
+    except LookupError as error:
         return _refused(error)
+    if result['outcome'] in (session_stops.REFUSED, session_stops.FAILED):
+        return JSONResponse({"error": result['detail'], "outcome": result['outcome']}, status_code=409)
+    return result
 
 
 @router.post("")

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 
-from .. import landing, tasks
+from .. import landing, session_stops, tasks
 from ..device import current
 from ..page_reading import page_reading
 from . import base_ci, claimcheck, clients, folders, git, github, guards, loop, mending, setup, store, symptoms, worktrees
@@ -252,7 +252,8 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
         'server': loop.server_running(),
         # Only this workspace's runs: the Board shows one workspace.
         'autonomy': tasks.autonomy(workspace),
-        'running': [_display_run(r) for r in running if r.get('workspace') in (workspace, None)],
+        'running': [{**_display_run(r), 'children': session_stops.children(r)}  # what its Stop ends with it
+                    for r in running if r.get('workspace') in (workspace, None)],
         'recent': [_display_run(r) for r in store.recent(40) if r.get('workspace') in (workspace, None)][:8],
         'held': held,
         'mend_held': mend_held,

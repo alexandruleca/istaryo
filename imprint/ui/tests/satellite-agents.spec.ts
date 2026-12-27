@@ -281,8 +281,13 @@ test.describe('on a landscape tablet', () => {
       : payload.op === 'prompt' ? { prompt: { id: 'q', text: 'Run it', sent_at: now, state: 'waiting' } } : { stopped: true });
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
     await fromList(page, 'Rate limits for uploads');
+    // A run asks first, on the phone as on the computer (T-3v522).
     await page.getByRole('button', { name: 'Stop run' }).click();
-    await expect(page.getByText('Stopping Ada')).toBeVisible();
+    const asking = page.getByRole('alertdialog', { name: 'Stop Ada?' });
+    await expect(asking).toContainText('Other sessions in the same folder keep running.');
+    expect(payloads).toHaveLength(0);
+    await asking.getByRole('button', { name: 'Stop run' }).click();
+    await expect(page.getByText('Stopped Ada')).toBeVisible();
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
     await fromList(page, 'Schema move');
     await expect(page.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends.');
@@ -345,6 +350,7 @@ test.describe('on a landscape tablet', () => {
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
     await fromList(page, 'Rate limits for uploads');
     await page.getByRole('button', { name: 'Stop run' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop run' }).click();
     const stopping = page.getByRole('button', { name: 'Stopping…' });
     await expect(stopping).toBeVisible();
     await stopping.click();
@@ -359,7 +365,7 @@ test.describe('on a landscape tablet', () => {
     await expect(box).toHaveValue('Use a burst of 20');
     await expect(stopping).toBeVisible();
     waiting.get('stop')!({ stopped: true });
-    await expect(page.getByText('Stopping Ada')).toBeVisible();
+    await expect(page.getByText('Stopped Ada')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop run' })).toBeVisible();
     expect(payloads).toHaveLength(2);
   });
@@ -600,6 +606,8 @@ test.describe('on a phone', () => {
     await expect(files.getByText('tests/upload.test.ts')).toBeVisible();
     await sheet.getByRole('button', { name: 'Stop run' }).click();
     await expect(sheet).toBeHidden();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop run' }).click();
+    await expect(page.getByText('Stopped Ada')).toBeVisible();
     expect(payloads).toEqual([{ op: 'stop', fingerprint: 'ws', body: { agent: 'a1', run: 'r1' } }]);
     await page.getByRole('button', { name: 'Session details' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Open T-rate' }).click();

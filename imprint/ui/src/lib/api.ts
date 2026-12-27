@@ -1520,7 +1520,8 @@ export type LiveAgent = {
   question?: string | null; since?: number | null;
   task: { id: string; title: string; status: TaskStatus; role: "working" | "reviewing" | "taking-over" | "refining";
     stalling: boolean; next: string | null; checkpoint_at: number | null } | null;
-  dispatched: { run: string; role: string | null } | null;
+  /** Its Dispatched run, with the sessions known to end with it (undefined from a device on an earlier release). */
+  dispatched: { run: string; role: string | null; children?: RunChild[] } | null;
   actions: LiveAction[]; tokens: LiveTokens | null; transcript: boolean; last_call_at: number | null;
   /** The person's last messages to it, oldest first (ADR 0245). */
   messages?: AgentMessage[];
@@ -1595,7 +1596,7 @@ function remoteAgentAction<T>(fingerprint: string, agent: string, action: "answe
 }
 
 export function stopRemoteAgent(fingerprint: string, agent: string, run: string) {
-  return remoteAgentAction<{ stopped: boolean }>(fingerprint, agent, "stop", { run });
+  return remoteAgentAction<{ stopped: boolean; outcome?: StopOutcome }>(fingerprint, agent, "stop", { run });
 }
 /** A prompt to a linked device's hosted session (ADR 0530): `sent` when it started a turn, `waiting` for the one that runs. */
 export type HostedPrompt = { id: string; text: string; sent_at: number; state: "sent" | "waiting" };
@@ -2075,8 +2076,14 @@ export function getTaskStats(project?: string) {
 export function setAutonomy(value: Autonomy) {
   return fetchAPI<{ autonomy: Autonomy }>("/api/tasks/autonomy", { method: "PUT", body: JSON.stringify({ value }) });
 }
+/** A session a Dispatched run's session started, which ends when the run is stopped. */
+export type RunChild = { id: string; name: string | null; client: string; task: string | null };
+/** What came of a Stop that is not an error: the run ended by it, or had ended before it. */
+export type StopOutcome = "stopped" | "already_ended";
 /** One Dispatched session this device started (ADR 0220). */
 export type DispatchRun = {
+  /** Of a running one: the sessions its Stop ends too. */
+  children?: RunChild[];
   id: string; workspace: string; task: string; title: string; project: string; client: string; role: string;
   pid: number | null; worktree: string | null; branch: string | null; base: string | null; started_at: number;
   ended_at: number | null; exit_code: number | null; outcome: "review" | "passed" | "returned" | "refined" | "mended" | "failed" | "stopped" | "lost" | "refused" | "deployed" | "pull-request" | "conflict" | null; detail: string | null;
@@ -2182,7 +2189,7 @@ export function setDispatch(change: {
   return fetchAPI<DispatchSwitch>("/api/tasks/dispatch", { method: "PUT", body: JSON.stringify(change) });
 }
 export function stopDispatched(id: string) {
-  return fetchAPI<{ run: DispatchRun }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });
+  return fetchAPI<{ run: DispatchRun; outcome?: StopOutcome }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });
 }
 /** "Mend this Task" (ADR 0314): a mending of the Task on this device now, with or without a symptom.
  * The API refuses it with the reason when a limit or another device holds it back. */

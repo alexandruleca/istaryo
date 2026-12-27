@@ -367,7 +367,7 @@ test('at 390 px it lists sessions, follows one, writes, answers, asks the passke
   // Stop, for the Dispatched run behind this session, after a confirmation.
   await page.getByTestId('stop').click();
   await page.getByTestId('stop-confirm').click();
-  await toastSays('Stopping grimforge.');
+  await toastSays('Stopped grimforge.');
   const stopped = await until(async () => {
     const state = await device.call('state');
     return !state.run_running && state;

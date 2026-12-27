@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Timestamp } from "@/components/timestamp";
 import { GitHubUsage } from "@/components/agents/board/github-usage";
 import { MendLine } from "@/components/agents/mend-line";
+import { STOP_LABEL, StopRunDialog } from "@/components/agents/stop-dialog";
 import {
   canActForPerson, getDispatch, refreshDispatch, setConfigValue, setDispatch, stopDispatched,
   type DispatchRole, type DispatchRun, type DispatchStatus,
@@ -346,6 +347,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
     return refresh ? refreshDispatch() : getDispatch();
   }, { refreshInterval: 5000 });
   const [saving, setSaving] = useState(false);
+  const [stopping, setStopping] = useState<DispatchRun | null>(null);
   // A role switch the person marks temporary: a stopgap with what restores it (ADR 0331).
   const [temporary, setTemporary] = useState(false);
   const [untilTasks, setUntilTasks] = useState("");
@@ -425,16 +427,6 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
     void change({ mend_decides: on }, on ? "Mend decides what does not need you" : "Mend only diagnoses and repairs");
   }
 
-  async function stop(run: DispatchRun) {
-    try {
-      await stopDispatched(run.id);
-      void status.refresh();
-      toast.success(`Stopped the session on ${runSubject(run)}`);
-    } catch (e) {
-      toast.error("Not stopped", { description: e instanceof Error ? e.message : String(e) });
-    }
-  }
-
   const ended = data.recent.filter((run) => run.ended_at !== null);
   const symptoms = data.symptoms ?? [];
   const groups = groupSymptoms(symptoms);
@@ -467,6 +459,11 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
   return (
     <section aria-labelledby="dispatcher-title" data-tour="board-dispatcher"
       className="mx-4 overflow-hidden rounded-lg border bg-card text-sm shadow-xs sm:mx-8">
+      {stopping && (
+        <StopRunDialog name={`the run on ${runSubject(stopping)}`} task={stopping.task || null} known={stopping.children}
+          open onOpenChange={(asking) => { if (!asking) setStopping(null); }}
+          stop={() => stopDispatched(stopping.id)} onStopped={() => void status.refresh()} />
+      )}
       {!open ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 text-xs">
           {title}
@@ -497,7 +494,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
                 <span className="text-muted-foreground"> · {clientLabel(data, first.client)} · <Timestamp seconds={first.started_at} now={now} /></span>
               </span>
               {data.running.length > 1 && <Badge variant="secondary" className="shrink-0">+{data.running.length - 1}</Badge>}
-              <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={() => void stop(first)} aria-label={`Stop the session on ${runSubject(first)}`} title="Stop">
+              <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={() => setStopping(first)} aria-label={`Stop the run on ${runSubject(first)}`} title={STOP_LABEL.run}>
                 <Square aria-hidden />
               </Button>
             </> : (
@@ -635,8 +632,8 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
                       {capital(run.role)} with {clientLabel(data, run.client)} · started <Timestamp seconds={run.started_at} now={now} />
                     </div>
                   </div>
-                  <Button variant="outline" size="xs" onClick={() => void stop(run)} aria-label={`Stop the session on ${runSubject(run)}`}>
-                    <Square aria-hidden /> Stop
+                  <Button variant="outline" size="xs" onClick={() => setStopping(run)} aria-label={`Stop the run on ${runSubject(run)}`}>
+                    <Square aria-hidden /> {STOP_LABEL.run}
                   </Button>
                 </div>
               ))}

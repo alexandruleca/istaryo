@@ -2148,6 +2148,7 @@ class TwoDeviceTests(unittest.TestCase):
 
     def test_remote_actions_require_the_matching_local_pair_grant_and_record_the_asking_device(self):
         from imprint import agent_messages, config, permission_prompts, tasks
+        from imprint import session_stops
         from imprint.dispatch import store
 
         home = Path(self.env[A]['IMPRINT_DATA_DIR']).parent / 'home-a'
@@ -2212,9 +2213,9 @@ class TwoDeviceTests(unittest.TestCase):
         written = home / '.imprint' / 'message-files'
         self.assertEqual([p.name for p in sorted((written / with_files['id']).iterdir())], ['1.png', '2.png', '3.png'])
         self.assertNotIn('message-files', json.dumps([with_files, request('trail')['body']]))
-        self.assertEqual(request(*actions[2])['body'], {'stopped': True})
+        self.assertEqual(request(*actions[2])['body'], {'stopped': True, 'outcome': 'stopped', 'detail': 'Its client ended'})
         self.assertNotEqual(self._events(server, 'child_exit')[-1]['code'], 0)
-        self.assertIn('Stop requested from device-b', [a['text'] for a in request('trail')['body']['remote_actions']])
+        self.assertIn('Stop requested from device-b: the run ended', [a['text'] for a in request('trail')['body']['remote_actions']])
         with self._as(A):
             comments = tasks.get(fixture['task'], workspace='default')['comments']
             self.assertEqual([comment['text'] for comment in comments], [
@@ -2223,6 +2224,12 @@ class TwoDeviceTests(unittest.TestCase):
             sync_pairs.set_lets_peer_answer(P1, False)
         self.assertIn("doesn't let", request(*actions[1])['error'])
         self.assertIn("doesn't let", request('message', attached)['error'])
+        # A stop the withdrawn permission prevents is refused, and the run's own device keeps that it was asked,
+        # as it did of the one before the permission.
+        self.assertIn("doesn't let", request(*actions[2])['error'])
+        with self._as(A):
+            kept = session_stops.of_session(store.get('fixture-run')['session'])
+        self.assertEqual([(row['outcome'], row['source']) for row in kept], [('refused', 'device-b'), ('stopped', 'device-b'), ('refused', 'device-b')])
         self.assertEqual(len(list(written.iterdir())), 1)
         with self._as(B):
             self.assertFalse(sync_pairs.get(P1).get('lets_peer_answer', False))

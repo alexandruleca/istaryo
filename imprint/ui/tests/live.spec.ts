@@ -35,7 +35,7 @@ const agents = () => [
   agent({ id: 'q1', name: 'quill', client: 'codex', model: 'gpt-6.2-sol', state: 'waiting',
     activity: { kind: 'waiting', label: 'Waiting for you', detail: '', since: now - 120, long: false },
     task: { id: 'T-bbbb2', title: 'Review the coupon field', status: 'review', role: 'reviewing', stalling: false, next: null, checkpoint_at: null },
-    dispatched: { run: 'run9', role: 'review' },
+    dispatched: { run: 'run9', role: 'review', children: [] },
     tokens: { context: 210_000, window: 475_000, new_input: 22_000, cached_input: 142_000, output: 441, thinking: 57, cache_share: 0.866,
       partial: false, rate_limit: { used_percent: 12, window_minutes: 10080, resets_at: now + 86400 } } }),
   agent({ id: 'i1', name: null, project: 'site', state: 'idle', directory: '/home/alex/code/site',
@@ -217,8 +217,13 @@ test('Live opens a Task, a History entry, messages an agent and stops only a Dis
   expect(asked.find(a => a.path === '/api/agents/i1/messages' && a.method === 'POST')?.body).toEqual({ text: 'Are you still there?' });
   await projectsTab(page, 'Active projects, 1').click();
   const reviewing = page.locator('li[data-agent="q1"]');
-  await reviewing.getByRole('button', { name: 'Stop' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click();
+  await reviewing.getByRole('button', { name: 'Stop run' }).click();
+  // It names its action, what ends with it and what does not (T-3v522); without a release that says, no list.
+  const asking = page.getByRole('alertdialog');
+  await expect(asking).toContainText('This Dispatched run ends, with everything its client started.');
+  await expect(asking).toContainText('Istaryo knows of no session it started.');
+  await expect(asking).toContainText('Other sessions in the same folder keep running.');
+  await asking.getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => asked.some(a => a.path === '/api/tasks/dispatch/run9/stop' && a.method === 'POST')).toBe(true);
   await working.getByRole('button', { name: 'More for grimforge' }).click();
   await page.getByRole('menuitem', { name: 'Open Task' }).click();
@@ -378,7 +383,7 @@ test("a linked device's agent is not messaged, stopped or answered from here, sa
   const answered = await mockAnswers(page);
   await page.goto('/agents/#live');
   const working = page.locator('li[data-agent="r1"]');
-  for (const name of ['Message', 'Stop']) {
+  for (const name of ['Message', 'Stop run']) {
     const button = working.getByRole('button', { name, exact: true });
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute("title", "buildbox doesn't let this device answer its agents in this workspace");
@@ -445,8 +450,10 @@ test("the viewer can act in the permitted workspace and an open panel follows re
   const panel = page.getByRole('dialog', { name: 'anvil' });
   await panel.getByLabel('Message to anvil').fill('Continue on the staging bucket');
   await panel.getByRole('button', { name: 'Send' }).click();
-  await panel.getByRole('button', { name: 'Stop' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click();
+  await panel.getByRole('button', { name: 'Stop run' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('This Dispatched run ends on buildbox');
+  await expect(page.getByRole('alertdialog')).not.toContainText('Istaryo knows of no session');  // its release does not say
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => actions.length).toBe(4);
   expect(actions).toEqual([
     { path: '/api/agents/remote/bbbbbbbb/r1/actions/message', body: { text: 'Use the backup bucket' } },

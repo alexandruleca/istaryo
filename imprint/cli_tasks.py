@@ -442,8 +442,13 @@ def _dispatch(args, workspace: str | None, as_json: bool) -> None:
         _print(status, as_json, _dispatch_status_text(status))
         return
     if action == 'stop':
-        stopped = dispatched.request_stop(args.run)
-        _print(stopped, as_json, f"Stopped Dispatched session {stopped['id']} on {stopped['task']}.")
+        from . import session_stops
+        result = session_stops.stop(args.run)
+        if result['outcome'] != session_stops.STOPPED:
+            raise ValueError(f"Dispatched session {args.run} was not stopped. {result['detail']}")
+        stopped = result['run']
+        _print(stopped, as_json, f"Stopped Dispatched session {stopped['id']} on {stopped['task']}. "
+                                 'Other sessions in its folder keep running.')
         return
 
     def started(run):

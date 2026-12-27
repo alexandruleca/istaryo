@@ -972,7 +972,8 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
   const push = 'Push the Task branch so others and Land can see it.';
   await mockDispatch(page, {
     roles: ['work'], on: true,
-    running: [{ id: 'r1', task: 'T-cccc3', title: 'Upload retries', role: 'work', client: 'cursor', started_at: now - 120, ended_at: null, outcome: null, detail: null }],
+    running: [{ id: 'r1', task: 'T-cccc3', title: 'Upload retries', role: 'work', client: 'cursor', started_at: now - 120, ended_at: null, outcome: null, detail: null,
+      children: [{ id: 'k1', name: 'bellows', client: 'codex', task: 'T-ffff6' }] }],
     next: [{ id: 'T-ffff6', title: 'Retry budget', project: 'imprint-memory-layer', client: 'cursor', role: 'work' }],
     symptoms: [
       notLanded('T-aaaa1', 'not pushed', push), notLanded('T-bbbb2', 'conflicts with the base', 'Merge the base into the Task branch.'),
@@ -982,18 +983,29 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
     ],
   });
   const stops: string[] = [];
-  await page.route('**/api/tasks/dispatch/*/stop', route => { stops.push(route.request().url()); return route.fulfill({ json: { run: {} } }); });
+  await page.route('**/api/tasks/dispatch/*/stop', route => { stops.push(route.request().url()); return route.fulfill({ json: { run: {}, outcome: 'already_ended' } }); });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   await expect(strip).toContainText('Working on T-cccc3 Upload retries · Cursor CLI');
-  await strip.getByRole('button', { name: 'Stop the session on T-cccc3' }).click();
+  // Stop asks first and names what ends with the run; the rest of the folder goes on.
+  await strip.getByRole('button', { name: 'Stop the run on T-cccc3' }).click();
+  const asking = page.getByRole('alertdialog', { name: 'Stop the run on T-cccc3?' });
+  await expect(asking).toContainText('T-cccc3 goes back to the Board');
+  await expect(asking.getByRole('list', { name: 'Sessions that end with it' }).getByRole('listitem')).toHaveText(['bellows (Codex) on T-ffff6']);
+  await expect(asking).toContainText('Other sessions in the same folder keep running.');
+  await asking.getByRole('button', { name: 'Keep it running' }).click();
+  await expect(asking).toHaveCount(0);
+  expect(stops).toHaveLength(0);
+  await strip.getByRole('button', { name: 'Stop the run on T-cccc3' }).click();
+  await asking.getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => stops.length).toBe(1);
+  await expect(page.getByText('Already ended: the run on T-cccc3')).toBeVisible();
 
   // Four not landed and one failure streak: the folded strip counts them and opens on them.
   await strip.getByRole('button', { name: '5 need a look' }).click();
   // Open, Now shows the running session with its Stop and, beside it, what comes next.
   const nowPart = strip.getByRole('region', { name: 'Now', exact: true });
-  await expect(nowPart.getByRole('button', { name: 'Stop the session on T-cccc3' })).toBeVisible();
+  await expect(nowPart.getByRole('button', { name: 'Stop the run on T-cccc3' })).toBeVisible();
   await expect(nowPart).toContainText('Next: T-ffff6 Retry budget, for Cursor CLI');
   const groups = strip.getByRole('list', { name: 'Dispatcher symptoms' }).locator(':scope > li');
   await expect(groups).toHaveCount(3);
@@ -1074,16 +1086,17 @@ test('the Dispatcher strip names a taskless device mending by its symptom title,
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   // Folded: the symptom title stands in for the missing Task id; Stop names it too.
   await expect(strip).toContainText(`Mending ${title}`);
-  await expect(strip.getByRole('button', { name: `Stop the session on ${title}` })).toBeVisible();
+  await expect(strip.getByRole('button', { name: `Stop the run on ${title}` })).toBeVisible();
   await expect(strip.getByRole('button', { name: '', exact: true })).toHaveCount(0);
-  await strip.getByRole('button', { name: `Stop the session on ${title}` }).click();
+  await strip.getByRole('button', { name: `Stop the run on ${title}` }).click();
+  await page.getByRole('alertdialog', { name: `Stop the run on ${title}?` }).getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => stops.length).toBe(1);
-  await expect(page.getByText(`Stopped the session on ${title}`)).toBeVisible();
+  await expect(page.getByText(`Stopped the run on ${title}`)).toBeVisible();
 
   await strip.getByRole('button', { name: 'More' }).click();
   const nowPart = strip.getByRole('region', { name: 'Now', exact: true });
   await expect(nowPart).toContainText(title);
-  await expect(nowPart.getByRole('button', { name: `Stop the session on ${title}` })).toBeVisible();
+  await expect(nowPart.getByRole('button', { name: `Stop the run on ${title}` })).toBeVisible();
   // No nameless Task control that would clear the Board selection via open('').
   await expect(nowPart.getByRole('button', { name: '', exact: true })).toHaveCount(0);
   await expect(nowPart.getByRole('button', { name: /^T-/ })).toHaveCount(0);
@@ -1139,7 +1152,7 @@ test('the Dispatcher strip fits a phone folded and open', async ({ page }) => {
   // The strip clips what overflows it, so each control must lie wholly inside the screen.
   await expect(strip.getByRole('button', { name: 'More' })).toBeInViewport({ ratio: 1 });
   await expect(strip.getByRole('button', { name: '3 not landed' })).toBeInViewport({ ratio: 1 });
-  await expect(strip.getByRole('button', { name: 'Stop the session on T-cccc3' })).toBeInViewport({ ratio: 1 });
+  await expect(strip.getByRole('button', { name: 'Stop the run on T-cccc3' })).toBeInViewport({ ratio: 1 });
   expect(await overflow()).toBeLessThanOrEqual(1);
   await strip.getByRole('button', { name: 'More' }).click();
   await expect(strip.getByRole('switch', { name: 'Work', exact: true })).toBeVisible();
@@ -1147,7 +1160,7 @@ test('the Dispatcher strip fits a phone folded and open', async ({ page }) => {
   await expect(strip.getByText('Board work is off on Laptop.')).toBeVisible();
   await workClient.scrollIntoViewIfNeeded();
   await expect(workClient).toBeInViewport({ ratio: 1 });
-  const stop = strip.getByRole('button', { name: 'Stop the session on T-cccc3' });
+  const stop = strip.getByRole('button', { name: 'Stop the run on T-cccc3' });
   await stop.scrollIntoViewIfNeeded();
   await expect(stop).toBeInViewport({ ratio: 1 });
   expect(await overflow()).toBeLessThanOrEqual(1);
