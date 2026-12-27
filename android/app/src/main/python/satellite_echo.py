@@ -456,6 +456,13 @@ def _laptop() -> bool:
     return bool(satellite_home.home('chat'))
 
 
+def orders(said: str) -> bool:
+    """Whether a sentence asks for something to be done. A server that only writes answers would say that it did it
+    (ADR 0670); a laptop's Chat has the tools to do it, or says that it cannot."""
+    order = understand(said)
+    return order is not None and order.action in ('reminder', 'note', 'task') or bool(_LAPTOP.search(said)) or _beyond(said)
+
+
 def answer(said: str, spoken: bool = True) -> str | None:
     """What Echo says to a sentence it can deal with here, or None for Chat. Typed words only ever read:
     "write down three ideas for dinner" in Chat asks the model, not the Notes."""

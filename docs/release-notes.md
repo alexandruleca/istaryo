@@ -9,6 +9,7 @@ description: Changes to expect when upgrading Istaryo.
 
 - **Fixed: choosing Echo's voice left a blank screen.** So did choosing where Echo shows, the theme, the size and the default device. The page had moved off the screen.
 - **Write to an agent while its laptop is away.** The message box stays open when the connection drops. What you send waits above it, where you can change or remove it, and goes by itself, once and in order, when the laptop is back. The laptop needs this release too for a message to count as your own words after it waited ([Agents](android.md)).
+- **Your own model server can answer Chat and Echo first,** while a laptop only searches your memory for it. The laptop answers when the server is away, and does whatever has to be done, such as reminders. This is on by itself for a server on your own network; turn it off under **Ask → Chat without a laptop** ([a server of your own](android.md#a-server-of-your-own)).
 - **Echo over other apps goes on where you left off,** instead of starting over each time its window closes. Say "start over" for a new conversation ([over other apps](android.md#echo-over-other-apps)).
 - **Ask how warm a room is in your own words:** "how warm is it in the bedroom", "bedroom temperature" or "is it cold in the kitchen". Temperature sensors answer too, once you share them in **Devices → Lights → Change what Ranyar may use** ([heating](android.md#heating)).
 - **Fixed: Ranyar closed, and a recording ended, when Android took the memory of its page.** Now only the page opens again.

@@ -347,7 +347,8 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 - **Your chats** are listed by day, in the sidebar on a tablet (in portrait, the rail's **Menu** opens it) and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   A chat you start while a laptop is reachable is kept on that laptop, as one of its own chats, so its **Chat** page lists it too, and the chats you started there open on the phone, with their lookups in place.
   It continues only on that laptop: while it is away, the chat says so.
-  A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.
+  A chat you start without a laptop, beside a laptop with an older release, or with [a server of your own](#a-server-of-your-own) is kept on the phone and listed under **On this phone**.
+  A laptop answers its later turns when one is reachable, unless your own server answers first.
   The page says under the box where answers come from and where the chat is kept.
 - **Talk** is a [spoken conversation with Echo](#talk-with-echo).
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
@@ -582,14 +583,34 @@ The card shows only on a device whose processor can run it.
 
 You can also add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
+A server of your own can [answer first, with your memory](#a-server-of-your-own).
 Your provider receives attached pictures unchanged and text files with secrets redacted.
 Documents such as PDFs and Word files need your laptop.
 For chats kept on the phone, Ranyar keeps the file names and the redacted text of text files, and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
-A laptop that is reachable but fails gives its error instead.
+A laptop that is reachable but fails gives its error instead of moving the question to a provider.
 With the model on this device and a provider, **Who answers without a laptop** picks the first of the two; a picture goes to your provider either way.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.
 Enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
+
+### A server of your own
+
+Connect your own model server, such as Ollama or vLLM, under **Chat without a laptop** as **Your own server**, and it answers Chat and Echo also while a laptop is there ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
+The laptop then only searches your memory for each question, and what it finds goes to your server with it.
+The reply says where it came from: "From Your server, with your memory on Laptop".
+
+- **Answer first, with my memory** turns this on and off.
+  It is on by itself when the server's address is on your own network.
+  For any other address you turn it on yourself, because your memories go there.
+- **Your laptop answers when your server does not:** when it is away, still loading its model, or fails before the first word.
+  A server that sleeps is woken meanwhile, so a later question finds it ready.
+- **Without a laptop** your server still answers, without your memory, and the reply says so.
+- **Your server only writes answers.**
+  Reminders, Notes, Tasks, messages and whatever else has to be done go to your laptop, and so do PDFs and Word files.
+- **These chats are kept on the phone,** under **On this phone**.
+  A chat kept on your laptop goes on there.
+
+Update the laptop too: an earlier release finds only short pieces of your memories for the server.
 
 ## Share to Istaryo
 

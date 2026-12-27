@@ -188,6 +188,11 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertLessEqual(len(wire), live_home.SEARCH_BOUND)
         for kept in (TOKEN, '/home/someone/secret', 'path_context', 'source_hash', 'q' * 400):
             self.assertNotIn(kept, wire)
+        # For a satellite whose own server writes the answer, more of the redacted content (ADR 0670).
+        with patch('imprint.cli_viz.search_nodes', return_value={'nodes': rows, 'notes': []}):
+            [longer, *_] = live_home.search_nodes('launch', {'workspace': 'team', 'limit': 30, 'content': 1200})['nodes']
+        self.assertIn('launch [REDACTED:', longer['content'])
+        self.assertTrue(1000 < len(longer['content']) <= 1200)
         # Past the bound, the lowest-ranked nodes go first.
         with patch('imprint.cli_viz.search_nodes', return_value={'nodes': rows, 'notes': []}), \
                 patch.object(live_home, 'SEARCH_BOUND', 5000):
@@ -195,6 +200,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertLessEqual(len(json.dumps(bounded)), 5000)
         self.assertEqual([node['id'] for node in bounded['nodes']], [node['id'] for node in nodes][:len(bounded['nodes'])])
         for body, refusal in (({'limit': 31}, 'Invalid limit'), ({'limit': True}, 'Invalid limit'),
+                              ({'content': live_home.CONTENT + 1}, 'Invalid content'), ({'content': True}, 'Invalid content'),
                               ({'project': 7}, 'Invalid project'), ({'mode': 'fuzzy'}, 'Search mode')):
             with self.assertRaisesRegex(LinkError, refusal):
                 live_home.search_nodes('launch', {'workspace': 'team', **body})

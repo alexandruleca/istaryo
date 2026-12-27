@@ -150,6 +150,11 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
   For lights and heating Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
+- **A model server of the person's own** ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
+  With each question in Chat or Echo it gets up to 8 memories that a laptop found, redacted there, so whoever runs or reads that server reads them.
+  That is on by itself only for an address on a private network; for any other the person turns it on beside a warning, and a company's provider never gets one.
+  On a private network the address may be plain `http`, so others on that network can read the question and the memories.
+  Text in a memory can mislead the answer but do nothing: the server has no tools, and nothing it writes is acted on.
 - **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
   Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
   While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights and the heating, have a speaker play music, add a Note, a reminder or a Task.

@@ -340,6 +340,32 @@ test('an opened chat names the files its questions carried', async ({ page }) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
 });
 
+test('a server of the person\'s own answers first, with what a laptop finds, until they turn that off', async ({ page }) => {
+  const cloud = { kind: 'server', title: 'Your server', model: 'local-model', host: '10.0.0.7', key: true, first: true, private: true };
+  const asked = await phone(page, {
+    home: () => ({ device: 'Laptop', cloud, keeps: true }),
+    'cloud-first': (body: Record<string, unknown>) => { cloud.first = body.on as boolean; return cloud; },
+  }, [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Launch' }), event({ type: 'status', text: 'Looking in your memory on Laptop…' }),
+    event({ type: 'source', cloud: 'Your server', memory: 'Laptop' }), event({ type: 'token', text: 'On Friday.' })]]);
+  await expect(page.getByText('Your server answers, with what Laptop finds in your memory. The chat is kept on this phone.')).toBeVisible();
+  await page.getByText('Chat without a laptop').click();
+  const first = page.getByRole('checkbox', { name: 'Answer first, with my memory' });
+  await expect(first).toBeChecked();
+  await expect(page.getByText('what it finds goes to 10.0.0.7')).toBeVisible();
+  await expect(page.getByText('is outside your own network')).toHaveCount(0);
+  cloud.private = false;
+  await first.click();
+  await expect(page.getByText('10.0.0.7 is outside your own network. Turn this on only if your memories may go there.')).toBeVisible();
+  await expect(page.getByText('Answers come from Laptop, which keeps your chats.')).toBeVisible();
+  await first.click();
+  await expect(first).toBeChecked();
+  expect(asked.filter(([op]) => op === 'cloud-first')).toEqual([['cloud-first', { on: false }], ['cloud-first', { on: true }]]);
+  await page.getByLabel('Message', { exact: true }).fill('When do we launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('On Friday.')).toBeVisible();
+  await expect(page.getByText('From Your server, with your memory on Laptop')).toBeVisible();
+});
+
 test('without a laptop the phone keeps a cloud key and shows a refusal', async ({ page }) => {
   let cloud: unknown = null;
   const asked = await phone(page, {

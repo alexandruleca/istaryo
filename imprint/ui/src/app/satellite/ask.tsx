@@ -25,6 +25,8 @@ import { TalkPanel, useTalk, type Say } from "./talk";
 // Search, Chat, Echo and shares go to the home device: the paired laptop
 // that answers for this phone (ADR 0512). Without one, search looks at this
 // phone's own data and Chat may use the phone's own cloud key (ADR 0525).
+// A server of the person's own answers first, and a laptop only searches
+// their memory for it (ADR 0670).
 
 function ask<T>(op: string, fields: object = {}): Promise<T> {
   return request("ask/" + op, JSON.stringify(fields));
@@ -32,11 +34,12 @@ function ask<T>(op: string, fields: object = {}): Promise<T> {
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
+/** `first`: the person's own server answers before a laptop does, with their memory; `private`: it is on their own network. */
+type Cloud = { kind: string; title: string; model: string; host: string; key: boolean; first?: boolean; private?: boolean };
 /** The model on this device (ADR 0646). `window` is the most tokens that fit in its memory now, 0 for none. */
 type Model = OptionalPart & { title: string; first: boolean; window: number };
 type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
-type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
+type ChatEvent = { type: "source"; device?: string; cloud?: string; memory?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
   | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
 export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
@@ -61,9 +64,9 @@ function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Mode
     {model && <LocalModel model={model} cloud={cloud} changed={changed} />}
     {model && <h3 className="font-medium">A provider of your own</h3>}
     <p className={hint}>
-      When no paired laptop is reachable, Chat can use your own key for a cloud provider. The key stays on this
-      phone, sealed by Android&apos;s Keystore. It never syncs and is never sent to your laptop. Those answers
-      do not include your memory.
+      When no paired laptop is reachable, Chat can use a server of your own or your key for a cloud provider. The key
+      stays on this phone, sealed by Android&apos;s Keystore. It never syncs and is never sent to your laptop. Those
+      answers do not include your memory.
     </p>
     {cloud && <div className="flex flex-wrap items-center gap-2">
       <span>{cloud.title} · {cloud.model}{cloud.key ? " · key saved" : ""}</span>
@@ -71,6 +74,23 @@ function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Mode
         try { await ask("cloud-clear"); changed(); toast.success("Cloud key removed"); }
         catch (e) { toast.error(errorText(e)); }
       }}>Remove</Button>
+    </div>}
+    {cloud?.first !== undefined && <div className="grid gap-1">
+      <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+        <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={cloud.first} onChange={async e => {
+          try { await ask("cloud-first", { on: e.target.checked }); } catch (error) { toast.error(errorText(error)); }
+          changed();
+        }} />
+        Answer first, with my memory
+      </label>
+      <p className={hint}>
+        Your server writes the answers in Chat and Echo, also while a laptop is there. The laptop only searches your
+        memory, and what it finds goes to {cloud.host}. When the server is away, the laptop answers. Reminders,
+        documents and whatever else has to be done stay with the laptop.
+      </p>
+      {!cloud.private && <p className="text-xs leading-relaxed text-amber-700 dark:text-warning">
+        {cloud.host} is outside your own network. Turn this on only if your memories may go there.
+      </p>}
     </div>}
     <Save label={cloud ? "Replace connection" : "Save connection"} success="Saved on this phone"
       submit={fields => ask("cloud-save", { ...fields, kind })} done={changed}>
@@ -179,6 +199,7 @@ const ATTACH = { limits: DEFAULT_LIMITS };
 
 /** Who answers without a laptop: this device's model, or the person's provider (satellite_local.answers). */
 function answerer(home: Home) {
+  if (home.cloud?.first) return home.cloud.title;
   if (home.model?.installed && (!home.cloud || home.model.first)) return home.model.title + " on this device";
   return home.cloud?.title;
 }
@@ -187,6 +208,8 @@ function footnote(home: Home | undefined, chat: ChatRef | null) {
   if (!home) return "Checking for your laptop…";
   const alone = answerer(home);
   if (chat?.where === "home") return `Answers come from ${chat.deviceName ?? "your laptop"}, which keeps this chat.`;
+  if (home.device && home.cloud?.first) return `${home.cloud.title} answers, with what ${home.device} finds in your memory. `
+    + (chat ? "This chat is kept on this phone." : "The chat is kept on this phone.");
   if (chat?.where === "phone") return home.device ? `Answers come from ${home.device}. This chat is kept on this phone.`
     : alone ? `No laptop is reachable. ${alone} answers without your memory. This chat is kept on this phone.`
       : "No laptop is reachable. Open Istaryo on your laptop to continue this chat.";
@@ -312,7 +335,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
             onKept(next);
           } else if (event.type === "source") {
             const source = event.device ? "From " + event.device
-              : "From " + (event.here ? event.here + " on this device" : event.cloud) + ", without your memory"
+              : "From " + (event.here ? event.here + " on this device" : event.cloud)
+                + (event.memory ? `, with your memory on ${event.memory}` : ", without your memory")
                 + (event.older ? `. ${event.older}.` : "");
             update(t => ({ ...t, source }));
           } else if (event.type === "status") setStatus(event.text);

@@ -113,6 +113,7 @@ When no laptop is reachable as a turn starts, Chat sends your redacted text and 
 The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0572](../docs/adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 Send text files directly or wait for your laptop to read a document.
 A laptop that is reachable but fails gives its error instead.
+Your own server is the exception: it answers first, with what a laptop's search finds in memory, when its switch is on, and `_from_server` in `satellite_home.py` hands the turn to the laptop when it is away ([ADR 0670](../docs/adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
 The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
 

@@ -632,11 +632,13 @@ def ask(op, body, server):
         return {'said': satellite_echo.answer(str(body.get('text') or '')[:4000])}
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
-    if op in ('cloud-save', 'cloud-clear'):
+    if op in ('cloud-save', 'cloud-clear', 'cloud-first'):
         if server.cloud is None:
             raise ValueError('This app cannot keep a key')
         if op == 'cloud-clear':
             return satellite_cloud.clear(server.cloud)
+        if op == 'cloud-first':
+            return satellite_cloud.lead(server.cloud, body.get('on'))
         return satellite_cloud.save(server.cloud, body)
     if op == 'share':
         satellite_home.share(body.get('text'))

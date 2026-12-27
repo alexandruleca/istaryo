@@ -4,7 +4,8 @@ The home device is the paired laptop ``live_link`` chooses for each op: the
 one the person prefers when it is online, otherwise the one seen last. Search
 and recall fall back to an exact search of the phone's own Notes, Board and
 Artifacts. Chat falls back to the phone's own cloud connection, when the
-person added one. A shared URL or text waits in an outbox on the phone until
+person added one. A server of the person's own answers before a laptop does,
+which then only searches their memory for it (ADR 0670). A shared URL or text waits in an outbox on the phone until
 a home device takes it, and is sent to one device only once.
 """
 from __future__ import annotations
@@ -20,7 +21,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from imprint import artifacts, chat_attachments, config, live_link, person_notes, satellite_summary, sync_pairs, tasks
 from imprint.config_schema import resolve
@@ -48,6 +49,9 @@ OFFLINE = 'No paired laptop is reachable. Open Istaryo on your laptop and keep i
 NOTE_ACTIONS = ('title', 'summarize', 'tidy')
 JOIN_WAIT = 8.0       # seconds a question waits for a laptop, from when the links began to open
 PREFERRED_WAIT = 4.0  # of these, for the laptop the person chose while another one is up
+MEMORY_JOIN = 3.0     # and seconds it waits for one only to search the memory, when the person's own server answers
+MEMORY_WAIT = 6       # seconds that search may take before the server answers without it
+MEMORIES, MEMORY_PART = 8, 1200  # memories the server gets with a question, and characters of each
 REPORT_WAIT = 4.0     # and from the question on, for what the laptops say about their agents
 _opened = float('-inf')
 
@@ -74,7 +78,7 @@ def opening() -> None:
     _opened = time.monotonic()
 
 
-def meet(reports: bool = False, keeper: str = '') -> None:
+def meet(reports: bool = False, keeper: str = '', patience: float = JOIN_WAIT) -> None:
     """Wait for a laptop as long as the links are still opening, and with
     ``reports`` for what the laptops that are up say about their agents.
     ``keeper``, the laptop that has the chat, is awaited rather than the one the person chose.
@@ -82,18 +86,18 @@ def meet(reports: bool = False, keeper: str = '') -> None:
     asked = time.monotonic()
     if reports:
         live_link.want()
-    if asked < _opened + JOIN_WAIT and not any(p['enabled'] and p['state'] == 'active' for p in sync_pairs.pairs()):
+    if asked < _opened + patience and not any(p['enabled'] and p['state'] == 'active' for p in sync_pairs.pairs()):
         return
-    while _joining(asked, reports, keeper):
+    while _joining(asked, reports, keeper, patience):
         time.sleep(.1)
 
 
-def _joining(asked: float, reports: bool, keeper: str) -> bool:
+def _joining(asked: float, reports: bool, keeper: str, patience: float) -> bool:
     now, found, peers = time.monotonic(), _home_of('chat'), live_link.peers()
     if not found:
-        return now < _opened + JOIN_WAIT
+        return now < _opened + patience
     chosen = keeper or resolve('sync.home_device')[0]
-    if (found[0] != chosen and now < _opened + PREFERRED_WAIT
+    if (found[0] != chosen and now < _opened + min(PREFERRED_WAIT, patience)
             and any(p['fingerprint'] == chosen and not p.get('online') for p in peers)):
         return True
     return reports and now < asked + REPORT_WAIT and any(p.get('online') and p.get('report') is None for p in peers)
@@ -757,6 +761,81 @@ def _from_cloud(message: str, history: list[dict], keys, files):
         yield {'type': 'error', 'error': str(error)}
 
 
+def _asked(message: str, earlier: list[dict]) -> str:
+    """What to search the memory for: the question, with the one before it when it is too short to stand alone."""
+    if len(message.split()) < 6:
+        before = next((row['content'] for row in reversed(earlier) if row.get('role') == 'user' and row['content'].strip()), '')
+        message = f'{before[:500]}\n{message}' if before else message
+    return message.strip()[:QUERY_CHARS]
+
+
+def _memories(question: str, fingerprint: str) -> str:
+    """What that laptop finds for the question, as the person's own server reads it (ADR 0670)."""
+    answer = live_link.home_call('search', {'query': question, 'limit': MEMORIES, 'nodes': True, 'content': MEMORY_PART},
+                                 MEMORY_WAIT, device=fingerprint)
+    if not isinstance(answer, dict):
+        return redact(str(answer))[:MEMORIES * MEMORY_PART]
+    parts = []
+    for item in answer.get('nodes') if isinstance(answer.get('nodes'), list) else []:
+        if not isinstance(item, dict):
+            continue
+        node = _found_node(item)
+        when = time.strftime('%Y-%m-%d', time.localtime(node['time'])) if node['time'] else ''
+        # A laptop of an earlier release sends the snippet alone.
+        text = redact(str(item.get('content') or item.get('snippet') or ''))[:MEMORY_PART].strip()
+        parts.append(' · '.join(filter(None, (node['title'], node['project'], node['type'], when))) + '\n' + text)
+    return '\n\n'.join(parts[:MEMORIES]) or 'Nothing in their memory fits this question.'
+
+
+def _from_server(message: str, earlier: list[dict], history: list[dict], keys, files, from_laptop, laptop: str, from_model):
+    """The person's own server, with what a laptop finds in their memory. When
+    it is away, ``from_laptop`` answers, or without one ``from_model`` (each a
+    function that begins that reply, or None); a reply that has begun stays with who began it."""
+    title = satellite_cloud.public(keys)['title']
+    searcher = _home_of('search') if message else None
+    pool = ThreadPoolExecutor(2, 'own-server')
+    try:
+        looked = pool.submit(satellite_cloud.state, keys)
+        found = pool.submit(_memories, _asked(message, earlier), searcher[0]) if searcher else None
+        if searcher:
+            yield {'type': 'status', 'text': f'Looking in your memory on {searcher[1]}…'}
+        state = looked.result()
+        if state == 'asleep':
+            satellite_cloud.wake(keys)
+        spare, who = (from_laptop, laptop) if from_laptop else (from_model, 'this device')
+        if state != 'ready' and spare:
+            why = 'is waking up' if state == 'asleep' else 'cannot be reached'
+            yield {'type': 'notice', 'text': f'{title} {why}, so {who} answers.'}
+            yield from spare()
+            return
+        memory, missing = None, ''
+        try:
+            memory = found.result(MEMORY_WAIT + 1) if found else None
+        except (live_link.LinkError, TimeoutError) as error:
+            missing = f'{searcher[1]} could not search your memory ({str(error) or "no answer"}): this answer does without it.'
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    yield {'type': 'source', 'cloud': title, **({'memory': searcher[1]} if memory is not None else {})}
+    if missing:
+        yield {'type': 'notice', 'text': missing}
+    elif not searcher and message:
+        yield {'type': 'notice', 'text': f'No laptop is reachable: {title} answers without your memory.'}
+    yield {'type': 'status', 'text': f'Waking {title}…' if state == 'asleep' else 'Writing…'}
+    begun = False
+    try:
+        with contextlib.closing(satellite_cloud.stream(keys, message, history, files, memory,
+                                                       satellite_cloud.WAKE if state == 'asleep' else satellite_cloud.TIMEOUT)) as reply:
+            for text in reply:
+                begun = True
+                yield {'type': 'token', 'text': text}
+    except satellite_cloud.CloudError as error:
+        if begun or not from_laptop:
+            yield {'type': 'error', 'error': str(error)}
+            return
+        yield {'type': 'notice', 'text': f'{title} could not answer, so {laptop} does. {error}'}
+        yield from from_laptop()
+
+
 def _from_echo(said: str):
     """What the device looked up itself: a small model asked about the agents would make something up (ADR 0649)."""
     yield {'type': 'source', 'here': 'Echo'}
@@ -781,7 +860,9 @@ def _reachable(kept: dict) -> bool:
 
 def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments, files, or_new: bool = False):
     """Continue where the chat is kept. Pick one answerer before saving the question."""
-    meet(keeper=kept['device'] if kept and kept['where'] == 'home' else '')
+    at_home = kept['device'] if kept and kept['where'] == 'home' else ''
+    memory_only = satellite_cloud.leads(keys) and not at_home and not _for_laptop(message, files)
+    meet(keeper=at_home, patience=MEMORY_JOIN if memory_only else JOIN_WAIT)
     if or_new and kept and not _reachable(kept):
         kept = None
     body = {'message': message}
@@ -793,7 +874,7 @@ def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments
             body['retry'] = True
         yield from _from_home(body, kept['device'], _peer_name(kept['device']))
         return
-    if not kept and (keeper := _home_of('chats')):
+    if not kept and not _own_server(message, keys, files) and (keeper := _home_of('chats')):
         fingerprint, name = keeper
         yield from _from_home({**body, 'chat': ''}, fingerprint, name, lambda part: {
             'type': 'chat', 'where': 'home', 'id': part.get('id'), 'device': fingerprint, 'device_name': name,
@@ -805,12 +886,25 @@ def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments
         yield {'type': 'error', 'error': 'Could not read or save this chat. Check the free space on your phone.'}
 
 
+def _for_laptop(message: str, files) -> bool:
+    """What a server that only writes answers cannot do: read a document, or do something."""
+    return any(f.info['kind'] == 'document' for f in files) or satellite_echo.orders(message)
+
+
+def _own_server(message: str, keys, files) -> bool:
+    """Whether the person's own server takes the turn before a laptop does (ADR 0670)."""
+    if not satellite_cloud.leads(keys) or any(f.info['kind'] == 'document' for f in files):
+        return False
+    return not (_for_laptop(message, files) and home('chat'))
+
+
 def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: list[chat_attachments.Upload]):
     """Keep both sides here. Earlier turns cross the live link as text only."""
     message = body['message']
     talker = _home_of('chat')
     cloud = satellite_cloud.public(keys)
-    here = not talker and satellite_local.answers(model, cloud, files)
+    own = _own_server(message, keys, files)
+    here = not own and not talker and satellite_local.answers(model, cloud, files)
     if not talker and not here and not cloud:
         state = satellite_local.public(model)
         yield {'type': 'error', 'error': satellite_local.TEXT_ONLY if state and state['installed'] else OFFLINE + (
@@ -847,27 +941,39 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
         yield {'type': 'error', 'error': 'Enter a message or attach a file.'}
         return
     earlier = messages[:-1] if again else messages
-    turns = 0 if talker else chat_attachments.IMAGE_TURNS - int(any(f.info['kind'] == 'image' for f in files))
+    turns = 0 if talker and not own else chat_attachments.IMAGE_TURNS - int(any(f.info['kind'] == 'image' for f in files))
     history = [] if here else _history(earlier, turns)  # this device's model reads the whole chat
     if talker:
-        body['history'] = history
-        if _oversize(body):
+        body['history'] = _history(earlier) if own else history
+        if _oversize(body) and not own:
             yield {'type': 'error', 'error': chat_attachments.TOO_LARGE}
             return
     if not again:
         _append_phone(found['id'], 'user', redact(message), files=files)
     chat_id = found['id']
-    said = satellite_echo.answer(message, spoken=False) if here and not files else None
-    events = (_from_home(body, *talker) if talker else (_from_echo(said) if said else _from_here(chat_id, message, earlier, model, files)) if here
-              else _from_cloud(message, history, keys, files))
-    reply, source = [], None
+    # A lookup is Echo's own; a server hears everything else, also what Echo would refuse.
+    looks = here or own and satellite_echo.understand(message) is not None
+    said = satellite_echo.answer(message, spoken=False) if looks and not files else None
+    if said:
+        events = _from_echo(said)
+    elif own:
+        spare = satellite_local.answers(model, None, files)
+        events = _from_server(message, earlier, history, keys, files, (lambda: _from_home(body, *talker)) if talker else None,
+                              talker[1] if talker else '', (lambda: _from_here(chat_id, message, earlier, model, files)) if spare else None)
+    elif talker:
+        events = _from_home(body, *talker)
+    else:
+        events = _from_here(chat_id, message, earlier, model, files) if here else _from_cloud(message, history, keys, files)
+    reply, source, on_device = [], None, False
     try:
         for event in events:
             if event['type'] == 'source':
                 source = ('From ' + event['device'] if event.get('device') else
                           f'From {event["here"]} on this device, without your memory'
                           + (f'. {event["older"]}.' if event.get('older') else '') if event.get('here') else
-                          f'From {event["cloud"]}, without your memory')
+                          f'From {event["cloud"]}, ' + (f'with your memory on {event["memory"]}' if event.get('memory')
+                                                        else 'without your memory'))
+                on_device = bool(event.get('here')) and not said
             elif event['type'] == 'token':
                 reply.append(event['text'])
             yield event
@@ -875,7 +981,7 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
         events.close()
         if reply:
             _append_phone(chat_id, 'assistant', ''.join(reply), source)
-            if here and not said:
+            if on_device:
                 satellite_local.tend(model, chat_id, lambda: (_phone_chat(chat_id) or {}).get('messages') or [])
 
 
