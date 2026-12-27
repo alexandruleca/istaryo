@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
             override val level get() = Voice.level
             override fun more(text: String, last: Boolean, done: () -> Unit) = voice.more(text, last, done)
             override fun hush() = voice.hush()
-        }, { text, then -> lights.hear(text, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
+        }, { text, then -> lights.hear(text, unlocked = true, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
             { on -> keepScreenOn(on, "conversation") }, ::deliver)
     }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },

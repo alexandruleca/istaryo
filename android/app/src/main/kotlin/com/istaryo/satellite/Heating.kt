@@ -22,7 +22,7 @@ internal data class Heater(
     enum class Mode { HEATS, COOLS, OFF, OTHER }
 
     /** Many homes call each of them "Thermostat". */
-    override val called get() = if (room != null && HeatOrder.bare(name).isEmpty()) "$room ${name.lowercase()}" else name
+    override val called get() = if (room != null && bare(name, HeatOrder.KIND).isEmpty()) "$room ${name.lowercase()}" else name
 
     fun number(hundredths: Int, inFahrenheit: Boolean = fahrenheit): String {
         val value = (if (inFahrenheit) hundredths * 9 / 500.0 + 32 else hundredths / 100.0).let { (it * 10).roundToInt() / 10.0 }
@@ -86,9 +86,9 @@ internal class HeatOrder private constructor(
     fun plan(heaters: List<Heater>): LightPlan? {
         val lost = !question && !guess && about
         if (heaters.isEmpty()) return if (lost) LightPlan.Say("Google Home shared no thermostat with Ranyar.") else null
-        val words = LightOrder.key(target) - KIND
+        val words = bare(target, KIND)
         if (wish == Wish.Open && !about && words.isEmpty()) return null
-        val (named, together) = named(heaters, words)
+        val (named, together) = named(heaters, target, KIND)
         if (words.isNotEmpty() && named.isEmpty()) return if (lost) LightPlan.Say("I found no thermostat or room called ${words.joinToString(" ")}.") else null
         val meant = named.ifEmpty { heaters }
         if (wish is Wish.To && meant.none { wish.of(it) in LEAST..MOST }) return LightPlan.Say(range(wish.fahrenheit ?: meant.first().fahrenheit))
@@ -100,14 +100,6 @@ internal class HeatOrder private constructor(
         val changes = told.filterIsInstance<Warmth>()
         val left = told.filterIsInstance<String>().joinToString(" ")
         return if (changes.isEmpty()) LightPlan.Say(left) else LightPlan.Heat(changes, left)
-    }
-
-    /** The thermostat of that name, then those of that room, then the ones that all the words fit; and whether they belong together. */
-    private fun named(heaters: List<Heater>, words: Set<String>): Pair<List<Heater>, Boolean> {
-        if (words.isEmpty()) return (if (every) emptyList() else heaters.filter { LightOrder.key(it.name) == LightOrder.key(target) }) to false
-        heaters.filter { bare(it.name) == words }.ifEmpty { null }?.let { return it to false }
-        heaters.filter { bare(it.room.orEmpty()) == words }.ifEmpty { null }?.let { return it to true }
-        return heaters.filter { (bare(it.name) + bare(it.room.orEmpty())).containsAll(words) } to false
     }
 
     /** What to tell [heater], or why it stays as it is. A thermostat that cools is never made to heat. */
@@ -164,8 +156,8 @@ internal class HeatOrder private constructor(
 
         private val HEAT = setOf("heating", "heat", "heater", "heaters", "thermostat", "thermostats", "temperature", "radiator", "radiators")
         private val EVERY = setOf("all", "every", "everywhere", "everything", "whole", "both")
-        // Words that tell no thermostat from another.
-        private val KIND = HEAT + setOf("it", "them", "room", "rooms", "house", "home", "flat", "apartment", "everywhere", "everything", "whole", "here")
+        /** Words that tell no thermostat from another. */
+        val KIND = HEAT + setOf("it", "them", "room", "rooms", "house", "home", "flat", "apartment", "everywhere", "everything", "whole", "here")
         private val TURN = setOf("turn", "switch", "put", "bring")
         private val TURNED = setOf("on", "off", "up", "down")
         private val RAISE = setOf("raise", "increase")
@@ -180,8 +172,6 @@ internal class HeatOrder private constructor(
         private val WARM = Regex("^how (?:warm|hot|cold) is (?:it in )?(.+)$")
         // More words than this are a sentence, not a name.
         private const val NAMES = 7
-
-        fun bare(name: String) = LightOrder.key(name) - KIND
 
         private fun range(fahrenheit: Boolean) = if (fahrenheit) "Choose a temperature from 41 to 86 degrees Fahrenheit." else "Choose a temperature from 5 to 30 degrees."
 

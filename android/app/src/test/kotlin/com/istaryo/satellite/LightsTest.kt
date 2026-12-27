@@ -99,6 +99,10 @@ class LightsTest {
         var heaters = emptyList<Heater>()
         val changes = mutableListOf<Pair<List<Light>, Int?>>()
         val warmths = mutableListOf<Warmth>()
+        var speakers = emptyList<Speaker>()
+        val requests = mutableListOf<Pair<List<Speaker>, String>>()
+        val levels = mutableListOf<Pair<Speaker, Int>>()
+        var taken = true
         override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
         override fun list(then: (Result<List<Light>>) -> Unit) {
             lists++
@@ -113,13 +117,22 @@ class LightsTest {
             warmths += changes
             then(emptyList())
         }
+        override fun speakers(then: (Result<List<Speaker>>) -> Unit) = then(lights.map { speakers })
+        override fun ask(speakers: List<Speaker>, request: SpeakerRequest, then: (Boolean) -> Unit) {
+            requests += speakers to request.sentence
+            then(taken)
+        }
+        override fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit) {
+            this.levels += levels
+            then(emptyList())
+        }
     }
 
     private class Kept(override var on: Boolean = false) : Lights.Kept
 
-    private fun heard(lights: Lights, text: String): String? {
+    private fun heard(lights: Lights, text: String, unlocked: Boolean = false): String? {
         val answers = mutableListOf<String?>()
-        lights.hear(text) { answers += it }
+        lights.hear(text, unlocked) { answers += it }
         assertEquals("$text is answered once", 1, answers.size)
         return answers.single()
     }
@@ -222,6 +235,28 @@ class LightsTest {
         assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "set the heating to 24"))
         assertNull(heard(lights, "what is the temperature in Paris"))
         assertEquals(3, home.warmths.size)
+    }
+
+    @Test fun aSpeakerIsAskedOnlyInTheUnlockedApp() {
+        val kitchen = Speaker("k", "Speaker", "Kitchen", 40)
+        val office = Speaker("o", "Office speaker", "Office", 50)
+        val home = Home(Result.success(all)).apply { speakers = listOf(kitchen, office) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        for (text in listOf("play christmas songs on the kitchen speaker", "stop the music in the kitchen", "set the kitchen speaker to 40 percent"))
+            assertNull("$text waits for the PIN", heard(lights, text))
+        assertEquals("I passed \"play christmas songs\" on to Kitchen speaker, but I cannot see whether it plays.", heard(lights, "Play Christmas songs on kitchen speaker", unlocked = true))
+        assertEquals("Which speaker? I found Kitchen speaker and Office speaker.", heard(lights, "play some jazz", unlocked = true))
+        assertNull("the answer waits for the PIN too", heard(lights, "the office"))
+        heard(lights, "play some jazz", unlocked = true)
+        assertEquals("I passed \"play some jazz\" on to Office speaker, but I cannot see whether it plays.", heard(lights, "the office one", unlocked = true))
+        heard(lights, "turn the volume down", unlocked = true)
+        assertEquals("I set Kitchen speaker to 30 percent. I set Office speaker to 40 percent.", heard(lights, "all of them", unlocked = true))
+        assertEquals("I passed \"pause the music\" on to Kitchen speaker, but I cannot see whether it worked.", heard(lights, "pause the music in the kitchen", unlocked = true))
+        home.taken = false
+        assertEquals("That failed. Google Home did not confirm that Kitchen speaker got \"stop the music\".", heard(lights, "stop the music in the kitchen", unlocked = true))
+        assertEquals(listOf("play christmas songs", "play some jazz", "pause the music", "stop the music"), home.requests.map { it.second })
+        assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp", unlocked = true))
+        assertNull(heard(lights, "play a word game", unlocked = true))
     }
 
     @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {

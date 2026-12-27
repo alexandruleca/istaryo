@@ -365,7 +365,7 @@ Talk needs such a service, for example the one in Google's app.
 Your words are sent once you pause; to read a question before you send it, [dictate](#dictate).
 Starting a dictation or a recording ends the conversation.
 
-What you say about [your lights](#lights) and [the heating](#heating) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
+What you say about [your lights](#lights), [the heating](#heating) and [music](#music) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
 Told to do something that Istaryo cannot, such as "lock the front door" or "call my sister", Echo says that nothing has changed ([ADR 0651](adr/0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md)).
 
 ### Lights
@@ -375,7 +375,7 @@ It is off until you connect your home.
 
 1. In **Devices → Lights**, tap **Connect Google Home**.
 2. In Google's own screen, choose your account and the home Ranyar may use.
-   Ranyar then asks for its PIN and shows your lights and thermostats by room.
+   Ranyar then asks for its PIN and shows your lights, thermostats and speakers by room.
 
 Until Google has approved Ranyar, only accounts on its test list can connect.
 The card shows only in a build with [Google's library](https://github.com/alexandruleca/istaryo/blob/main/android/README.md#google-home), as each release has, and needs Google Play services on the device.
@@ -398,7 +398,7 @@ Anything that is not such a command, such as a question about your lights, goes 
 
 The answer shows in Ask, and no chat keeps it.
 
-Ranyar asks Google for lights, light switches and thermostats only, so it never sees your locks, doors, cameras or plugs.
+Ranyar asks Google for lights, light switches, thermostats and speakers only, so it never sees your locks, doors, cameras or plugs.
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
 
@@ -418,6 +418,30 @@ Echo sets 5 to 30 °C, and less when a thermostat takes less; outside that it ch
 It counts in °C, or in Fahrenheit when you say it or the thermostat shows it.
 A thermostat that is off is turned on when you name a temperature, and Echo says so.
 One that is set to cooling stays as it is: Echo tells you what it is set to.
+
+### Music
+
+With your Google Home [connected](#lights), Echo also asks its speakers for music ([ADR 0653](adr/0653-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)):
+
+| You say | What happens |
+| --- | --- |
+| "Play Christmas songs on the kitchen speaker" | That speaker is asked to play them, from the music service you linked to it. |
+| "Play some jazz" | Your only speaker is asked. With several, Echo asks which. |
+| "Pause the music", "Resume the music", "Next song", "Stop the music" | The speaker is asked for that. Name a room, or say "on all speakers", for more than one. |
+| "Set the volume to 40 percent", "Turn the music down in the kitchen" | The speaker's volume changes, by 10% when you give no number. |
+
+Echo says that it passed your request on and cannot see whether it plays, because Google does not tell Ranyar that.
+When Google does not confirm the request, Echo says that it failed.
+
+Google lets an app speak to a speaker only from an automation.
+So Ranyar makes one called "Ranyar: ask a speaker", runs it and deletes it ten seconds later; you may see it in the Google Home app for that long.
+
+A speaker's assistant can do more than play music, so Echo passes on one short request for music and nothing else.
+It refuses a sentence that sounds like more, such as "play jazz and open the garage", and then asks the speaker nothing.
+That also refuses some music with such a word in its name: ask the speaker for it yourself.
+
+Music needs the unlocked app; after ["Hey Echo"](#hey-echo) it waits for your PIN.
+Televisions and other devices that Google Home does not list as a speaker are not found.
 
 ### Ask Echo
 
@@ -463,7 +487,7 @@ Then say "Hey Echo" and what you want in one go, or say it alone, wait for the s
 | "Hey Echo, never mind" | Nothing. |
 
 Lights, heating and timers are all Echo does without your PIN, and it does them for anyone it hears.
-Any other question waits in memory for two minutes until you unlock Ranyar, and is then asked as if you had tapped **Talk**.
+Music and any other question wait in memory for two minutes until you unlock Ranyar, and are then asked as if you had tapped **Talk**.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
 Speak after a short pause: Ranyar looks for the phrase in the first words after a silence.

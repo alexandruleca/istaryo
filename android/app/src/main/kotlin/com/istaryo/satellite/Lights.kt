@@ -14,10 +14,24 @@ internal interface Placed {
     val called: String get() = name
 }
 
+/** The words that tell one from another, without those in [kind], which say what it is. */
+internal fun bare(words: List<String>, kind: Set<String>) = LightOrder.key(words) - kind
+internal fun bare(name: String, kind: Set<String>) = LightOrder.key(name) - kind
+
+/** What [words] name: the things of that name, then those of that room, then the ones that all the words fit; and whether
+ * they are a whole room. Nothing when they only say the [kind], unless something is called just that. */
+internal fun <T : Placed> named(things: List<T>, words: List<String>, kind: Set<String>): Pair<List<T>, Boolean> {
+    val asked = bare(words, kind)
+    if (asked.isEmpty()) return things.filter { it.name.isNotBlank() && LightOrder.key(it.name) == LightOrder.key(words) }.takeIf { "all" !in words }.orEmpty() to false
+    things.filter { bare(it.name, kind) == asked }.ifEmpty { null }?.let { return it to false }
+    things.filter { bare(it.room.orEmpty(), kind) == asked }.ifEmpty { null }?.let { return it to true }
+    return things.filter { (bare(it.name, kind) + bare(it.room.orEmpty(), kind)).containsAll(asked) } to false
+}
+
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
 internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
 
-/** The lights and thermostats of the Google home the person connected (ADR 0645, ADR 0652). The one implementation,
+/** The lights, thermostats and speakers of the Google home the person connected (ADR 0645, ADR 0652, ADR 0653). The one implementation,
  * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {
@@ -36,6 +50,15 @@ internal interface HomeLights {
 
     /** Tell each thermostat what is asked of it. Answers with those that did not follow. */
     fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit)
+
+    /** The speakers Ranyar may use. */
+    fun speakers(then: (Result<List<Speaker>>) -> Unit)
+
+    /** Ask the assistant of each speaker for something. Answers whether Google took it, not whether anything plays. */
+    fun ask(speakers: List<Speaker>, request: SpeakerRequest, then: (Boolean) -> Unit)
+
+    /** Set each speaker's volume in percent. Answers with those that did not follow. */
+    fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit)
 }
 
 /** One spoken command about the home. */
@@ -93,28 +116,28 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
         val home = home ?: return
         if (reading) return
         reading = true
-        home.list { lights ->
-            home.heaters { heaters ->
-                reading = false
-                // Turned off meanwhile: what was read is not kept.
-                if (!kept.on) return@heaters
-                lights.mapCatching { it + heaters.getOrThrow() }.onSuccess {
-                    known = it.sortedWith(compareBy({ thing -> thing.room ?: "\uFFFF" }, Placed::name))
-                    problem = ""
-                }.onFailure { problem = SILENT }
-            }
-        }
+        home.list { lights -> home.heaters { heaters -> home.speakers { speakers ->
+            reading = false
+            // Turned off meanwhile: what was read is not kept.
+            if (!kept.on) return@speakers
+            lights.mapCatching { it + heaters.getOrThrow() + speakers.getOrThrow() }.onSuccess {
+                known = it.sortedWith(compareBy({ thing -> thing.room ?: "\uFFFF" }, Placed::name))
+                problem = ""
+            }.onFailure { problem = SILENT }
+        } } }
     }
 
-    /** Do what [text] says to a light or the heating, and tell [then] what to say. Null when it is about neither,
-     * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. */
-    fun hear(text: String, then: (String?) -> Unit) {
+    /** Do what [text] says to a light, the heating or a speaker, and tell [then] what to say. Null when it is about none,
+     * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. A speaker is asked
+     * for something only in the [unlocked] app (ADR 0653). */
+    fun hear(text: String, unlocked: Boolean = false, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
         val last = asked?.first.takeIf { asks }
         asked = null
         if (last != null && WakePhrase.nothing(text)) return then("All right.")
-        val reply = last?.with(text)
-        val orders = listOfNotNull(HeatOrder.of(text), LightOrder.of(text), reply, LightOrder.begun(text), HeatOrder.begun(text))
+        val reply = last?.with(text).takeIf { unlocked || it !is MusicOrder }
+        val music = if (unlocked) MusicOrder.of(text) else null
+        val orders = listOfNotNull(HeatOrder.of(text), music, LightOrder.of(text), reply, LightOrder.begun(text), HeatOrder.begun(text))
         follow(home, orders, sure = reply != null || orders.any { it.sure }, then)
     }
 
@@ -131,6 +154,8 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
                 }
                 is LightPlan.Change -> home.set(plan.lights, plan.percent) { then(plan.said(it)) }
                 is LightPlan.Heat -> home.heat(plan.changes) { then(plan.said(it)) }
+                is LightPlan.Play -> home.ask(plan.speakers, plan.request) { then(plan.said(it)) }
+                is LightPlan.Volume -> home.volume(plan.levels) { then(plan.said(it)) }
             }
         }
     }
@@ -179,6 +204,17 @@ internal sealed interface LightPlan {
                 .map { (said, same) -> "${names(same.map { it.heater })} ${if (same.size == 1) "is" else "are"} $said." }
             return (done + listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.", left.ifEmpty { null })).joinToString(" ")
         }
+    }
+
+    /** Google tells whether it took the request, and nothing about what the speaker then does. So Echo never says that music plays. */
+    data class Play(val speakers: List<Speaker>, val request: SpeakerRequest) : LightPlan {
+        fun said(taken: Boolean) = if (taken) "I passed \"${request.sentence}\" on to ${names(speakers)}, but I cannot see whether it ${if (request.sentence.startsWith("play ")) "plays" else "worked"}."
+            else "That failed. Google Home did not confirm that ${names(speakers)} got \"${request.sentence}\"."
+    }
+
+    data class Volume(val levels: List<Pair<Speaker, Int>>) : LightPlan {
+        fun said(failed: List<Speaker>) = (levels.filter { it.first !in failed }.map { (speaker, percent) -> "I set ${speaker.called} to $percent percent." } +
+            listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.")).joinToString(" ")
     }
 
     companion object {
@@ -346,7 +382,7 @@ internal class LightOrder private constructor(
         }
 
         /** The words before a brightness at the end, and the brightness. */
-        private fun level(words: List<String>): Pair<List<String>, Int>? {
+        fun level(words: List<String>): Pair<List<String>, Int>? {
             val percent = words.lastOrNull() == "percent"
             val rest = if (percent) words.dropLast(1) else words
             val at = rest.indexOfLast { it == "to" || it == "at" }
