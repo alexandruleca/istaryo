@@ -618,6 +618,9 @@ def ask(op, body, server):
         return satellite_home.chats()
     if op == 'chat-open':
         return satellite_home.chat_open(body.get('where'), body.get('id'), body.get('device'))
+    if op == 'chat-delete':
+        satellite_home.remove_chat(body.get('id'))
+        return satellite_home.chats()
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
     if op in ('cloud-save', 'cloud-clear'):

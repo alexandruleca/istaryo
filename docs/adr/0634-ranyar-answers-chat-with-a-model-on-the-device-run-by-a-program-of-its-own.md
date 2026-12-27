@@ -29,7 +29,7 @@ A first try at the full window without a check of the free memory ended in a ker
 ## Decision
 
 - **One model, off until the person downloads it** under **Chat without a laptop**.
-  The card shows its size, 1.2 GB; the file comes from a fixed revision over an unmetered network, resumes after a break, and is kept only when its SHA-256 matches the one in the app.
+  The card shows its size, 1.3 GB with the small model of [ADR 0636](0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md); the file comes from a fixed revision over an unmetered network, resumes after a break, and is kept only when its SHA-256 matches the one in the app.
 - **The engine is a program of its own.**
   llama.cpp's official Snapdragon build, pinned by its SHA-256, is packed in the arm64 APK, and Ranyar starts its server for a turn.
   When it stops, all its memory comes back, and a fault of the engine cannot take the app with it.
@@ -71,7 +71,7 @@ A first try at the full window without a check of the free memory ended in a ker
 - If llama.cpp's AI chip support keeps the text's memory beyond 64k tokens, then the long windows move there and the measurements are taken again.
 - If a model that holds as much answers better in the same memory, then the pinned file is replaced.
 - If Android offers apps a system model with a window this long, then the engine is weighed against it.
-- If long chats are common, then older messages are summarised instead of growing the window past 64k (T-xtxs3).
+- If a long chat should not grow the window past 64k, then its older messages reach the model in another way: they do, by [ADR 0636](0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md).
 
 ## Validation
 

@@ -1,4 +1,4 @@
-"""The model on this device answers Chat while no laptop is reachable (ADR 0634)."""
+"""The model on this device answers Chat while no laptop is reachable (ADRs 0634, 0636)."""
 import http.server
 import json
 import os
@@ -6,12 +6,14 @@ import socketserver
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import test_android_satellite_home as phone
 
 import satellite_cloud
 import satellite_local
+import satellite_recall
 
 TOKEN = phone.TOKEN
 
@@ -21,7 +23,7 @@ class Engine(socketserver.ThreadingMixIn, getattr(socketserver, 'UnixStreamServe
     daemon_threads = True
 
     def __init__(self, path):
-        self.requests, self.answers = [], []
+        self.requests, self.answers, self.embedded = [], [], []
         super().__init__(path, Turn)
         threading.Thread(target=self.serve_forever, args=(.05,), daemon=True).start()
 
@@ -35,6 +37,12 @@ class Turn(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/v1/embeddings':
+            self.server.embedded += body['input']
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({'data': [{'index': i, 'embedding': meaning(t)} for i, t in enumerate(body['input'])]}).encode())
+            return
         self.server.requests.append((self.path, body))
         status, events = self.server.answers.pop(0) if self.server.answers else (200, reply('Aye.'))
         self.send_response(status)
@@ -49,6 +57,15 @@ class Turn(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b'data: [DONE]\n\n')
 
 
+MEANINGS = (('key', 'shed', 'flowerpot'), ('roof', 'gutter', 'leak'), ('watch', 'clock'))
+
+
+def meaning(text):
+    """A vector with one direction for each of a few things a text can be about."""
+    about = [float(any(word in text.lower() for word in words)) for words in MEANINGS]
+    return [*about, 0. if any(about) else 1.]
+
+
 def reply(*words):
     return [{'choices': [{'delta': {'content': word}}]} for word in words]
 
@@ -58,6 +75,7 @@ class Host:
 
     def __init__(self, path, **state):
         self.path, self.opened, self.touched, self.why, self.refuses, self.rested = path, [], 0, None, None, 0
+        self.running, self.searches = 0, True
         self.values = {'able': True, 'title': 'Test model', 'bytes': 10, 'installed': True, 'downloading': None, 'kept': 0,
                        'first': True, 'window': 65536, 'error': None, **state}
 
@@ -68,7 +86,16 @@ class Host:
         self.opened.append(tokens)
         if self.refuses:
             raise RuntimeError(self.refuses)
-        return json.dumps({'socket': self.path, 'window': 8192})
+        self.running = max(self.running, next(size for size in (8192, 32768, 65536, 131072, 262144, 1 << 30) if size >= tokens))
+        return json.dumps({'socket': self.path, 'window': self.running})
+
+    def window(self):
+        return self.running
+
+    def search(self):
+        if not self.searches:
+            raise RuntimeError('The search model did not start: no')
+        return self.path
 
     def touch(self):
         self.touched += 1
@@ -90,7 +117,8 @@ class LocalModelTests(phone.PhoneCase):
         self.addCleanup(self.engine.server_close)
         self.addCleanup(self.engine.shutdown)
         self.server.model = self.host = Host(self.engine.server_address)
-        satellite_local._talk.update(chat=None, messages=[])
+        satellite_local._held.update(chat=None, start=0)
+        self.addCleanup(satellite_local.rest, 10)
 
     def tokens(self, events):
         return ''.join(e['text'] for e in events if e['type'] == 'token')
@@ -145,12 +173,12 @@ class LocalModelTests(phone.PhoneCase):
         long = (400, {'error': {'type': 'exceed_context_size_error', 'n_prompt_tokens': 30000}})
         self.engine.answers = [long, (200, reply('Read.'))]
         with self.online():
-            events = self.chat('Hello')
+            events = self.chat('ab ' * 4000)
         self.assertEqual(self.tokens(events), 'Read.')
-        self.assertEqual(self.host.opened[1], 30000 + satellite_local.REPLY_TOKENS)
-        self.engine.answers = [long, long]
+        self.assertGreaterEqual(self.host.opened[1], 30000 + satellite_local.REPLY_TOKENS)
+        self.engine.answers = [long] * 3
         with self.online():
-            events = self.chat('Hello again')
+            events = self.chat('ab ' * 4000 + 'again')
         self.assertIn('longer than the model can hold', events[-1]['error'])
 
     def test_what_stops_it_is_said_in_words(self):
@@ -204,9 +232,201 @@ class LocalModelTests(phone.PhoneCase):
         while next(stream)['type'] != 'token':
             pass
         stream.close()
-        self.assertEqual(satellite_local._talk['messages'][-1], {'role': 'assistant', 'content': 'One '})
+        self.assertEqual(satellite_local._held, {'chat': 'c', 'start': 0})
         again = satellite_local.stream(self.host, 'c', 'Go on', [{'role': 'user', 'content': 'Count'}, {'role': 'assistant', 'content': 'One '}])
         self.assertEqual(''.join(e['text'] for e in again if e['type'] == 'token'), 'Fine.')
+
+    # ── A long chat (ADR 0636) ──
+
+    KEY = 'The spare key hangs behind the blue flowerpot.'
+
+    def long_chat(self, *turns, size=3000):
+        """A chat kept on this phone with these turns first, then enough others to outgrow the fast window."""
+        chat = phone.satellite_home._new_phone_chat('Long')
+        for question, answer in (*turns, *((f'Tale {i}? ' + 'The mine is deep. ' * (size // 18), f'Tale {i} is told.') for i in range(70))):
+            phone.satellite_home._append_phone(chat['id'], 'user', question)
+            phone.satellite_home._append_phone(chat['id'], 'assistant', answer)
+        return {'where': 'phone', 'id': chat['id']}
+
+    def tended(self):
+        satellite_local._tending.join(10)
+        self.assertFalse(satellite_local._tending.is_alive())
+
+    def test_a_long_chat_keeps_its_newer_messages_and_brings_the_older_ones_that_fit(self):
+        chat = self.long_chat((self.KEY, 'Noted.'), ('What is 7 times 8?', 'Fifty-six.'), ('Call the roofer about the leak, order 4471-B.', 'I will remind you.'))
+        self.engine.answers = [(200, reply('Behind the flowerpot.'))]
+        with patch.object(satellite_local, 'tend'), self.online():
+            events = self.chat('How do I get into the shed when I forgot mine?', chat)
+        system, *older, question, search, found = self.messages()
+        self.assertLess(sum(len(m['content']) for m in self.messages()) // 3, satellite_local.FAST)
+        self.assertLessEqual(self.host.opened[-1], satellite_local.FAST)
+        self.assertEqual(older[0]['role'], 'user')
+        self.assertIn('Tale 69', older[-1]['content'])
+        self.assertIn(satellite_local.LONG, system['content'])
+        # Not a word is added to the message: what fits it comes after it, as a search the model made.
+        self.assertEqual(question, {'role': 'user', 'content': 'How do I get into the shed when I forgot mine?'})
+        call = search['tool_calls'][0]
+        self.assertEqual((search['role'], json.loads(call['function']['arguments'])), ('assistant', {'query': question['content']}))
+        self.assertEqual((found['role'], found['tool_call_id']), ('tool', call['id']))
+        self.assertIn('- Me: ' + self.KEY, found['content'])
+        self.assertTrue(found['content'].endswith('\n\nNow answer the message: ' + question['content']))
+        self.assertNotIn('The mine is deep', found['content'])  # what is not near the question would only mislead the model
+        source = [e for e in events if e['type'] == 'source'][-1]
+        self.assertIn('This chat is long: it read the newer messages, the ', source['older'])
+        kept = self.ask('chat-open', **chat)['messages']
+        self.assertEqual((len(kept), kept[0]['content']), (148, self.KEY))  # the chat itself lost nothing
+        self.assertIn('This chat is long', kept[-1]['source'])
+        # Exact words find what the meaning does not, and without the search model they are all there is.
+        self.host.searches = False
+        with patch.object(satellite_local, 'tend'), self.online():
+            self.chat('What was 4471-B?', chat)
+        self.assertIn('Call the roofer', self.messages()[-1]['content'])
+        self.assertEqual(self.messages()[1:3], older[:2])  # what the engine has read already stays as it was
+
+    def test_after_an_answer_the_model_writes_notes_and_reads_the_shortened_chat(self):
+        chat = self.long_chat((self.KEY, 'Noted.'), size=2100)  # three quarters full, so that the next ones still fit
+        self.engine.answers = [(200, reply('Deep.')), (200, reply('- The key is behind ', 'the flowerpot. Token ' + TOKEN)), (200, reply('x')), (200, reply('Aye.'))]
+        with self.online():
+            events = self.chat('How deep?', chat)
+            self.tended()
+            whole, notes, read = (self.messages(i) for i in range(3))
+            self.chat('And the key?', chat)
+        self.assertNotIn('older', [e for e in events if e['type'] == 'source'][-1])
+        self.assertIn(self.KEY, whole[1]['content'])
+        self.assertEqual(notes[:len(whole)], whole)  # the engine holds the chat: only the request for notes is new
+        self.assertEqual(notes[-1]['content'], satellite_local.WRITE_NOTES)
+        self.assertEqual(self.engine.requests[2][1]['max_tokens'], 1)
+        self.assertLess(len(read), len(whole) // 2)
+        self.assertIn('The key is behind the flowerpot.', read[0]['content'])
+        self.assertNotIn(TOKEN, read[0]['content'])
+        self.assertEqual(self.messages(3)[:len(read)], read)  # the next question adds to what was read
+        self.assertIn(self.KEY, self.messages(3)[-1]['content'])
+        self.assertIn(self.KEY, self.engine.embedded)
+        self.tended()
+
+    def test_a_question_stops_the_work_between_questions(self):
+        chat = self.long_chat(size=2100)
+        reached, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        ask = satellite_local._ask
+
+        def slow(engine, messages, tokens=satellite_local.REPLY_TOKENS, hold=lambda connection: None):
+            if tokens == satellite_local.NOTES_TOKENS:
+                reached.set()
+                go.wait(10)
+            return ask(engine, messages, tokens, hold)
+        with patch.object(satellite_local, '_ask', slow), self.online():
+            self.chat('How deep?', chat)
+            self.assertTrue(reached.wait(10))
+            tending = satellite_local._tending
+            tending.stop()
+            go.set()
+            tending.join(10)
+            self.assertEqual(satellite_recall.state(chat['id'])['notes'], '')
+            self.assertEqual(self.tokens(self.chat('Still there?', chat)), 'Aye.')
+
+    def test_older_messages_the_engine_never_held_are_noted_slice_by_slice(self):
+        chat = self.long_chat((self.KEY, 'Noted.'), size=6000)
+        with patch.object(satellite_local, 'QUIET', 0), self.online():
+            self.chat('How deep?', chat)
+            self.tended()
+        state = satellite_recall.state(chat['id'])
+        self.assertEqual((state['through'], state['notes']), (state['start'], 'Aye.'))
+        slices = [m[1]['messages'][-1]['content'] for m in self.engine.requests[1:-1]]
+        self.assertIn('The person: ' + self.KEY, slices[0])
+        self.assertIn('Your notes so far:\nAye.', slices[1])
+        self.assertEqual(sum(text.count('is told.') for text in slices), state['start'] // 2 - 1)
+
+    def test_a_long_file_is_read_whole_and_the_next_question_finds_its_parts(self):
+        text = 'The tunnels were dug by hand. ' * 7000 + 'The hall of Durgan has nine doors. ' + 'Ale was served. ' * 2000
+        with self.online():
+            first = self.chat('How many doors?', attachments=[phone.upload('saga.txt', text.encode())])
+            chat = {'where': 'phone', 'id': next(e for e in first if e['type'] == 'chat')['id']}
+            self.tended()
+            self.assertIn(text, self.messages(0)[-1]['content'])
+            self.assertGreater(self.host.opened[0], satellite_local.FAST)
+            self.host.running = 131072
+            self.chat('Sure?', chat)  # the engine still holds the file
+            self.tended()
+            self.assertIn(text, self.messages(-1)[1]['content'])
+            self.host.running = 0  # it stopped meanwhile
+            self.chat('What did you read about Durgan and his doors?', chat)
+        question = self.messages()[-1]['content']
+        self.assertIn('From the file "saga.txt":', question)
+        self.assertIn('The hall of Durgan has nine doors.', question)
+        self.assertLessEqual(self.host.opened[-1], satellite_local.FAST)
+
+    def test_a_deleted_chat_leaves_nothing_behind(self):
+        with self.online():
+            first = self.chat('The hall is called Karazhun', attachments=[phone.upload('halls.txt', b'Seven lanterns of Karazhun.')])
+            chat = next(e for e in first if e['type'] == 'chat')['id']
+            self.tended()
+            listed = self.ask('chat-delete', id=chat)
+        self.assertEqual(listed['phone'], [])
+        for file in self.root.glob('phone-chats*'):
+            if file.is_file():
+                self.assertNotIn(b'Karazhun', file.read_bytes(), file.name)
+
+    def test_a_text_file_need_not_be_attached_again_to_retry(self):
+        self.engine.answers = [(500, {}), (200, reply('Seven.'))]
+        with self.online():
+            first = self.chat('How many?', attachments=[phone.upload('halls.txt', b'Seven lanterns.')])
+            chat = {'where': 'phone', 'id': next(e for e in first if e['type'] == 'chat')['id']}
+            self.assertEqual(self.tokens(self.chat('How many?', chat, retry=True)), 'Seven.')
+        self.assertEqual(self.messages(0), self.messages(1))
+
+
+class PieceTests(unittest.TestCase):
+    def test_the_pieces_of_a_text_are_short_and_give_it_back(self):
+        text = 'Ale. Bread!\n\n' + 'A long tale without a stop ' * 40 + '\n' + 'x' * 900 + ' Fin. «Что?» Да.'
+        pieces = satellite_recall.split(text)
+        self.assertEqual(''.join(pieces), text)
+        self.assertLessEqual(max(map(len, pieces)), satellite_recall.PIECE)
+        self.assertEqual(satellite_recall.split(''), [])
+
+
+class FindTests(unittest.TestCase):
+    """What a question brings back of a chat's older part."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patcher = patch.object(satellite_recall.config, 'get_data_dir', return_value=Path(folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def keep(self, *messages):
+        """Messages as (text, how near it is to the question [1, 0] by its cosine)."""
+        for i, (text, near) in enumerate(messages):
+            satellite_recall.add('c', i, [('', text)])
+            rows, _ = satellite_recall.without_vector('c', 100)
+            satellite_recall.set_vectors('c', rows, [[near, (1 - near * near) ** .5, 0.]] * len(rows))
+
+    def found(self, *questions, before=1000, characters=10_000):
+        return [item['text'] for item in satellite_recall.find('c', before, questions, characters)]
+
+    def test_only_what_is_near_the_question_comes_back(self):
+        self.keep(('A', .95), ('B', .9), ('C', .84), ('D', .5))
+        self.assertEqual(self.found(('q', [1., 0., 0.])), ['A', 'B'])
+        self.keep(*[('x', 0.)] * 4, ('E', .5))
+        self.assertEqual(self.found(('q', [0., 0., 1.])), [])  # nothing in the chat is about it
+
+    def test_a_follow_up_adds_a_few_and_never_hides_what_the_question_itself_finds(self):
+        self.keep(('The key', .95), *((f'Tale {i}', .0) for i in range(20)))
+        found = self.found(('Where is it?', [1., 0., 0.]), ('Tell me a tale. Where is it?', [0., 1., 0.]))
+        self.assertIn('The key', found)
+        self.assertEqual(len(found), 1 + satellite_recall.FOLLOWING)
+
+    def test_a_word_finds_a_piece_only_when_few_hold_it(self):
+        self.keep(*((f'The relay hums {i}', 0.) for i in range(9)), ('The relay has order 4471-B', 0.))
+        self.assertEqual(self.found(('relay 4471-B', None)), ['The relay has order 4471-B'])
+
+    def test_short_questions_are_looked_for_alone_and_with_the_message_before(self):
+        rows = [{'role': 'user', 'content': 'When is the feast?'}, {'role': 'assistant', 'content': 'On Friday.'}]
+        self.assertEqual(satellite_local._questions('And who comes?', rows), ['And who comes?', 'When is the feast?\nAnd who comes?'])
+        self.assertEqual(satellite_local._questions('Which of the dwarves in the northern hall brew the ale for the feast?', rows),
+                         ['Which of the dwarves in the northern hall brew the ale for the feast?'])
+        self.assertEqual(satellite_local._questions('Hello', []), ['Hello'])
 
 
 if __name__ == '__main__':

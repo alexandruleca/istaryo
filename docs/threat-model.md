@@ -157,6 +157,9 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
   It listens on a socket in Ranyar's private folder, which Android closes to other apps, and on no network address.
   It has no tools: an answer changes nothing.
+  A chat kept on the device stays there whole, with the redacted text of its text files and, for a long one, the model's notes and a vector for each piece, in app-private storage ([ADR 0636](adr/0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+  None of it syncs, and **Delete chat** overwrites it in the database.
+  Text a person attached can come back with a later question, so what it says could mislead an answer, as it could when it was first read.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.

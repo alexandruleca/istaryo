@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from concurrent.futures import Future
@@ -26,6 +27,7 @@ from imprint.redaction import redact
 
 import satellite_cloud
 import satellite_local
+import satellite_recall
 
 SEARCH_TIMEOUT = 20
 RECALL_TIMEOUT = 60      # facts may be condensed by the laptop's model
@@ -37,7 +39,6 @@ SHARE_CHARS = 1_000_000  # a capture still fits one live-link frame
 LOCAL_LIMIT = 30         # results of each kind in a local search
 KEEP_SENT = 20           # sent shares the page still lists
 KEEP_CHATS = 50          # phone-kept chats; older ones go
-KEEP_MESSAGES = 400      # messages kept in one phone chat
 OUTBOX = 'share-outbox.json'  # in the data folder, beside the stores; no sync dataset reads it
 CHATS = 'phone-chats.json'    # beside the share outbox; no sync dataset reads it
 URL = re.compile(r'https?://\S+', re.IGNORECASE)
@@ -481,6 +482,7 @@ def _write_chats(items: list[dict], files=()) -> None:
         for picture in folder.iterdir():
             if picture.name not in keep and re.fullmatch('[0-9a-f]{32}', picture.name):
                 picture.unlink(missing_ok=True)
+    satellite_recall.keep_only(item['id'] for item in items)
 
 
 def _phone_chat(chat_id: str) -> dict | None:
@@ -507,10 +509,24 @@ def _append_phone(chat_id: str, role: str, content: str, source: str | None = No
                 row['source'] = source
             if files:
                 row['attachments'] = [{**f.info, 'name': redact(f.info['name'])} for f in files]
-            item['messages'] = [*item.get('messages', []), row][-KEEP_MESSAGES:]
+            for f in files:
+                if f.info['kind'] == 'text':
+                    satellite_recall.keep_file(chat_id, f.info['id'], redact(f.text))
+            item['messages'] = [*item.get('messages', []), row]
             item['updated_at'] = row['at']
             _write_chats([item, *(other for other in items if other is not item)], files)
             return
+
+
+def remove_chat(chat_id) -> None:
+    """Delete a chat kept on this phone, with its files and what was made from it (ADR 0636)."""
+    satellite_local.rest(wait=10)  # nothing may be kept for it afterwards
+    with _chats:
+        items = _read_chats()
+        kept = [item for item in items if item['id'] != chat_id]
+        if len(kept) == len(items):
+            raise ValueError('That chat is no longer on this phone')
+        _write_chats(kept)
 
 
 def _picture(info):
@@ -522,6 +538,11 @@ def _picture(info):
     if len(data) != info['size'] or len(data) > chat_attachments.MAX_IMAGE:
         return None
     return chat_attachments.Upload(info, data)
+
+
+def _text_file(info):
+    text = satellite_recall.file_text(info['id'])
+    return None if text is None else chat_attachments.Upload(info, text.encode('utf-8'), text)
 
 
 def _history(history, image_turns: int = 0) -> list[dict]:
@@ -697,11 +718,11 @@ def _from_cloud(message: str, history: list[dict], keys, files):
         yield {'type': 'error', 'error': str(error)}
 
 
-def _from_here(chat_id: str, message: str, history: list[dict], model, files):
+def _from_here(chat_id: str, message: str, rows: list[dict], model, files):
     title = satellite_local.public(model)['title']
     yield {'type': 'source', 'here': title}
     try:
-        with contextlib.closing(satellite_local.stream(model, chat_id, message, history, files)) as reply:
+        with contextlib.closing(satellite_local.stream(model, chat_id, message, rows, files)) as reply:
             yield from reply
     except satellite_local.ModelError as error:
         yield {'type': 'error', 'error': str(error)}
@@ -726,7 +747,7 @@ def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments
         return
     try:
         yield from _phone_turn(body, kept, keys, model, retry, files)
-    except OSError:
+    except (OSError, sqlite3.Error):
         yield {'type': 'error', 'error': 'Could not read or save this chat. Check the free space on your phone.'}
 
 
@@ -758,20 +779,22 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
     last = messages[-1] if messages else {}
     again = retry and last.get('role') == 'user' and last['content'] == redact(message)
     if again and not files and last.get('attachments'):
-        # A retry need not re-upload a picture. Text and documents were kept by name only.
+        # A retry need not re-upload a picture or a text. Documents were kept by name only.
         for info in last['attachments']:
-            if info['kind'] != 'image' or not (picture := _picture(info)):
+            file = _picture(info) if info['kind'] == 'image' else _text_file(info)
+            if not file:
                 yield {'type': 'error', 'error': 'Attach the files again to retry this question.'}
                 return
-            files.append(picture)
+            files.append(file)
         if talker:
             body['attachments'] = [{'name': f.info['name'], 'mime': f.info['mime'],
                                     'data': base64.b64encode(f.data).decode('ascii')} for f in files]
     if not message and not files:
         yield {'type': 'error', 'error': 'Enter a message or attach a file.'}
         return
+    earlier = messages[:-1] if again else messages
     turns = 0 if talker else chat_attachments.IMAGE_TURNS - int(any(f.info['kind'] == 'image' for f in files))
-    history = _history(messages[:-1] if again else messages, turns)
+    history = [] if here else _history(earlier, turns)  # this device's model reads the whole chat
     if talker:
         body['history'] = history
         if _oversize(body):
@@ -780,14 +803,15 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
     if not again:
         _append_phone(found['id'], 'user', redact(message), files=files)
     chat_id = found['id']
-    events = (_from_home(body, *talker) if talker else _from_here(chat_id, message, history, model, files) if here
+    events = (_from_home(body, *talker) if talker else _from_here(chat_id, message, earlier, model, files) if here
               else _from_cloud(message, history, keys, files))
     reply, source = [], None
     try:
         for event in events:
             if event['type'] == 'source':
                 source = ('From ' + event['device'] if event.get('device') else
-                          f'From {event["here"]} on this device, without your memory' if event.get('here') else
+                          f'From {event["here"]} on this device, without your memory'
+                          + (f'. {event["older"]}.' if event.get('older') else '') if event.get('here') else
                           f'From {event["cloud"]}, without your memory')
             elif event['type'] == 'token':
                 reply.append(event['text'])
@@ -796,6 +820,8 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
         events.close()
         if reply:
             _append_phone(chat_id, 'assistant', ''.join(reply), source)
+            if here:
+                satellite_local.tend(model, chat_id, lambda: (_phone_chat(chat_id) or {}).get('messages') or [])
 
 
 # ── Shared URLs and text ─────────────────────────────────────

@@ -22,13 +22,22 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
-/** The model Ranyar offers for this device, one file pinned by its size and SHA-256 (ADR 0634). */
-internal object ModelFile {
-    const val TITLE = "Qwen3.5 2B"
-    const val NAME = "Qwen3.5-2B-Q4_0.gguf"
-    const val ADDRESS = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$NAME"
-    const val BYTES = 1_214_873_856L
-    const val SHA256 = "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1"
+/** One file Ranyar downloads, pinned by its size and SHA-256. */
+internal enum class ModelFile(val file: String, val from: String, val bytes: Long, val sha256: String) {
+    /** Answers Chat (ADR 0634). */
+    CHAT("Qwen3.5-2B-Q4_0.gguf", "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae",
+        1_214_873_856L, "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1"),
+    /** Finds the older parts of a long chat that fit a question (ADR 0636). */
+    SEARCH("granite-embedding-97M-multilingual-r2-Q8_0.gguf",
+        "mykor/granite-embedding-97m-multilingual-r2-GGUF/resolve/45ce642d3fab2033d167ec09641a159010f7d9d9",
+        115_061_088L, "25155b89638e501ac33495fa278d551d7545e1e2f62722a499bba1f064c080f2");
+
+    val address get() = "https://huggingface.co/$from/$file"
+
+    companion object {
+        const val TITLE = "Qwen3.5 2B"
+        val BYTES = entries.sumOf { it.bytes }
+    }
 }
 
 /** How much text the model can hold at once, in tokens of about four letters, and the memory that takes. */
@@ -38,6 +47,8 @@ internal object ModelWindow {
     const val SPARE_MB = 2_500
     /** Less than this left while the model works, and it is stopped at once. */
     const val STOP_MB = 1_200
+    /** What the small model that searches a long chat takes beside it. */
+    const val SEARCH_MB = 400
     /** The model with what it computes in, then its memory of the text: 12 KB a token. */
     private const val MODEL_MB = 2_600
 
@@ -75,16 +86,19 @@ internal object ModelProcessor {
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.
 class LocalModel internal constructor(private val context: Context) {
     private val folder = File(context.noBackupFilesDir, "model")
-    internal val file = File(folder, ModelFile.NAME)
+    private fun file(of: ModelFile) = File(folder, of.file)
     /** What a download that has not finished has so far. */
-    private val part = File(folder, ModelFile.NAME + ".part")
+    private fun part(of: ModelFile) = File(folder, of.file + ".part")
     private val socket = File(context.filesDir, "model.sock")
+    private val searchSocket = File(context.filesDir, "search.sock")
     private val prefs = context.getSharedPreferences("model", Context.MODE_PRIVATE)
     private val program = File(context.applicationInfo.nativeLibraryDir, "libllama-server.so")
 
     private var process: Process? = null
     private var window = 0
+    private var search: Process? = null
     @Volatile private var used = 0L
+    @Volatile private var searched = 0L
     @Volatile private var stoppedForMemory = false
     @Volatile internal var progress: Long? = null  // bytes downloaded so far, while a download runs
 
@@ -97,20 +111,24 @@ class LocalModel internal constructor(private val context: Context) {
             runCatching { ModelProcessor.fits(File("/proc/cpuinfo").readText()) }.getOrDefault(false)
     }
 
-    internal val installed get() = file.length() == ModelFile.BYTES
+    internal val installed get() = ModelFile.entries.all { file(it).length() == it.bytes }
+    private fun kept() = ModelFile.entries.sumOf { file(it).length() + part(it).length() }
 
     private fun freeMb(): Int = ActivityManager.MemoryInfo()
         .also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.let { (it.availMem shr 20).toInt() }
 
     /** What the page and Python show: {"able","title","bytes","installed","downloading","kept","first","window","error"}. */
     fun state(): String = JSONObject().put("able", able).put("title", ModelFile.TITLE).put("bytes", ModelFile.BYTES)
-        .put("installed", installed).put("downloading", progress ?: JSONObject.NULL).put("kept", part.length())
+        .put("installed", installed).put("downloading", progress ?: JSONObject.NULL).put("kept", kept())
         .put("first", prefs.getBoolean(FIRST, true))
         // What it already holds comes back when a larger window opens.
         .put("window", ModelWindow.largest(freeMb() + held()) ?: 0)
         .put("error", prefs.getString(ERROR, null) ?: JSONObject.NULL).toString()
 
     @Synchronized private fun held() = if (process?.isAlive == true) ModelWindow.needs(window) else 0
+
+    /** The tokens the running engine has room for, 0 when none runs. */
+    @Synchronized fun window(): Int = if (process?.isAlive == true) window else 0
 
     /** Answers the page's prompt "model": an empty value reads the state. */
     internal fun card(action: String?): String {
@@ -159,32 +177,63 @@ class LocalModel internal constructor(private val context: Context) {
     }
 
     private fun launch(next: Int, chip: Boolean): Boolean {
-        socket.delete()
         stoppedForMemory = false
-        val libraries = context.applicationInfo.nativeLibraryDir
-        val engine = ProcessBuilder(listOf(program.path, "-m", file.path, "--host", socket.path, "-np", "1", "-t", "6", "--no-ui", "--jinja", "-fit", "off") +
-            ModelWindow.arguments(next, chip)).redirectErrorStream(true).apply {
-            // The engine links to the device's OpenCL library, though it draws on it for nothing here.
-            environment()["LD_LIBRARY_PATH"] = "$libraries:$VENDOR"
-            environment()["ADSP_LIBRARY_PATH"] = libraries
-            environment()["GGML_HEXAGON_NDEV"] = "2"
-        }.start()
+        val engine = spawn(ModelFile.CHAT, socket, listOf("-np", "1", "-t", "6", "--jinja") + ModelWindow.arguments(next, chip))
         process = engine
         window = next
         used = SystemClock.elapsedRealtime()
         watch(engine)
         val words = Words(engine)
-        val until = SystemClock.elapsedRealtime() + START_MS
-        while (engine.isAlive && SystemClock.elapsedRealtime() < until) {
-            if (healthy()) {
-                words.started()
-                Log.i(TAG, "The model started with $next tokens${if (chip) " on the AI chip" else ""}")
-                return true
-            }
-            Thread.sleep(100)
+        if (ready(engine, socket)) {
+            words.started()
+            Log.i(TAG, "The model started with $next tokens${if (chip) " on the AI chip" else ""}")
+            return true
         }
         close()
         Log.w(TAG, "The model did not start${if (chip) " on the AI chip" else ""}: ${words.last()}")
+        return false
+    }
+
+    /** Starts the small model that turns text into vectors, beside the engine, or leaves it running, and returns its
+     * socket. It runs on the processor and stops with the engine, or once a chat has not needed it for a while. */
+    @Synchronized fun search(): String {
+        val engine = process
+        check(engine?.isAlive == true) { "The model does not run." }
+        searched = SystemClock.elapsedRealtime()
+        if (search?.isAlive == true) return searchSocket.path
+        check(freeMb() > ModelWindow.STOP_MB + ModelWindow.SEARCH_MB) { "Too little memory is free to search this chat." }
+        val started = spawn(ModelFile.SEARCH, searchSocket, listOf("--embedding", "--pooling", "cls", "-dev", "none", "-ngl", "0",
+            "-t", "4", "-np", "4", "-c", "8192", "-b", "2048", "-ub", "2048"))
+        search = started
+        val words = Words(started)
+        Thread({
+            while (started.isAlive && engine.isAlive && SystemClock.elapsedRealtime() - searched < SEARCH_IDLE_MS) Thread.sleep(500)
+            started.destroyForcibly()
+        }, "search-watch").apply { isDaemon = true }.start()
+        check(ready(started, searchSocket)) { started.destroyForcibly(); "The search model did not start: ${words.last()}" }
+        words.started()
+        return searchSocket.path
+    }
+
+    private fun spawn(model: ModelFile, on: File, arguments: List<String>): Process {
+        on.delete()
+        val libraries = context.applicationInfo.nativeLibraryDir
+        return ProcessBuilder(listOf(program.path, "-m", file(model).path, "--host", on.path, "--no-ui", "-fit", "off",
+            // It keeps no earlier prompts in memory: a chat it no longer holds is read again.
+            "--cache-ram", "0") + arguments).redirectErrorStream(true).apply {
+            // The engine links to the device's OpenCL library, though it draws on it for nothing here.
+            environment()["LD_LIBRARY_PATH"] = "$libraries:$VENDOR"
+            environment()["ADSP_LIBRARY_PATH"] = libraries
+            environment()["GGML_HEXAGON_NDEV"] = "2"
+        }.start()
+    }
+
+    private fun ready(program: Process, on: File): Boolean {
+        val until = SystemClock.elapsedRealtime() + START_MS
+        while (program.isAlive && SystemClock.elapsedRealtime() < until) {
+            if (healthy(on)) return true
+            Thread.sleep(50)
+        }
         return false
     }
 
@@ -225,9 +274,9 @@ class LocalModel internal constructor(private val context: Context) {
     /** Why an answer broke off, when it was for memory. */
     fun trouble(): String? = if (stoppedForMemory) LOW_MEMORY else null
 
-    private fun healthy(): Boolean = runCatching {
+    private fun healthy(on: File): Boolean = runCatching {
         LocalSocket().use {
-            it.connect(LocalSocketAddress(socket.path, LocalSocketAddress.Namespace.FILESYSTEM))
+            it.connect(LocalSocketAddress(on.path, LocalSocketAddress.Namespace.FILESYSTEM))
             it.outputStream.apply { write("GET /health HTTP/1.1\r\nHost: model\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
             it.inputStream.readBytes().decodeToString().startsWith("HTTP/1.1 200")
         }
@@ -235,30 +284,42 @@ class LocalModel internal constructor(private val context: Context) {
 
     /** Frees its memory: Chat closed, or Android asked for memory back. */
     @Synchronized fun close() {
-        process?.let {
-            it.destroyForcibly()
-            it.waitFor(5, TimeUnit.SECONDS)
+        for (running in listOfNotNull(search, process)) {
+            running.destroyForcibly()
+            running.waitFor(5, TimeUnit.SECONDS)
         }
+        search = null
         process = null
         window = 0
         socket.delete()
+        searchSocket.delete()
     }
 
-    /** Downloads the file, going on where an earlier try stopped, and keeps it only when its SHA-256 matches. */
+    /** Downloads the files, going on where an earlier try stopped, and keeps each only when its SHA-256 matches. */
     internal fun download(stopped: () -> Boolean) {
         folder.mkdirs()
-        val space = folder.usableSpace
-        if (space < ModelFile.BYTES - part.length() + SPACE) throw ModelRefused("Not enough space: the model needs 1.2 GB, and some to spare.")
+        if (folder.usableSpace < ModelFile.BYTES - kept() + SPACE) throw ModelRefused("Not enough space: the model needs 1.3 GB, and some to spare.")
+        var before = 0L
+        for (model in ModelFile.entries) {
+            if (file(model).length() != model.bytes) fetch(model, before, stopped)
+            if (stopped()) return
+            before += model.bytes
+        }
+        prefs.edit().remove(NO_CHIP).apply()
+    }
+
+    private fun fetch(model: ModelFile, before: Long, stopped: () -> Boolean) {
+        val part = part(model)
         val digest = Releases.sha256()
         var size = 0L
         val buffer = ByteArray(1 shl 16)
-        if (part.length() > ModelFile.BYTES) part.delete()
+        if (part.length() > model.bytes) part.delete()
         if (part.isFile) part.inputStream().use { input ->
             while (true) { val read = input.read(buffer); if (read < 0) break; digest.update(buffer, 0, read); size += read }
         }
-        progress = size
-        if (size < ModelFile.BYTES) {
-            val connection = URI(ModelFile.ADDRESS).toURL().openConnection() as HttpURLConnection
+        progress = before + size
+        if (size < model.bytes) {
+            val connection = URI(model.address).toURL().openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 20_000
                 connection.readTimeout = 60_000
@@ -274,10 +335,10 @@ class LocalModel internal constructor(private val context: Context) {
                             val read = input.read(buffer)
                             if (read < 0) break
                             size += read
-                            if (size > ModelFile.BYTES) break
+                            if (size > model.bytes) break
                             digest.update(buffer, 0, read)
                             out.write(buffer, 0, read)
-                            progress = size
+                            progress = before + size
                         }
                     }
                 }
@@ -285,13 +346,12 @@ class LocalModel internal constructor(private val context: Context) {
                 connection.disconnect()
             }
         }
-        if (size < ModelFile.BYTES) throw IOException("The download stopped early.")
-        if (Releases.hex(digest.digest()) != ModelFile.SHA256) {
+        if (size < model.bytes) throw IOException("The download stopped early.")
+        if (Releases.hex(digest.digest()) != model.sha256) {
             part.delete()
             throw ModelRefused("The downloaded file is not the one Ranyar expects, so it was removed.")
         }
-        check(part.renameTo(file))
-        prefs.edit().remove(NO_CHIP).apply()
+        check(part.renameTo(file(model)))
     }
 
     internal companion object {
@@ -305,6 +365,7 @@ class LocalModel internal constructor(private val context: Context) {
         private const val START_MS = 60_000L
         private const val MEMORY_WAIT_MS = 5_000L
         private const val IDLE_MS = 5 * 60_000L
+        private const val SEARCH_IDLE_MS = 60_000L
     }
 }
 

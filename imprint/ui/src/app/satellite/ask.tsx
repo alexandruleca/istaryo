@@ -33,7 +33,7 @@ type Cloud = { kind: string; title: string; model: string; host: string; key: bo
 /** The model on this device (ADR 0634). `window` is the most tokens that fit in its memory now, 0 for none. */
 type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; kept: number; first: boolean; window: number; error: string | null };
 type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
-type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string } | { type: "status" | "notice" | "token"; text: string }
+type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
   | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
 export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
@@ -115,7 +115,8 @@ function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | nu
     <h3 className="font-medium">On this device</h3>
     <p className={hint}>
       {state.title} answers here when no laptop is reachable. What you ask stays on this device, and it works without
-      a network. It reads text, not pictures, and knows less than a cloud model.
+      a network. It reads text, not pictures, and knows less than a cloud model. Long chats stay whole: of their older
+      messages it reads its own notes and the parts that fit your question.
     </p>
     {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     {loading ? <>
@@ -218,6 +219,21 @@ function footnote(home: Home | undefined, chat: ChatRef | null) {
       : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
 }
 
+/** Deletes a chat this phone keeps, once the person says so twice; a laptop's chats are deleted there. */
+function DeleteChat({ id, disabled, deleted }: { id: string; disabled: boolean; deleted: () => void }) {
+  const [asked, setAsked] = useState(false);
+  if (!asked) return <button type="button" disabled={disabled} className="min-h-8 underline underline-offset-2 disabled:opacity-50"
+    onClick={() => setAsked(true)}>Delete chat</button>;
+  return <span className="inline-flex flex-wrap items-center gap-2">
+    <span>Delete this chat and its files from this phone?</span>
+    <Button size="sm" variant="destructive" className="min-h-10" disabled={disabled} onClick={async () => {
+      try { await ask("chat-delete", { id }); deleted(); toast.success("Chat deleted"); }
+      catch (e) { setAsked(false); toast.error(errorText(e)); }
+    }}>Delete</Button>
+    <Button size="sm" variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
+  </span>;
+}
+
 export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talking, onTalking }: {
   chat: ChatRef | null; open: boolean; onOpen: (chat: ChatRef | null) => void; onKept: (chat: ChatRef) => void;
   onChanged: () => void; go: (page: "Search" | "Shared") => void; history?: ReactNode;
@@ -313,7 +329,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
             onKept(next);
           } else if (event.type === "source") {
             const source = event.device ? "From " + event.device
-              : "From " + (event.here ? event.here + " on this device" : event.cloud) + ", without your memory";
+              : "From " + (event.here ? event.here + " on this device" : event.cloud) + ", without your memory"
+                + (event.older ? `. ${event.older}.` : "");
             update(t => ({ ...t, source }));
           } else if (event.type === "status") setStatus(event.text);
           else if (event.type === "notice") update(t => ({ ...t, notes: [...t.notes, event.text] }));
@@ -407,7 +424,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
       voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
         title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><AudioLines className="size-5" /></Button>}
       dictation={AndroidDictate}
-      footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
+      footnote={status && !busy ? <p role="status">{status}</p> : <div>
+        {footnote(home, listing ? null : chat)}{" "}
+        {!listing && chat?.where === "phone" && <DeleteChat key={chat.id} id={chat.id} disabled={busy || loading}
+          deleted={() => { onOpen(null); onChanged(); }} />}
+      </div>} />} />;
 }
 
 const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";

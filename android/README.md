@@ -89,7 +89,7 @@ Each request goes to that one laptop and is never repeated on another.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory with read-only tools.
   A chat started while the home device serves `chats` is one of that laptop's Chat sessions, which keeps its history, and continues only there.
-  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept whole in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn to a laptop or a provider ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   **Attach** opens the Android picker or camera and sends the files with your question to that laptop.
   If Android stops Ranyar for the picker, unlock to return to your draft ([ADR 0571](../docs/adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
   The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
@@ -97,13 +97,17 @@ Each request goes to that one laptop and is never repeated on another.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
   Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
   When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
-  The microphone opens only after a tap; the phone has no wake word.
+  The microphone opens only after a tap, or for ["Hey Echo"](../docs/android.md#hey-echo) once the person turned that on.
   **Stop reading aloud** silences the voice.
   Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
+Under **Chat without a laptop**, the person can download a model that runs on the device ([ADR 0634](../docs/adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+`LocalModel.kt` downloads the two pinned files and runs llama.cpp's server for each, one that answers and one that turns text into vectors.
+`satellite_local.py` decides what the model reads of a chat, and `satellite_recall.py` keeps the text of its files, the pieces with their vectors and the model's notes in `phone-chats.sqlite3` ([ADR 0636](../docs/adr/0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+
+There the person can also add one connection of their own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends your redacted text and unchanged pictures to that provider without your memory and labels the answer so.
 The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0572](../docs/adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 Send text files directly or wait for your laptop to read a document.

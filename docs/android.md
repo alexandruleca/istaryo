@@ -306,7 +306,8 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ### What it does not do
 
-- It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding model.
+- It keeps no memories, facts or source snapshots and no Qdrant.
+  It makes vectors only of [long chats](#chat-without-a-laptop) kept on it, for the model on the device.
   Search, transcription and saving to memory happen on a paired laptop, and so does Chat unless [no laptop is reachable](#chat-without-a-laptop).
   Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
@@ -423,18 +424,24 @@ To go back, choose the other assistant in the same list, or turn the switch off 
 ### Chat without a laptop
 
 Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0634](adr/0634-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
-It is off until you tap **Download**: 1.2 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
+It is off until you tap **Download**: 1.3 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
 Once it is there, it answers Chat and Talk whenever no laptop is reachable, also without a network, and the reply says so.
 What you ask stays on the device.
 
-- **It can hold a lot at once,** up to 262,144 tokens, about 200,000 words.
-  A chat starts small and takes more memory only when its text needs it, so nothing of a long chat or file is left out.
+- **Long chats stay whole** ([ADR 0636](adr/0636-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+  Past about 50,000 words the model no longer rereads all of a chat for each question.
+  It reads the newer messages word for word, its own notes on the older ones, and the older parts that fit your question, which a second small model finds by meaning.
+  The reply says how many parts it used, and every message stays in the chat for you to scroll back to.
+  Ask about something old in the words you remember; when the answer misses it, name it more closely.
+- **A long file is read whole when you attach it,** up to 262,144 tokens, about 200,000 words.
   The card says how much fits in the memory that is free now, and closing other apps makes room.
+  Later questions bring back its parts; attach it again to have all of it read once more.
 - **Long texts take time.**
   On a tablet with a Snapdragon 8 Gen 3, 50,000 words take under a minute to read, 90,000 about four minutes and the full size about eleven; the reply shows how far it is.
   The next question in the same chat is quick again, until Ranyar closes or five minutes pass.
 - **It knows less than a large model** and is sometimes wrong, it reads no pictures or documents, and it cannot search your memory.
-- **Remove** takes it off the device again.
+- **Delete chat**, under a chat kept on the device, removes it with its files, notes and vectors.
+- **Remove** takes the model off the device again.
 
 The card shows only on a device whose processor can run it.
 
@@ -442,7 +449,7 @@ You can also add one model connection of your own: Anthropic, OpenAI, Google Gem
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
 Your provider receives attached pictures unchanged and text files with secrets redacted.
 Documents such as PDFs and Word files need your laptop.
-For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
+For chats kept on the phone, Ranyar keeps the file names and the redacted text of text files, and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 A laptop that is reachable but fails gives its error instead.
 With the model on this device and a provider, **Who answers without a laptop** picks the first of the two; a picture goes to your provider either way.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
