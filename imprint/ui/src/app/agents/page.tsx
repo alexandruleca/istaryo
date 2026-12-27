@@ -23,6 +23,7 @@ import { HostedTaskLauncher } from "@/components/agents/hosted";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { MendLogView } from "@/components/agents/mend";
 import { UsageByTask } from "@/components/agents/tokens/by-task";
+import { coverage, dollars } from "@/components/agents/tokens/estimate";
 import { TokensView } from "@/components/agents/tokens/view";
 import { Switch } from "@/components/ui/switch";
 import { TaskLink } from "@/components/agents/board/links";
@@ -423,6 +424,11 @@ function SessionRow({ session: s, group, now, onOpen, onRead, onReopened }: {
           {s.errors > 0 && <span className="text-destructive">{" · "}{plural(s.errors, "error")}</span>}
           {" · "}<span title={s.connected ? "Running for" : "Ran for"}>{sessionLength(s, now)}</span>
           {s.tokens && <span title="New input, cached input and output tokens">{" · "}{tokens(s.tokens.new_input + s.tokens.cached_input + s.tokens.output)} tokens</span>}
+          {s.usage?.estimate && s.usage.estimate.usd !== null && (
+            <span title={`Estimated at API prices for ${coverage(s.usage.estimate)} of its tokens, sub-agents included. Not a bill.`}>
+              {" · est. "}{s.usage.estimate.unpriced.length > 0 && "from "}{dollars(s.usage.estimate.usd)}
+            </span>
+          )}
           {s.last_tool && <span className="hidden md:inline">{" · last "}<span className="font-mono">{s.last_tool}</span></span>}
         </span>
         <StartedBy parent={s.parent} client={s.client} />

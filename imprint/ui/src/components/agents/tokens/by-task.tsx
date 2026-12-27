@@ -1,13 +1,14 @@
 "use client";
 
-// What this device's last 7 days were for: each Task's tokens and those of no Task (ADR 0661). The Tokens tab only.
+// What this device's last 7 days were for: each Task's tokens and those of no Task (ADR 0661), at API prices (ADR 0662). The Tokens tab only.
 import { useId, type ReactNode } from "react";
 import { Timestamp, useNow } from "@/components/timestamp";
-import type { WorkspaceUsage } from "@/lib/api";
+import type { UsageFigures, WorkspaceUsage } from "@/lib/api";
 import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { TaskLink } from "../board/links";
 import { compact, exact } from "./data";
+import { Amount, EstimateNote } from "./estimate";
 import { REASONS } from "./usage";
 
 const CELL = "px-3 py-2 text-right whitespace-nowrap tabular-nums";
@@ -18,10 +19,11 @@ export function UsageByTask({ onOpenTask }: { onOpenTask: (id: string) => void }
   const now = useNow(15_000);
   const { data } = useCached<WorkspaceUsage>("agents-usage", () => api.getWorkspaceUsage(), { refreshInterval: 60_000, revalidateOnJobs: false });
   if (!data || !Array.isArray(data.tasks) || !(data.tokens > 0)) return null;
-  const row = (key: string, name: ReactNode, part: { tokens: number }) => (
+  const row = (key: string, name: ReactNode, part: UsageFigures) => (
     <tr key={key} data-usage={key} className="border-b border-border/60 last:border-0">
       <th scope="row" className="max-w-0 px-3 py-2 text-left font-normal"><span className="flex min-w-0 items-baseline gap-2">{name}</span></th>
       <td className={CELL}><span title={exact(part.tokens)}>{compact(part.tokens)}</span></td>
+      <td className={CELL}><Amount estimate={part.estimate} /></td>
     </tr>
   );
   return (
@@ -36,6 +38,7 @@ export function UsageByTask({ onOpenTask }: { onOpenTask: (id: string) => void }
             <tr className="border-b border-border text-xs text-muted-foreground">
               <th scope="col" className="px-3 py-2 text-left font-medium">Task</th>
               <th scope="col" className={`${CELL} w-24 font-medium`}>Total</th>
+              <th scope="col" className={`${CELL} w-32 font-medium`}>At API prices</th>
             </tr>
           </thead>
           <tbody>
@@ -49,10 +52,12 @@ export function UsageByTask({ onOpenTask }: { onOpenTask: (id: string) => void }
             <tr className="border-t border-border font-medium" data-usage="total">
               <th scope="row" className="px-3 py-2 text-left font-medium">Total</th>
               <td className={CELL}><span title={exact(data.tokens)}>{compact(data.tokens)}</span></td>
+              <td className={CELL}><Amount estimate={data.estimate} /></td>
             </tr>
           </tfoot>
         </table>
       </div>
+      <EstimateNote estimate={data.estimate} plans={data.plans} />
       <p className="text-xs text-muted-foreground">
         A Task has only what a session used while it held that Task alone, or in a Dispatched run on it.
         Sub-agents are included here, and not in the totals above.

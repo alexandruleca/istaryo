@@ -1442,6 +1442,8 @@ export type AgentSession = {
   tokens?: { new_input: number; cached_input: number; output: number } | null;
   conversation?: { source: string; project: string } | null;
   parent?: SessionParent | null; children?: SessionChildren | null;
+  /** What it and its sub-agents used, with an estimate at API prices (ADRs 0661, 0662); null where nothing was recorded. */
+  usage?: UsageFigures | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
   /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0530). */
@@ -1717,22 +1719,30 @@ export type UsageRole = "refine" | "work" | "rework" | "review" | "landing" | "m
 export type UsageReason = "no_task" | "several_tasks" | "shared_session" | "unknown_parent" | "not_yet";
 /** Input, cache reads and writes, and output, added up and apart (ADR 0661). `cache_write`: writes whose kind the client does not say. */
 export type UsageFigures = {
-  tokens: number;
+  tokens: number; estimate: UsageEstimate;
   counts: Record<"input" | "cache_read" | "cache_write_5m" | "cache_write_1h" | "cache_write" | "output" | "thinking", number>;
 };
+/** What tokens cost at the API prices of the day `checked` (ADR 0662), never a bill. `usd` is null when none of them has a
+ * price, and `coverage` is the share that has one. */
+export type UsageEstimate = {
+  usd: number | null; coverage: number | null; checked: string;
+  unpriced: { model: string | null; why: "model" | "tier" | "size" | "cache_write" | "thinking"; tokens: number }[];
+};
+/** A subscription a client reports for this use. */
+export type UsagePlan = { client: string; plan: string };
 /** Work whose use is not known: the client reports none, its transcript was not found, or it still runs. */
 export type MissingUsage = { role: UsageRole; client: string; why: "not_reported" | "not_found" | "running"; count: number };
 type UsageCounted = { counted_at: number | null; stale: boolean };
-type MaybeFigures = UsageFigures | { tokens: null; counts: null };
+type MaybeFigures = UsageFigures | { tokens: null; counts: null; estimate: null };
 /** What a Task, or a Feature with its Tasks, used on this device. Null tokens: nothing was recorded, which is not zero. */
 export type TaskUsage = MaybeFigures & UsageCounted & {
   task: string; workspace: string;
   roles: (MaybeFigures & { role: UsageRole; failed: number; missing: MissingUsage[] })[];
-  missing: MissingUsage[]; elsewhere: number; tasks: { id: string; title: string; tokens: number | null }[];
+  missing: MissingUsage[]; elsewhere: number; plans: UsagePlan[]; tasks: (MaybeFigures & { id: string; title: string })[];
 };
 /** A workspace's last days on this device: `assigned` and `unassigned` add up to the total. */
 export type WorkspaceUsage = UsageFigures & UsageCounted & {
-  workspace: string; days: number; assigned: UsageFigures;
+  workspace: string; days: number; plans: UsagePlan[]; assigned: UsageFigures;
   tasks: (UsageFigures & { id: string | null; title: string | null })[]; more_tasks: number;
   unassigned: (UsageFigures & { why: UsageReason })[]; models: (UsageFigures & { model: string | null })[]; unplaced: number;
 };

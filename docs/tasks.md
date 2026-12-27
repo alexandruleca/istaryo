@@ -424,6 +424,7 @@ A Feature's drawer adds up its Tasks and the reviews of the Feature as a whole.
   A dash means that nothing was recorded, not zero.
 - Runs that failed, were lost or were stopped are part of the figures and named below them.
 - Claims held on another device are counted on that device.
+- Beside each figure is an [estimate at API prices](agents/tokens.md#at-api-prices), which is not a bill.
 - Istaryo reads the transcripts once a minute while the dashboard's server runs, and the drawer says when it last did.
 - [`task_usage.py`](../imprint/task_usage.py) gives each use to its Task and [`usage_report.py`](../imprint/usage_report.py) adds them up, from `data/usage.sqlite3`, which is not synced.
 

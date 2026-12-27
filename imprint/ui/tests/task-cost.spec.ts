@@ -3,12 +3,20 @@ import { agentsTab, base } from './ui-fixtures';
 import { device, tokenUse, tokensReport } from './tokens-fixtures';
 
 // What a Task used on this device, in its drawer, and what the last 7 days
-// were for, in Tokens (ADR 0661). Missing use is said, never shown as zero.
+// were for, in Tokens (ADR 0661), with an estimate at API prices (ADR 0662).
+// Missing use is said, never shown as zero, and an estimate is no bill.
 
 const now = Date.now() / 1000;
 const advanced = { mode: 'advanced', tutorials: false } as const;
 const counts = (tokens: number) => ({ input: tokens, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0, cache_write: 0, output: 0, thinking: 0 });
-const figures = (tokens: number | null) => tokens === null ? { tokens, counts: null } : { tokens, counts: counts(tokens) };
+/** Priced at $4 a million, but for what `unpriced` takes out. */
+const estimate = (tokens: number, unpriced: { model: string | null; why: string; tokens: number }[] = []) => {
+  const without = unpriced.reduce((sum, item) => sum + item.tokens, 0);
+  return { usd: without < tokens ? (tokens - without) * 4 / 1e6 : null, coverage: (tokens - without) / tokens, checked: '2026-12-27', unpriced };
+};
+const figures = (tokens: number | null, unpriced?: Parameters<typeof estimate>[1]) => tokens === null
+  ? { tokens, counts: null, estimate: null } : { tokens, counts: counts(tokens), estimate: estimate(tokens, unpriced) };
+const ODD = [{ model: 'some-other-model', why: 'model', tokens: 300_000 }];
 
 const TASK = {
   id: 'T-aaaa1', title: 'Fix the tax rounding', kind: 'task', description: '', project: 'shop', status: 'in_progress', priority: 'P2', position: null,
@@ -18,10 +26,10 @@ const TASK = {
 };
 
 const usage = (over: Record<string, unknown> = {}) => ({
-  task: 'T-aaaa1', workspace: 'default', ...figures(1_500_000),
+  task: 'T-aaaa1', workspace: 'default', plans: [], ...figures(1_500_000, ODD),
   roles: [
     { role: 'work', ...figures(1_200_000), failed: 200_000, missing: [] },
-    { role: 'rework', ...figures(300_000), failed: 0, missing: [] },
+    { role: 'rework', ...figures(300_000, ODD), failed: 0, missing: [] },
     { role: 'review', ...figures(null), failed: 0, missing: [{ role: 'review', client: 'cursor', why: 'not_reported', count: 2 }] }],
   missing: [{ role: 'review', client: 'cursor', why: 'not_reported', count: 2 }],
   elsewhere: 1, tasks: [], counted_at: now - 30, stale: false, ...over,
@@ -58,6 +66,25 @@ test('the drawer shows work, rework and review apart, and says what is missing',
   await expect(section).not.toContainText('The count is old');
 });
 
+test('the drawer says how much has a price before the estimate, and that it is no bill', async ({ page }) => {
+  const sheet = await drawer(page, usage());
+  const section = sheet.getByTestId('task-usage');
+  await expect(section.locator('[data-role=work]')).toHaveText('Work1.2M$4.80');
+  await expect(section.locator('[data-role=rework]')).toHaveText('Rework300k—');
+  await expect(section.locator('[data-role=total]')).toHaveText('In all1.5Mfrom $4.80');
+  await expect(section.getByTestId('estimate')).toHaveText(
+    /^80% of these tokens have a price: about \$4\.80 at API prices\.Without a price: 300k of some-other-model \(no confirmed price\)\.An estimate from the prices published on .*2026, not a bill\. A subscription is not paid by the token\.$/);
+});
+
+test('a subscription is named, and a report without any price shows none', async ({ page }) => {
+  const sheet = await drawer(page, usage({ ...figures(300_000, ODD), roles: [{ role: 'work', ...figures(300_000, ODD), failed: 0, missing: [] }],
+    missing: [], plans: [{ client: 'codex', plan: 'pro' }] }));
+  const note = sheet.getByTestId('estimate');
+  await expect(note).toContainText('0% of these tokens have a price.');
+  await expect(note).toContainText('Codex uses the pro subscription, which is not paid by the token.');
+  await expect(sheet.getByTestId('task-usage')).not.toContainText('$');
+});
+
 test('nothing recorded and an old count are said', async ({ page }) => {
   const sheet = await drawer(page, usage({ ...figures(null), roles: [], missing: [], elsewhere: 0, counted_at: now - 9000, stale: true }));
   await expect(sheet.getByTestId('task-usage')).toContainText('Nothing recorded yet.');
@@ -71,7 +98,7 @@ test('an older server leaves the drawer as it was', async ({ page }) => {
 });
 
 const week = () => ({
-  workspace: 'default', days: 7, ...figures(2_000_000), assigned: figures(1_500_000), more_tasks: 0, unplaced: 5_000, counted_at: now - 30, stale: false,
+  workspace: 'default', days: 7, plans: [], ...figures(2_000_000), assigned: figures(1_500_000), more_tasks: 0, unplaced: 5_000, counted_at: now - 30, stale: false,
   tasks: [{ id: 'T-aaaa1', title: 'Fix the tax rounding', ...figures(1_400_000) }, { id: null, title: null, ...figures(100_000) }],
   unassigned: [{ why: 'no_task', ...figures(450_000) }, { why: 'unknown_parent', ...figures(50_000) }],
   models: [{ model: 'claude-opus-5-5', ...figures(2_000_000) }],
@@ -95,7 +122,8 @@ test('Tokens says what the last 7 days were for, with what belongs to no Task in
   await expect(table.locator('[data-usage=no_task]')).toContainText('UnassignedNo Task held at the time');
   await expect(table.locator('[data-usage=unknown_parent]')).toContainText('50k');
   await expect(table).toContainText('A Task that was deleted');
-  await expect(table.locator('[data-usage=total]')).toContainText('2M');
+  await expect(table.locator('[data-usage=total]')).toHaveText('Total2M$8.00');
+  await expect(page.getByTestId('estimate')).toContainText('All of these tokens have a price: about $8.00 at API prices.');
   await expect(page.getByText('5k more tokens belong to sessions without a workspace')).toBeVisible();
 });
 

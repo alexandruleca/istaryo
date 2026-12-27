@@ -16,6 +16,7 @@ import { clientName, folderName, ms, plural, sessionLength } from "./format";
 import { SubAgents, startedBy } from "./lineage";
 import { LoadMore } from "./load-more";
 import { StatusDot } from "./status";
+import { EstimateNote } from "./tokens/estimate";
 
 const PAGE = 100;
 const POLL_MS = 3000;
@@ -112,6 +113,7 @@ export function SessionDetails({ session: initial }: { session: AgentSession }) 
           <dt className="text-muted-foreground">Process</dt><dd className="tabular-nums">{s.pid}</dd>
         </dl>
         <SubAgents started={s.children ?? initial.children} now={now} />
+        <EstimateNote estimate={(s.usage ?? initial.usage)?.estimate} plans={undefined} />
         {error && (
           <Alert variant="destructive">
             <AlertDescription>Could not load calls: {error}</AlertDescription>

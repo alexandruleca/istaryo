@@ -20,7 +20,9 @@ async function mockHistory(page: Page) {
   const asked: URLSearchParams[] = [];
   const sessions = [
     session({ id: 'q1', agent_name: 'quill', model: 'claude-opus-5-5', tasks: ['T-aaaa1'], outcome: 'review', dispatched_role: 'work',
-      tokens: { new_input: 120_000, cached_input: 4_800_000, output: 80_000 }, conversation: { source: 'conversation/abc12345', project: 'shop' } }),
+      tokens: { new_input: 120_000, cached_input: 4_800_000, output: 80_000 },
+      usage: { tokens: 5_000_000, estimate: { usd: 3.076, coverage: 0.99, checked: '2026-12-27', unpriced: [{ model: null, why: 'model', tokens: 50_000 }] } },
+      conversation: { source: 'conversation/abc12345', project: 'shop' } }),
     session({ id: 'n1', directory: '/home/alex/code/site', project: 'site' }),
   ];
   await page.route(/\/api\/agents\?/, route => {
@@ -45,7 +47,7 @@ test('a History row shows its agent, model, tokens, Tasks and outcome, and links
   await page.goto('/agents/#history');
   const row = page.getByRole('listitem').filter({ hasText: 'quill' });
   await expect(row).toContainText('claude-opus-5-5');
-  await expect(row).toContainText('5.00M tokens');
+  await expect(row).toContainText('5.00M tokens · est. from $3.08');
   await expect(row).toContainText('work · review');
   const plain = page.getByRole('listitem').filter({ hasText: 'site' }).filter({ hasNotText: 'quill' });
   await expect(plain).not.toContainText('tokens');

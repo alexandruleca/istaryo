@@ -1,6 +1,6 @@
 "use client";
 
-// What a Task used on this device, by role, with what is missing (ADR 0661).
+// What a Task used on this device, by role, with what is missing (ADR 0661) and an estimate at API prices (ADR 0662).
 import { useId } from "react";
 import { Timestamp } from "@/components/timestamp";
 import type { BoardTask, TaskUsage } from "@/lib/api";
@@ -9,6 +9,7 @@ import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { plural } from "../format";
 import { compact, exact } from "../tokens/data";
+import { Amount, EstimateNote } from "../tokens/estimate";
 import { missingText, ROLE_HINTS, ROLE_NAMES } from "../tokens/usage";
 import { TaskLink } from "./links";
 
@@ -44,18 +45,20 @@ export function TaskCost({ task, now, onOpenTask }: { task: BoardTask; now: Date
       {data.roles.length > 0 && (
         <table className="w-full text-sm">
           <caption className="sr-only">Tokens of {task.id} by role</caption>
-          <thead className="sr-only"><tr><th scope="col">Role</th><th scope="col">Tokens</th></tr></thead>
+          <thead className="sr-only"><tr><th scope="col">Role</th><th scope="col">Tokens</th><th scope="col">At API prices</th></tr></thead>
           <tbody>
             {data.roles.map((role) => (
               <tr key={role.role} data-role={role.role}>
                 <th scope="row" className="py-0.5 text-left font-normal" title={ROLE_HINTS[role.role]}>{ROLE_NAMES[role.role]}</th>
                 <td className={cn("py-0.5 text-right tabular-nums", role.tokens === null && "text-muted-foreground")}><Tokens value={role.tokens} /></td>
+                <td className="w-28 py-0.5 text-right text-muted-foreground tabular-nums">{role.tokens !== null && <Amount estimate={role.estimate} />}</td>
               </tr>
             ))}
             {data.roles.length > 1 && data.tokens !== null && (
               <tr className="border-t border-border font-medium" data-role="total">
                 <th scope="row" className="py-0.5 text-left font-medium">In all</th>
                 <td className="py-0.5 text-right tabular-nums"><Tokens value={data.tokens} /></td>
+                <td className="w-28 py-0.5 text-right tabular-nums"><Amount estimate={data.estimate} /></td>
               </tr>
             )}
           </tbody>
@@ -67,6 +70,7 @@ export function TaskCost({ task, now, onOpenTask }: { task: BoardTask; now: Date
         {data.missing.map((item) => <li key={`${item.role} ${item.client} ${item.why}`}>Missing: {ROLE_NAMES[item.role]}, {missingText(item)}.</li>)}
         {data.elsewhere > 0 && <li>{plural(data.elsewhere, "claim")} on other devices: each device counts its own.</li>}
       </ul>
+      <EstimateNote estimate={data.estimate} plans={data.plans} />
       {tasks.length > 0 && (
         <ul aria-label="Its Tasks by tokens" className="grid gap-0.5 text-xs">
           {tasks.slice(0, TASKS_SHOWN).map((t) => (

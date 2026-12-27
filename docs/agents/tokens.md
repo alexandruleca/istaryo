@@ -25,9 +25,23 @@ It reads `/api/agents/tokens`, which counts each device's use per local day, cli
 - **What it was for** lists this device's last 7 days in the workspace on show by Task, with what belongs to no Task as **Unassigned** and why ([a Task's tokens](../tasks.md#tokens-of-a-task)).
   The Tasks and the unassigned rows add up to the total.
   It includes sub-agents, which the figures above leave out, so the two differ.
+  Each row has an [estimate at API prices](#at-api-prices).
 - Counts show short, such as 12.3k and 4.1M; hover one for the exact number.
 - The tab reads the numbers again every 15 seconds while it is open.
   With nothing counted yet, it says how token use appears and lists the devices.
 - **Home** has a **Tokens** card in the advanced dashboard: today's tokens on every device, the live rate and a column for each of the last 7 days.
   It opens this tab, and it does not show until something has been counted.
 - The simple dashboard has neither the tab nor the card.
+
+## At API prices
+
+A Task's drawer, **What it was for** and History show what the tokens would cost at the providers' API prices ([ADR 0662](../adr/0662-token-cost-is-an-estimate-from-a-dated-table-of-api-prices.md)).
+
+- It is an estimate and not a bill.
+  A subscription is not paid by the token; when the client reports one, as Codex does, the note names it.
+- The note first says how much of the tokens has a price, then the amount, then what has none and why.
+  An amount that covers a part reads **from $4.80**, and a dash means that none of it has a price.
+- The prices come from a table in the release, [`token_prices.py`](../../imprint/token_prices.py), with the day it was read and its sources.
+  It has Anthropic's, OpenAI's and xAI's models, with new input, cache reads, both kinds of cache write and output apart.
+- These have no price: a model whose price is not confirmed, or that was reached through another cloud; a request that was not served the standard way; a cache write whose kind the client does not say; and thinking that Grok and OpenCode count apart.
+- The amount is worked out when it is shown, so a release with new prices changes past amounts and no recorded tokens.

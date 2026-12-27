@@ -97,10 +97,11 @@ def _parent(card: dict, own: dict | None, names: dict[str, dict], runs: dict[str
             **({'session': started['id'], 'name': started.get('name')} if started else {})}
 
 
-def attach(cards: list[dict]) -> None:
+def attach(cards: list[dict]) -> dict[str, tuple[str, str]]:
     """Give Live's cards ``parent`` and ``children``: ``{count, tokens,
     last_at, recent}``, or None when the client reports no sub-agents or its
-    transcript was not read yet."""
+    transcript was not read yet. The client and conversation of each card
+    known here come back, by the card's id."""
     from .tasks.sessions import conversation_id
     try:
         with usage_store.reading() as conn:
@@ -132,13 +133,20 @@ def attach(cards: list[dict]) -> None:
                             'last_at': max((child['last_at'] or 0 for child in children), default=None),
                             'recent': [{key: child[key] for key in ('id', 'label', 'last_at', 'tokens', 'session')}
                                        for child in children[:RECENT]]}
+    return {card: (row['client'], row['id']) for card, row in own.items() if row}
 
 
 def attach_history(sessions: list[dict], cards: list[dict]) -> None:
-    """The same for History's sessions; ``cards``: each as a card of Live."""
-    attach(cards)
+    """The same for History's sessions, with their ``usage``, sub-agents
+    included (None where nothing was recorded); ``cards``: each as a card of Live."""
+    from . import usage_report
+    own = attach(cards)
+    try:
+        used = usage_report.of_sessions(list(own.values()))
+    except (sqlite3.Error, OSError):
+        used = {}   # History shows the sessions without it
     for session, card in zip(sessions, cards):
-        session.update(parent=card['parent'], children=card['children'])
+        session.update(parent=card['parent'], children=card['children'], usage=used.get(own.get(card['id'])))
 
 
 def _ids(cards: list[dict], conversation_id) -> tuple[str, str]:

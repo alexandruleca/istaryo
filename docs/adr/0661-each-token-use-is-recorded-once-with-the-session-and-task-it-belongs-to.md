@@ -72,7 +72,6 @@ The transcripts repeat themselves: Claude Code writes one reply on several lines
 
 - `tests/test_task_usage.py`: a session that changed Tasks with sub-agents, two Tasks at once, work, review and rework, runs by their server and by their claim, a failed run, a Feature's review, a shared server, an unknown parent, repeated lines with a reset counter and a reconnect, midnight and two workspaces, a client without tokens, claims without a record and on another device.
 - `imprint/ui/tests/task-cost.spec.ts`: the drawer and the Tokens tab.
-
 - `tests/test_session_children.py`: sub-agents of Claude Code, Codex and OpenCode, an unknown and an unreported parent, two conversations and a child of one server after a reconnect, no claim moved, a paired device's card.
 - `imprint/ui/tests/live.spec.ts` and `history.spec.ts`: the order, the words and the sub-agent list.
 - All with made-up transcripts. Not run: a real client's sessions.
