@@ -307,15 +307,16 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ### What it does not do
 
-- It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
-  Search, Chat, transcription and saving to memory happen on a paired laptop.
+- It keeps no memories, facts or source snapshots and no Qdrant.
+  It makes vectors only of [long chats](#chat-without-a-laptop) kept on it, for the model on the device.
+  Search, transcription and saving to memory happen on a paired laptop, and so does Chat unless [no laptop is reachable](#chat-without-a-laptop).
   Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
   Pairing the same laptop again starts without the old summary.
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
-- It has no wake word: the microphone opens only when you tap.
+- It listens for ["Hey Echo"](#hey-echo) only where you turned that on, and only while the device charges; otherwise the microphone opens when you tap.
 - It cannot record calls held in other apps, such as the phone app, Meet, Zoom or Teams, because Android does not let apps record their audio: record those calls on the laptop.
 
 ## Ask a laptop: search, Chat and Echo
@@ -347,18 +348,133 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
   It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
+  What you say about [your lights](#lights) is done on the device instead, and [what Echo looks up or adds](#ask-echo) as well.
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
 
+### Lights
+
+Echo can turn the lights of your Google Home on and off and dim them, without a laptop ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+It is off until you connect your home.
+
+1. In **Devices → Lights**, tap **Connect Google Home**.
+2. In Google's own screen, choose your account and the home Ranyar may use.
+   Ranyar then asks for its PIN and shows your lights by room.
+
+Until Google has approved Ranyar, only accounts on its test list can connect.
+The card shows only in a build with [Google's library](https://github.com/alexandruleca/istaryo/blob/main/android/README.md#google-home), as each release has, and needs Google Play services on the device.
+
+Then tap **Talk** and name a light or a room:
+
+| You say | What happens |
+| --- | --- |
+| "Turn off the kitchen lights" | Every light in the room Kitchen goes off. |
+| "Turn on the desk lamp" | That light goes on. |
+| "Dim the bedroom lights to 40 percent" | Those that can be dimmed go to 40%; Echo names the others. |
+| "Turn off all the lights" | All of them go off. |
+
+Echo says what it did, and which lights did not answer.
+When your words match no light, or several, it says so and changes nothing.
+"Turn off the lights" without a room asks which ones.
+It takes commands in English.
+Anything that is not such a command, such as a question about your lights, goes to Chat as before.
+
+The answer shows in Ask, and no chat keeps it.
+
+Ranyar asks Google for lights and light switches only, so it never sees your locks, doors, cameras or plugs.
+**Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
+To take back Google's permission as well, remove Ranyar from your Google Account's connections.
+
+### Ask Echo
+
+Tap **Talk** and ask what is going on, or have Echo write something down ([ADR 0649](adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
+Echo answers these on the device, at once, from what it has synced:
+
+| You say | What Echo does |
+| --- | --- |
+| "What are my agents doing?" | Says which agents wait for you, work or are idle on your reachable laptops. |
+| "Does anything need me?" | Names the agents and Tasks that wait for you. |
+| "What is on the Board?", "What is in review?" | Counts the Tasks and names up to three. |
+| "What is due today?" | Reads the reminders that rang and those coming up. |
+| "What did we decide about the relay?" | A reachable laptop searches your memories and answers. Without one, Echo looks in the Notes, Tasks and Artifacts on the device and says so. |
+| "Remind me tomorrow at nine to call the bank" | Sets a reminder on all your devices. Without a time, Echo asks for one. |
+| "Take a note: the meter reads 4,512" | Adds a Note. |
+| "Add a task to renew the certificate" | Adds a Task to the Backlog of the project you used last. |
+
+Echo says what it added, and you can delete it on its page.
+It never answers, messages, starts or stops an agent: you do that on **Agents**.
+It takes these in English; anything else goes to Chat as before.
+
+Typed in Chat, the same questions are looked up only when the [model on this device](#chat-without-a-laptop) would answer, and typed words add nothing.
+
+### Hey Echo
+
+Say "Hey Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
+It is off until you turn it on, works on Android 13 and later, and listens only while the device charges.
+
+1. In **Devices → Hey Echo**, turn on **Listen for "Hey Echo" while this device charges** and allow the microphone.
+2. Tap **Choose the assistant**, open **Default digital assistant app** and choose Ranyar.
+   Android lets only its default assistant listen while you use other apps.
+3. Put the device on its charger.
+   A notification says that Ranyar listens, and Android shows its microphone sign.
+
+Then say "Hey Echo" and what you want in one go, or say it alone, wait for the sound and ask:
+
+| You say | What happens |
+| --- | --- |
+| "Hey Echo, turn off the kitchen lights" | [Your lights](#lights) change, and Echo says so. |
+| "Hey Echo, set a timer for ten minutes" | The device's clock app keeps the timer. |
+| "Hey Echo, what is on my Board today?" | Echo asks you to unlock Ranyar, then answers in **Ask**, aloud too. |
+| "Hey Echo, never mind" | Nothing. |
+
+Lights and timers are all Echo does without your PIN, and it does them for anyone it hears.
+Any other question waits in memory for two minutes until you unlock Ranyar, and is then asked as if you had tapped **Talk**.
+
+It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
+Speak after a short pause: Ranyar looks for the phrase in the first words after a silence.
+
+What it hears is checked on the device by Android's own on-device recognizer.
+Ranyar keeps the words only while it looks for the phrase, never writes them down or logs them, and sends nothing before the phrase.
+The microphone closes while Talk, dictation, a meeting's recording, a call or another app uses it, and as soon as you unplug the device.
+
+While Ranyar is the assistant, your assistant before it, such as Google's, no longer answers its own wake word or the gesture that opens it.
+That gesture opens Ranyar's **Talk** instead, after your PIN.
+Android warns that an assistant can read your screen; Ranyar never asks for it.
+Android also lets its assistant show over other apps, which the [floating button](#floating-button) uses once you turn that on.
+To go back, choose the other assistant in the same list, or turn the switch off to keep Ranyar as the assistant without listening.
+
 ### Chat without a laptop
 
-Under **Chat without a laptop**, you can add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+It is off until you tap **Download**: 1.3 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
+Once it is there, it answers Chat and Talk whenever no laptop is reachable, also without a network, and the reply says so.
+What you ask stays on the device.
+
+- **Long chats stay whole** ([ADR 0648](adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
+  Past about 50,000 words the model no longer rereads all of a chat for each question.
+  It reads the newer messages word for word, its own notes on the older ones, and the older parts that fit your question, which a second small model finds by meaning.
+  The reply says how many parts it used, and every message stays in the chat for you to scroll back to.
+  Ask about something old in the words you remember; when the answer misses it, name it more closely.
+- **A long file is read whole when you attach it,** up to 262,144 tokens, about 200,000 words.
+  The card says how much fits in the memory that is free now, and closing other apps makes room.
+  Later questions bring back its parts; attach it again to have all of it read once more.
+- **Long texts take time.**
+  On a tablet with a Snapdragon 8 Gen 3, 50,000 words take under a minute to read, 90,000 about four minutes and the full size about eleven; the reply shows how far it is.
+  The next question in the same chat is quick again, until Ranyar closes or five minutes pass.
+- **It knows less than a large model** and is sometimes wrong, it reads no pictures or documents, and it cannot search your memory.
+- **Delete chat**, under a chat kept on the device, removes it with its files, notes and vectors.
+- **Remove** takes the model off the device again.
+
+The card shows only on a device whose processor can run it.
+
+You can also add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
 Your provider receives attached pictures unchanged and text files with secrets redacted.
 Documents such as PDFs and Word files need your laptop.
-For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
+For chats kept on the phone, Ranyar keeps the file names and the redacted text of text files, and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 A laptop that is reachable but fails gives its error instead.
+With the model on this device and a provider, **Who answers without a laptop** picks the first of the two; a picture goes to your provider either way.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.
 Enter it again on a new phone, or when the app no longer shows it after a screen-lock change.

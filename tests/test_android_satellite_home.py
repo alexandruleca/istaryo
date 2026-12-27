@@ -107,7 +107,7 @@ def sse(*events, done=False):
             *(['data: [DONE]'] if done else [])]
 
 
-class PhoneTests(unittest.TestCase):
+class PhoneCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -193,6 +193,8 @@ class PhoneTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         return path
 
+
+class PhoneTests(PhoneCase):
     def test_pausing_or_ending_the_pair_deletes_its_summary_before_another_read(self):
         for action in ('enabled', 'forget', 'end', 'end_here', 'remove'):
             with self.subTest(action=action):
@@ -627,7 +629,7 @@ class PhoneTests(unittest.TestCase):
             events = self.chat('Hello')
         self.assertEqual(len(events), 1)
         self.assertIn('add a cloud key', events[0]['error'])
-        self.assertEqual(self.ask('home'), {'device': None, 'cloud': None, 'keeps': False})
+        self.assertEqual(self.ask('home'), {'device': None, 'cloud': None, 'model': None, 'keeps': False})
         self.assertEqual(self.ask('chats')['phone'], [])
 
     def test_without_a_laptop_anthropic_answers_redacted_with_the_key_only_in_its_header(self):

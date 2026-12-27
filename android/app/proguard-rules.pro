@@ -5,6 +5,7 @@
 -keep class com.istaryo.satellite.DashboardAssets { public *; }
 -keep class com.istaryo.satellite.AlarmHost { public *; }
 -keep class com.istaryo.satellite.CloudKeys { public *; }
+-keep class com.istaryo.satellite.LocalModel { public *; }
 
 # WorkManager creates its Room database (WorkDatabase_Impl) and its input mergers
 # by reflection, through their no-argument constructors. The libraries' own rules

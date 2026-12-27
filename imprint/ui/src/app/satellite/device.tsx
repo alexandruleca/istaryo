@@ -24,8 +24,8 @@ import type { SizeChoice } from "./size";
 export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
   version?: string; behind?: Opened | null };
 
-/** What the floating button over other apps opens (Orb.kt's QuickAction). */
-const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs"] as const;
+/** What the floating button over other apps opens, and where Google's consent returns to (Orb.kt's QuickAction). */
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "devices"] as const;
 export type QuickAction = (typeof QUICK_ACTIONS)[number];
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
@@ -112,7 +112,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, whether it listens for “Hey Echo”, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -225,6 +225,110 @@ function FloatingButton() {
     <p className={hint}>
       It stays at the edge of the screen while you use other apps. Tap it to open Ranyar, talk to Echo, record a meeting or
       see your agents, and drag it to move it. Ranyar still asks for its PIN when it opens.
+    </p>
+  </PageCard>;
+}
+
+type LightsState = { available: boolean; on: boolean; reading: boolean; problem: string; lights: { name: string; room: string }[] };
+
+/** Only the Android host answers. "connect" opens Google's own consent screen over Ranyar, which comes back to this page. */
+function lights(action: "status" | "read" | "connect" | "off"): LightsState | null {
+  try {
+    const reply = window.prompt("lights", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The lights of the person's Google home, for Echo; off until they connect it (ADR 0645). */
+function Lights() {
+  // Rendered only once the read answered, so never while the page is exported.
+  const [state, setState] = useState(() => lights("read"));
+  const reading = state?.reading === true;
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => setState(lights("status")), 500);
+    return () => clearInterval(timer);
+  }, [reading]);
+  if (!state?.available) return null;
+  const rooms = [...new Set(state.lights.map(light => light.room))];
+  return <PageCard role="article">
+    <h2 className="font-semibold">Lights</h2>
+    {!state.on ? <>
+      <p>Connect your Google Home, and Echo turns its lights on and off and dims them when you ask. No laptop is needed for it.</p>
+      <div><Button className="min-h-11" onClick={() => setState(lights("connect"))}>Connect Google Home</Button></div>
+    </> : <>
+      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q> or <q>dim the desk lamp to 40 percent</q>.</p>
+      {rooms.map(room => <p key={room}>
+        <strong>{room || "No room"}</strong> · {state.lights.filter(light => light.room === room).map(light => light.name).join(", ")}
+      </p>)}
+      {!state.lights.length && !state.problem && <p role="status">
+        {reading ? "Reading your lights…" : "Google Home shared no lights with Ranyar."}
+      </p>}
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("connect"))}>Change what Ranyar may use</Button>
+        <Button className="min-h-11" variant="outline" onClick={() => setState(lights("off"))}>Disconnect</Button>
+      </div>
+    </>}
+    {state.problem && <p role="alert">{state.problem}</p>}
+    <p className={hint}>
+      Ranyar asks Google for lights and light switches only, never for locks, doors or cameras. Your words are matched to a
+      light on this device, and Google Home gets only the change. {state.on
+        ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
+        : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
+    </p>
+  </PageCard>;
+}
+
+type HeyEchoState = { available: boolean; on: boolean; assistant: boolean; microphone: boolean; charging: boolean; listening: boolean; problem: string };
+
+/** Only the Android host answers. "on" also asks for the microphone, as "microphone" does; "assistant" opens Android's own list. */
+function heyEcho(action: "status" | "on" | "off" | "microphone" | "assistant"): HeyEchoState | null {
+  try {
+    const reply = window.prompt("hey-echo", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Hey Echo" while the device charges; off until the person turns it on and makes Ranyar Android's assistant (ADR 0647). */
+function HeyEcho() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => heyEcho("status"));
+  const on = state?.on === true;
+  useEffect(() => {
+    if (!on) return;
+    // The charger, Android's own questions and its notification change it from outside.
+    const timer = setInterval(() => setState(heyEcho("status")), 2000);
+    return () => clearInterval(timer);
+  }, [on]);
+  if (!state?.available) return null;
+  const step = !state.on ? null
+    : !state.microphone ? <>
+      <p>Ranyar may not use the microphone yet.</p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(heyEcho("microphone"))}>Allow the microphone</Button></div>
+    </> : !state.assistant ? <>
+      <p>
+        Android lets only its default assistant listen while you use other apps. Choose Ranyar in the list Android opens. It
+        takes the place of your assistant now, such as Google&apos;s: that one&apos;s own wake word and gestures stop until you
+        choose it again in the same list. Android warns that an assistant can read your screen. Ranyar never asks for it.
+      </p>
+      <div><Button className="min-h-11" variant="outline" onClick={() => setState(heyEcho("assistant"))}>Choose the assistant</Button></div>
+    </> : <p>{state.listening ? <>Listening. Say, for example, <q>Hey Echo, set a timer for ten minutes</q>.</>
+      : state.charging ? "Starting…" : "It listens once this device charges."}</p>;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Hey Echo</h2>
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span>Listen for <q>Hey Echo</q> while this device charges</span>
+      <Switch checked={state.on} onCheckedChange={on => setState(heyEcho(on ? "on" : "off"))} />
+    </label>
+    {state.problem ? <p role="alert">{state.problem}</p> : step && <div role="status" className="grid gap-2">{step}</div>}
+    <p className={hint}>
+      A notification shows while it listens. Android writes down the first words of what is said near this device, on this device,
+      and Ranyar forgets them unless they begin with <q>Hey Echo</q>. Without your PIN, Echo only sets timers and changes your
+      lights, for anyone it hears. Any other question waits until you unlock Ranyar.
     </p>
   </PageCard>;
 }
@@ -342,6 +446,8 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
       <FloatingButton />
+      <Lights />
+      <HeyEcho />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

@@ -9,9 +9,10 @@ import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** What the floating button opens in Ranyar, after its PIN. [target] is the page's name for it (device.tsx). */
+/** What the floating button opens in Ranyar, after its PIN, and where Google's consent for the lights returns to. [target] is the page's name for it (device.tsx). */
 internal enum class QuickAction(val target: String?) {
-    OPEN(null), ASK("page:ask"), TALK("page:talk"), RECORD("page:record"), AGENTS("page:agents"), NEEDS("page:needs");
+    OPEN(null), ASK("page:ask"), TALK("page:talk"), RECORD("page:record"), AGENTS("page:agents"), NEEDS("page:needs"),
+    DEVICES("page:devices");
 
     companion object {
         private const val ACTION = "quick"

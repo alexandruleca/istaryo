@@ -67,11 +67,13 @@ class MainActivity : ComponentActivity() {
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
+    private val lights get() = (application as IstaryoApp).lights
+    private val model get() = (application as IstaryoApp).model
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
-    private val echo = Echo(this, microphone)
+    private val echo = Echo(this, microphone) { lights }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
-        SystemClock::elapsedRealtime, ::keepScreenOn, ::deliver)
+        SystemClock::elapsedRealtime, { on -> keepScreenOn(on, "dictation") }, ::deliver)
     private val picker = AttachmentPicker(this)
     private var pickerLocked = false
     // The theme the page said it shows, for Android's bars; null until it does.
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
         picker.clearAbandonedCaptures()
         take(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        model.working = { on -> main.post { keepScreenOn(on, "model") } }
         frame = FrameLayout(this)
         frame.setOnApplyWindowInsetsListener { view, insets ->
             val area = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or
@@ -190,6 +193,7 @@ class MainActivity : ComponentActivity() {
         pickerLocked = false
         replies.clear()
         picker.close()
+        Satellite.background.execute { model.close() }  // The model's memory comes back once Chat is gone.
         val view = web
         val server = dashboard
         web = null
@@ -230,6 +234,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (pickerLocked) closeDashboard()
+        model.working = {}
         super.onDestroy()
     }
 
@@ -266,13 +271,15 @@ class MainActivity : ComponentActivity() {
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
-                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics))
+                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics), model)
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
                         Satellite.executor.execute { server.callAttr("close") }
                     } else {
                         dashboard = server
+                        // Asked with "Hey Echo" while Ranyar was locked: its answer comes first.
+                        if (HeyEcho.asked.waits) target = QuickAction.TALK.target
                         showDashboard(url + (target?.let { "&open=$it" } ?: ""))
                         target = null
                         unlocked()
@@ -379,6 +386,13 @@ class MainActivity : ComponentActivity() {
                         if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
                     } else if (message == "floating-button") {
                         result.confirm(floatingButton(value))
+                    } else if (message == "lights") {
+                        if (value == "connect") startActivity(Intent(this@MainActivity, LightsActivity::class.java))
+                        result.confirm(lights.card(value))
+                    } else if (message == "hey-echo") {
+                        result.confirm(heyEcho(value))
+                    } else if (message == "model") {
+                        result.confirm(model.card(value))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -410,8 +424,13 @@ class MainActivity : ComponentActivity() {
         dictation.start(token, if (RecorderService.holdsMicrophone) "Stop the recording before dictating." else null)
     }
 
-    private fun keepScreenOn(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    // Dictation and the model on this device each keep the screen on while they work.
+    private val keepingOn = mutableSetOf<String>()
+    private fun keepScreenOn(on: Boolean, why: String) {
+        if (on) keepingOn += why else keepingOn -= why
+        if (keepingOn.isEmpty()) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
     /** Copies a download into Downloads on a thread of its own: an hour of audio must not hold up the recorder or alarms. */
     private fun saveDownload(address: String, name: String, mime: String?) {
@@ -489,6 +508,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
+    }
+
+    /** The Hey Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
+    private fun heyEcho(action: String?): String {
+        if (action == "on" || action == "off") HeyEcho.turn(this, action == "on")
+        if (action == "on" || action == "microphone") microphone.use { HeyEchoService.follow() }
+        if (action == "assistant") try {
+            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            notice("Android offers no choice of assistant on this device.")
+        }
+        return HeyEcho.card(this)
     }
 
     private fun update(action: String?, result: JsPromptResult) {

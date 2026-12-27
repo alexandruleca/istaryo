@@ -209,6 +209,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     if (action === "record") return go("Recordings");
     if (action === "agents") return go("Agents");
     if (action === "needs") return seeNeeds();
+    if (action === "devices") return go("Devices");
     go("Ask", action === "ask" ? "composer" : undefined);
     setAsking({ chat: null, open: true });
     setTalking(action === "talk");

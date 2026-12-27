@@ -30,8 +30,10 @@ function ask<T>(op: string, fields: object = {}): Promise<T> {
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
-type Home = { device: string | null; cloud: Cloud | null; keeps?: boolean };
-type ChatEvent = { type: "source"; device?: string; cloud?: string } | { type: "status" | "notice" | "token"; text: string }
+/** The model on this device (ADR 0646). `window` is the most tokens that fit in its memory now, 0 for none. */
+type Model = { title: string; bytes: number; installed: boolean; downloading: number | null; kept: number; first: boolean; window: number; error: string | null };
+type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
+type ChatEvent = { type: "source"; device?: string; cloud?: string; here?: string; older?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
   | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
 export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
@@ -55,10 +57,12 @@ const placeholders: Record<string, string> = {
   server: "Model, as the server calls it",
 };
 
-function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void }) {
+function CloudKey({ cloud, model, changed }: { cloud: Cloud | null; model?: Model | null; changed: () => void }) {
   const [kind, setKind] = useState(cloud?.kind || "anthropic");
   return <PageCard><details className="grid min-w-0 gap-3">
     <summary className="cursor-pointer font-medium">Chat without a laptop</summary>
+    {model && <LocalModel model={model} cloud={cloud} changed={changed} />}
+    {model && <h3 className="font-medium">A provider of your own</h3>}
     <p className={hint}>
       When no paired laptop is reachable, Chat can use your own key for a cloud provider. The key stays on this
       phone, sealed by Android&apos;s Keystore. It never syncs and is never sent to your laptop. Those answers
@@ -88,6 +92,60 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
         placeholder={cloud?.key && cloud.kind === kind ? "Keep the saved key" : "Key"} />
     </Save>
   </details></PageCard>;
+}
+
+const gigabytes = (bytes: number) => (bytes / 1e9).toFixed(1) + " GB";
+
+/** The model on this device (ADR 0646): nothing until the person downloads it, and gone again with Remove. */
+function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | null; changed: () => void }) {
+  const [state, setState] = useState(model);
+  const act = useCallback((action = "") => {
+    const answer = native("model", action);
+    if (answer) setState(JSON.parse(answer) as Model);
+  }, []);
+  const loading = state.downloading !== null;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => act(), 1000);
+    return () => { clearInterval(timer); changed(); };
+  }, [loading, act, changed]);
+  const [asked, setAsked] = useState(false);
+  const percent = Math.floor(100 * (state.downloading ?? 0) / state.bytes);
+  return <section aria-label="Model on this device" className="grid min-w-0 gap-3 border-b pb-4">
+    <h3 className="font-medium">On this device</h3>
+    <p className={hint}>
+      {state.title} answers here when no laptop is reachable. What you ask stays on this device, and it works without
+      a network. It reads text, not pictures, and knows less than a cloud model. Long chats stay whole: of their older
+      messages it reads its own notes and the parts that fit your question.
+    </p>
+    {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
+    {loading ? <>
+      <div role="progressbar" aria-label="Download" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}
+        className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: percent + "%" }} /></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm">{state.downloading ? `${percent} % of ${gigabytes(state.bytes)}` : "Waiting for Wi-Fi…"}</span>
+        <Button variant="outline" className="min-h-10" onClick={() => act("cancel")}>Pause</Button>
+      </div>
+    </> : state.installed ? <>
+      <p className="text-sm">{state.window ? `It can hold about ${Math.round(state.window * .75 / 1000)},000 words at once with the memory free now.`
+        : "Too little memory is free for it now. Close other apps to use it."}</p>
+      {cloud && <label className="flex min-h-10 flex-wrap items-center gap-2 text-sm">Who answers without a laptop
+        <select className="h-11 rounded-lg border bg-card px-2" value={state.first ? "first" : "last"} onChange={e => { act(e.target.value); changed(); }}>
+          <option value="first">This device</option>
+          <option value="last">{cloud.title}</option>
+        </select>
+      </label>}
+      {asked ? <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm">Remove the model and free {gigabytes(state.bytes)}?</span>
+        <Button variant="destructive" className="min-h-10" onClick={() => { act("remove"); setAsked(false); changed(); }}>Remove model</Button>
+        <Button variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
+      </div> : <div><Button variant="outline" className="min-h-10" onClick={() => setAsked(true)}>Remove</Button></div>}
+    </> : <div className="grid gap-1.5">
+      <div><Button className="min-h-10" onClick={() => act("download")}>{state.kept
+        ? `Go on, ${Math.floor(100 * state.kept / state.bytes)} % of ${gigabytes(state.bytes)} done` : `Download, ${gigabytes(state.bytes)}`}</Button></div>
+      <p className={hint}>Over Wi-Fi only. It goes on in the background, and where it stopped after a break.</p>
+    </div>}
+  </section>;
 }
 
 /** The chats Ask lists (ADR 0541): the home device's, when it keeps them, and this phone's own. */
@@ -141,16 +199,39 @@ export function ChatHistory({ list, current, open }: {
  * box allows what a laptop's Chat does by default, and a laptop that refuses one says so in the reply. */
 const ATTACH = { limits: DEFAULT_LIMITS };
 
+/** Who answers without a laptop: this device's model, or the person's provider (satellite_local.answers). */
+function answerer(home: Home) {
+  if (home.model?.installed && (!home.cloud || home.model.first)) return home.model.title + " on this device";
+  return home.cloud?.title;
+}
+
 function footnote(home: Home | undefined, chat: ChatRef | null) {
   if (!home) return "Checking for your laptop…";
+  const alone = answerer(home);
   if (chat?.where === "home") return `Answers come from ${chat.deviceName ?? "your laptop"}, which keeps this chat.`;
   if (chat?.where === "phone") return home.device ? `Answers come from ${home.device}. This chat is kept on this phone.`
-    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory. This chat is kept on this phone.`
+    : alone ? `No laptop is reachable. ${alone} answers without your memory. This chat is kept on this phone.`
       : "No laptop is reachable. Open Istaryo on your laptop to continue this chat.";
   return home.device ? (home.keeps ? `Answers come from ${home.device}, which keeps your chats.`
     : `Answers come from ${home.device}. Chats are kept on this phone until it is updated.`)
-    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory, and the chat is kept on this phone.`
+    : alone ? `No laptop is reachable. ${alone} answers without your memory, and the chat is kept on this phone.`
+      : home.model ? "No laptop is reachable. Open Istaryo on your laptop, or download the model below."
       : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
+}
+
+/** Deletes a chat this phone keeps, once the person says so twice; a laptop's chats are deleted there. */
+function DeleteChat({ id, disabled, deleted }: { id: string; disabled: boolean; deleted: () => void }) {
+  const [asked, setAsked] = useState(false);
+  if (!asked) return <button type="button" disabled={disabled} className="min-h-8 underline underline-offset-2 disabled:opacity-50"
+    onClick={() => setAsked(true)}>Delete chat</button>;
+  return <span className="inline-flex flex-wrap items-center gap-2">
+    <span>Delete this chat and its files from this phone?</span>
+    <Button size="sm" variant="destructive" className="min-h-10" disabled={disabled} onClick={async () => {
+      try { await ask("chat-delete", { id }); deleted(); toast.success("Chat deleted"); }
+      catch (e) { setAsked(false); toast.error(errorText(e)); }
+    }}>Delete</Button>
+    <Button size="sm" variant="outline" className="min-h-10" onClick={() => setAsked(false)}>Keep</Button>
+  </span>;
 }
 
 export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talking, onTalking }: {
@@ -247,7 +328,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
             kept.current = next;
             onKept(next);
           } else if (event.type === "source") {
-            const source = event.device ? "From " + event.device : "From " + event.cloud + ", without your memory";
+            const source = event.device ? "From " + event.device
+              : "From " + (event.here ? event.here + " on this device" : event.cloud) + ", without your memory"
+                + (event.older ? `. ${event.older}.` : "");
             update(t => ({ ...t, source }));
           } else if (event.type === "status") setStatus(event.text);
           else if (event.type === "notice") update(t => ({ ...t, notes: [...t.notes, event.text] }));
@@ -289,6 +372,15 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
   }
 
+  // What Echo did itself (ADRs 0645, 0649): shown here and read aloud, and no chat keeps it.
+  function answerHere(message: string, said: string) {
+    if (listing) onOpen(null);
+    view.current?.follow();
+    setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] },
+      { ...newReply(), steps: withText([], said), source: "Done on this device, not kept in the chat" }]);
+    native("speak", said);
+  }
+
   async function talk() {
     if (busy || loading) return;
     setStatus("Listening… Ask your question, then pause.");
@@ -297,10 +389,15 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     const answer = native("listen");
     setStatus("");
     if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
-    const heard = JSON.parse(answer) as { text?: string; error?: string };
+    const heard = JSON.parse(answer) as { text?: string; error?: string; said?: string };
     if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
     // The spoken question takes the place of a typed draft, as Send would (T-w81en).
     setTalked(n => n + 1);
+    if (heard.said) return answerHere(heard.text, heard.said);
+    // Agents, the Board and what is due are looked up on this device, and Notes, reminders and Tasks are added
+    // here (ADR 0649). A lookup that fails is one more question for Chat.
+    const own = await ask<{ said: string | null } | null>("echo", { text: heard.text }).catch(() => null);
+    if (own?.said) return answerHere(heard.text, own.said);
     await send(heard.text, true);
   }
 
@@ -316,8 +413,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
     analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,
   });
   const fresh = !chat && !turns.length;
-  const before = listing ? <>{history}<CloudKey cloud={home?.cloud ?? null} changed={refresh} /></>
-    : fresh && home ? <CloudKey cloud={home.cloud} changed={refresh} /> : undefined;
+  const before = listing ? <>{history}<CloudKey key={home ? "known" : "asked"} cloud={home?.cloud ?? null} model={home?.model} changed={refresh} /></>
+    : fresh && home ? <CloudKey cloud={home.cloud} model={home.model} changed={refresh} /> : undefined;
 
   return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
     scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
@@ -331,7 +428,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talki
       voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
         title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><AudioLines className="size-5" /></Button>}
       dictation={AndroidDictate}
-      footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
+      footnote={status && !busy ? <p role="status">{status}</p> : <div>
+        {footnote(home, listing ? null : chat)}{" "}
+        {!listing && chat?.where === "phone" && <DeleteChat key={chat.id} id={chat.id} disabled={busy || loading}
+          deleted={() => { onOpen(null); onChanged(); }} />}
+      </div>} />} />;
 }
 
 const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";

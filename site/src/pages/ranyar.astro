@@ -22,10 +22,17 @@ const title = 'Istaryo Ranyar — your Board and your agents on your phone | Ist
 const description =
   'Ranyar is the Android app for Istaryo: your Board, Notes, Artifacts and reminders on your phone and tablet, offline too, your agents as chats, and your memory and Chat answered by your computer. iOS is planned.';
 
+// docs/android.md, "Ask Echo", "Lights", "Hey Echo" and "Chat without a laptop".
+const echo = [
+  { icon: 'mic', title: 'Say “Hey Echo” while it charges', body: 'On Android 13 or newer, choose Ranyar as the assistant and set a timer from across the room. It turns Google Home lights on and off too, for the accounts on its test list until Google approves it. For anything else it asks for your PIN.' },
+  { icon: 'message', title: 'Ask what is going on', body: 'What your agents are doing, what needs you, what is on the Board or due today. Echo also takes a note, a reminder or a new Task. In English.' },
+  { icon: 'cpu', title: 'A model on the device', body: 'On a device that can run it, download 1.3 GB once and Chat answers offline. A long chat stays whole, and the model looks up the older parts that fit your question.' },
+] as const;
+
 // What it keeps and what it asks a computer for (docs/android.md, "What the phone does").
 const split = [
   { icon: 'smartphone', title: 'On the phone, offline too', body: 'The Board, Notes, Artifacts, core memories, skills, personas and reminders. What you change goes when your devices reconnect.' },
-  { icon: 'laptop', title: 'From your computer', body: 'Your memory and Echo need a paired computer that is on, and it answers only from the workspace you paired. Writing a new transcript needs that computer too. Without that computer, Search finds exact matches in the phone’s Notes, Tasks and Artifacts, and Chat can use a model connection of your own, without your memory. A transcript already on the phone still opens.' },
+  { icon: 'laptop', title: 'From your computer', body: 'Your memory needs a paired computer that is on, and it answers only from the workspace you paired. Writing a new transcript needs that computer too. Without that computer, Search finds exact matches in the phone’s Notes, Tasks and Artifacts, and Chat can use a model on the device or a model connection of your own, without your memory. A transcript already on the phone still opens.' },
   { icon: 'terminal', title: 'Your agents, where they run', body: 'The phone runs none. It opens the sessions on your paired devices, and can start one on a device that lets it.' },
 ] as const;
 
@@ -86,6 +93,13 @@ const install = [
             class="mx-auto w-[65%] max-w-[260px]"
           />
         </IdeaRow>
+      </div>
+    </section>
+
+    <section id="echo" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Echo works without your computer, too.</h2>
+        <Facts facts={echo} class="mt-9" />
       </div>
     </section>
 

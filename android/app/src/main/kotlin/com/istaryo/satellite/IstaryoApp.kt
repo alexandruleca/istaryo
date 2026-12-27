@@ -7,6 +7,19 @@ class IstaryoApp : Application() {
     /** The only one: what an entry covers ends for the whole app when the person leaves it (ADR 0623). */
     internal val pin by lazy { AppPin.of(this) }
 
+    /** The lights of the Google home the person connected, if any (ADR 0645). */
+    internal val lights by lazy { Lights.of(this) }
+
+    /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
+    internal val model by lazy { LocalModel(this) }
+
+    /** Android asks for memory back: the model holds the most of it. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION") // Android 14 and later send only the levels from UI_HIDDEN on.
+        if (level >= TRIM_MEMORY_RUNNING_LOW) Satellite.background.execute { model.close() }
+    }
+
     /** The floating button shows only while nothing of Ranyar does. */
     internal val screen = OnScreen(came = {
         OrbService.follow(ranyarShows = true)

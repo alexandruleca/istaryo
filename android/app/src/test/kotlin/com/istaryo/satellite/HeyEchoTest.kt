@@ -1,0 +1,121 @@
+package com.istaryo.satellite
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HeyEchoTest {
+    @Test fun thePhraseIsFoundTheWayRecognizersWriteIt() {
+        for (text in listOf("Hey Echo", "hey ecco", "Hi, Echo!", "High Echo", "OK Echo.", "Hayeko", "so hey Eko", "Hey Gecko", "There Echo", "Echo"))
+            assertEquals(text, "", WakePhrase.after(text))
+        assertEquals("turn off the living room lights", WakePhrase.after("Hey Echo, turn off the living room lights"))
+        assertEquals("What's on my Board today?", WakePhrase.after("Hey Echo. What's on my Board today?"))
+        assertEquals("open İstanbul", WakePhrase.after("Hey Echo open İstanbul"))
+    }
+
+    @Test fun otherTalkIsNotThePhrase() {
+        for (text in listOf("", "Here you go, take the last one", "Hey, I go there every Sunday", "He echoed the same words again",
+            "The echo in this room is terrible", "Hey, co-workers, lunch is ready", "An echo", "Echoed the same words again", "İİİİ", "I told them all to say hey Echo"))
+            assertNull(text, WakePhrase.after(text))
+    }
+
+    @Test fun aBurstIsFollowedOnlyWhileItMayBeForEcho() {
+        assertEquals(Heard.More, Heard.of("here", 900, over = false, called = false))
+        assertEquals(Heard.Nothing, Heard.of("here you go", Heard.DECIDED_MS + 20, over = false, called = false))
+        assertEquals(Heard.Nothing, Heard.of("", 400, over = true, called = false))
+        // The person goes on speaking after the phrase, for as long as they like.
+        assertEquals(Heard.More, Heard.of("Hey Echo turn off", 6_000, over = false, called = false))
+        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Hey Echo, turn off the lights", 2_000, over = true, called = false))
+    }
+
+    @Test fun thePhraseAloneMakesTheNextWordsTheQuestion() {
+        assertEquals(Heard.Called, Heard.of("Hey Echo", 900, over = true, called = false))
+        assertEquals(Heard.More, Heard.of("turn off", 9_000, over = false, called = true))
+        assertEquals(Heard.Asked("turn off the lights"), Heard.of("turn off the lights", 1_500, over = true, called = true))
+        assertEquals(Heard.Asked("turn off the lights"), Heard.of("Hey Echo turn off the lights", 1_500, over = true, called = true))
+        assertEquals(Heard.Called, Heard.of("Hey Echo", 900, over = true, called = true))
+        assertEquals(Heard.Nothing, Heard.of("", 300, over = true, called = true))
+    }
+
+    @Test fun neverMindAsksNothing() {
+        assertTrue(WakePhrase.nothing("Never mind."))
+        assertFalse(WakePhrase.nothing("stop the kitchen timer"))
+    }
+
+    @Test fun aTimerTakesItsTime() {
+        for ((text, seconds) in listOf("set a timer for ten minutes" to 600, "Set a timer for 5 minutes, please" to 300,
+            "start a 90 second timer" to 90, "Set a 5-minute timer" to 300, "timer for an hour" to 3600, "set a timer for half an hour" to 1800,
+            "can you set a timer for one hour and thirty minutes" to 5400, "set a timer for an hour and a half" to 5400,
+            "put twenty five minutes on the timer" to 1500))
+            assertEquals(text, TimerOrder(seconds), TimerOrder.of(text))
+    }
+
+    @Test fun whatIsNoTimerGoesToChat() {
+        for (text in listOf("how long is a ten minute timer in seconds", "set a timer", "set a timer for half", "cancel the timer",
+            "set a timer for 40 hours", "remind me in ten minutes", "set a timer for ten", "set a timer for 1:30", "set a timer for one and a half hours"))
+            assertNull(text, TimerOrder.of(text))
+    }
+
+    @Test fun echoSaysTheTimeItSet() {
+        assertEquals("10 minutes", TimerOrder(600).spoken())
+        assertEquals("1 hour, 1 minute and 5 seconds", TimerOrder(3665).spoken())
+        assertEquals("1 hour and 30 minutes", TimerOrder(5400).spoken())
+    }
+
+    private fun sound(level: Double) = ShortArray(SoundGate.FRAME) { (if (it % 2 == 0) level * 32767 else -level * 32767).toInt().toShort() }
+
+    @Test fun aBurstBeginsWithWhatCameJustBeforeAndEndsAfterAPause() {
+        val gate = SoundGate()
+        repeat(100) { assertEquals(SoundGate.Step.QUIET, gate.feed(sound(.002))) }
+        repeat(4) { assertEquals(SoundGate.Step.QUIET, gate.feed(sound(.1))) }
+        assertEquals(SoundGate.Step.BEGAN, gate.feed(sound(.1)))
+        assertEquals(35, gate.lead().size)
+        assertTrue(gate.lead().last().contentEquals(sound(.1)))
+        // A short pause between two words does not end it.
+        repeat(30) { assertEquals(SoundGate.Step.GOES_ON, gate.feed(sound(.002))) }
+        assertEquals(SoundGate.Step.GOES_ON, gate.feed(sound(.1)))
+        repeat(39) { assertEquals(SoundGate.Step.GOES_ON, gate.feed(sound(.002))) }
+        assertEquals(SoundGate.Step.ENDED, gate.feed(sound(.002)))
+        assertEquals(SoundGate.Step.QUIET, gate.feed(sound(.1)))
+    }
+
+    @Test fun aRustleFarBelowTheVoiceDoesNotHoldABurstOpen() {
+        val gate = SoundGate()
+        repeat(50) { gate.feed(sound(.002)) }
+        repeat(20) { gate.feed(sound(.04)) }
+        repeat(39) { assertEquals(SoundGate.Step.GOES_ON, gate.feed(sound(.006))) }
+        assertEquals(SoundGate.Step.ENDED, gate.feed(sound(.006)))
+        // On its own, the same rustle is loud enough to begin one: a soft voice sounds like that.
+        repeat(4) { gate.feed(sound(.006)) }
+        assertEquals(SoundGate.Step.BEGAN, gate.feed(sound(.006)))
+    }
+
+    @Test fun aKnockAndTheRoomsOwnNoiseBeginNothing() {
+        val gate = SoundGate()
+        repeat(3) { gate.feed(sound(.5)) }
+        assertEquals(SoundGate.Step.QUIET, gate.feed(sound(.001)))
+        // A fan: it grows louder slowly, and the gate learns it.
+        var level = .002
+        repeat(3_000) {
+            assertEquals(SoundGate.Step.QUIET, gate.feed(sound(level)))
+            level = minOf(.015, level * 1.0008)
+        }
+    }
+
+    @Test fun aQuestionWaitsForTheUnlockButNotForLong() {
+        var now = 0L
+        val asked = HeyEcho.Asked { now }
+        assertFalse(asked.waits)
+        asked.keep("what is on my board")
+        now = 60_000
+        assertTrue(asked.waits)
+        assertEquals("what is on my board", asked.take())
+        assertNull(asked.take())
+        asked.keep("what is on my board")
+        now += 120_000
+        assertFalse(asked.waits)
+        assertNull(asked.take())
+    }
+}

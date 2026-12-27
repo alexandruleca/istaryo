@@ -1,5 +1,8 @@
 import com.github.gradle.node.npm.task.NpmTask
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
+import org.gradle.process.ExecOperations
 
 // The Android app: a Kotlin shell around Istaryo's own Python sync core,
 // embedded with Chaquopy (decision 2 of Feature T-qyb18, settled by the
@@ -60,6 +63,9 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(dashboard, DashboardAssetsTask::output)
 }
 
+// Whether settings.gradle.kts was given Google's Home library, which only src/home uses (ADR 0645).
+val homeSdk = gradle.extra["istaryoHomeSdk"] as Boolean
+
 dependencies {
     implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.work:work-runtime:2.9.1")
@@ -69,9 +75,80 @@ dependencies {
     implementation("org.unifiedpush.android:connector:3.3.6")
     // Google Play services bring Fragment 1.1, older than the Activity Result API the scanner needs.
     implementation("androidx.fragment:fragment:1.8.9")
+    if (homeSdk) {
+        implementation("com.google.android.gms:play-services-home:17.12.0")
+        implementation("com.google.android.gms:play-services-home-types:17.12.0")
+        // Google's library names 1.7.3 but calls what came with 1.11.0: with less, connecting a home closes the app.
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    }
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub on the JVM; push notices, release lists and the alarm plan are JSON.
     testImplementation("org.json:json:20240303")
+}
+
+// The engine of the model on this device (ADR 0646): llama.cpp's own build for Snapdragon,
+// pinned by its SHA-256. Its server runs as a program, so it is packaged as a library.
+abstract class ModelEngineTask : DefaultTask() {
+    @get:Input abstract val address: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:Input @get:Optional abstract val strip: Property<String>
+    @get:Internal abstract val archive: RegularFileProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Inject abstract val files: FileSystemOperations
+    @get:Inject abstract val archives: ArchiveOperations
+    @get:Inject abstract val processes: ExecOperations
+
+    private fun digest(file: File) = MessageDigest.getInstance("SHA-256").let { sum ->
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) { val read = input.read(buffer); if (read < 0) break; sum.update(buffer, 0, read) }
+        }
+        sum.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    @TaskAction fun fetch() {
+        val kept = archive.get().asFile
+        if (!kept.isFile || digest(kept) != sha256.get()) {
+            kept.parentFile.mkdirs()
+            URI(address.get()).toURL().openStream().use { input -> kept.outputStream().use { input.copyTo(it) } }
+            val got = digest(kept)
+            if (got != sha256.get()) {
+                kept.delete()
+                throw GradleException("The model engine's SHA-256 is $got, not ${sha256.get()}")
+            }
+        }
+        files.sync {
+            from(archives.tarTree(archives.gzip(kept))) {
+                include("*/bin/llama-server", "*/lib/libllama-server-impl.so", "*/lib/libllama-common.so", "*/lib/libllama.so", "*/lib/libmtmd.so")
+                include("*/lib/libggml.so", "*/lib/libggml-base.so", "*/lib/libggml-cpu.so", "*/lib/libggml-hexagon.so", "*/lib/libggml-htp-*.so")
+                // The server names these two as its own libraries, though Ranyar uses neither.
+                include("*/lib/libggml-opencl.so", "*/lib/libggml-rpc.so")
+                eachFile { path = "arm64-v8a/" + if (name == "llama-server") "libllama-server.so" else name }
+                includeEmptyDirs = false
+            }
+            into(output)
+        }
+        val libraries = output.get().dir("arm64-v8a").asFile.listFiles().orEmpty()
+        check(libraries.size == LIBRARIES) { "The model engine has ${libraries.size} files, not $LIBRARIES" }
+        val tool = strip.orNull ?: return logger.warn("No NDK: the model engine keeps its debug symbols, and the APK is about 60 MB larger")
+        // libggml-htp-* runs on the AI chip, not the processor, and comes without symbols.
+        libraries.filterNot { it.name.startsWith("libggml-htp-") }.forEach { processes.exec { commandLine(tool, "--strip-unneeded", it.path) } }
+    }
+
+    private companion object { const val LIBRARIES = 16 }
+}
+
+val modelEngine = tasks.register<ModelEngineTask>("modelEngine") {
+    val build = "b13728"
+    address.set("https://github.com/ggml-org/llama.cpp/releases/download/$build/llama-$build-bin-android-arm64-snapdragon.tar.gz")
+    sha256.set("ab786e661418384977548961f972be4d3cdb80e8bbcd35510d9396c7da9d5a1f")
+    archive.set(layout.buildDirectory.file("model-engine/llama-$build.tar.gz"))
+    androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("ndk").listFiles().orEmpty()
+        .map { it.resolve("toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip") }.filter { it.canExecute() }
+        .maxByOrNull { it.path }?.let { strip.set(it.path) }
+}
+androidComponents.onVariants(androidComponents.selector().withFlavor("abi" to "arm64")) { variant ->
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(modelEngine, ModelEngineTask::output)
 }
 
 // Include Python and the built-in skills, never the dashboard's Node modules, and
@@ -159,6 +236,8 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    sourceSets.getByName("main").kotlin.directories.add(if (homeSdk) "src/home/kotlin" else "src/nohome/kotlin")
+
     // One APK per ABI: x86_64 runs on the emulator, arm64-v8a is the target.
     flavorDimensions += "abi"
     productFlavors {
@@ -193,8 +272,9 @@ android {
     }
 
     packaging {
-        // Native libraries stay uncompressed and 16 KB aligned (Android 15+ page size).
-        jniLibs { useLegacyPackaging = false }
+        // Android unpacks the native libraries as it installs the app: the model's engine is a
+        // program, which cannot start from inside an APK (ADR 0646). The APK is smaller for it.
+        jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libggml-htp-*.so" }
     }
 }
 

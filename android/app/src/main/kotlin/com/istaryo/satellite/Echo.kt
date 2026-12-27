@@ -1,25 +1,26 @@
 package com.istaryo.satellite
 
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import android.webkit.JsPromptResult
 import androidx.activity.ComponentActivity
 import org.json.JSONObject
 
 /** Push-to-talk Echo on the phone: the system's speech recognizer hears one
- * question, the page asks Chat, and text-to-speech reads the answer. There is
- * no wake word: the microphone opens only when the person taps Talk, and
- * closes when they stop speaking. */
-internal class Echo(private val activity: ComponentActivity, private val microphone: Microphone) {
+ * question, the page asks Chat, and text-to-speech reads the answer. What it
+ * hears about the person's lights is done here instead (ADR 0645). The
+ * microphone opens only when the person taps Talk, and closes when they stop
+ * speaking; "Hey Echo" is [HeyEchoService]'s. */
+internal class Echo(private val activity: ComponentActivity, private val microphone: Microphone, private val lights: () -> Lights) {
     private var heard: JsPromptResult? = null
     private val recognizer = SystemRecognizer(activity)
-    private var voice: TextToSpeech? = null
-    private var ready = false
-    private val queued = mutableListOf<String>()
+    private val voice = Voice(activity)
 
-    /** Hear one question and answer the page's prompt with {"text"} or {"error"}. */
+    /** Hear one question and answer the page's prompt with {"text"} or {"error"}; {"said"} beside
+     * the text is Echo's own answer, about the lights, and then there is nothing to ask Chat. */
     fun listen(result: JsPromptResult) {
         if (heard != null) return result.cancel()
+        // Already asked aloud, with "Hey Echo".
+        HeyEcho.asked.take()?.let { return result.confirm(JSONObject().put("text", it).toString()) }
         heard = result
         hush()
         microphone.use { granted ->
@@ -31,8 +32,15 @@ internal class Echo(private val activity: ComponentActivity, private val microph
     /** Ask the recognizer to stay on the phone first. When the phone has no
      * speech pack for its language, ask once more without that preference. */
     private fun start(offline: Boolean = true): Unit = recognizer.listen(Turn(offline, segments = false), object : Hears {
-        override fun phrase(text: String) = answer(null, text)
+        private var caught = false
+        override fun phrase(text: String) {
+            val result = heard ?: return
+            caught = true
+            recognizer.close()
+            lights().hear(text) { said -> if (heard === result) answer(null, text, said) }
+        }
         override fun ended(error: Int?) {
+            if (caught) return  // The phrase answers by itself, once the lights have been asked.
             if (error == null) return answer(Speech.problem(SpeechRecognizer.ERROR_NO_MATCH))
             if (!Speech.retryOnline(error, offline)) return answer(Speech.problem(error))
             recognizer.close()
@@ -41,47 +49,24 @@ internal class Echo(private val activity: ComponentActivity, private val microph
     })
 
     /** Answers once: what the turn says after its phrase finds no prompt that waits. */
-    private fun answer(problem: String?, text: String = "") {
+    private fun answer(problem: String?, text: String = "", said: String? = null) {
         recognizer.close()
         val result = heard ?: return
         heard = null
-        result.confirm(JSONObject().apply { if (problem != null) put("error", problem) else put("text", text) }.toString())
+        result.confirm(JSONObject().apply { if (problem != null) put("error", problem) else put("text", text).put("said", said) }.toString())
     }
 
     /** Read an answer aloud, replacing whatever is being read. */
-    fun speak(text: String) {
-        queued.clear()
-        queued += Speech.chunks(text, TextToSpeech.getMaxSpeechInputLength())
-        if (queued.isEmpty()) return
-        if (voice == null) voice = TextToSpeech(activity) { status ->
-            ready = status == TextToSpeech.SUCCESS
-            if (ready) flush() else queued.clear()
-        }
-        if (ready) flush()
-    }
+    fun speak(text: String) = voice.speak(text)
 
-    private fun flush() {
-        val voice = voice ?: return
-        queued.forEachIndexed { i, part ->
-            voice.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "echo-$i")
-        }
-        queued.clear()
-    }
-
-    fun hush() {
-        queued.clear()
-        voice?.stop()
-    }
+    fun hush() = voice.hush()
 
     /** The Activity left the screen: close the microphone and the voice. */
     fun stop() {
         heard?.cancel()
         heard = null
         recognizer.close()
-        queued.clear()
-        voice?.shutdown()
-        voice = null
-        ready = false
+        voice.close()
     }
 }
 
