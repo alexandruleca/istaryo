@@ -631,7 +631,7 @@ class DashboardTests(unittest.TestCase):
         # What lib/api.ts's ArtifactCard holds, and nothing more.
         self.assertEqual(set(card), {'id', 'title', 'description', 'kind', 'project', 'tags', 'pinned', 'created_at',
                                      'updated_at', 'number', 'latest', 'by', 'created_by', 'thumbnail', 'link',
-                                     'latest_note', 'comments_open', 'links_live', 'demos'})
+                                     'latest_note', 'comments_open', 'links_live', 'demos', 'archived'})
         self.assertEqual({k: card[k] for k in ('id', 'kind', 'title', 'project', 'tags', 'pinned', 'number', 'latest',
                                                 'thumbnail', 'latest_note', 'comments_open', 'links_live', 'demos')},
                          {'id': made['id'], 'kind': 'page', 'title': 'Pricing', 'project': 'harbor',

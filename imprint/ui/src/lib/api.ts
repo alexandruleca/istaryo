@@ -2297,6 +2297,8 @@ export type ArtifactCard = {
   /** What waits on it at a glance: the latest Version's note, its open Comments, its live
    * Public links and the Demos on this device that replay one of its Versions. */
   latest_note?: string; comments_open?: number; links_live?: number; demos?: number;
+  /** In the Archive: nothing changed it for 30 days and nothing about it waits (ADR 0644). */
+  archived?: boolean;
 };
 export type ArtifactVersion = {
   id: string; number: number; note: string; at: number; by: ArtifactAuthor; task: string | null; kind: ArtifactKind;
@@ -2329,7 +2331,10 @@ export type ArtifactDetail = ArtifactCard & {
   workspace: string; versions: ArtifactVersion[]; links: ArtifactLink[]; origin?: ArtifactOrigin;
 };
 export type ArtifactLibrary = {
-  workspace: string; artifacts: ArtifactCard[]; total: number;
+  workspace: string;
+  /** One page of cards; `matched` counts those over every page, `in_archive` the ones the same filters and words
+   * find in the Archive, `total` the workspace's, and `offset` is where this page starts. */
+  artifacts: ArtifactCard[]; total: number; matched: number; in_archive: number; offset: number;
   /** How the search box found them: memory search, the words alone, or no query. */
   search: "ranked" | "text" | "";
   options: {
@@ -2338,20 +2343,29 @@ export type ArtifactLibrary = {
   };
   origin: ArtifactOrigin;
 };
-export type ArtifactFilters = Partial<Record<"project" | "kind" | "client" | "agent" | "device" | "tag" | "q" | "workspace", string>>;
+export type ArtifactFilters = Partial<Record<"project" | "kind" | "client" | "agent" | "device" | "tag" | "q" | "workspace", string>> & {
+  /** Only the Archive; without it the library, or both for a search. */
+  archived?: boolean;
+  /** Pinned ones in their place instead of first. */
+  order?: "newest";
+  offset?: number; limit?: number;
+};
 
 const artifactPath = (id: string, rest = "") => `/api/artifacts/${encodeURIComponent(id)}${rest}`;
 const inWorkspace = (workspace?: string) => (workspace ? `?workspace=${encodeURIComponent(workspace)}` : "");
 
-/** The library, every field present whatever the server sent. */
+/** A page of the library, every field present whatever the server sent. */
 export async function getArtifacts(filters: ArtifactFilters = {}): Promise<ArtifactLibrary> {
-  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
+  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v).map(([k, v]) => [k, String(v)])).toString();
   const raw = await fetchAPI<Partial<ArtifactLibrary>>(`/api/artifacts${qs ? `?${qs}` : ""}`);
   const list = <T,>(value: T[] | undefined) => (Array.isArray(value) ? value : []);
+  const count = (value: unknown, otherwise: number) => (typeof value === "number" ? value : otherwise);
   const options: Partial<ArtifactLibrary["options"]> = raw?.options ?? {};
+  const cards = list(raw?.artifacts);
   return {
     workspace: typeof raw?.workspace === "string" ? raw.workspace : "",
-    artifacts: list(raw?.artifacts), total: typeof raw?.total === "number" ? raw.total : list(raw?.artifacts).length,
+    artifacts: cards, total: count(raw?.total, cards.length), matched: count(raw?.matched, cards.length),
+    in_archive: count(raw?.in_archive, 0), offset: count(raw?.offset, 0),
     search: raw?.search === "ranked" || raw?.search === "text" ? raw.search : "",
     options: {
       projects: list(options.projects), kinds: list(options.kinds), tags: list(options.tags),

@@ -80,8 +80,10 @@ async function mockArtifacts(page: Page) {
     // The Artifact's GET, after the page first loaded it, and the addresses POST
     // answer 500 when set: a server that hiccups after a change.
     detailFails: false, detailFailures: 0, addressesFail: false,
+    // More Artifacts of the library than the five below, such as old ones and enough for pages.
+    more: [] as ReturnType<typeof card>[],
   };
-  const cards = [
+  const five = [
     card('A-plans', 'Pricing page', { pinned: true, thumbnail: true, number: 3, latest: 'v3a', updated_at: now - 7200,
       latest_note: 'Darker header', comments_open: 2, links_live: 1, demos: 1 }),
     card('A-notes', 'Launch notes', { kind: 'document', project: 'launch', updated_at: now - 60, by: peer }),
@@ -94,9 +96,17 @@ async function mockArtifacts(page: Page) {
     state.library.push(url.search);
     const q = url.searchParams.get('q');
     const kind = url.searchParams.get('kind');
-    const shown = cards.filter(c => (!q || c.title.toLowerCase().includes(q)) && (!kind || c.kind === kind));
+    const archived = url.searchParams.get('archived') === 'true';
+    const cards: { title: string; kind: string; updated_at: number; archived?: boolean }[] = [...five, ...state.more];
+    const found = cards.filter(c => (!q || c.title.toLowerCase().includes(q)) && (!kind || c.kind === kind));
+    const kept = found.filter(c => c.archived);
+    const matched = archived ? kept : q ? found : found.filter(c => !c.archived);
+    if (url.searchParams.get('order') === 'newest') matched.sort((a, b) => b.updated_at - a.updated_at);
+    const limit = Number(url.searchParams.get('limit') ?? 24);
+    const offset = Number(url.searchParams.get('offset') ?? 0);
     await route.fulfill({ json: {
-      workspace: 'default', artifacts: shown, total: cards.length, search: q ? 'ranked' : '',
+      workspace: 'default', artifacts: matched.slice(offset, offset + limit), total: cards.length, matched: matched.length,
+      in_archive: kept.length, offset, search: q ? 'ranked' : '',
       options: { projects: ['launch', 'site'], kinds: ['diagram', 'document', 'image', 'page', 'svg'], tags: ['design'],
         clients: ['claude-code', 'codex'], agents: ['artificer', 'runesmith'],
         devices: [{ id: 'dev-a', name: 'Workbench' }, { id: 'dev-b', name: 'Laptop' }] },
@@ -207,6 +217,64 @@ test('the library shows each Artifact as a card, pinned first, and narrows by se
   await page.getByRole('combobox', { name: 'Made by' }).click();
   await page.getByRole('option', { name: 'Any codex agent' }).click();
   await expect.poll(() => state.library.at(-1)).toContain('client=codex');
+});
+
+test('the library shows a page of 24 at a time, and coming back from an Artifact returns to the same page', async ({ page }) => {
+  const state = await mockArtifacts(page);
+  state.more = Array.from({ length: 45 }, (_, i) => card(`A-more${i}`, `Sheet ${i + 1}`, { updated_at: now - 86400 * 10 - i }));
+  await page.route(/\/api\/artifacts\/A-more19(\?.*)?$/, route => route.fulfill({ json: { ...state.detail, id: 'A-more19', title: 'Sheet 20' } }));
+  await page.goto('/artifacts/');
+  const cards = page.getByRole('list', { name: 'Artifacts' }).getByRole('link');
+  await expect(cards).toHaveCount(24);
+  expect(state.library.at(-1)).toContain('limit=24');
+  const pager = page.getByRole('navigation', { name: 'Pagination' });
+  await expect(pager).toContainText('1–24 of 50');
+  await pager.getByRole('button', { name: 'Page 3' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(pager).toContainText('49–50 of 50');
+  expect(state.library.at(-1)).toContain('offset=48');
+
+  await page.goto('/artifacts/?id=A-plans');
+  await page.getByRole('button', { name: 'All Artifacts' }).click();
+  await expect(cards).toHaveCount(24);
+  await pager.getByRole('button', { name: 'Next page' }).click();
+  await expect(pager).toContainText('25–48 of 50');
+  await page.getByRole('link', { name: 'Sheet 20', exact: true }).click();
+  await expect(page).toHaveURL(/id=A-more19/);
+  await expect(page.getByRole('button', { name: 'All Artifacts' })).toBeVisible();
+  await page.goBack();
+  await expect(pager).toContainText('25–48 of 50');
+
+  // Other words start at their first page.
+  await page.getByLabel('Search Artifacts').fill('sheet');
+  await expect(pager).toContainText('1–24 of 45');
+  await expect(page.getByRole('status').filter({ hasText: '45 of 50' })).toBeVisible();
+  await page.getByLabel('Search Artifacts').fill('logo');
+  await expect(cards).toHaveCount(1);
+  await expect(pager).toHaveCount(0);
+});
+
+test('what nothing changed for 30 days is in the Archive, and a search in the library finds it too', async ({ page }) => {
+  const state = await mockArtifacts(page);
+  await page.goto('/artifacts/');
+  const cards = page.getByRole('list', { name: 'Artifacts' }).getByRole('link');
+  await expect(cards).toHaveCount(5);
+  const show = page.getByRole('group', { name: 'Show' });
+  await show.getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByText('The Archive is empty')).toBeVisible();
+
+  state.more = [card('A-attic', 'Attic plan', { updated_at: now - 86400 * 70, archived: true })];
+  await page.reload();
+  await expect(cards).toHaveCount(5);
+  await expect(page.getByRole('heading', { name: /Artifacts/, level: 1 })).toContainText('6');
+  await show.getByRole('button', { name: 'Archive 1' }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAccessibleName('Attic plan, In the Archive');
+  await show.getByRole('button', { name: 'Library' }).click();
+  await expect(cards).toHaveCount(5);
+  await page.getByLabel('Search Artifacts').fill('plan');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first().getByLabel('In the Archive')).toBeVisible();
 });
 
 test('an Artifact opens in a sandboxed frame from the Artifact origin that reaches nothing of the dashboard', async ({ page }) => {
@@ -403,12 +471,13 @@ test('a link to a pruned Version says so, and a stopped origin is explained', as
 });
 
 test('Home shows the four newest Artifacts', async ({ page }) => {
-  await mockArtifacts(page);
+  const state = await mockArtifacts(page);
   await page.goto('/');
   const row = page.getByRole('region', { name: 'Newest Artifacts' });
   await expect(row.getByRole('listitem')).toHaveCount(4);
   await expect(row.getByRole('link', { name: 'All 5' })).toHaveAttribute('href', '/artifacts/');
   await expect(row.getByRole('listitem').getByRole('link')).toHaveText([/Launch notes/, /Checkout flow/, /Logo/, /Pricing page/]);
+  expect(state.library.every(asked => asked.includes('limit=4'))).toBe(true);
   await row.getByRole('link', { name: 'Launch notes' }).click();
   await expect(page).toHaveURL(/\/artifacts\/\?id=A-notes$/);
 });

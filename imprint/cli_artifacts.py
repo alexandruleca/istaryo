@@ -53,7 +53,10 @@ def _parser() -> argparse.ArgumentParser:
     listing.add_argument('--kind', type=str.lower, choices=(*artifacts.SHOWN_KINDS, *artifacts.RESERVED_KINDS),
                          help='Only this Kind')
     listing.add_argument('--tag', help='Only Artifacts with this tag')
-    listing.add_argument('--text', help='Only Artifacts whose id, title, description, project or tags hold this')
+    listing.add_argument('--text', help='Only Artifacts whose id, title, description, project or tags hold this, '
+                         'the Archive included')
+    listing.add_argument('--archived', action='store_true',
+                         help=f'Include the Archive: Artifacts with no change for {artifacts.ARCHIVE_DAYS} days')
     commands.add_parser('show', parents=[common, versioned],
                         help='One Artifact, a Version of it, its history and its Comments')
     commands.add_parser('open', parents=[common, versioned], help='Open it in the dashboard in your browser')
@@ -98,15 +101,16 @@ def _this_device() -> str:
 def _line(state: dict) -> str:
     where = ' '.join(part for part in (state.get('project') or '', *(f'#{tag}' for tag in state['tags'])) if part)
     parts = [state['title'], *([where] if where else []), _when(state['updated_at'])]
-    pinned = ' · pinned' if state['pinned'] else ''
-    return f"{state['id']}  v{state['number']:<3} {state.get('kind') or '?':<8} {' · '.join(parts)}{pinned}"
+    marks = [mark for mark, on in (('pinned', state['pinned']), ('archived', artifacts.is_archived(state))) if on]
+    return f"{state['id']}  v{state['number']:<3} {state.get('kind') or '?':<8} {' · '.join([*parts, *marks])}"
 
 
-def _list_text(found: list[dict], workspace: str, filtered: bool) -> str:
+def _list_text(found: list[dict], workspace: str, filtered: bool, left_out: int = 0) -> str:
+    more = f'\n{left_out} more in the Archive: add --archived.' if left_out else ''
     if not found:
-        return f"No Artifacts in workspace {workspace}{' match' if filtered else ''}."
+        return f"No Artifacts in workspace {workspace}{' match' if filtered else ''}." + more
     return f"{len(found)} Artifact{'s' if len(found) != 1 else ''} in workspace {workspace}:\n" + \
-        '\n'.join(map(_line, found))
+        '\n'.join(map(_line, found)) + more
 
 
 def _history_line(version: dict, shown: dict, device: str, state: dict) -> str:
@@ -293,10 +297,11 @@ def _delete(args, workspace: str, as_json: bool) -> None:
 def _run(args, workspace: str, as_json: bool) -> None:
     command = args.command
     if command == 'list':
-        found = artifacts.listing(project=args.project, kind=args.kind, tag=args.tag, text=args.text,
+        every = artifacts.listing(project=args.project, kind=args.kind, tag=args.tag, text=args.text,
                                   workspace=workspace)
+        found = every if args.archived or args.text else artifacts.narrowed(every, archived=False)
         filtered = any((args.project, args.kind, args.tag, args.text))
-        _print(found, as_json, _list_text(found, workspace, filtered))
+        _print(found, as_json, _list_text(found, workspace, filtered, len(every) - len(found)))
         return
     if command == 'delete':
         _delete(args, workspace, as_json)

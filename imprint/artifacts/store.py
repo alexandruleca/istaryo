@@ -14,7 +14,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .. import config, event_clock
+from .. import config, event_clock, sqlite_rows
 from ..sqlite_wal import enable_wal
 from .deck import every_file
 from .state import COMMENT_ACTORS, fold
@@ -270,7 +270,7 @@ def needed_files(state: dict) -> set[str]:
 def states(conn: sqlite3.Connection | None) -> list[dict]:
     if conn is None:
         return []
-    return [json.loads(row['state']) for row in conn.execute('SELECT state FROM artifacts')]
+    return [json.loads(row['state']) for row in sqlite_rows.fetch(conn, 'SELECT state FROM artifacts')]
 
 
 def artifact_ref(value: str) -> str:
