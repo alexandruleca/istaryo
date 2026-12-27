@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
             notice("Allow camera access to scan or enter the code by hand.")
         pairScanned()
     }
-    // From a notification: the page to open after unlock (ADR 0513), and an update to offer.
+    // From a notification or the floating button: what to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
@@ -114,7 +115,7 @@ class MainActivity : ComponentActivity() {
 
     /** An open dashboard follows the link at once; a locked one after unlock. */
     private fun take(intent: Intent) {
-        PushNotice.validTarget(intent.getStringExtra(OPEN))?.let { open ->
+        (QuickAction.take(intent) ?: PushNotice.validTarget(intent.getStringExtra(OPEN)))?.let { open ->
             val view = web?.takeUnless { pickerLocked }
             if (view != null) view.evaluateJavascript("location.hash = ${JSONObject.quote("open=$open")}", null)
             else target = open
@@ -144,12 +145,15 @@ class MainActivity : ComponentActivity() {
         generation++
         gate.cancel()
         recordAsked = null
+        if (QuickAction.ends(target)) target = null
         microphone.cancel()
         door.stop()
         back.isEnabled = false
         echo.stop()
         dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
+        // What waited until now was there to see, and the floating button counts from here.
+        if (web != null && !pickerLocked) Orb.looked(this)
         // A file callback belongs to this WebView. Keep it hidden and deny the
         // page's requests until a fresh unlock. A second stop closes it normally.
         if (picker.choices.active && !pickerLocked && !isFinishing) {
@@ -373,6 +377,8 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "pin") {
                         result.confirm(JSONObject().put("minutes", AppPin.OPEN_MS / 60_000).toString())
                         if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
+                    } else if (message == "floating-button") {
+                        result.confirm(floatingButton(value))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -469,6 +475,20 @@ class MainActivity : ComponentActivity() {
     private fun refreshAlarms() {
         val app = applicationContext
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
+    }
+
+    /** The Floating button card on Devices: turns it on or off, and says whether Android lets it show. */
+    private fun floatingButton(action: String?): String {
+        if (action == "on" || action == "off") Orb.turn(this, action == "on")
+        if (!Orb.allowed(this) && (action == "on" || action == "allow")) {
+            Orb.start(this, asked = true)
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
+            } catch (_: ActivityNotFoundException) {
+                notice("Android offers no setting for it on this device.")
+            }
+        }
+        return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
 
     private fun update(action: String?, result: JsPromptResult) {

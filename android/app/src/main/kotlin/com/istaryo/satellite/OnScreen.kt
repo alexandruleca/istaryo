@@ -4,12 +4,14 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 
-/** Tells [left] when nothing of Ranyar shows any more: the person went to another app or the home screen, or the
+/** Tells [came] when Ranyar comes on screen, and [left] when nothing of Ranyar shows any more: the person went to another app or the home screen, or the
  * screen went off. Ranyar's own camera for a share code counts as Ranyar, and so does an activity Android makes anew. */
-internal class OnScreen(private val left: () -> Unit) {
+internal class OnScreen(private val came: () -> Unit = {}, private val left: () -> Unit) {
     private var shown = 0
 
-    fun started() { shown++ }
+    val visible get() = shown > 0
+
+    fun started() { if (shown++ == 0) came() }
 
     fun stopped(comesBack: Boolean) {
         shown--

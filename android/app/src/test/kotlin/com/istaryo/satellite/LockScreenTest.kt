@@ -102,7 +102,9 @@ class LockScreenTest {
 
     /** One PIN for all of Ranyar, and leaving Ranyar ends what its last entry covers (ADR 0623). */
     @Test fun leavingRanyarEndsWhatThePinCovers() {
-        assertTrue("OnScreen { pin.leave() }.watch(this)" in sources.getValue("IstaryoApp.kt"))
+        val app = sources.getValue("IstaryoApp.kt")
+        assertTrue("    }) {\n        pin.leave()\n" in app.substringAfter("val screen = OnScreen("))
+        assertTrue("screen.watch(this)" in app)
         assertEquals(setOf("IstaryoApp.kt"), sources.filterValues { "AppPin.of(" in it }.keys)
     }
 

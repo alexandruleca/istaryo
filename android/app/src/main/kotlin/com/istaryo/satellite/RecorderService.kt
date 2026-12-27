@@ -32,7 +32,6 @@ class RecorderService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var recorder: MediaRecorder? = null
     private var recording: String? = null
-    private var started = 0L
     private var starting = false
     private var stopAsked = false
     private var wake: PowerManager.WakeLock? = null
@@ -97,7 +96,7 @@ class RecorderService : Service() {
             return
         }
         recorder = media
-        started = SystemClock.elapsedRealtime()
+        since = SystemClock.elapsedRealtime()
         wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "istaryo:recording")
             .apply { acquire(MAX_RECORDING_MS) }
@@ -112,7 +111,8 @@ class RecorderService : Service() {
         }
         val media = recorder ?: return done()
         recorder = null
-        val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
+        val seconds = since?.let { SystemClock.elapsedRealtime() - it }?.div(1000.0) ?: 0.0
+        since = null
         try {
             media.stop()
         } catch (_: RuntimeException) {
@@ -177,6 +177,13 @@ class RecorderService : Service() {
         /** A meeting is being recorded: dictation is refused until it stops. Read and set on the main thread. */
         var holdsMicrophone = false
             private set
+
+        /** When the recording that runs now began, on [SystemClock.elapsedRealtime]'s clock. The floating button shows it. */
+        var since: Long? = null
+            private set(value) {
+                field = value
+                OrbService.refresh()
+            }
 
         const val START = "com.istaryo.satellite.RECORD"
         const val STOP = "com.istaryo.satellite.STOP_RECORDING"

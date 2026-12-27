@@ -28,4 +28,24 @@
     <string name="share_confirm">Send to Istaryo?</string>
     <string name="share_send">Send</string>
     <string name="share_sending">Sending to your laptop…</string>
+    <!-- The floating button over other apps, its ring of actions and its notification. -->
+    <string name="orb">Istaryo, quick actions</string>
+    <string name="orb_recording">recording a meeting</string>
+    <string name="orb_close">Close quick actions</string>
+    <string name="orb_open">Open Ranyar</string>
+    <string name="orb_echo">Talk to Echo</string>
+    <string name="orb_ask">Open Ask</string>
+    <string name="orb_record">New recording</string>
+    <string name="orb_stop">Stop recording</string>
+    <string name="orb_stop_time">Stop recording · %1$s</string>
+    <string name="orb_stopped">Recording stopped</string>
+    <string name="orb_agents">Open Agents</string>
+    <plurals name="orb_waiting">
+        <item quantity="one">%d waits for you</item>
+        <item quantity="other">%d wait for you</item>
+    </plurals>
+    <string name="orb_channel">Floating button</string>
+    <string name="orb_on">Floating button is on</string>
+    <string name="orb_on_text">Tap it over any app for quick actions</string>
+    <string name="orb_turn_off">Turn off</string>
 </resources>

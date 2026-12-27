@@ -1,0 +1,5 @@
+<!-- The desktop ring's red dot (ADR 0135), which OrbRing tints. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M5,12a7,7 0,1 0,14 0a7,7 0,1 0,-14 0" />
+</vector>
