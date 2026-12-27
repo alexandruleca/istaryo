@@ -22,6 +22,10 @@ class LearningHealthTests(unittest.TestCase):
         environment = patch.dict(os.environ, {'IMPRINT_DATA_DIR': folder.name, 'IMPRINT_WORKSPACE': 'default'})
         environment.start()
         self.addCleanup(environment.stop)
+        # These conversations are not on disk, and one that cannot be read belongs nowhere.
+        ours = patch.object(cli_conversations, 'owned', return_value=True)
+        ours.start()
+        self.addCleanup(ours.stop)
 
     def learn(self, transcript, conversation=None, summary=None, summarized=None):
         """One run of the Stop hook's learner whose steps answer, or fail with the error given."""

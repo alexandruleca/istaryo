@@ -337,6 +337,8 @@ istaryo purge project/private-dir --source --recursive --workspace research
 istaryo purge project/private-dir --source --recursive --workspace research --apply
 istaryo workspace exclusions --workspace research
 istaryo workspace exclusions restore project/private-dir --source --workspace research
+# One conversation, learned or not: it stays out when its session goes on, too.
+istaryo purge ~/.claude/projects/-code-app/0f3c….jsonl --workspace research --apply
 ```
 
 Purge removes indexed chunks and source-linked graph facts from that workspace. Original files and other workspaces stay intact. Directory matching preserves similarly named siblings. Apply records an exclusion so refresh and sync/import cannot silently restore those sources. **Allow re-ingestion** on the dashboard's **Sources → Excluded**, or `workspace exclusions restore`, removes that exact exclusion; reindex afterward.

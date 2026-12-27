@@ -201,6 +201,14 @@ def owned(transcript_path: str) -> bool:
         return False
 
 
+def purged(transcript_path: str) -> bool:
+    """Whether this workspace excludes a transcript since its purge, by the
+    file's path or by its source key (ADR 0015)."""
+    from .workspace_policy import exclusions, is_excluded
+    rules = exclusions()  # Most workspaces have none, and the key takes reading the transcript.
+    return bool(rules) and is_excluded(path=transcript_path, source=_transcript_source(transcript_path), rules=rules)
+
+
 _ROLLOUT_ID = re.compile(r'^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$', re.I)
 
 
@@ -318,9 +326,8 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
     embedding model sees grouped inputs and only chunks not stored yet are
     embedded.
     """
-    from .workspace_policy import is_excluded
     source, project = identify(transcript_path)
-    if not owned(transcript_path) or is_excluded(path=transcript_path, source=source):
+    if not owned(transcript_path) or purged(transcript_path):
         return 0, 0
     from . import source_snapshots
     # Retain existing origin identity when improved detection names an old
