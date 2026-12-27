@@ -51,9 +51,12 @@ const GROUPS: Record<string, { title: string; desc: string; icon: LucideIcon }> 
   mcp: { title: "MCP tools", desc: "Which tools coding-client sessions list: the smaller core set by default, or the full list. Desktop app registrations and Dispatched sessions keep the full tools they need.", icon: SquareTerminal },
   workspace: {
     title: "Workspace selection",
-    desc: "A project's approved .imprint/workspace.json or roots choose an agent session's workspace; this covers the rest.",
+    desc: "A project's approved .imprint/workspace.json or roots choose an agent session's workspace. This covers the rest: what a session elsewhere uses, whether it does without Istaryo, and whether sessions may use each other's workspaces.",
     icon: FolderTree,
   },
+  clients: { title: "Clients it may reach", desc: "Which AI clients and which Claude Code profile this installation connects to and learns from, for keeping two installations on one computer apart. Set them with istaryo isolate, which checks that nothing stays connected outside them.", icon: Plug },
+  command: { title: "Shell command", desc: "The command setup gives this installation when another one on this computer has istaryo and imprint. It applies the next time setup runs.", icon: SquareTerminal },
+  network: { title: "Network", desc: "Whether Istaryo may use the internet at all. Off the internet, it connects only to this computer, so sync, updates, downloads and remote models stop.", icon: Server },
   share: { title: "Public links", desc: "Choose who delivers the viewer for new links. That operator can read the key and Artifact. Only use a viewer you trust. Your relay’s share token stays on this device.", icon: KeyRound },
   artifacts: { title: "Artifacts", desc: "What agents publish for you to look at: the loopback port that shows Artifacts in a sandbox, the browser that draws their thumbnails, and whether they reach your paired devices.", icon: Shapes },
   sync: { title: "Device sync", desc: "What paired devices exchange beyond memories. Recordings travel only between devices that both turned this on.", icon: RefreshCw },
