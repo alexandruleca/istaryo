@@ -10,7 +10,7 @@ type Turn = { you: string; echo: string; locked?: boolean };
 /** A line of Chat's answer to question `number`, or its end (EchoAnswers.kt). */
 type Told = { number: number; line?: string; done?: true; error?: string | null };
 
-const LOCKED = "That needs your PIN. Lights and timers work without it.";
+const LOCKED = "That needs your PIN. Lights, heating and timers work without it.";
 const FAILED_MS = 6000;
 const native = (message: string, value = "") => window.prompt(message, value);
 

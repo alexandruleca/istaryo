@@ -96,7 +96,13 @@ class LightsTest {
 
     private class Home(var lights: Result<List<Light>>, var consent: Result<Boolean> = Result.success(true)) : HomeLights {
         var lists = 0
+        var heaters = emptyList<Heater>()
         val changes = mutableListOf<Pair<List<Light>, Int?>>()
+        val warmths = mutableListOf<Warmth>()
+        var speakers = emptyList<Speaker>()
+        val requests = mutableListOf<Pair<List<Speaker>, String>>()
+        val levels = mutableListOf<Pair<Speaker, Int>>()
+        var taken = true
         override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
         override fun list(then: (Result<List<Light>>) -> Unit) {
             lists++
@@ -106,13 +112,27 @@ class LightsTest {
             changes += lights to percent
             then(emptyList())
         }
+        override fun heaters(then: (Result<List<Heater>>) -> Unit) = then(lights.map { heaters })
+        override fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit) {
+            warmths += changes
+            then(emptyList())
+        }
+        override fun speakers(then: (Result<List<Speaker>>) -> Unit) = then(lights.map { speakers })
+        override fun ask(speakers: List<Speaker>, request: SpeakerRequest, then: (Boolean) -> Unit) {
+            requests += speakers to request.sentence
+            then(taken)
+        }
+        override fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit) {
+            this.levels += levels
+            then(emptyList())
+        }
     }
 
     private class Kept(override var on: Boolean = false) : Lights.Kept
 
-    private fun heard(lights: Lights, text: String): String? {
+    private fun heard(lights: Lights, text: String, unlocked: Boolean = false): String? {
         val answers = mutableListOf<String?>()
-        lights.hear(text) { answers += it }
+        lights.hear(text, unlocked) { answers += it }
         assertEquals("$text is answered once", 1, answers.size)
         return answers.single()
     }
@@ -172,7 +192,7 @@ class LightsTest {
 
     @Test fun onlyTheNameOfALightOrARoomIsAskedAbout() {
         val lights = Lights(Home(Result.success(all)), Kept(on = true)) { 0 }
-        for (text in listOf("set the study", "set a reminder", "change the plan", "put milk on the list", "turn the page", "set the thermostat", "switch to the other branch"))
+        for (text in listOf("set the study", "set a reminder", "change the plan", "put milk on the list", "turn the page", "switch to the other branch"))
             assertNull(text, heard(lights, text))
         assertFalse(lights.asks)
     }
@@ -185,11 +205,65 @@ class LightsTest {
         assertTrue(home.changes.isEmpty())
     }
 
+    @Test fun aRoomIsItsLightsAndWithDegreesItsHeating() {
+        val home = Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", "Kitchen", Heater.Mode.HEATS, 2000), Heater("g", "Thermostat", "Attic", Heater.Mode.HEATS, 2000)) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        assertEquals("Ceiling is at 21 percent. Counter cannot be dimmed.", heard(lights, "set the kitchen to 21"))
+        assertEquals("Kitchen thermostat is set to 21 degrees.", heard(lights, "set the kitchen to 21 degrees"))
+        assertEquals("Kitchen lights: on, off, or what percentage?", heard(lights, "set the kitchen"))
+        assertEquals("Kitchen thermostat is set to 22 degrees.", heard(lights, "22 degrees"))
+        assertEquals("a room without lights", "Attic thermostat: what temperature?", heard(lights, "set the attic"))
+        assertEquals("Attic thermostat is set to 18.5 degrees.", heard(lights, "18.5"))
+        assertEquals(listOf(2100, 2200, 1850), home.warmths.map { it.to })
+        assertEquals(1, home.changes.size)
+    }
+
+    @Test fun theHeatingAsksForWhatIsMissing() {
+        val home = Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", "Kitchen", Heater.Mode.HEATS, 2000), Heater("g", "Thermostat", "Attic", Heater.Mode.HEATS, 2000)) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        assertEquals("Which room? Say its name, or say all of them.", heard(lights, "set the heating"))
+        assertEquals("Attic thermostat: what temperature?", heard(lights, "the attic"))
+        assertTrue("nothing has changed", home.warmths.isEmpty())
+        assertEquals("Attic thermostat is set to 24 degrees.", heard(lights, "twenty four degrees"))
+        assertEquals("Which room? Say its name, or say all of them.", heard(lights, "turn the heating down"))
+        assertEquals("Kitchen thermostat and Attic thermostat are set to 19 degrees.", heard(lights, "all of them"))
+        heard(lights, "set the heating to 24")
+        assertEquals("All right.", heard(lights, "never mind"))
+        heard(lights, "set the heating to 24")
+        assertNull("another question", heard(lights, "what is on my board"))
+        home.lights = Result.failure(java.io.IOException("no network"))
+        assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "set the heating to 24"))
+        assertNull(heard(lights, "what is the temperature in Paris"))
+        assertEquals(3, home.warmths.size)
+    }
+
+    @Test fun aSpeakerIsAskedOnlyInTheUnlockedApp() {
+        val kitchen = Speaker("k", "Speaker", "Kitchen", 40)
+        val office = Speaker("o", "Office speaker", "Office", 50)
+        val home = Home(Result.success(all)).apply { speakers = listOf(kitchen, office) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        for (text in listOf("play christmas songs on the kitchen speaker", "stop the music in the kitchen", "set the kitchen speaker to 40 percent"))
+            assertNull("$text waits for the PIN", heard(lights, text))
+        assertEquals("I passed \"play christmas songs\" on to Kitchen speaker, but I cannot see whether it plays.", heard(lights, "Play Christmas songs on kitchen speaker", unlocked = true))
+        assertEquals("Which speaker? I found Kitchen speaker and Office speaker.", heard(lights, "play some jazz", unlocked = true))
+        assertNull("the answer waits for the PIN too", heard(lights, "the office"))
+        heard(lights, "play some jazz", unlocked = true)
+        assertEquals("I passed \"play some jazz\" on to Office speaker, but I cannot see whether it plays.", heard(lights, "the office one", unlocked = true))
+        heard(lights, "turn the volume down", unlocked = true)
+        assertEquals("I set Kitchen speaker to 30 percent. I set Office speaker to 40 percent.", heard(lights, "all of them", unlocked = true))
+        assertEquals("I passed \"pause the music\" on to Kitchen speaker, but I cannot see whether it worked.", heard(lights, "pause the music in the kitchen", unlocked = true))
+        home.taken = false
+        assertEquals("That failed. Google Home did not confirm that Kitchen speaker got \"stop the music\".", heard(lights, "stop the music in the kitchen", unlocked = true))
+        assertEquals(listOf("play christmas songs", "play some jazz", "pause the music", "stop the music"), home.requests.map { it.second })
+        assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp", unlocked = true))
+        assertNull(heard(lights, "play a word game", unlocked = true))
+    }
+
     @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {
-        val lights = Lights(Home(Result.success(all)), Kept(on = true))
+        val lights = Lights(Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", null, Heater.Mode.HEATS, 2000)) }, Kept(on = true))
         val card = JSONObject(lights.card("read").let { lights.card(null) })
         assertTrue(card.getBoolean("on"))
-        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light"),
+        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light", "Thermostat"),
             card.getJSONArray("lights").let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("name") } })
         val off = JSONObject(lights.card("off"))
         assertFalse(off.getBoolean("on"))

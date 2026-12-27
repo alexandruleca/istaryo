@@ -32,7 +32,7 @@ internal object Speaking {
 }
 
 /** Plays the sound Echo's own voices make, for one answer. */
-internal class Speaker : Mouth<FloatArray> {
+internal class Playback : Mouth<FloatArray> {
     private val loudness = Loudness(Supertonic.RATE)
     private var track: AudioTrack? = null
     @Volatile private var written = 0L

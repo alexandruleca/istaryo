@@ -141,18 +141,24 @@ def understand(said: str) -> Order | None:
 
 # Asked to "set the study" or "call my sister", the model on this device answered "I have set the study" to 14 of 20 such
 # orders, whatever its instructions said, and a prompt that made it refuse made it forget what the person had told it. So
-# these rules know a short order about something outside a chat, and what a request for words looks like.
+# these rules know a short order about something outside a chat, and what a request for words looks like. The lights,
+# the heating and the speakers of a connected home never come this far: the app itself hears them first (Lights.kt).
 _THING = (r"(?:lights?|lamps?|bulbs?|heat(?:ing|er)?|thermostat|temperature|air ?con(?:ditioning|ditioner)?|fans?|radio|tv|telly|television|speakers?|volume|music|songs?|playlist|album|video|film|movie|podcast|"
           r"doors?|gate|garage|locks?|windows?|blinds?|curtains?|shutters?|car|oven|kettle|coffee machine|dishwasher|washing machine|washer|dryer|vacuum(?: cleaner)?|robot|sprinklers?|camera|"
           r"alarms?|do not disturb|wi-?fi|bluetooth|hotspot|flashlight|torch|phone|tablet|laptop|computer|screen|"
           r"calendar|shopping list|inbox|appointments?|meetings?|"
           r"agents?|sessions?|taxi|cab|flights?|tickets?|tables?|bills?|bedroom|kitchen|study|office|living room|bathroom|hall(?:way)?)")
 _WHICH = r"(?:(?:the|my|all|an?|this|that|every|last|next|some|to|our) )*(?:[\w']+ ){0,2}?"
+_TEMPERATURE = (r"(?:minus )?(?:\d+(?:[.,]\d+)?|(?:twenty|thirty)(?:[ -]\w+)?|\w+teen|ten|five|six|seven|eight|nine)(?: and a half)?"
+                r"\s*(?:°|degrees?\b)(?: ?c| ?f| celsius| fahrenheit)?")
 _WORLD = [re.compile(rule, re.I) for rule in (
     # "Turn the heating off", "dim the lamp a bit", "turn it off"
     rf"(?:turn|switch)(?: \w+){{0,4}}? (?:on|off|up|down)(?! the charm)\b(?!.*:)",
     rf"(?:set|dim|adjust|raise|lower|lock|unlock|close|open|start|stop|pause|resume|mute|unmute|run|connect(?: to)?|disconnect|delete|remove|clear|cancel|empty|charge|restart|reboot)"
     rf" {_WHICH}{_THING}\b(?! (?:scene|story|about))",
+    # "Make the bedroom 21 degrees", "reduce the temperature"
+    rf"(?:set|make|heat|warm|cool|keep) (?:it|(?:the |my )?[\w']+(?: [\w']+)?)(?: to| at)? {_TEMPERATURE}$",
+    r"(?:increase|reduce|decrease) (?:the |my )?(?:\w+ )??(?:heat(?:ing)?|temperature|thermostat|volume)\b(?! of)",
     rf"(?:delete|remove|open|archive) {_WHICH}(?:e-?mails?|messages?|texts?|photos?|pictures?|files?|apps?)\b(?! (?:above|below|about))",
     r"open (?:spotify|youtube|netflix|whatsapp|chrome|gmail|maps|google \w+|settings)",
     r"play (?!the (?:role|part)|a (?:word |guessing )?(?:game|role)|devil|along|dumb|20|twenty|with)\S",
@@ -174,7 +180,7 @@ _WORLD = [re.compile(rule, re.I) for rule in (
 _LONGEST = 14  # words: a longer sentence tells something
 _LAPTOP = re.compile(r"\b(?:alarms?|wake me)\b", re.I)  # its Chat sets reminders and timers
 _AGENTS = re.compile(rf"\b{_AGENT}\b", re.I)
-CANNOT = 'I cannot do that, so nothing has changed. By voice I switch lights, set timers, and add Notes, reminders and Tasks.'
+CANNOT = 'I cannot do that, so nothing has changed. By voice I switch the lights, set the heating and ask a speaker for music in a connected Google Home, set timers, and add Notes, reminders and Tasks.'
 AGENTS_PAGE = 'I do not start, answer or stop agents. You do that on the Agents page.'
 
 

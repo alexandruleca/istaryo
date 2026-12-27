@@ -65,7 +65,7 @@ test('a question that needs the PIN keeps its place and is answered after it', a
   let locked = true;
   const echo = await open(page, 'card', message => message === 'echo-ask' && locked ? 'locked' : '');
   const first = await echo.ask('What are my agents doing?');
-  await expect(echo.over).toContainText('That needs your PIN. Lights and timers work without it.');
+  await expect(echo.over).toContainText('That needs your PIN. Lights, heating and timers work without it.');
   expect(echo.answer(first)).toContain('That needs your PIN.');
   await echo.tell({ state: 'resting' });
   await page.waitForTimeout(300);

@@ -47,7 +47,7 @@ internal class Voice(private val context: Context) {
         now?.voice?.hush()
         // In a call Android refuses: the answer stays on the screen.
         val heard = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        val speaker = Speaker()
+        val speaker = Playback()
         val reading = Reading(speaker, android, Locale.getDefault().language, { voices.ready }, look.robot) { piece, language, stopped ->
             voices.say(piece, language, look, stopped)
         }

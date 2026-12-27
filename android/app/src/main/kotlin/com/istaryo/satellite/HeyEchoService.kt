@@ -45,7 +45,7 @@ import java.nio.ByteOrder
  *
  * [Ear] finds speech in the sound. Android's own recognizer, on the device, writes down the first words of each burst,
  * and what does not begin with the phrase is forgotten. Without Ranyar's PIN, Echo sets a timer or changes the lights
- * and nothing else: any other question waits, in memory, until Ranyar is unlocked. */
+ * or the heating and nothing else: any other question waits, in memory, until Ranyar is unlocked. */
 @SuppressLint("NewApi") // The manifest enables it from Android 13 on.
 class HeyEchoService : VoiceInteractionService() {
     private lateinit var audio: AudioManager

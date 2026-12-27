@@ -27,7 +27,7 @@ A window that comes before the PIN can have neither.
 - **Its page comes out of the app package** at an address that no network has.
   Every file it asks for is answered from the package or refused, so it loads and sends nothing itself.
 - **Native code listens, checks the PIN and asks.** It passes the page only the lines of an answer.
-- **Without the PIN, Echo changes the lights and sets timers, as before.**
+- **Without the PIN, Echo does what it does from across the room,** such as lights and timers, and nothing more.
   Any other question shows **Enter PIN**, and is asked again by itself after it.
   What the PIN opens ends when the window closes, as it does when the person leaves Ranyar.
 - **The wake service still acts first.** It changes the light at once and hands the window what Echo did, to show and say.

@@ -133,9 +133,9 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         }
     }
 
-    /** What Echo does without the PIN (ADR 0647). */
+    /** What Echo does without the PIN (ADR 0647), and music while the PIN counts (ADR 0655). */
     private fun order(text: String, then: (String?) -> Unit) =
-        app.lights.hear(text) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
+        app.lights.hear(text, unlocked = door.open) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
 
     private fun openRanyar(action: QuickAction) {
         kept?.let(HeyEcho.asked::keep)

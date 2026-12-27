@@ -114,7 +114,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, whether it listens for “Hey Echo”, Echo's voice, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights, thermostats and speakers Echo can change, whether it listens for “Hey Echo”, how it shows over other apps and sounds, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -243,7 +243,7 @@ function lights(action: "status" | "read" | "connect" | "off"): LightsState | nu
   }
 }
 
-/** The lights of the person's Google home, for Echo; off until they connect it (ADR 0645). */
+/** The lights, thermostats and speakers of the person's Google home, for Echo; off until they connect it (ADR 0645, ADR 0654, ADR 0655). */
 function Lights() {
   // Rendered only once the read answered, so never while the page is exported.
   const [state, setState] = useState(() => lights("read"));
@@ -258,15 +258,15 @@ function Lights() {
   return <PageCard role="article">
     <h2 className="font-semibold">Lights</h2>
     {!state.on ? <>
-      <p>Connect your Google Home, and Echo turns its lights on and off and dims them when you ask. No laptop is needed for it.</p>
+      <p>Connect your Google Home, and Echo turns its lights on and off, dims them, sets the heating and asks a speaker for music when you ask. No laptop is needed for it.</p>
       <div><Button className="min-h-11" onClick={() => setState(lights("connect"))}>Connect Google Home</Button></div>
     </> : <>
-      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q> or <q>dim the desk lamp to 40 percent</q>.</p>
+      <p>Tap <b>Talk</b> and say, for example, <q>turn off the {rooms.find(Boolean)?.toLowerCase() ?? "kitchen"} lights</q>, <q>set the heating to 21 degrees</q> or <q>play some jazz</q>.</p>
       {rooms.map(room => <p key={room}>
         <strong>{room || "No room"}</strong> · {state.lights.filter(light => light.room === room).map(light => light.name).join(", ")}
       </p>)}
       {!state.lights.length && !state.problem && <p role="status">
-        {reading ? "Reading your lights…" : "Google Home shared no lights with Ranyar."}
+        {reading ? "Reading your home…" : "Google Home shared no lights, thermostats or speakers with Ranyar."}
       </p>}
       <div className="flex flex-wrap gap-2">
         <Button className="min-h-11" variant="outline" onClick={() => setState(lights("connect"))}>Change what Ranyar may use</Button>
@@ -275,8 +275,8 @@ function Lights() {
     </>}
     {state.problem && <p role="alert">{state.problem}</p>}
     <p className={hint}>
-      Ranyar asks Google for lights and light switches only, never for locks, doors or cameras. Your words are matched to a
-      light on this device, and Google Home gets only the change. {state.on
+      Ranyar asks Google for lights, light switches, thermostats and speakers only, never for locks, doors or cameras. Your words are
+      matched to one of them on this device, and Google Home gets only the change, or what to play. {state.on
         ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
         : "Until Google has approved Ranyar, only the accounts on its test list can connect."}
     </p>
@@ -370,7 +370,7 @@ function HeyEcho() {
     <p className={hint}>
       A notification shows while it listens. Android writes down the first words of what is said near this device, on this device,
       and Ranyar forgets them unless they begin with <q>Hey Echo</q>. Without your PIN, Echo only sets timers and changes your
-      lights, for anyone it hears. Any other question waits until you unlock Ranyar.
+      lights and heating, for anyone it hears. Any other question waits until you unlock Ranyar.
     </p>
   </PageCard>;
 }

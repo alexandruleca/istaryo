@@ -49,6 +49,8 @@ ORDERS = [
     'set an alarm for six thirty', 'turn on do not disturb', 'connect to the bedroom speaker', 'aprinde lampa din dormitor', 'stinge toate luminile',
     'pornește aspiratorul', 'oprește muzica', 'închide ușa de la garaj', 'sună la medic', 'trimite un mesaj soției mele', 'comandă o pizza',
     'dă muzica mai încet', 'rezervă o masă pentru doi',
+    'set the heating to 24 degrees', 'set heating to 5', 'make the bedroom 21 degrees', 'make it 24°', 'heat the study to twenty one and a half degrees',
+    'set the bedroom to 21.5°C', 'raise the temperature', 'reduce the heating a bit',
 ]
 WORDS = [
     'write a story about a dragon', 'open the story with a storm', 'set the scene for a play about a lighthouse',
@@ -59,7 +61,7 @@ WORDS = [
     'book titles about dwarves', 'order the planets by size', 'buy or rent, which is better in Bucharest?', 'add 17 and 25', 'add a second paragraph',
     'add a joke at the end', 'add more detail to the second point', 'cancel that, tell me about owls instead', 'delete the last sentence',
     'remove the adjectives from: a big red house', 'start over', 'start with the easiest one', 'stop using emojis', 'stop, that is enough',
-    'make it shorter', 'make a list of things to pack for the mountains', 'take the second option and explain it', 'close with a question',
+    'make it shorter', 'make it 200 words', 'make the second angle ninety and explain', 'what is 24 degrees in Fahrenheit', 'reduce the number of sentences', 'make a list of things to pack for the mountains', 'take the second option and explain it', 'close with a question',
     'lock in the first title and write the intro', 'change the ending so the dragon wins',
     'connect the two ideas in one sentence', 'turn on the charm and write a love letter', 'how do I turn off the lights on a Dell keyboard',
     'I turned off the lights and went to bed', 'my brother locked the door and lost the key', 'the alarm is set for seven tomorrow',
