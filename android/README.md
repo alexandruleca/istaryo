@@ -95,7 +95,7 @@ Each request goes to that one laptop and is never repeated on another.
   The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
-  Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
+  Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and [Echo's voice](#echos-voices) reads the answer.
   When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   The microphone opens only after a tap, or for ["Hey Echo"](../docs/android.md#hey-echo) once the person turned that on.
   What Echo looks up or adds on the device itself is chosen by the rules in `satellite_echo.py` ([ADR 0649](../docs/adr/0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md)).
@@ -115,6 +115,30 @@ Send text files directly or wait for your laptop to read a document.
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
+
+## Echo's voices
+
+`Voice.kt` reads answers aloud, one at a time in the whole app.
+Without a download it uses Android's text-to-speech.
+Once the person downloads them on **Devices**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0653](../docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
+`Sentences.kt` cuts an answer into pieces and finds the language of each, and `Look.kt` keeps which of the three the person chose.
+`OptionalDownload.kt` fetches the pinned files, for the model on the device as well.
+
+ONNX Runtime's Java library also runs on a computer, so the unit tests need no device.
+They compare Ranyar's numbers and sound with what the Python package makes, against a model of a few kilobytes that `scripts/android_voice_fixture.py` writes.
+With the real files, laid out as the desktop installs them ([live voice](../docs/live-voice.md#use-supertonic-3-for-speech-output)), they compare its speech too and print how fast it is:
+
+```bash
+./gradlew testArm64DebugUnitTest --tests '*SupertonicTest' -PistaryoVoiceModel=/path/to/supertonic-3 --info
+```
+
+A debug build measures itself on a device in about a minute and a half, with one, two and four threads: the time to the first sound, how much faster than speech it is, memory and heat.
+Download the voices, keep Ranyar open and run:
+
+```bash
+adb shell am broadcast -n com.istaryo.satellite/.VoiceBench
+adb logcat -s VoiceBench
+```
 
 ## Share to Istaryo
 

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
+import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { change, hint, PhoneSource, readView, Save } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
+import { DownloadError, DownloadPart, RemovePart, type OptionalPart } from "./optional-download";
 import { useWidth, type Page } from "./shell";
 import type { SizeChoice } from "./size";
 import type { Place } from "./talk";
@@ -113,7 +114,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, whether it listens for “Hey Echo”, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its floating button, the lights Echo can turn on and off, whether it listens for “Hey Echo”, Echo's voice, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -374,6 +375,62 @@ function HeyEcho() {
   </PageCard>;
 }
 
+type VoicesState = OptionalPart & { licence: string; look: string; looks: { id: string; title: string; says: string }[] };
+
+/** Only the Android host answers: "" reads, "look:<id>" chooses, "listen:<id>" speaks a sentence. */
+function voices(action = ""): VoicesState | null {
+  try {
+    const reply = window.prompt("voices", action);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which of the three looks Echo has here, and its own voices, not there until the person downloads them (ADR 0653). */
+function Voices() {
+  // Rendered only once the read answered, so never while the page is exported.
+  const [state, setState] = useState(() => voices());
+  const loading = state != null && state.downloading !== null;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => setState(voices()), 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
+  if (!state) return null;
+  const act = (action: string) => setState(voices(action));
+  return <PageCard role="article">
+    <h2 className="font-semibold">Echo&apos;s voice</h2>
+    <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
+      <legend className="sr-only">Who speaks</legend>
+      {state.looks.map(({ id, title, says }) => <div key={id} className={cn("flex items-center gap-1 rounded-lg pr-1",
+        state.look === id ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring">
+          <input type="radio" name="satellite-look" value={id} checked={state.look === id} className="sr-only" onChange={() => act("look:" + id)} />
+          <span className="min-w-0 flex-1"><b className="font-medium">{title}</b> · {says}</span>
+          {state.look === id && <Check aria-hidden className="size-4 shrink-0" />}
+        </label>
+        {state.installed && <Button variant="ghost" className="size-11" aria-label={"Listen to " + title} onClick={() => act("listen:" + id)}>
+          <Volume2 />
+        </Button>}
+      </div>)}
+    </fieldset>
+    <DownloadError part={state} />
+    {state.installed ? <>
+      <p className={hint}>The voices are made on this device, in English and Romanian. Android&apos;s voice reads the other languages.</p>
+      <RemovePart what="voices" part={state} remove={() => act("remove")} />
+    </> : <>
+      <p>Until you download these voices, Android&apos;s own voice reads for all three.</p>
+      <DownloadPart part={state} act={act} />
+      <p className={hint}>
+        They come from Hugging Face and then need no network and no laptop. They are Supertonic 3 by Supertone, under
+        the <a href={state.licence} className="underline">OpenRAIL-M licence</a>. It forbids some uses, such as impersonating
+        someone without their consent, and by downloading you agree to it.
+      </p>
+    </>}
+  </PageCard>;
+}
+
 export type Laptop = { fingerprint: string; name: string };
 
 /** The laptop asked first, kept as the phone's sync.home_device; "" asks the one seen last (ADR 0614). */
@@ -490,6 +547,7 @@ function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
       <Lights />
       <HeyEcho />
       <EchoOverApps />
+      <Voices />
       <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />

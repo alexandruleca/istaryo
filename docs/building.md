@@ -229,7 +229,7 @@ Passwords reach `apksigner` and `keytool` as `file:` arguments, never on a comma
 - `apksigner` verified the APK with scheme v3 (and v2 too if the APK installed below Android 9, which reads only v2) and lists exactly one signer;
 - that signer's certificate SHA-256 is the expected one: for a release, the fingerprint committed in [`android/release-signing-cert.sha256`](../android/release-signing-cert.sha256);
 - the package is `com.istaryo.satellite` with the release's version name and code;
-- the APK is at most 50 MiB; with the [model's engine](#the-models-engine) it is about 42 MiB.
+- the APK is at most 56 MiB; with the [model's engine](#the-models-engine) and [ONNX Runtime](#echos-voices) it is about 49 MiB.
 
 ### The release key
 
@@ -258,6 +258,11 @@ Without it, the job prints a notice and builds the APK without FCM. Phones then 
 An arm64 build downloads llama.cpp's official Snapdragon build, checks it against the SHA-256 in [`build.gradle.kts`](../android/app/build.gradle.kts) and packs its server and libraries ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 The newest NDK under `$ANDROID_HOME/ndk` strips the debug symbols; without one the build warns and the APK is about 60 MB larger.
 An `x86_64` build has no engine, so the emulator shows no model.
+
+### Echo's voices
+
+ONNX Runtime makes [Echo's voices](android.md#echos-voices) and adds about 7 MiB; Gradle takes it from Maven Central.
+Keep it below version 1.29: later ones report to Microsoft from the moment the app starts ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
 
 ### Google Home library
 

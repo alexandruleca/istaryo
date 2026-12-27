@@ -68,6 +68,8 @@ androidComponents.onVariants { variant ->
 // Whether settings.gradle.kts was given Google's Home library, which only src/home uses (ADR 0645).
 val homeSdk = gradle.extra["istaryoHomeSdk"] as Boolean
 
+val onnxRuntime = "1.23.2"
+
 dependencies {
     implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.work:work-runtime:2.9.1")
@@ -83,7 +85,11 @@ dependencies {
         // Google's library names 1.7.3 but calls what came with 1.11.0: with less, connecting a home closes the app.
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     }
+    // Echo's own voices (ADR 0653). From 1.29 on it reports to Microsoft as the app starts, so not that or later.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:$onnxRuntime")
     testImplementation("junit:junit:4.13.2")
+    // The same library for this computer, so that the voices' tests need no device.
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:$onnxRuntime")
     // android.jar's org.json is a stub on the JVM; push notices, release lists and the alarm plan are JSON.
     testImplementation("org.json:json:20240303")
 }
@@ -271,6 +277,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // -PistaryoVoiceModel=DIR: the voices' tests also run with the real model (android/README.md#echos-voices).
+    testOptions.unitTests.all { test ->
+        (findProperty("istaryoVoiceModel") as String?)?.let { test.systemProperty("istaryo.voiceModel", file(it).path) }
     }
 
     packaging {

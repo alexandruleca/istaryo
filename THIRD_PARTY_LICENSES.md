@@ -119,6 +119,23 @@ SOFTWARE.
 
 The model it runs, Qwen3.5 2B (Apache 2.0), is not in the APK: the person downloads it from https://huggingface.co/unsloth/Qwen3.5-2B-GGUF, at the revision and SHA-256 in `LocalModel.kt`.
 
+## The Android app's voices
+
+Packed in every release APK of Istaryo Ranyar ([ADR 0653](docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)):
+
+| Component | License | Source | Pinned via |
+|---|---|---|---|
+| ONNX Runtime for Android | MIT, Copyright (c) Microsoft Corporation | https://github.com/microsoft/onnxruntime | The version in [android/app/build.gradle.kts](android/app/build.gradle.kts) |
+| Supertonic's Python package 1.3.1, ported to Kotlin in `Supertonic.kt` | MIT, Copyright (c) 2025 Supertone Inc. | https://github.com/supertone-inc/supertonic-py | The port itself |
+
+The MIT text is the one above, under [the Android app's model engine](#the-android-apps-model-engine).
+What ONNX Runtime contains itself is listed in its [third-party notices](https://github.com/microsoft/onnxruntime/blob/v1.23.2/ThirdPartyNotices.txt).
+
+The voices, Supertonic 3 by Supertone, are not in the APK: the person downloads them from https://huggingface.co/supertone-oss-archive/supertonic-3, at the revision and SHA-256s in `Voices.kt`.
+The weights are under the [BigScience Open RAIL-M License](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which allows free and commercial use and forbids the uses in its Attachment A, among them harming others, impersonating someone without their consent and passing its speech on without saying that a machine made it.
+**Devices** shows the licence before the download.
+Audio made with it for the unit tests is in `android/app/src/test/resources/supertonic/`.
+
 ## Vendored JavaScript
 
 Shipped in the source tree and every release, served from Imprint's own files and never fetched from a CDN:

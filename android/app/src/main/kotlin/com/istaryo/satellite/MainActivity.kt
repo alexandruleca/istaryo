@@ -400,6 +400,8 @@ class MainActivity : ComponentActivity() {
                         result.confirm(EchoPlace.card(this@MainActivity, value))
                     } else if (message == "model") {
                         result.confirm(model.card(value))
+                    } else if (message == "voices") {
+                        result.confirm(app.voices.card(value))
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -440,7 +442,8 @@ class MainActivity : ComponentActivity() {
         val token = UUID.randomUUID().toString()
         // Asked aloud before Ranyar was unlocked.
         val first = HeyEcho.asked.take()
-        result.confirm(JSONObject().put("token", token).toString())
+        voice.prepare()
+        result.confirm(JSONObject().put("token", token).put("look", Look.chosen(this).id).toString())
         microphone.use { granted ->
             conversation.start(token, first?.question, first?.said)
             if (!granted) conversation.end(Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))

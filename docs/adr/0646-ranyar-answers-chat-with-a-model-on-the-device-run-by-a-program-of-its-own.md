@@ -3,9 +3,10 @@ title: ADR 0646 — Ranyar answers Chat with a model on the device, run by a pro
 description: The person may download one pinned model that answers Chat while no laptop is reachable; llama.cpp's server runs it as a separate program on a private socket, with a window that grows with the chat and never takes the memory Android needs.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, and its release build
+- Amended by: [ADR 0653](0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md) — the size budget of the APK
 - Related: [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) (the person's own provider for the same turns), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release build), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

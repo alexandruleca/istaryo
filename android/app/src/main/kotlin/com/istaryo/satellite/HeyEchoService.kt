@@ -264,6 +264,7 @@ class HeyEchoService : VoiceInteractionService() {
                 called = true
                 of.again = true
                 chime()
+                voice.prepare()
                 main.postDelayed(forget, QUESTION_MS)
                 if (EchoSession.fits(this)) showSession(Bundle(), 0)
             }

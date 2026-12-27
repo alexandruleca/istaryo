@@ -7,37 +7,23 @@ import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.SystemClock
 import android.util.Log
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.Worker
-import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
 import java.util.concurrent.TimeUnit
 
-/** One file Ranyar downloads, pinned by its size and SHA-256. */
-internal enum class ModelFile(val file: String, val from: String, val bytes: Long, val sha256: String) {
+/** The files of the model on this device. */
+internal object ModelFiles {
+    const val TITLE = "Qwen3.5 2B"
     /** Answers Chat (ADR 0646). */
-    CHAT("Qwen3.5-2B-Q4_0.gguf", "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae",
-        1_214_873_856L, "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1"),
+    val CHAT = pinned("Qwen3.5-2B-Q4_0.gguf", "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae",
+        1_214_873_856L, "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1")
     /** Finds the older parts of a long chat that fit a question (ADR 0648). */
-    SEARCH("granite-embedding-97M-multilingual-r2-Q8_0.gguf",
+    val SEARCH = pinned("granite-embedding-97M-multilingual-r2-Q8_0.gguf",
         "mykor/granite-embedding-97m-multilingual-r2-GGUF/resolve/45ce642d3fab2033d167ec09641a159010f7d9d9",
-        115_061_088L, "25155b89638e501ac33495fa278d551d7545e1e2f62722a499bba1f064c080f2");
+        115_061_088L, "25155b89638e501ac33495fa278d551d7545e1e2f62722a499bba1f064c080f2")
 
-    val address get() = "https://huggingface.co/$from/$file"
-
-    companion object {
-        const val TITLE = "Qwen3.5 2B"
-        val BYTES = entries.sumOf { it.bytes }
-    }
+    private fun pinned(file: String, from: String, bytes: Long, sha256: String) =
+        PinnedFile(file, "https://huggingface.co/$from/$file", bytes, sha256)
 }
 
 /** How much text the model can hold at once, in tokens of about four letters, and the memory that takes. */
@@ -85,13 +71,12 @@ internal object ModelProcessor {
  * comes back when it stops and its faults stay outside the app. Python asks through [state], [open] and [close]. */
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.
 class LocalModel internal constructor(private val context: Context) {
-    private val folder = File(context.noBackupFilesDir, "model")
-    private fun file(of: ModelFile) = File(folder, of.file)
-    /** What a download that has not finished has so far. */
-    private fun part(of: ModelFile) = File(folder, of.file + ".part")
+    private val prefs = context.getSharedPreferences("model", Context.MODE_PRIVATE)
+    internal val files = OptionalDownload(context, "model", "the model", listOf(ModelFiles.CHAT, ModelFiles.SEARCH)) {
+        prefs.edit().remove(NO_CHIP).apply()
+    }
     private val socket = File(context.filesDir, "model.sock")
     private val searchSocket = File(context.filesDir, "search.sock")
-    private val prefs = context.getSharedPreferences("model", Context.MODE_PRIVATE)
     private val program = File(context.applicationInfo.nativeLibraryDir, "libllama-server.so")
 
     private var process: Process? = null
@@ -100,7 +85,6 @@ class LocalModel internal constructor(private val context: Context) {
     @Volatile private var used = 0L
     @Volatile private var searched = 0L
     @Volatile private var stoppedForMemory = false
-    @Volatile internal var progress: Long? = null  // bytes downloaded so far, while a download runs
 
     /** Told whether the model works on a turn: a full window takes minutes to read, and the screen must stay on. */
     @Volatile internal var working: (Boolean) -> Unit = {}
@@ -111,19 +95,13 @@ class LocalModel internal constructor(private val context: Context) {
             runCatching { ModelProcessor.fits(File("/proc/cpuinfo").readText()) }.getOrDefault(false)
     }
 
-    internal val installed get() = ModelFile.entries.all { file(it).length() == it.bytes }
-    private fun kept() = ModelFile.entries.sumOf { file(it).length() + part(it).length() }
-
     private fun freeMb(): Int = ActivityManager.MemoryInfo()
         .also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.let { (it.availMem shr 20).toInt() }
 
     /** What the page and Python show: {"able","title","bytes","installed","downloading","kept","first","window","error"}. */
-    fun state(): String = JSONObject().put("able", able).put("title", ModelFile.TITLE).put("bytes", ModelFile.BYTES)
-        .put("installed", installed).put("downloading", progress ?: JSONObject.NULL).put("kept", kept())
-        .put("first", prefs.getBoolean(FIRST, true))
+    fun state(): String = files.state().put("able", able).put("title", ModelFiles.TITLE).put("first", prefs.getBoolean(FIRST, true))
         // What it already holds comes back when a larger window opens.
-        .put("window", ModelWindow.largest(freeMb() + held()) ?: 0)
-        .put("error", prefs.getString(ERROR, null) ?: JSONObject.NULL).toString()
+        .put("window", ModelWindow.largest(freeMb() + held()) ?: 0).toString()
 
     @Synchronized private fun held() = if (process?.isAlive == true) ModelWindow.needs(window) else 0
 
@@ -133,20 +111,18 @@ class LocalModel internal constructor(private val context: Context) {
     /** Answers the page's prompt "model": an empty value reads the state. */
     internal fun card(action: String?): String {
         when (action) {
-            "download" -> if (able && !installed) ModelDownload.start(context)
-            "cancel" -> ModelDownload.cancel(context)
-            "remove" -> { ModelDownload.cancel(context); close(); folder.deleteRecursively(); failed(null) }
+            "download" -> if (able) files.start()
+            "cancel" -> files.cancel()
+            "remove" -> { files.cancel(); close(); files.remove() }
             "first", "last" -> prefs.edit().putBoolean(FIRST, action == "first").apply()
         }
         return state()
     }
 
-    internal fun failed(why: String?) { prefs.edit().putString(ERROR, why).apply() }
-
     /** Starts the engine with room for [tokens], or leaves it running when it has that room, and returns
      * {"socket","window"}. Blocks for some seconds; what it throws is written for the person. */
     @Synchronized fun open(tokens: Int): String {
-        check(able && installed) { "The model is not on this device." }
+        check(able && files.installed) { "The model is not on this device." }
         if (process?.isAlive != true || window < tokens) {
             val next = ModelWindow.holding(tokens) ?: error("This chat is longer than the model can hold at once. Start a new chat, or attach less.")
             close()
@@ -178,7 +154,7 @@ class LocalModel internal constructor(private val context: Context) {
 
     private fun launch(next: Int, chip: Boolean): Boolean {
         stoppedForMemory = false
-        val engine = spawn(ModelFile.CHAT, socket, listOf("-np", "1", "-t", "6", "--jinja") + ModelWindow.arguments(next, chip))
+        val engine = spawn(ModelFiles.CHAT, socket, listOf("-np", "1", "-t", "6", "--jinja") + ModelWindow.arguments(next, chip))
         process = engine
         window = next
         used = SystemClock.elapsedRealtime()
@@ -202,7 +178,7 @@ class LocalModel internal constructor(private val context: Context) {
         searched = SystemClock.elapsedRealtime()
         if (search?.isAlive == true) return searchSocket.path
         check(freeMb() > ModelWindow.STOP_MB + ModelWindow.SEARCH_MB) { "Too little memory is free to search this chat." }
-        val started = spawn(ModelFile.SEARCH, searchSocket, listOf("--embedding", "--pooling", "cls", "-dev", "none", "-ngl", "0",
+        val started = spawn(ModelFiles.SEARCH, searchSocket, listOf("--embedding", "--pooling", "cls", "-dev", "none", "-ngl", "0",
             "-t", "4", "-np", "4", "-c", "8192", "-b", "2048", "-ub", "2048"))
         search = started
         val words = Words(started)
@@ -215,10 +191,10 @@ class LocalModel internal constructor(private val context: Context) {
         return searchSocket.path
     }
 
-    private fun spawn(model: ModelFile, on: File, arguments: List<String>): Process {
+    private fun spawn(model: PinnedFile, on: File, arguments: List<String>): Process {
         on.delete()
         val libraries = context.applicationInfo.nativeLibraryDir
-        return ProcessBuilder(listOf(program.path, "-m", file(model).path, "--host", on.path, "--no-ui", "-fit", "off",
+        return ProcessBuilder(listOf(program.path, "-m", files.file(model).path, "--host", on.path, "--no-ui", "-fit", "off",
             // It keeps no earlier prompts in memory: a chat it no longer holds is read again.
             "--cache-ram", "0") + arguments).redirectErrorStream(true).apply {
             // The engine links to the device's OpenCL library, though it draws on it for nothing here.
@@ -295,113 +271,15 @@ class LocalModel internal constructor(private val context: Context) {
         searchSocket.delete()
     }
 
-    /** Downloads the files, going on where an earlier try stopped, and keeps each only when its SHA-256 matches. */
-    internal fun download(stopped: () -> Boolean) {
-        folder.mkdirs()
-        if (folder.usableSpace < ModelFile.BYTES - kept() + SPACE) throw ModelRefused("Not enough space: the model needs 1.3 GB, and some to spare.")
-        var before = 0L
-        for (model in ModelFile.entries) {
-            if (file(model).length() != model.bytes) fetch(model, before, stopped)
-            if (stopped()) return
-            before += model.bytes
-        }
-        prefs.edit().remove(NO_CHIP).apply()
-    }
-
-    private fun fetch(model: ModelFile, before: Long, stopped: () -> Boolean) {
-        val part = part(model)
-        val digest = Releases.sha256()
-        var size = 0L
-        val buffer = ByteArray(1 shl 16)
-        if (part.length() > model.bytes) part.delete()
-        if (part.isFile) part.inputStream().use { input ->
-            while (true) { val read = input.read(buffer); if (read < 0) break; digest.update(buffer, 0, read); size += read }
-        }
-        progress = before + size
-        if (size < model.bytes) {
-            val connection = URI(model.address).toURL().openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 20_000
-                connection.readTimeout = 60_000
-                connection.setRequestProperty("User-Agent", "Istaryo-Android")
-                if (size > 0) connection.setRequestProperty("Range", "bytes=$size-")
-                val code = connection.responseCode
-                if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) throw IOException("The download answered HTTP $code.")
-                if (code == HttpURLConnection.HTTP_OK) { digest.reset(); size = 0 }  // The server started over.
-                connection.inputStream.use { input ->
-                    FileOutputStream(part, size > 0).use { out ->
-                        while (true) {
-                            if (stopped()) return
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            size += read
-                            if (size > model.bytes) break
-                            digest.update(buffer, 0, read)
-                            out.write(buffer, 0, read)
-                            progress = before + size
-                        }
-                    }
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
-        if (size < model.bytes) throw IOException("The download stopped early.")
-        if (Releases.hex(digest.digest()) != model.sha256) {
-            part.delete()
-            throw ModelRefused("The downloaded file is not the one Ranyar expects, so it was removed.")
-        }
-        check(part.renameTo(file(model)))
-    }
-
     internal companion object {
         const val TAG = "Istaryo"
         private const val VENDOR = "/vendor/lib64"
         private const val FIRST = "first"
-        private const val ERROR = "error"
         private const val NO_CHIP = "no-chip"
         private const val LOW_MEMORY = "The model stopped because memory ran low. Close other apps, then ask again."
-        private const val SPACE = 500L shl 20
         private const val START_MS = 60_000L
         private const val MEMORY_WAIT_MS = 5_000L
         private const val IDLE_MS = 5 * 60_000L
         private const val SEARCH_IDLE_MS = 60_000L
-    }
-}
-
-/** Trying again would not help. */
-internal class ModelRefused(message: String) : Exception(message)
-
-/** Fetches the model on an unmetered network, and goes on when the network comes back. */
-internal object ModelDownload {
-    private const val WORK = "model-download"
-    fun start(context: Context) {
-        (context.applicationContext as IstaryoApp).model.apply { failed(null); progress = progress ?: 0 }
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<ModelWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
-    }
-    fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK)
-        (context.applicationContext as IstaryoApp).model.progress = null
-    }
-}
-
-class ModelWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    private companion object { const val RETRIES = 5 }
-
-    override fun doWork(): Result {
-        val model = (applicationContext as IstaryoApp).model
-        return try {
-            model.download { isStopped }
-            if (!isStopped) model.progress = null
-            Result.success()
-        } catch (error: Exception) {
-            Log.w(LocalModel.TAG, "The model did not download (${error.javaClass.simpleName})")
-            // A broken connection goes on by itself; what it already has is kept.
-            if (error !is ModelRefused && runAttemptCount < RETRIES) return Result.retry()
-            model.failed((error as? ModelRefused)?.message ?: "The model could not be downloaded. Try again.")
-            model.progress = null
-            Result.failure()
-        }
     }
 }

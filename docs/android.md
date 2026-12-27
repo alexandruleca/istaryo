@@ -149,6 +149,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its **Size** is **Automatic**, which goes by the screen's real pixels per inch, **Compact**, a tenth smaller, or **Large**, Android's own size ([`ui.satellite_size`](configuration.md#all-settings), [ADR 0617](adr/0617-ranyar-draws-its-pages-by-the-screens-real-dpi-unless-the-person-picks-another-size.md)).
   Many phones and tablets draw apps larger than their screen's real dpi, and Automatic draws Ranyar smaller there, down to 80% of Android's size, so a small tablet can get the tablet's layout.
   Android's Display size and Font size settings apply on top of each.
+  **Echo's voice** chooses how Echo looks and sounds here, and downloads [its own voices](#echos-voices).
   **Unlocking** changes [Ranyar's PIN](#unlock).
   [Notifications](#push-notifications) and [Updates](#updates) are here too.
 - **Board.**
@@ -352,6 +353,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 
 Tap **Talk** in **Ask** and speak: Echo answers aloud and then listens again, until you end it ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
 Echo stands beside the conversation on a tablet and above it on a phone, and what you both say shows in the chat.
+It speaks in Android's voice, or in [its own](#echos-voices) once you download it.
 
 - **Pauses are fine.** Echo waits under a second after a whole command, a second and a half after a sentence, and four seconds after words that cannot be the end, such as "and", "the" or "set the study".
 - **Interrupt it by speaking.** Two words, or just "stop" or "wait", stop Echo, and what you say next is your next question. Where the device cannot take Echo's own voice out of the microphone's sound, tap Echo instead.
@@ -423,6 +425,26 @@ It never answers, messages, starts or stops an agent: you do that on **Agents**.
 It takes these in English; any other question goes to Chat.
 
 Typed in Chat, the same questions are looked up only when the [model on this device](#chat-without-a-laptop) would answer, and typed words add nothing.
+
+### Echo's voices
+
+Echo, Iris and Kai speak on the phone or tablet with the voices they have on your computer, and no laptop or network is needed for it ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+They are off until you download them: 399 MB, over Wi-Fi only, checked before they are used, and the download goes on where it stopped after a break.
+
+1. In **Devices → Echo's voice**, choose Echo, Iris or Kai.
+   The device keeps that choice for itself.
+2. Tap **Download**.
+   The voices are Supertonic 3 by Supertone, under the [OpenRAIL-M licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which forbids some uses.
+3. Once they are there, the speaker sign beside each name lets you hear it.
+
+- **English and Romanian.**
+  Ranyar picks the language of each sentence by its words, so an answer may change between the two.
+  Android's voice reads sentences in any other language, and everything while the voices are not downloaded or too little memory is free.
+- **Romanian sounds right with its diacritics.**
+  Without them, as in "Maine dimineata", some words come out wrong.
+- **The first sentence is heard while the next is made.**
+  The first answer after a few minutes of silence takes a second or two longer, since the voices are loaded into memory for it, about half a gigabyte.
+- **Remove** takes them off the device again.
 
 ### Hey Echo
 
