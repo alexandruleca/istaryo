@@ -139,6 +139,15 @@ case "$client-$event" in cursor-UserPromptSubmit | grok-UserPromptSubmit | curso
 if [ "$event" = PostToolUseFailure ]; then
 	case "$input" in *'"is_interrupt":true'* | *'"isInterrupt":true'*) exit 0 ;; esac
 fi
+# Where the person requires a workspace (ADR 0642), leave nothing of a session
+# outside a project file's folder. One assigned only by a workspace root gets
+# its notices with the replies, as where no hook runs.
+if [ -z "$client" ] && [ -f "$data/workspace-required" ]; then
+	at=$PWD
+	until [ -f "$at/.imprint/workspace.json" ]; do
+		case "$at" in */*) at=${at%/*} ;; *) exit 0 ;; esac
+	done
+fi
 # That this hook runs: the server then leaves what waits to it.
 printf '%s %s' "$event" "$$" >"$folder/$id.hook"
 # What the person wrote is for the main conversation, which may not learn what

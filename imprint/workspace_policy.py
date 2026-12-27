@@ -197,14 +197,15 @@ def transcript_allowed(path, workspace=None):
     Before any workspace, this installation's own limits: a conversation of a
     client or Claude Code profile that is not its own belongs to none of them,
     nor does one that was, at any point, outside the chosen folders
-    (ADRs 0638, 0639).
+    (ADRs 0638, 0639). Where a workspace is required, a cwd no workspace
+    claimed belongs to none either (ADR 0642).
     """
     from . import client_scope
     from .transcripts import cwds
     ws = workspace_name(workspace)
     if client_scope.refuses_transcript(path):
         return False
-    chosen = client_scope.folders()
+    chosen, required = client_scope.folders(), client_scope.workspace_required()
     if chosen is not None:
         chosen = [canonical(folder) for folder in chosen]
     with _db(immediate=False) as conn:
@@ -224,7 +225,7 @@ def transcript_allowed(path, workspace=None):
         if chosen is not None and not any(contains(folder, where) for folder in chosen):
             return False
         claimants = place(where, claims, git=False).claimants
-        if claimants and ws not in claimants:
+        if (claimants or required) and ws not in claimants:
             return False
     if not checked and chosen is not None:
         return False
@@ -349,7 +350,11 @@ def resolve(directory, *, session=False):
     project file, else its most specific approved root. Otherwise the default
     (``_default``). ``directory`` is ``None`` for a session without a working
     directory. A tool's explicit ``workspace`` argument outranks all of these.
+
+    ``off`` is whether an agent session there does without Istaryo: the person
+    requires a workspace to be assigned, and nothing assigns one (ADR 0642).
     """
+    from .client_scope import workspace_required
     where = place(None if directory is None else canonical(str(directory)))
     pinned = os.environ.get('IMPRINT_WORKSPACE')
     if pinned:
@@ -359,18 +364,37 @@ def resolve(directory, *, session=False):
         source = client_path(str(where.file) if reason == 'file' else where.root)
     else:
         (workspace, source), reason = _default(session), 'default'
-    return {'workspace': workspace, 'reason': reason, 'source': source,
+    return {'off': reason == 'default' and workspace_required(), 'workspace': workspace, 'reason': reason, 'source': source,
             'project': client_path(str(where.project)) if where.project else None,
             'project_dir': str(where.project) if where.project else None,
             'file': client_path(str(where.file)) if where.file else None,
             'proposal': where.proposal, 'trusted': where.trusted, 'tied': where.tied, 'note': where.note}
 
 
+# What a session without a workspace is told where the person requires one.
+OFF = ('Istaryo is off in this folder: the person gave it no workspace. It has no tools here and keeps nothing of this '
+       'session, so leave its rules and skills aside and work as you would without it. Only the person can turn it on, '
+       'with `istaryo workspace use <name>` in the folder and a new session.')
+
+
+def left_out(directory) -> bool:
+    """Whether an agent session in ``directory`` does without Istaryo (ADR
+    0642). A folder that cannot be checked counts as one nobody assigned."""
+    from .client_scope import workspace_required
+    if not workspace_required():
+        return False
+    try:
+        return resolve(directory, session=True)['off']
+    except (OSError, ValueError, sqlite3.Error):
+        return True
+
+
 def describe(resolution):
     """Why a resolution chose its workspace, for people and agents."""
     return {'env': 'IMPRINT_WORKSPACE', 'file': f'project file {resolution["source"]}',
             'root': f'approved root {resolution["source"]}'}.get(
-        resolution['reason'], f'{resolution["source"]}; nothing assigns this directory')
+        resolution['reason'], f'{resolution["source"]}; nothing assigns this directory'
+        + (', so agent sessions here do without Istaryo' if resolution['off'] else ''))
 
 
 def ask(resolution, *, workspace_tool=True):

@@ -248,7 +248,7 @@ Outside [shared Cursor hosts](#shared-cursor-hosts), the order is:
 2. `IMPRINT_WORKSPACE` in the environment, for example in a client's MCP server entry.
 3. The nearest `.imprint/workspace.json` above the directory, when this device approved it. The search stops below your home directory and below the filesystem root; an unreadable or invalid file is ignored with a visible note.
 4. The workspace whose approved root containing the directory is the most specific. When roots of several workspaces tie, nothing is assigned and agents ask.
-5. The default: the active workspace for CLI commands; for agent sessions the `workspace.unassigned` setting, which follows the active workspace unless you set it.
+5. The default: the active workspace for CLI commands; for agent sessions the `workspace.unassigned` setting, which follows the active workspace unless you set it, or [none at all](#use-istaryo-only-where-you-say).
 
 `istaryo ingest` and `istaryo refresh` resolve the directory they index and print the result, for example `Workspace: client-acme (project file …/.imprint/workspace.json)`. `learn`, `move`, `purge` and the roots commands keep the active workspace or `--workspace`. Dashboard jobs carry the dashboard's workspace, as before.
 
@@ -286,6 +286,23 @@ Use Istaryo workspace `client-acme` for every Istaryo call.
 Every chat in that Project then passes the workspace. ChatGPT Desktop runs local MCP servers through the Codex configuration it shares; a Codex thread with a project folder follows that folder like any coding session.
 
 Which clients start their server in your project folder is listed in [ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md): Claude Code, Codex and VS Code with Copilot do; Claude Desktop does not; Cursor's is undocumented and Cline's is its extension host's, so their sessions may count as having no project.
+
+### Use Istaryo only where you say
+
+A session in a folder you gave no workspace still uses one, the default in step 5 [above](#which-workspace-a-directory-uses).
+To leave Istaryo out of every such folder, require a workspace:
+
+```bash
+istaryo config set workspace.required true
+```
+
+There the agent then gets no Istaryo tools, and nothing is searched, stored or learned.
+The session is not listed under Agents either, and `workspace.unassigned` has no effect.
+Turn a folder and its subfolders on with `istaryo workspace use <name>`, then start a new session.
+
+Your own commands and the dashboard still use the active workspace.
+Apps that name no folder, such as Claude Desktop's chats, have no Istaryo while this is on.
+See [ADR 0642](adr/0642-istaryo-stays-out-of-folders-without-a-workspace-where-one-is-required.md).
 
 ### Keep a session in its workspace
 

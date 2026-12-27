@@ -23,6 +23,7 @@ Most MCP processes pin a default workspace at startup for the directory they ser
 An explicit `IMPRINT_WORKSPACE` in the client environment wins.
 Cursor's entry forwards it from the session and ignores an empty value or an unexpanded reference ([ADR 0264](adr/0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md)).
 Otherwise Istaryo uses the project's approved `.imprint/workspace.json`, then the most specific approved root, then `workspace.unassigned`, which follows the active workspace unless set.
+Where you [require a workspace](workspaces.md#use-istaryo-only-where-you-say), a session with none of the first three has no tools.
 Another window's workspace switch leaves a running session alone.
 An explicit tool `workspace` wins for that call, except in [`connectors`](#connectors) and where [workspaces are locked](workspaces.md#keep-a-session-in-its-workspace).
 See [workspace per project](workspaces.md#workspace-per-project).

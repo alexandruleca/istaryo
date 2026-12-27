@@ -48,6 +48,9 @@ VIAS = ('prompt', 'tool', 'reply', 'inbox')
 # The hook events the script answers, and the path each one is.
 EVENTS = {'UserPromptSubmit': 'prompt', 'PostToolUse': 'tool', 'PostToolUseFailure': 'tool'}
 FOLDER = 'prompt-notices'
+# There while the person requires a workspace (ADR 0642): the script then
+# leaves no stamp for a session outside a project file's folder.
+REQUIRED = 'workspace-required'
 # An id a client gave that can name files: UUIDs, and OpenCode's ses_….
 CONVERSATION_ID = re.compile(r'[A-Za-z0-9_-]{8,128}')
 
@@ -189,6 +192,16 @@ def folder() -> Path:
     """Where this server and the clients' hooks meet."""
     from . import config
     return Path(config.get_data_dir()) / FOLDER
+
+
+def tell_required() -> None:
+    """Keep the file by which the script knows whether a workspace is required."""
+    from .client_scope import workspace_required
+    path = folder().with_name(REQUIRED)
+    try:
+        path.touch() if workspace_required() else path.unlink(missing_ok=True)
+    except OSError:
+        pass  # The stamps then say only that a hook ran.
 
 
 def stamp(conversation: str) -> tuple[int, str] | None:

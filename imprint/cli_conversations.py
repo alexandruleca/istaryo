@@ -633,6 +633,11 @@ def choose_folders(rows: list[dict], ask: Callable[[str], str] = input) -> int:
     if dropped := [folder for folder in before if folder not in kept.split(";")]:
         print(f"  No longer chosen: {'; '.join(dropped)}")
     if kept != client_scope.NO_FOLDER:
+        from .workspace_policy import canonical, place
+        if client_scope.workspace_required() and (bare := [
+                folder for folder in kept.split(";") if not place(canonical(folder), git=False).claimants]):
+            print(f"  {C_YELLOW}Not learned before you give them a workspace, with `istaryo workspace use <name>` in the "
+                  f"folder: {'; '.join(bare)}{C_RESET}")
         print("  Learn them now with: istaryo learn")
     return 0
 

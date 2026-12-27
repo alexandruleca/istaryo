@@ -214,6 +214,7 @@ From then on the installation:
 
 - connects to and learns from that Claude Code profile only, whatever `CLAUDE_CONFIG_DIR` says; name other clients with `--clients claude-code,codex`;
 - learns no conversation until you [choose folders](workspaces.md#learn-only-the-folders-you-choose);
+- stays out of every folder [you gave no workspace](workspaces.md#use-istaryo-only-where-you-say);
 - keeps each agent session [in its own workspace](workspaces.md#keep-a-session-in-its-workspace);
 - uses ports 8420, 8421, 6333 and 6334, plus the offset.
 
