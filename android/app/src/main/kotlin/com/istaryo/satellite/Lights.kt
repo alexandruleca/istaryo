@@ -6,34 +6,60 @@ import androidx.activity.ComponentActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
-internal data class Light(val id: String, val name: String, val room: String?, val dims: Boolean)
+/** Something in the person's Google home that a command can name. */
+internal interface Placed {
+    val name: String
+    val room: String?
+    /** What Echo calls it. */
+    val called: String get() = name
+}
 
-/** The lights of the Google home the person connected (ADR 0645). The one implementation, in src/home, is
- * the only code that touches Google's library; a build without that library has none (src/nohome).
+/** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
+internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
+
+/** The lights and thermostats of the Google home the person connected (ADR 0645, ADR 0652). The one implementation,
+ * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {
     /** Google's own consent screen, over [activity], for the homes Ranyar may use. Call it while the activity
      * is created. False when the person said no; the error says what went wrong. */
     fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit)
 
-    /** The lights Ranyar may use, and nothing else the home has. */
+    /** The lights Ranyar may use. */
     fun list(then: (Result<List<Light>>) -> Unit)
 
     /** Turn each light off at 0, on at null, or to a percentage. Answers with those that did not follow. */
     fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit)
+
+    /** The thermostats Ranyar may use. */
+    fun heaters(then: (Result<List<Heater>>) -> Unit)
+
+    /** Tell each thermostat what is asked of it. Answers with those that did not follow. */
+    fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit)
 }
 
-/** Whether the person uses the lights, what is known of them, and Echo's way to them. Main thread only. */
+/** One spoken command about the home. */
+internal interface HomeOrder {
+    /** The words can mean nothing else: when Google does not answer, Echo says so. */
+    val sure: Boolean
+
+    /** This command, completed by what the person said when Echo asked; null when that is no answer to it. */
+    fun with(text: String): HomeOrder?
+
+    /** What to do in this home. Null when the words name nothing in it. */
+    fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit)
+}
+
+/** Whether the person uses their Google home, what is known of it, and Echo's way to it. Main thread only. */
 internal class Lights(private val home: HomeLights?, private val kept: Kept, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** Whether the person connected a home; off until they do. */
     interface Kept { var on: Boolean }
 
-    private var known: List<Light> = emptyList()
+    private var known: List<Placed> = emptyList()
     private var problem = ""
     private var reading = false
     // The command that Echo asked about, and when: the next words may answer it.
-    private var asked: Pair<LightOrder, Long>? = null
+    private var asked: Pair<HomeOrder, Long>? = null
     val on get() = home != null && kept.on
     /** Echo waits for the rest of a command. */
     val asks get() = asked?.let { now() - it.second < ANSWER_MS } == true
@@ -64,20 +90,23 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
     }
 
     private fun read() {
+        val home = home ?: return
         if (reading) return
         reading = true
-        home?.list { answer ->
-            reading = false
-            // Turned off meanwhile: what was read is not kept.
-            if (!kept.on) return@list
-            answer.onSuccess {
-                known = it.sortedWith(compareBy({ light -> light.room ?: "\uFFFF" }, Light::name))
-                problem = ""
-            }.onFailure { problem = SILENT }
+        home.list { lights ->
+            home.heaters { heaters ->
+                reading = false
+                // Turned off meanwhile: what was read is not kept.
+                if (!kept.on) return@heaters
+                lights.mapCatching { it + heaters.getOrThrow() }.onSuccess {
+                    known = it.sortedWith(compareBy({ thing -> thing.room ?: "\uFFFF" }, Placed::name))
+                    problem = ""
+                }.onFailure { problem = SILENT }
+            }
         }
     }
 
-    /** Do what [text] says to a light, and tell [then] what to say. Null when it is not about a light,
+    /** Do what [text] says to a light or the heating, and tell [then] what to say. Null when it is about neither,
      * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. */
     fun hear(text: String, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
@@ -85,18 +114,23 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
         asked = null
         if (last != null && WakePhrase.nothing(text)) return then("All right.")
         val reply = last?.with(text)
-        val orders = listOfNotNull(LightOrder.of(text), reply, LightOrder.begun(text))
-        if (orders.isEmpty()) return then(null)
-        home.list { answer ->
-            val lights = answer.getOrElse { return@list then(if (reply != null || orders.any { it.aboutLights }) SILENT else null) }
-            val (order, plan) = orders.firstNotNullOfOrNull { order -> order.plan(lights)?.let { order to it } } ?: return@list then(null)
-            when (plan) {
+        val orders = listOfNotNull(HeatOrder.of(text), LightOrder.of(text), reply, LightOrder.begun(text), HeatOrder.begun(text))
+        follow(home, orders, sure = reply != null || orders.any { it.sure }, then)
+    }
+
+    /** The first of [orders] that names something in the home. */
+    private fun follow(home: HomeLights, orders: List<HomeOrder>, sure: Boolean, then: (String?) -> Unit) {
+        val order = orders.firstOrNull() ?: return then(null)
+        order.plan(home) { answer ->
+            when (val plan = answer.getOrElse { return@plan then(if (sure) SILENT else null) }) {
+                null -> follow(home, orders.drop(1), sure, then)
                 is LightPlan.Say -> then(plan.text)
                 is LightPlan.Ask -> {
                     asked = order to now()
                     then(plan.text)
                 }
                 is LightPlan.Change -> home.set(plan.lights, plan.percent) { then(plan.said(it)) }
+                is LightPlan.Heat -> home.heat(plan.changes) { then(plan.said(it)) }
             }
         }
     }
@@ -138,9 +172,18 @@ internal sealed interface LightPlan {
         }
     }
 
+    /** What each thermostat is told, and in [left] why others stay as they are. */
+    data class Heat(val changes: List<Warmth>, val left: String) : LightPlan {
+        fun said(failed: List<Heater>): String {
+            val done = changes.filter { it.heater !in failed }.groupBy { it.said() }
+                .map { (said, same) -> "${names(same.map { it.heater })} ${if (same.size == 1) "is" else "are"} $said." }
+            return (done + listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.", left.ifEmpty { null })).joinToString(" ")
+        }
+    }
+
     companion object {
-        fun names(lights: List<Light>, last: String = "and"): String {
-            val names = lights.map { it.name }
+        fun names(things: List<Placed>, last: String = "and"): String {
+            val names = things.map { it.called }
             return if (names.size < 2) names.joinToString("") else names.dropLast(1).joinToString(", ") + " $last " + names.last()
         }
     }
@@ -155,14 +198,15 @@ internal class LightOrder private constructor(
     private val open: Boolean = false,
     /** Put together from two sentences, the second of which may be about something else. */
     private val guess: Boolean = false,
-) {
+) : HomeOrder {
     private val every = target.any { it == "all" || it == "every" }
     private val plural = target.any { it in LIGHTS }
     /** The words say light, lamp or bulb where a command names one. */
     val aboutLights = target.withIndex().any { (i, word) -> (word in LIGHT || word in LIGHTS) && (i == target.lastIndex || target[i + 1] in JOINS || target[i + 1] in SWITCH) }
 
-    /** This command, completed by what the person said when Echo asked; null when that is no answer to it. */
-    fun with(text: String): LightOrder? {
+    override val sure get() = aboutLights
+
+    override fun with(text: String): HomeOrder? {
         val words = plain(text)
         if (!open) {
             // "The bedroom one".
@@ -174,8 +218,12 @@ internal class LightOrder private constructor(
             value == listOf("on") -> LightOrder(null, target)
             value.size == 1 && value[0] in setOf("off", "out") -> LightOrder(0, target)
             else -> value(if (value.lastOrNull() == "percent") value.dropLast(1) else value)?.let { LightOrder(it, target) }
+                // "Set the bedroom", then "21 degrees": the heating of that room.
+                ?: HeatOrder.of("set ${target.joinToString(" ")} to $text")
         }
     }
+
+    override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = home.list { then(it.map(::plan)) }
 
     /** What to do with these [lights]; null when the words name none and do not speak of lights. */
     fun plan(lights: List<Light>): LightPlan? = choose(lights).takeUnless { guess && it is LightPlan.Say }
@@ -232,7 +280,7 @@ internal class LightOrder private constructor(
         private val LIGHTS = setOf("lights", "lamps", "bulbs")
         private val LAMP = setOf("lamp", "bulb")
         private val GENERIC = LIGHT
-        private val JOINS = setOf("in", "on", "at", "of", "by", "near", "over", "under")
+        val JOINS = setOf("in", "on", "at", "of", "by", "near", "over", "under")
         private val SWITCH = setOf("switch", "switches")
         private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
         private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
@@ -245,12 +293,12 @@ internal class LightOrder private constructor(
         private fun words(text: String) = Spoken.words(text.replace("%", " percent ").replace("per cent", "percent", ignoreCase = true))
 
         /** The words that tell one name from another. */
-        private fun key(words: List<String>) = words.filter { it !in SMALL }.map { if (it in LIGHTS) it.dropLast(1) else it }.toSet()
-        private fun key(name: String) = key(words(name))
+        fun key(words: List<String>) = words.filter { it !in SMALL }.map { if (it in LIGHTS) it.dropLast(1) else it }.toSet()
+        fun key(name: String) = key(words(name))
         private fun bare(name: String) = key(name).filter { it !in GENERIC }.toSet()
 
         /** The words without the politeness around them. */
-        private fun plain(text: String): List<String> {
+        fun plain(text: String): List<String> {
             var words = words(text)
             while (words.firstOrNull() in HELLO) words = words.drop(1)
             if (words.size > 2 && words[0] in ASK && words[1] == "you") words = words.drop(2)

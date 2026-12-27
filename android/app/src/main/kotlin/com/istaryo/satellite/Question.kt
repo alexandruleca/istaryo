@@ -21,7 +21,7 @@ internal object Pause {
         val last = words.lastOrNull() ?: return LONG
         return when {
             last in GOES_ON && words.takeLast(2) !in ENDS -> LONG
-            LightOrder.of(text) != null || TimerOrder.of(text) != null || WakePhrase.nothing(text) -> SHORT
+            LightOrder.of(text) != null || HeatOrder.of(text)?.question == false || TimerOrder.of(text) != null || WakePhrase.nothing(text) -> SHORT
             LightOrder.begun(text) != null || LightOrder.started(text) -> LONG
             else -> ORDINARY
         }

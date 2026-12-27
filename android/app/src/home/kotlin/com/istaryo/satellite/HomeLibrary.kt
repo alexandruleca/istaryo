@@ -10,6 +10,7 @@ import com.google.home.ForcePermissionFlow
 import com.google.home.Home
 import com.google.home.HomeConfig
 import com.google.home.HomeDevice
+import com.google.home.HomeException
 import com.google.home.PermissionsResultStatus
 import com.google.home.matter.standard.ColorDimmerSwitchDevice
 import com.google.home.matter.standard.ColorTemperatureLightDevice
@@ -21,6 +22,11 @@ import com.google.home.matter.standard.LevelControlTrait
 import com.google.home.matter.standard.OnOff
 import com.google.home.matter.standard.OnOffLightDevice
 import com.google.home.matter.standard.OnOffLightSwitchDevice
+import com.google.home.matter.standard.Thermostat
+import com.google.home.matter.standard.ThermostatDevice
+import com.google.home.matter.standard.ThermostatTrait.SystemModeEnum
+import com.google.home.matter.standard.ThermostatUserInterfaceConfiguration
+import com.google.home.matter.standard.ThermostatUserInterfaceConfigurationTrait.TemperatureDisplayModeEnum
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +39,8 @@ import kotlinx.coroutines.withTimeout
 
 internal fun homeLights(context: Context): HomeLights? = GoogleLights(context)
 
-/** Google's Home APIs, for lights and light switches alone: what is not registered here, such as a lock, a door
- * or a camera, the library never shows Ranyar (ADR 0645). */
+/** Google's Home APIs, for lights, light switches and thermostats alone: what is not registered here, such as a lock,
+ * a door or a camera, the library never shows Ranyar (ADR 0645, ADR 0652). */
 private class GoogleLights(private val context: Context) : HomeLights {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val types: List<DeviceTypeFactory<out DeviceType>> = listOf(OnOffLightDevice, DimmableLightDevice,
@@ -42,7 +48,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
     // Made when the person first asks for it: nothing of Google's runs before.
     private val client by lazy {
         Home.getClient(context, HomeConfig(coroutineContext = Dispatchers.IO,
-            factoryRegistry = FactoryRegistry(traits = listOf(OnOff, LevelControl), types = types)))
+            factoryRegistry = FactoryRegistry(traits = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration),
+                types = types + ThermostatDevice)))
     }
 
     override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) {
@@ -60,19 +67,63 @@ private class GoogleLights(private val context: Context) : HomeLights {
     }
 
     override fun list(then: (Result<List<Light>>) -> Unit) = answer(LIST_MS, then) {
-        val rooms = client.rooms().list().associate { it.id to it.name }
-        client.devices().list().mapNotNull { device ->
-            val type = device.light() ?: return@mapNotNull null
-            if (type.trait(OnOff) == null) null
-            else Light(device.id.id, device.name, device.roomId?.let(rooms::get)?.takeIf(String::isNotBlank), type.trait(LevelControl) != null)
+        inRooms { room ->
+            val type = light() ?: return@inRooms null
+            if (type.trait(OnOff) == null) null else Light(id.id, name, room, type.trait(LevelControl) != null)
         }
     }
 
-    override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) {
+    override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) = tell(lights, Light::id, then) { turn(percent) }
+
+    override fun heaters(then: (Result<List<Heater>>) -> Unit) = answer(LIST_MS, then) {
+        inRooms { room ->
+            if (!has(ThermostatDevice)) return@inRooms null
+            val type = type(ThermostatDevice).first()
+            val thermostat = type.trait(Thermostat) ?: return@inRooms null
+            val mode = when (thermostat.systemMode) {
+                SystemModeEnum.Heat, SystemModeEnum.EmergencyHeat, SystemModeEnum.Auto -> Heater.Mode.HEATS
+                SystemModeEnum.Cool, SystemModeEnum.Precooling -> Heater.Mode.COOLS
+                SystemModeEnum.Off -> Heater.Mode.OFF
+                // One that only heats may name no mode.
+                null -> if (thermostat.occupiedHeatingSetpoint != null) Heater.Mode.HEATS else Heater.Mode.OTHER
+                else -> Heater.Mode.OTHER
+            }
+            val least = (thermostat.minHeatSetpointLimit ?: thermostat.absMinHeatSetpointLimit)?.toInt() ?: HeatOrder.LEAST
+            val most = (thermostat.maxHeatSetpointLimit ?: thermostat.absMaxHeatSetpointLimit)?.toInt() ?: HeatOrder.MOST
+            val limited = least < most
+            Heater(id.id, name, room, mode,
+                target = (if (mode == Heater.Mode.COOLS) thermostat.occupiedCoolingSetpoint else thermostat.occupiedHeatingSetpoint)?.toInt(),
+                now = thermostat.localTemperature?.toInt(),
+                least = if (limited) least else HeatOrder.LEAST, most = if (limited) most else HeatOrder.MOST,
+                switches = thermostat.supports(Thermostat.Attribute.systemMode),
+                fahrenheit = type.trait(ThermostatUserInterfaceConfiguration)?.temperatureDisplayMode == TemperatureDisplayModeEnum.Fahrenheit)
+        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} thermostats: ${found.groupingBy { it.mode }.eachCount()}") }
+    }
+
+    override fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit) =
+        tell(changes, { it.heater.id }, { left -> then(left.map(Warmth::heater)) }) { change ->
+            var thermostat = checkNotNull(type(ThermostatDevice).first().trait(Thermostat))
+            change.on?.let { on -> thermostat = thermostat.update { setSystemMode(if (on) SystemModeEnum.Heat else SystemModeEnum.Off) } }
+            change.to?.let { to -> thermostat.update { setOccupiedHeatingSetpoint(to.toShort()) } }
+        }
+
+    /** What [make] makes of each device, given its room. */
+    private suspend fun <T : Any> inRooms(make: suspend HomeDevice.(String?) -> T?): List<T> {
+        val rooms = client.rooms().list().associate { it.id to it.name }
+        return client.devices().list().mapNotNull { it.make(it.roomId?.let(rooms::get)?.takeIf(String::isNotBlank)) }
+    }
+
+    /** Has the device of each order do it, all at once. Answers with the orders that were not followed. */
+    private fun <T : Any> tell(orders: List<T>, id: (T) -> String, then: (List<T>) -> Unit, act: suspend HomeDevice.(T) -> Unit) {
         scope.launch {
             val devices = runCatching { withTimeout(LIST_MS) { client.devices().list().associateBy { it.id.id } } }.getOrDefault(emptyMap())
-            then(lights.map { light ->
-                async { light.takeUnless { runCatching { withTimeout(SET_MS) { devices.getValue(light.id).turn(percent) } }.isSuccess } }
+            then(orders.map { order ->
+                async {
+                    order.takeUnless {
+                        runCatching { withTimeout(SET_MS) { devices.getValue(id(order)).act(order) } }
+                            .onFailure { Log.w("Istaryo", "A device of Google Home did not follow (${why(it)})") }.isSuccess
+                    }
+                }
             }.awaitAll().filterNotNull())
         }
     }
@@ -93,14 +144,17 @@ private class GoogleLights(private val context: Context) : HomeLights {
     private fun <T> answer(within: Long?, then: (Result<T>) -> Unit, ask: suspend () -> T) {
         scope.launch {
             then(runCatching { if (within == null) ask() else withTimeout(within) { ask() } }.onFailure {
-                Log.w("Istaryo", "Google Home did not answer (${it.javaClass.simpleName})")
+                Log.w("Istaryo", "Google Home did not answer (${why(it)})")
             })
         }
     }
 
+    /** Google's messages may name a device, so only its number for the error is written down. */
+    private fun why(error: Throwable) = if (error is HomeException) "HomeException ${error.error.code}" else error.javaClass.simpleName
+
     private companion object {
         const val LIST_MS = 10_000L
-        const val SET_MS = 8_000L
+        const val SET_MS = 12_000L
         const val BRIGHTEST = 254
     }
 }

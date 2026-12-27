@@ -96,7 +96,9 @@ class LightsTest {
 
     private class Home(var lights: Result<List<Light>>, var consent: Result<Boolean> = Result.success(true)) : HomeLights {
         var lists = 0
+        var heaters = emptyList<Heater>()
         val changes = mutableListOf<Pair<List<Light>, Int?>>()
+        val warmths = mutableListOf<Warmth>()
         override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
         override fun list(then: (Result<List<Light>>) -> Unit) {
             lists++
@@ -104,6 +106,11 @@ class LightsTest {
         }
         override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) {
             changes += lights to percent
+            then(emptyList())
+        }
+        override fun heaters(then: (Result<List<Heater>>) -> Unit) = then(lights.map { heaters })
+        override fun heat(changes: List<Warmth>, then: (List<Heater>) -> Unit) {
+            warmths += changes
             then(emptyList())
         }
     }
@@ -172,7 +179,7 @@ class LightsTest {
 
     @Test fun onlyTheNameOfALightOrARoomIsAskedAbout() {
         val lights = Lights(Home(Result.success(all)), Kept(on = true)) { 0 }
-        for (text in listOf("set the study", "set a reminder", "change the plan", "put milk on the list", "turn the page", "set the thermostat", "switch to the other branch"))
+        for (text in listOf("set the study", "set a reminder", "change the plan", "put milk on the list", "turn the page", "switch to the other branch"))
             assertNull(text, heard(lights, text))
         assertFalse(lights.asks)
     }
@@ -185,11 +192,43 @@ class LightsTest {
         assertTrue(home.changes.isEmpty())
     }
 
+    @Test fun aRoomIsItsLightsAndWithDegreesItsHeating() {
+        val home = Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", "Kitchen", Heater.Mode.HEATS, 2000), Heater("g", "Thermostat", "Attic", Heater.Mode.HEATS, 2000)) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        assertEquals("Ceiling is at 21 percent. Counter cannot be dimmed.", heard(lights, "set the kitchen to 21"))
+        assertEquals("Kitchen thermostat is set to 21 degrees.", heard(lights, "set the kitchen to 21 degrees"))
+        assertEquals("Kitchen lights: on, off, or what percentage?", heard(lights, "set the kitchen"))
+        assertEquals("Kitchen thermostat is set to 22 degrees.", heard(lights, "22 degrees"))
+        assertEquals("a room without lights", "Attic thermostat: what temperature?", heard(lights, "set the attic"))
+        assertEquals("Attic thermostat is set to 18.5 degrees.", heard(lights, "18.5"))
+        assertEquals(listOf(2100, 2200, 1850), home.warmths.map { it.to })
+        assertEquals(1, home.changes.size)
+    }
+
+    @Test fun theHeatingAsksForWhatIsMissing() {
+        val home = Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", "Kitchen", Heater.Mode.HEATS, 2000), Heater("g", "Thermostat", "Attic", Heater.Mode.HEATS, 2000)) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        assertEquals("Which room? Say its name, or say all of them.", heard(lights, "set the heating"))
+        assertEquals("Attic thermostat: what temperature?", heard(lights, "the attic"))
+        assertTrue("nothing has changed", home.warmths.isEmpty())
+        assertEquals("Attic thermostat is set to 24 degrees.", heard(lights, "twenty four degrees"))
+        assertEquals("Which room? Say its name, or say all of them.", heard(lights, "turn the heating down"))
+        assertEquals("Kitchen thermostat and Attic thermostat are set to 19 degrees.", heard(lights, "all of them"))
+        heard(lights, "set the heating to 24")
+        assertEquals("All right.", heard(lights, "never mind"))
+        heard(lights, "set the heating to 24")
+        assertNull("another question", heard(lights, "what is on my board"))
+        home.lights = Result.failure(java.io.IOException("no network"))
+        assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "set the heating to 24"))
+        assertNull(heard(lights, "what is the temperature in Paris"))
+        assertEquals(3, home.warmths.size)
+    }
+
     @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {
-        val lights = Lights(Home(Result.success(all)), Kept(on = true))
+        val lights = Lights(Home(Result.success(all)).apply { heaters = listOf(Heater("h", "Thermostat", null, Heater.Mode.HEATS, 2000)) }, Kept(on = true))
         val card = JSONObject(lights.card("read").let { lights.card(null) })
         assertTrue(card.getBoolean("on"))
-        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light"),
+        assertEquals(listOf("Bedroom spots", "Lamp", "Lamp", "Ceiling", "Counter", "Desk lamp", "Porch light", "Thermostat"),
             card.getJSONArray("lights").let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("name") } })
         val off = JSONObject(lights.card("off"))
         assertFalse(off.getBoolean("on"))

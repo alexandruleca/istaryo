@@ -139,21 +139,21 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only the [floating button](android.md#floating-button), "Hey Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
-- **Lights** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
+- **Lights and heating** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0652](adr/0652-echo-on-ranyar-sets-the-heating-of-a-google-home.md)).
   Off until the person connects a Google Home in Google's own consent screen.
-  Ranyar registers lights and light switches only, so Google's library never hands it a lock, a door or a camera.
-  What Echo hears is matched to a light by fixed rules on the device, so neither a model nor text from a chat or a page can change a light: only the native code that opened the microphone calls them.
-  Whoever holds the phone with Ranyar open can turn the lights on and off.
-  Google Home gets which light changed and when, not the words; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
+  Ranyar registers lights, light switches and thermostats only, so Google's library never hands it a lock, a door or a camera.
+  What Echo hears is matched to a light or a thermostat by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
+  Google Home gets which device changed and when, not the words; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
 - **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
   Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
-  While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights, add a Note, a reminder or a Task.
+  While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights and the heating, add a Note, a reminder or a Task.
   Nothing said can answer, start or stop an agent, or approve anything.
 - **"Hey Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
-  Anyone the device hears, a television included, can set a timer or change the connected lights; everything else waits for Ranyar's PIN, for two minutes, and is then sent to Chat as the person's question.
+  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes, and is then sent to Chat as the person's question.
   The assistant role lets an app ask Android for the text and a picture of the screen. Ranyar turns both off and asks for neither, and it declares none of the other permissions Android gives an assistant except showing over other apps.
   The question is handed to the page inside Ranyar's process: another app that starts Ranyar cannot put one there.
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).

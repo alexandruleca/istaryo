@@ -365,7 +365,7 @@ Talk needs such a service, for example the one in Google's app.
 Your words are sent once you pause; to read a question before you send it, [dictate](#dictate).
 Starting a dictation or a recording ends the conversation.
 
-What you say about [your lights](#lights) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
+What you say about [your lights](#lights) and [the heating](#heating) is done on the device, and [what Echo looks up or adds](#ask-echo) as well.
 Told to do something that Istaryo cannot, such as "lock the front door" or "call my sister", Echo says that nothing has changed ([ADR 0651](adr/0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md)).
 
 ### Lights
@@ -375,7 +375,7 @@ It is off until you connect your home.
 
 1. In **Devices → Lights**, tap **Connect Google Home**.
 2. In Google's own screen, choose your account and the home Ranyar may use.
-   Ranyar then asks for its PIN and shows your lights by room.
+   Ranyar then asks for its PIN and shows your lights and thermostats by room.
 
 Until Google has approved Ranyar, only accounts on its test list can connect.
 The card shows only in a build with [Google's library](https://github.com/alexandruleca/istaryo/blob/main/android/README.md#google-home), as each release has, and needs Google Play services on the device.
@@ -398,9 +398,26 @@ Anything that is not such a command, such as a question about your lights, goes 
 
 The answer shows in Ask, and no chat keeps it.
 
-Ranyar asks Google for lights and light switches only, so it never sees your locks, doors, cameras or plugs.
+Ranyar asks Google for lights, light switches and thermostats only, so it never sees your locks, doors, cameras or plugs.
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
+
+### Heating
+
+With your Google Home [connected](#lights), Echo also sets its thermostats ([ADR 0652](adr/0652-echo-on-ranyar-sets-the-heating-of-a-google-home.md)):
+
+| You say | What happens |
+| --- | --- |
+| "Set the heating to 21 degrees" | Your only thermostat is set to 21 °C. With several, Echo asks which room, or all of them. |
+| "Make the bedroom 21.5 degrees" | The thermostats in that room are set. "Set the bedroom to 21", without "degrees", dims its lights to 21%. |
+| "Turn the heating up", "Turn the bedroom heating down by two degrees" | One degree up, two degrees down. |
+| "Turn the heating off", "Turn the heating on" | It goes off or on, when the thermostat can. |
+| "What is the temperature in the bedroom?" | Echo says what the thermostat there measures and what it is set to. |
+
+Echo sets 5 to 30 °C, and less when a thermostat takes less; outside that it changes nothing and says so.
+It counts in °C, or in Fahrenheit when you say it or the thermostat shows it.
+A thermostat that is off is turned on when you name a temperature, and Echo says so.
+One that is set to cooling stays as it is: Echo tells you what it is set to.
 
 ### Ask Echo
 
@@ -440,11 +457,12 @@ Then say "Hey Echo" and what you want in one go, or say it alone, wait for the s
 | You say | What happens |
 | --- | --- |
 | "Hey Echo, turn off the kitchen lights" | [Your lights](#lights) change, and Echo says so. |
+| "Hey Echo, set the heating to 21 degrees" | [Your thermostat](#heating) is set, and Echo says so. |
 | "Hey Echo, set a timer for ten minutes" | The device's clock app keeps the timer. |
 | "Hey Echo, what is on my Board today?" | Echo asks you to unlock Ranyar, then answers in **Ask**, aloud too. |
 | "Hey Echo, never mind" | Nothing. |
 
-Lights and timers are all Echo does without your PIN, and it does them for anyone it hears.
+Lights, heating and timers are all Echo does without your PIN, and it does them for anyone it hears.
 Any other question waits in memory for two minutes until you unlock Ranyar, and is then asked as if you had tapped **Talk**.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
