@@ -2,6 +2,8 @@
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
+from . import offline
+
 
 def loopback_address(address: str) -> bool:
     """Check a literal peer/bind IP without trusting DNS or forwarded headers."""
@@ -40,7 +42,15 @@ def own_origin(origin: str, host: str) -> bool:
 
 # No page of another origin may embed the dashboard in a frame; its own pages may (ADR 0359).
 FRAME_ANCESTORS = "frame-ancestors 'self'"
-FRAME_HEADERS = (('Content-Security-Policy', FRAME_ANCESTORS), ('X-Frame-Options', 'SAMEORIGIN'))
+# While Istaryo is offline the browser, too, loads what a page names from this computer only: a picture in a
+# conversation would be fetched from the web, with whatever its address carries (ADR 0637).
+OFFLINE_POLICY = ("default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:* http://localhost:* "
+                  f"ws://127.0.0.1:* ws://localhost:*; {FRAME_ANCESTORS}")
+
+
+def frame_headers() -> tuple[tuple[str, str], ...]:
+    """The headers every page of the dashboard gets."""
+    return (('Content-Security-Policy', OFFLINE_POLICY if offline.active() else FRAME_ANCESTORS), ('X-Frame-Options', 'SAMEORIGIN'))
 
 
 def framing_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
@@ -53,7 +63,7 @@ def framing_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, byt
             value = value.rstrip(b'; ') + b'; ' + FRAME_ANCESTORS.encode()
         present.add(lower)
         out.append((name, value))
-    return out + [(name.lower().encode(), value.encode()) for name, value in FRAME_HEADERS
+    return out + [(name.lower().encode(), value.encode()) for name, value in frame_headers()
                   if name.lower().encode() not in present]
 
 

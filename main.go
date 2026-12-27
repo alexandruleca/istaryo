@@ -80,6 +80,8 @@ func main() {
 		cmd.Migrate(os.Args[2:])
 	case "server":
 		cmd.Server(os.Args[2:])
+	case "download":
+		cmd.Download(os.Args[2:])
 	case "enable":
 		cmd.Enable(os.Args[2:])
 	case "disable":
@@ -190,6 +192,7 @@ Usage:
   istaryo status             Show enabled/disabled state, server pid, hook count, memory stats
   istaryo disable            Disconnect managed clients and stop services (data preserved)
   istaryo enable [target]    Re-wire MCP + hooks + start server (target: %[1]s)
+  istaryo download           Fetch the search model and the database once, also while network.offline is on
   istaryo clients [--json]   List the AI clients Istaryo connects to and whether each is connected
   istaryo connect [client]   Register the installed runtime with clients (MCP server, hooks, instructions);
                                installs and starts nothing (client: %[1]s)

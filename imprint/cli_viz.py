@@ -28,7 +28,7 @@ from imprint import text_files
 from imprint import config, vectorstore as vs, imprint_graph as kg
 from imprint import topics as _topics
 from imprint import chat as chat_mod, chat_store
-from imprint.http_security import (FRAME_HEADERS, from_another_site, local_host, loopback_address, opens_a_page,
+from imprint.http_security import (frame_headers, from_another_site, local_host, loopback_address, opens_a_page,
                                    own_origin)
 from qdrant_client import models as qm
 
@@ -3486,7 +3486,7 @@ class VizHandler(http.server.BaseHTTPRequestHandler):
 
     def end_headers(self):
         # No page of another origin may embed it (ADR 0359).
-        for name, value in FRAME_HEADERS:
+        for name, value in frame_headers():
             self.send_header(name, value)
         super().end_headers()
 

@@ -44,7 +44,7 @@ import warnings
 import zipfile
 from pathlib import Path
 
-from . import config, processes
+from . import config, offline, processes
 from . import processes
 from .processes import is_alive
 from .downloads import expected_digest, verify_archive
@@ -478,6 +478,10 @@ def _find_or_download_binary(download_now: bool = False) -> Path:
     onpath = shutil.which("qdrant")
     if onpath:
         return Path(onpath)
+
+    if offline.active():
+        raise RuntimeError(f"Qdrant is not installed in {_bin_dir()}, and Istaryo is offline (network.offline). "
+                           "The person can download it once with `istaryo download`.")
 
     failure = None if download_now else _recent_download_failure()
     if failure is not None:

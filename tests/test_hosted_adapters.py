@@ -37,6 +37,12 @@ class StartTests(unittest.TestCase):
         self.assertEqual(argv[5:], ['CODEX_PATH=/usr/bin/codex', 'NO_BROWSER=1', '/home/a/.local/bin/npx', '--yes',
                                     '@agentclientprotocol/codex-acp@2.16.1'])
 
+    def test_offline_npx_may_only_run_an_adapter_it_already_holds(self):
+        with patch.object(adapters.offline, 'enabled', return_value=True):
+            argv = adapters.CODEX.argv('/usr/bin/codex', None)
+        self.assertEqual(argv[5:9], ['CODEX_PATH=/usr/bin/codex', 'NO_BROWSER=1', 'npm_config_offline=true',
+                                     '/home/a/.local/bin/npx'])
+
     def test_a_binary_path_with_a_bypass_flag_is_refused(self):
         with self.assertRaises(LookupError) as raised:
             adapters.CLAUDE.start('--dangerously-skip-permissions', {'distro': None}, session_id='s', model=None, task=False,

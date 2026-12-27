@@ -21,6 +21,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+from .. import offline
 from . import canvas, deck as Deck, local_files
 
 
@@ -41,6 +42,12 @@ SHOWN_KINDS = (*KINDS, DEMO)
 # own files (ADR 0407); the imprint-artifacts skill names each one.
 CDNS = ('https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net', 'https://unpkg.com',
         'https://fonts.googleapis.com', 'https://fonts.gstatic.com')
+
+
+def cdns() -> tuple[str, ...]:
+    """The CDNs a page may load from here: none while Istaryo is offline (ADR 0637)."""
+    return () if offline.active() else CDNS
+
 
 _KIND_BY_SUFFIX = {
     '.html': 'page', '.htm': 'page',

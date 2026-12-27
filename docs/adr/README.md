@@ -251,6 +251,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0436](0436-agents-know-the-device-and-platform-they-run-on.md) **Agents know the device and platform they run on.** The MCP handshake carries one line naming the device, its OS and version, architecture, Apple Silicon, the WSL distribution a session runs in (a WSL session counts as Linux) and where embeddings ran when the model last loaded; `device_context` returns the same facts as `platform`, and a Dispatched session's prompt has a `- Device:` line.
 - [ADR 0630](0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) **Agents read connected services through Istaryo's own MCP server.** The person signs in to Gmail, Google Calendar or an MCP server by its address once on a device; one core tool, `connectors`, lists and calls the tools marked as reading, Istaryo's own OAuth client keeps the sign-in in the keychain, and what a connector returns is not learned. Amended by [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) (one workspace or all).
 - [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) **A connector belongs to one workspace until the person shares it with all.** The agents of the workspace a connector was added in use it, or those of every workspace once the person turns on **Shared with all workspaces**; a session in a project cannot name another workspace, names are unique on the computer, each Google account has its own client, and deleting a workspace signs its connectors out first.
+- [ADR 0637](0637-istaryo-can-be-kept-off-the-internet.md) **Istaryo can be kept off the internet.** With `network.offline`, Istaryo's own processes look up no name and connect only to this computer; `istaryo download` fetches the search model and the database.
 
 ### The Board
 
@@ -1354,6 +1355,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0634](0634-a-learner-does-only-the-work-of-what-is-new.md) | 2026-12-27 | Accepted | A learner does only the work of what is new |
 | [0635](0635-romanian-personal-numbers-are-redacted.md) | 2026-12-27 | Accepted | Romanian personal numbers are redacted |
 | [0636](0636-embeddinggemma-2-can-replace-qwen-for-search.md) | 2026-12-27 | Accepted | EmbeddingGemma 2 can replace Qwen for search |
+| [0637](0637-istaryo-can-be-kept-off-the-internet.md) | 2026-12-27 | Accepted | Istaryo can be kept off the internet |
 
 ## How to write and maintain ADRs
 

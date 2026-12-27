@@ -124,7 +124,7 @@ def policy(own: str, ancestors: tuple[str, ...], sandbox: str = SANDBOX, *, boar
     """The content security policy of a Version's files under ``own``, its
     folder's address. A canvas's ``board`` runs no script and frames the
     Version's own screens."""
-    cdns = ' '.join(F.CDNS)
+    cdns = ' '.join(F.cdns())
     frames = ' '.join(ancestors) or "'none'"
     loads = ("style-src 'unsafe-inline'", f'frame-src {own}') if board else (
         f"script-src {own} 'unsafe-inline' 'unsafe-eval' {cdns}",
@@ -138,7 +138,7 @@ def policy(own: str, ancestors: tuple[str, ...], sandbox: str = SANDBOX, *, boar
     # One directive a line: cmd/relay_share_test.go reads the page's policy here for the share worker's.
     return '; '.join((
         "default-src 'none'",
-        *loads,
+        *(line.rstrip() for line in loads),
         "form-action 'none'",
         "base-uri 'none'",
         f'frame-ancestors {frames}',

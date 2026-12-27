@@ -176,6 +176,26 @@ To disconnect a selected profile manually:
 
 Use the same user/profile override flags when removing a custom registration. Removal preserves memories and other integrations; it refuses to remove an Istaryo entry that now points to a different runtime while this installation's launcher is still there, and leaves such an entry alone where it wrote no launcher. Windows disable/uninstall also disconnects the WSL profiles previously registered by this installation, including recorded custom users and homes. If a recorded distribution or profile cannot be reached, cleanup fails and uninstall keeps the runtime for a retry. See [ADR 0026](adr/0026-windows-installer-wsl-client-bridge.md) and [platform validation](platform-validation.md).
 
+### Keep Istaryo offline
+
+To keep Istaryo itself off the internet and your network:
+
+```bash
+istaryo config set network.offline true
+istaryo download    # once: the search model and the database, about 670 MB
+```
+
+Then restart the dashboard and any open agent session.
+Memory, search, learning, documents from your folders, the dashboard and the Board work as before.
+Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and other downloads stop.
+In a source checkout, `istaryo ui open` opens the dashboard in the browser, because the desktop window would download Electron.
+The dashboard shows no pictures from the web, and an [Artifact](artifacts.md#the-sandbox) loads nothing from a CDN, so a Mermaid diagram shows its source.
+
+Programs Istaryo starts keep their own connections: the agents' clients, git, `gh`, and `uv` during setup.
+What an agent finds in memory still reaches that agent's provider, as part of its conversation.
+Qdrant runs beside Istaryo and is not covered; Istaryo starts it with its usage statistics off.
+See [ADR 0637](adr/0637-istaryo-can-be-kept-off-the-internet.md).
+
 ### Disable and uninstall
 
 `istaryo disable` disconnects this runtime from supported local clients and recorded WSL profiles, removes its hooks, Claude permission and managed instructions, and stops the explicit dashboard daemon and Qdrant. Runtime and memories remain available for `istaryo enable`. Another installation's MCP registration and associated rules are preserved. Cursor/Cline standalone rules are removed only when their contents match the generated rule; edited files are retained and reported. Other settings, servers, hooks and user-authored text are preserved. Configuration backups remain as inert recovery files.

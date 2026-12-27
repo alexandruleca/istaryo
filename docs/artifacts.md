@@ -228,6 +228,7 @@ Each Artifact has two links on the dashboard: `http://127.0.0.1:8420/artifacts/?
 The dashboard server also listens on a second loopback port, `artifacts.port` (8421 by default), the **Artifact origin**, which serves nothing but Artifacts' files.
 An Artifact's page runs there in a sandbox at an opaque origin: it cannot read the dashboard, its API, cookies or storage, nor another Artifact's files, and it cannot submit forms.
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
+While [Istaryo is offline](installation.md#keep-istaryo-offline) they load from its own files only.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
 The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins.
