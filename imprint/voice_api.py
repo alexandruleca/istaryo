@@ -1285,7 +1285,7 @@ async def conversation_end(request: Request):
 
 
 class Hearing:
-    """Judges the sound of a hands-free turn while it is spoken (ADR 0650), beside the socket's
+    """Judges the sound of a hands-free turn while it is spoken (ADR 0657), beside the socket's
     other work: the page ends the turn by its loudness when an answer is late or none comes."""
     def __init__(self, send):
         self.send = send

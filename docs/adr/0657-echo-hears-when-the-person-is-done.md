@@ -1,5 +1,5 @@
 ---
-title: ADR 0650 — Echo hears when the person is done
+title: ADR 0657 — Echo hears when the person is done
 description: In hands-free, Silero in the local service says until when somebody spoke, and Smart Turn, an optional download, says whether they are done, so noise no longer holds a question open and a pause in a thought ends fewer of them.
 ---
 

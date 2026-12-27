@@ -484,7 +484,7 @@ def _speech_models(key: str, *others: Choice, until: str) -> Callable[[], tuple[
 
 
 def _smart_turn_state() -> tuple[Choice, ...]:
-    """Off and On, which downloads Smart Turn (ADR 0650). While on, it says
+    """Off and On, which downloads Smart Turn (ADR 0657). While on, it says
     how far the download is or why it failed."""
     from . import turns
     reason, working = turns.status() if turns.enabled() else ("", False)
@@ -1555,7 +1555,7 @@ def cli_set(key: str, value: str, until_tasks: str = '', until_commits: str = ''
 def _install_tool(key: str, value: Any) -> None:
     """Turning on an optional tool installs it now (ADR 0121); a failure is
     the setting's effect, which _print_effect reports. Choosing Eek Whisper
-    or turning on Smart Turn downloads it the same way (ADR 0472, 0650)."""
+    or turning on Smart Turn downloads it the same way (ADR 0472, 0657)."""
     from . import dictation
     if key in dictation.SETTINGS and value == dictation.BACKEND and not dictation.installed():
         print("  Downloading Eek Whisper…", flush=True)

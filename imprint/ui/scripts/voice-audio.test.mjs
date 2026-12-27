@@ -65,7 +65,7 @@ test('long replies report completed playback per turn and need no history acknow
 });
 
 // Speaks for a second, then stays quiet until the gate ends the turn, at most two seconds more.
-// `hear` is what the local service said about the frames so far, in frames of 20 ms (ADR 0650).
+// `hear` is what the local service said about the frames so far, in frames of 20 ms (ADR 0657).
 function quietUntilOver(hear, speaking = false) {
   const gate = new VoiceGate();
   let result, quiet = 0;

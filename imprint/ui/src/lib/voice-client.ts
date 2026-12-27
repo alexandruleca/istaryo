@@ -129,7 +129,7 @@ export async function openVoiceMicrophone(device: string) {
   }
 }
 
-/** What the local service heard in the first `at` frames of an utterance (ADR 0650), in frames of
+/** What the local service heard in the first `at` frames of an utterance (ADR 0657), in frames of
  * 20 ms: how long it had been quiet by then, how much quiet ends it, and whether anything was said. */
 export type Heard = { at: number; quiet: number; wait: number; said: boolean };
 
@@ -269,7 +269,7 @@ export class VoiceClient {
   /** Reply audio per turn on this connection: samples scheduled and played, for the API's playback credit. */
   private counts = new Map<number, { output: number; played: number }>();
   private gate = new VoiceGate();
-  /** The service hears hands-free speech while it lasts (ADR 0650): whether it does here,
+  /** The service hears hands-free speech while it lasts (ADR 0657): whether it does here,
    * which utterance this is, and how many of its frames were sent. */
   private judged = false;
   private utterance = 0;
@@ -603,7 +603,7 @@ export class VoiceClient {
       else this.refresh();
     }
   }
-  /** The utterance goes to the service as it is spoken, 80 ms at a time (ADR 0650). */
+  /** The utterance goes to the service as it is spoken, 80 ms at a time (ADR 0657). */
   private streamSpeech() {
     const frames = this.gate.frames;
     if (!this.judged || !this.gate.active || frames.length < this.streamed + 4) return;

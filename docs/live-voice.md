@@ -348,7 +348,7 @@ A question opens by loudness: an adaptive level keeps 240 ms of sound from befor
 The threshold slider helps in noisy rooms.
 Each question is capped below 30 seconds.
 
-From then on the page sends the question's sound to Istaryo's local service every 80 ms, over the loopback connection, and Silero voice detection says there until when somebody spoke ([ADR 0650](adr/0650-echo-hears-when-the-person-is-done.md)).
+From then on the page sends the question's sound to Istaryo's local service every 80 ms, over the loopback connection, and Silero voice detection says there until when somebody spoke ([ADR 0657](adr/0657-echo-hears-when-the-person-is-done.md)).
 600 ms of quiet end the question, also while a fan or music goes on.
 The service keeps up to the last eight seconds in memory while the question lasts, and writes none of it to disk or to a log.
 Without its answers, or when they come late, loudness alone ends the question as before.

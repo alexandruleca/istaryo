@@ -2300,7 +2300,7 @@ def _tagging_settings_changed(key: str) -> None:
 def _optional_tool_changed(key: str, value) -> None:
     """Turning on kreuzberg or obscura installs it in the background; the
     setting's On choice reports progress and failure (ADR 0121). Choosing Eek
-    Whisper or turning on Smart Turn downloads it the same way (ADR 0472, 0650),
+    Whisper or turning on Smart Turn downloads it the same way (ADR 0472, 0657),
     and a new Hugging Face token tries a refused download again."""
     from . import dictation, optional_tools, turns
     if key == turns.SETTING:

@@ -1053,7 +1053,7 @@ test('a typed answer to Echo is shown on its question, not as a new question', a
   await expect(page.locator('.voice-turn[data-state=queued]')).toHaveCount(0);
 });
 
-// ── The local service hears a hands-free turn while it lasts (ADR 0650) ──
+// ── The local service hears a hands-free turn while it lasts (ADR 0657) ──
 
 /** A hands-free conversation whose microphone plays a tone the test switches on and off. */
 async function handsFree(page: Page, ready: object) {

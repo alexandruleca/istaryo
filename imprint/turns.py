@@ -1,4 +1,4 @@
-"""When the person speaks, and when they are done (ADR 0650).
+"""When the person speaks, and when they are done (ADR 0657).
 
 In hands-free, Echo's page opens a turn by its loudness and sends the sound of it here while
 it lasts. Silero (shipped inside faster-whisper) says until when somebody
@@ -23,7 +23,7 @@ from .audio_ingest import ModelSpec, ensure_model, model_root
 
 SETTING = "voice.wait_when_unfinished"
 RATE = 16000
-# The full-precision weights: the makers' int8 file of 9 MB takes unfinished turns for finished ones more often (ADR 0650).
+# The full-precision weights: the makers' int8 file of 9 MB takes unfinished turns for finished ones more often (ADR 0657).
 FILE = "smart-turn-v3.2-gpu.onnx"
 MODEL = ModelSpec("pipecat-ai/smart-turn-v3", "f766f81d3cfdf7737ac64aad813d91bbfd56bf93", {
     FILE: (32411198, "ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be")})
@@ -160,7 +160,7 @@ class Models:
 class Turn:
     """One turn as it is spoken. ``feed`` takes its next sound and answers with the milliseconds of quiet so far, how
     many end it, and whether anything was said. Silero goes on from where the turn ``after`` which this one comes left
-    it: started anew each time, it takes music and knocks for speech several times as often (ADR 0650)."""
+    it: started anew each time, it takes music and knocks for speech several times as often (ADR 0657)."""
     def __init__(self, models: Models, unfinished: bool = False, after: "Turn | None" = None):
         import numpy as np
         self.models, self.unfinished = models, unfinished

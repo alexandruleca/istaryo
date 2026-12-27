@@ -1,4 +1,4 @@
-"""When the person speaks and when they are done (ADR 0650): the sound Smart Turn gets, how much quiet ends a turn,
+"""When the person speaks and when they are done (ADR 0657): the sound Smart Turn gets, how much quiet ends a turn,
 the download behind the setting, and the voice socket that answers while the turn is spoken. Silero is real here, since
 it ships with faster-whisper. IMPRINT_SMART_TURN_DIR names a folder with Smart Turn's file to test that too."""
 import base64
