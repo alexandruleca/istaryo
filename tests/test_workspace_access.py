@@ -231,7 +231,8 @@ class SessionTests(AccessFixture):
         self.pair()
         with patch.object(server.client_session, 'cursor_host', return_value=True):
             for own, refused in (('garden', False), ('home', True), (None, True)):
-                token = server._cursor_call.set(server._CursorCall(None, own, False, True, False) if own else None)
+                # As _CursorHost makes it for a call that names shared: that workspace, and whose conversation it is.
+                token = server._cursor_call.set(server._CursorCall(None, 'shared', True, False, False, own) if own else None)
                 try:
                     self.assertEqual(bool(server._outside('search', {'workspace': 'shared'}, False)), refused, own)
                 finally:

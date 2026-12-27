@@ -128,6 +128,15 @@ def workspace_required() -> bool:
         return True
 
 
+def unreadable() -> str:
+    """Why Istaryo cannot tell whether a workspace is required, or ''."""
+    try:
+        config_schema.resolve_strict('workspace.required')
+    except ValueError as error:
+        return str(error)
+    return ''
+
+
 def describe() -> str:
     """What learning is limited to, in one line; '' without a limit."""
     only, home, chosen = clients(), claude_home(), folders()

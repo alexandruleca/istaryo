@@ -299,6 +299,8 @@ istaryo config set workspace.required true
 There the agent then gets no Istaryo tools, and nothing is searched, stored or learned.
 The session is not listed under Agents either, and `workspace.unassigned` has no effect.
 Turn a folder and its subfolders on with `istaryo workspace use <name>`, then start a new session.
+A session that was open when you turned this on keeps its tools until it ends, but nothing more of it is learned.
+A session the [Dispatcher](dispatcher/sessions.md) starts has the workspace of its Task, wherever its worktree is.
 
 Your own commands and the dashboard still use the active workspace.
 Apps that name no folder, such as Claude Desktop's chats, have no Istaryo while this is on.
@@ -403,7 +405,7 @@ By default `istaryo learn` takes every conversation no other workspace claims.
 To decide which projects it learns from:
 
 ```bash
-istaryo learn --folders   # list the folders your conversations were held in, learn nothing
+istaryo learn --folders   # list the folders your conversations were held in, WSL profiles included; learn nothing
 istaryo learn --choose    # pick from that list
 ```
 

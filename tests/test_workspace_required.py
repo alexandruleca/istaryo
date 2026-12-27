@@ -68,6 +68,19 @@ class FolderTests(RequiredFixture):
         self.break_config()
         self.assertTrue(policy.left_out(self.client))
 
+    def test_a_damaged_config_is_named_as_the_reason(self):
+        self.break_config()
+        for told in (policy.off(), server.start_session(self.client)['off']):
+            self.assertIn('config.json', told)
+            self.assertNotIn('the person gave it no workspace', told)
+        self.assertIn('no such place', policy.off(ValueError('no such place')))
+
+    def test_a_config_with_a_byte_order_mark_is_read(self):
+        path = self.data / 'config.json'
+        path.write_text('\ufeff{"workspace": {"required": false}}', encoding='utf-8')
+        config_schema.set_value('ui.mode', 'simple')
+        self.assertFalse(policy.left_out(self.client))
+
     def test_not_required_every_folder_uses_a_workspace_as_before(self):
         config_schema.set_value('workspace.required', 'false')
         self.assertFalse(policy.left_out(self.client))
@@ -151,6 +164,31 @@ class StdioTests(RequiredFixture):
 
 
 class HookTests(RequiredFixture):
+    def test_the_quick_look_misses_nothing_that_can_require_a_workspace(self):
+        path = self.data / 'config.json'
+        for content, may in (('{}', False), ('{"ui": {"mode": "simple"}, "workspace": {"locked": true}}', False), ('[]', True), ('{', True),
+                             ('{"workspace": {"required": false}}', True), ('{"workspace.required": true}', True),
+                             ('\ufeff{"workspace": {"\\u0072equired": true}}', True), ('\ufeff{}', False)):
+            path.write_text(content, encoding='utf-8')
+            with self.subTest(content):
+                self.assertEqual(hook_entry.may_require_workspace(self.data), may)
+                if not may:
+                    self.assertFalse(policy.left_out(self.client))
+        path.unlink()
+        self.assertFalse(hook_entry.may_require_workspace(self.data))
+        with patch.dict(os.environ, {'IMPRINT_WORKSPACE_REQUIRED': 'false'}):
+            self.assertTrue(hook_entry.may_require_workspace(self.data))
+
+    def test_without_the_setting_a_search_or_a_read_loads_nothing_of_istaryo_for_it(self):
+        (self.data / 'config.json').write_text('{}', encoding='utf-8')
+        run = "import runpy, sys; sys.argv = sys.argv[1:]\ntry: runpy.run_path(sys.argv[0], run_name='__main__')\n" \
+              "except SystemExit: pass\nprint([name for name in sys.modules if name.startswith('imprint.')])"
+        for action in ('pre-read', 'post-search'):
+            result = subprocess.run([sys.executable, '-c', run, str(HOOK), action, str(self.data)], text=True, encoding='utf-8',
+                                    input=json.dumps({'session_id': SESSION, 'cwd': str(self.client)}), capture_output=True,
+                                    env={**os.environ}, timeout=slack(30), check=True)
+            self.assertEqual(result.stdout.splitlines()[-1], '[]', action)
+
     ACTIONS = ('session-start', 'copilot-session-start', 'pre-compact', 'stop', 'post-search', 'pre-read', 'permission-request')
 
     def hook(self, action, folder):
@@ -216,6 +254,30 @@ class LearningTests(RequiredFixture):
                                  [workspace == 'alpha', False, False])
         config_schema.set_value('workspace.required', 'false')
         self.assertTrue(policy.transcript_allowed(theirs, 'beta'))
+
+    def test_a_folder_two_workspaces_share_equally_is_learned_by_neither(self):
+        policy.add_root(str(self.client), 'alpha')
+        policy.add_root(str(self.client), 'beta', allow_overlap=True)
+        path = self.conversation(self.personal, self.client)
+        self.assertEqual([policy.transcript_allowed(path, workspace) for workspace in ('alpha', 'beta')], [False, False])
+        config_schema.set_value('workspace.required', 'false')
+        self.assertTrue(policy.transcript_allowed(path, 'alpha'))
+
+    def test_a_dispatched_run_is_learned_in_the_workspace_of_its_task(self):
+        worktree = self.repo('worktrees', 'T-1')
+        path = self.conversation(self.personal, worktree)
+        self.assertFalse(policy.transcript_allowed(path, 'alpha'))
+        for start in (lambda: hook_entry.learn_later(path), lambda: hook_entry.learn_later(path, IMPRINT_LEARNS_DISPATCHED_RUN='1')):
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'run-1', 'IMPRINT_WORKSPACE': 'alpha'}), \
+                    patch.object(hook_entry.subprocess, 'Popen') as started:
+                start()
+            env = started.call_args.kwargs['env']
+            self.assertNotIn('IMPRINT_DISPATCH_RUN', env)
+            with patch.dict(os.environ, env, clear=True):
+                self.assertTrue(policy.transcript_allowed(path))
+        with patch.object(hook_entry.subprocess, 'Popen') as started:
+            hook_entry.learn_later(path)
+        self.assertNotIn('IMPRINT_LEARNS_DISPATCHED_RUN', started.call_args.kwargs['env'])
 
     def test_the_learner_reads_no_such_conversation(self):
         from imprint import cli_conversations

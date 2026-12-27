@@ -79,12 +79,17 @@ class WorkspaceLockTests(Fixture):
         self.assertTrue(told)
         self.assertNotIn('beta', told)
         self.assertNotIn('use_workspace', told)
+        policy.add_root(str(folder), 'beta')
+        policy.add_root(str(folder), 'alpha', allow_overlap=True)
+        told = policy.notice(policy.resolve(folder, session=True))
+        self.assertTrue(told)
+        self.assertNotIn('beta', told)
         self.assertIn('Workspaces are locked', server._instructions('claude-code'))
 
     def test_a_shared_cursor_host_checks_each_conversations_own_workspace(self):
         self.lock()
-        call = server._CursorCall(None, 'beta', True, False, False)
-        own = server._CursorCall(None, 'beta', False, True, False)
+        call = server._CursorCall(None, 'beta', True, False, False)  # nobody's, naming a workspace
+        own = server._CursorCall(None, 'beta', False, True, False, 'beta')
         with patch.object(server.client_session, 'cursor_host', return_value=True):
             for current, workspace, refused in ((call, 'beta', True), (None, 'alpha', True), (own, 'beta', False)):
                 token = server._cursor_call.set(current)

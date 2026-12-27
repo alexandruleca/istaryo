@@ -180,6 +180,10 @@ def path_allowed(path, workspace=None):
     return any(contains(Path(root), resolved) for root in roots(workspace))
 
 
+# Set for the learner of a Dispatched run's conversation (hook_entry.learn_later).
+DISPATCHED = 'IMPRINT_LEARNS_DISPATCHED_RUN'
+
+
 def transcript_allowed(path, workspace=None):
     """Whether a client conversation belongs to ``workspace`` (ADR 0034, ADR 0072).
 
@@ -197,15 +201,16 @@ def transcript_allowed(path, workspace=None):
     Before any workspace, this installation's own limits: a conversation of a
     client or Claude Code profile that is not its own belongs to none of them,
     nor does one that was, at any point, outside the chosen folders
-    (ADRs 0638, 0639). Where a workspace is required, a cwd no workspace
-    claimed belongs to none either (ADR 0642).
+    (ADRs 0638, 0639). Where a workspace is required, a cwd that no workspace
+    claims, or several claim equally, belongs to none either (ADR 0642).
     """
     from . import client_scope
     from .transcripts import cwds
     ws = workspace_name(workspace)
     if client_scope.refuses_transcript(path):
         return False
-    chosen, required = client_scope.folders(), client_scope.workspace_required()
+    # A Dispatched run works in a worktree outside every root, in the workspace of its Task.
+    chosen, required = client_scope.folders(), client_scope.workspace_required() and not os.environ.get(DISPATCHED)
     if chosen is not None:
         chosen = [canonical(folder) for folder in chosen]
     with _db(immediate=False) as conn:
@@ -224,8 +229,8 @@ def transcript_allowed(path, workspace=None):
         where = canonical(cwd)
         if chosen is not None and not any(contains(folder, where) for folder in chosen):
             return False
-        claimants = place(where, claims, git=False).claimants
-        if (claimants or required) and ws not in claimants:
+        held = place(where, claims, git=False)
+        if (held.claimants or required) and ws not in held.claimants or required and held.tied:
             return False
     if not checked and chosen is not None:
         return False
@@ -377,6 +382,18 @@ OFF = ('Istaryo is off in this folder: the person gave it no workspace. It has n
        'with `istaryo workspace use <name>` in the folder and a new session.')
 
 
+def off(error=None) -> str:
+    """What a session that does without Istaryo is told: that nothing assigns
+    its folder, or what kept Istaryo from telling."""
+    from .client_scope import unreadable
+    problem = error or unreadable()
+    if not problem:
+        return OFF
+    return (f'Istaryo is off in this folder, since it cannot tell which workspace the person gave it: {problem}. It has no '
+            'tools here and keeps nothing of this session, so leave its rules and skills aside and work as you would '
+            'without it. Tell the person once: only they can fix this, and a new session then has Istaryo again.')
+
+
 def left_out(directory) -> bool:
     """Whether an agent session in ``directory`` does without Istaryo (ADR
     0642). A folder that cannot be checked counts as one nobody assigned."""
@@ -417,11 +434,11 @@ def ask(resolution, *, workspace_tool=True):
     change = ('then call use_workspace with their choice.' if workspace_tool and not locked else
               'then ask them to run `istaryo workspace use <name>` in this folder and reconnect.')
     if proposal:
-        missing = '' if proposal in known else ', which does not exist on this device yet'
+        missing = '' if locked or proposal in known else ', which does not exist on this device yet'
         return (f"{resolution['file']} asks for workspace '{proposal}'{missing}. "
                 f"This device has not approved it for this project, so this session uses '{current}'. "
                 f"Ask the user once whether to use '{proposal}' or another workspace ({existing}), " + change)
-    shared = f"; roots of {' and '.join(resolution['tied'])} both cover it" if resolution['tied'] else ''
+    shared = f"; roots of {' and '.join(resolution['tied'])} both cover it" if resolution['tied'] and not locked else ''
     return (f"No workspace is assigned to this project ({resolution['project']}{shared}), "
             f"so this session uses '{current}'. Ask the user once which workspace it should use, "
             f"an existing one ({existing}) or a new name, " + change)

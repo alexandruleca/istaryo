@@ -20,7 +20,7 @@ from . import board_device, client_scope, client_session, config, workspace_acce
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
-from .workspace_policy import OFF
+from .workspace_policy import off
 from .read_api import (
     RELEVANCE_LEXICAL_MIN, RELEVANCE_THRESHOLD, chunk_rows, fact_rows, file_chunks, file_summary,
     get_memory, gone_sources, graph_scope, kg_query, list_sources, memory_row, neighbor_rows,
@@ -289,14 +289,14 @@ def start_session(directory) -> dict:
         resolution = policy.resolve(directory, session=True)
     except (OSError, ValueError, sqlite3.Error) as error:
         if client_scope.workspace_required():
-            _session.update(project_dir=None, notice='', off=True)
+            _session.update(project_dir=None, notice='', off=policy.off(error))
             return _session
         os.environ['IMPRINT_WORKSPACE'] = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
         _session.update(project_dir=None, notice=f"Istaryo could not resolve this directory's workspace: {error}")
         _file_roots()
         return _session
     if resolution.get('off'):
-        _session.update(project_dir=None, notice='', off=True)
+        _session.update(project_dir=None, notice='', off=policy.off())
         return _session
     os.environ['IMPRINT_WORKSPACE'] = resolution['workspace']
     _session.update(resolution, notice=policy.notice(resolution, workspace_tool=not _core_tool_profile))
@@ -397,7 +397,7 @@ class _LeftOut(Middleware):
             return await call_next(context)
         message = context.message
         hook = message.name == 'tasks' and (message.arguments or {}).get('action') == 'hook'
-        return _CursorHost._reply('{}' if hook else OFF)
+        return _CursorHost._reply('{}' if hook else _session['off'])
 
 
 mcp.add_middleware(_LeftOut())
@@ -435,13 +435,18 @@ class _CursorHost(Middleware):
             if not isinstance(explicit, str):
                 return self._reply('Invalid workspace name. Pass workspace="<name>".')
             if not explicit and not owner:
+                if client_scope.workspace_locked():  # naming one would be refused
+                    return self._reply(
+                        'Istaryo could not verify this Cursor conversation and its workspace, and sessions here are '
+                        'kept in their own. Reconnect Cursor with Istaryo hooks enabled. Ask the user to run `istaryo '
+                        'workspace use <name>` in the project folder if it has no approved workspace.')
                 return self._reply(
                     'Istaryo could not verify this Cursor conversation and its workspace. '
                     'Retry with workspace="<name>". For automatic selection, reconnect Cursor with '
                     'Istaryo hooks enabled. Ask the user to run `istaryo workspace use <name>` in '
                     'the project folder if it has no approved workspace.')
             if not owner and client_scope.workspace_required():
-                return self._reply(OFF)
+                return self._reply(off())
             workspace, error = _validate_ws(explicit or owner)
             if error:
                 # Locked, a workspace that does not exist reads like one that is closed.
@@ -513,7 +518,7 @@ def _outside(tool: str, args: dict, changes: bool = True) -> str:
         return ''
     if client_session.cursor_host():
         call = _cursor_call.get()
-        own = call.workspace if call and call.notices else None
+        own = call.owner if call else None
     else:
         own = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
     if asked == own:
@@ -734,7 +739,7 @@ class _ClientInstructions(Middleware):
         name = session_env.client_name(announced)
         if result is None or not name:
             return result
-        fitted = OFF if _session.get('off') else _instructions(name)
+        fitted = _session.get('off') or _instructions(name)
         if isinstance(result, dict):
             return {**result, 'instructions': fitted} if result.get('instructions') != fitted else result
         return result.model_copy(update={'instructions': fitted}) if result.instructions != fitted else result

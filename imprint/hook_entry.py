@@ -188,6 +188,8 @@ def learn_later(transcript, *options, **variables):
     detach = ({'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
               if os.name == 'nt' else {'start_new_session': True})
     env = {key: value for key, value in os.environ.items() if key != 'IMPRINT_DISPATCH_RUN'} | {'IMPRINT_OUTLIVES_SESSION': '1'}
+    if os.environ.get('IMPRINT_DISPATCH_RUN'):
+        env['IMPRINT_LEARNS_DISPATCHED_RUN'] = '1'  # its workspace is its Task's, wherever its worktree is (ADR 0642)
     subprocess.Popen([sys.executable, '-P', '-m', 'imprint.session_learn', *options, transcript], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**env, **variables, 'PYTHONPATH': str(project)},
                      cwd=project, **detach)
@@ -245,6 +247,29 @@ def session_context(payload):
     return f'{REMINDER} {told}' + (f'\n\n{board}' if board else '')
 
 
+def may_require_workspace(data_dir):
+    """Whether ``workspace.required`` can be on, without loading Istaryo: this
+    runs on every search and file read, and most people never set it. Settings
+    that cannot be read count as set (ADR 0642)."""
+    if 'IMPRINT_WORKSPACE_REQUIRED' in os.environ:
+        return True
+    try:
+        config = json.loads((Path(data_dir) / 'config.json').read_bytes())
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(config, dict) or 'workspace.required' in config:
+        return True
+    group = config.get('workspace')
+    return isinstance(group, dict) and 'required' in group
+
+
+def left_out(payload):
+    from imprint import workspace_policy
+    return workspace_policy.left_out(_cwd(payload) if isinstance(payload, dict) else None)
+
+
 def main():
     action, data_dir = sys.argv[1:3]
     project_dir = str(Path(__file__).resolve().parent.parent)
@@ -255,13 +280,13 @@ def main():
         # It names no folder and says nothing of its session: it asks for a
         # message by a ticket, which only a session Istaryo lists is given (ADR 0629).
         return person_words(payload, data_dir) if isinstance(payload, dict) else 0
-    from imprint import workspace_policy as policy
     # Before anything is written, a claim on the event included.
-    if policy.left_out(_cwd(payload) if isinstance(payload, dict) else None):
-        if action == 'session-start':
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': policy.OFF}}))
-        elif action == 'copilot-session-start':
-            print(json.dumps({'additionalContext': policy.OFF}))
+    if may_require_workspace(data_dir) and left_out(payload):
+        if action in {'session-start', 'copilot-session-start'}:
+            from imprint.workspace_policy import off
+            told = off()
+            print(json.dumps({'additionalContext': told} if action == 'copilot-session-start' else
+                             {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': told}}))
         elif action in {'pre-compact', 'cursor-pre-compact', 'stop'}:
             print('{}')
         return 0
