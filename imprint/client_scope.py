@@ -1,6 +1,7 @@
 """What this installation may reach: its clients, its Claude Code profile and
-the folders whose conversations it learns (ADRs 0638, 0639), and whether its
-sessions are kept in their own workspace (ADR 0640).
+the folders whose conversations it learns (ADRs 0638, 0639), whether its
+sessions are kept in their own workspace (ADR 0640) and whether they need one
+the person assigned (ADR 0642).
 
 One computer can hold several installations, such as one for personal work and
 one for a job, each with its own data folder. These settings, kept in that
@@ -8,7 +9,7 @@ folder's config.json, are what keeps one from reading or writing the other's
 clients. They only ever narrow: with none set, everything is reached as before.
 
 A limit that cannot be read is never taken for no limit. The functions here
-raise ``ValueError`` then, and ``workspace_locked`` answers True.
+raise ``ValueError`` then, and ``workspace_locked`` and ``workspace_required`` answer True.
 
 Keep imports stdlib-only, Imprint's own included: hooks load this module.
 """
@@ -113,6 +114,16 @@ def workspace_locked() -> bool:
     (``workspace_access``). Settings that cannot be read lock it."""
     try:
         return bool(config_schema.resolve_strict('workspace.locked'))
+    except ValueError:
+        return True
+
+
+def workspace_required() -> bool:
+    """Whether Istaryo stays out of sessions in a folder nobody assigned a
+    workspace (``workspace_policy.left_out``). Settings that cannot be read
+    keep it out."""
+    try:
+        return bool(config_schema.resolve_strict('workspace.required'))
     except ValueError:
         return True
 

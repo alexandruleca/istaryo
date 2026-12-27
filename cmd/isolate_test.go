@@ -35,7 +35,7 @@ func TestIsolateBindsAFreshInstallation(t *testing.T) {
 	config := readTestConfig(t, data)
 	for key, want := range map[string]any{
 		"clients.only": "claude-code", "clients.claude_home": work, "command.name": "istaryo-work", "learn.folders": "none",
-		"workspace.locked": true, "ui.port": 8430.0, "artifacts.port": 8431.0, "qdrant.port": 6343.0, "qdrant.grpc_port": 6344.0,
+		"workspace.locked": true, "workspace.required": true, "ui.port": 8430.0, "artifacts.port": 8431.0, "qdrant.port": 6343.0, "qdrant.grpc_port": 6344.0,
 	} {
 		group, name, _ := strings.Cut(key, ".")
 		if got := config[group][name]; got != want {
@@ -88,8 +88,8 @@ func TestIsolateRefusesWhatItCannotHonour(t *testing.T) {
 			t.Fatalf("%v accepted as %+v", args, options)
 		}
 	}
-	options, err := parseIsolate([]string{"--claude-home", personal, "--clients", "claude,codex", "--allow-other-workspaces"})
-	if err != nil || options.lock || !slices.Equal(options.clients, []string{"claude-code", "codex"}) {
+	options, err := parseIsolate([]string{"--claude-home", personal, "--clients", "claude,codex", "--allow-other-workspaces", "--allow-unassigned-folders"})
+	if err != nil || options.lock || options.required || !slices.Equal(options.clients, []string{"claude-code", "codex"}) {
 		t.Fatalf("%+v, %v", options, err)
 	}
 }

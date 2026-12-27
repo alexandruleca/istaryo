@@ -315,6 +315,8 @@ def announce() -> None:
     that a server the client has replaced does not take its successor's."""
     folder = notices.folder()
     try:
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        notices.tell_required()  # first: the script leaves stamps once the folder is there
         folder.mkdir(parents=True, exist_ok=True)
     except OSError:
         return  # Its notices then come with the replies.

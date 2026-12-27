@@ -251,6 +251,20 @@ def main():
     os.environ['PYTHONPATH'] = project_dir
     os.environ['IMPRINT_DATA_DIR'] = data_dir
     payload = read_payload()  # A malformed hook payload must not prevent normal tool use.
+    if action == 'person-words':
+        # It names no folder and says nothing of its session: it asks for a
+        # message by a ticket, which only a session Istaryo lists is given (ADR 0629).
+        return person_words(payload, data_dir) if isinstance(payload, dict) else 0
+    from imprint import workspace_policy as policy
+    # Before anything is written, a claim on the event included.
+    if policy.left_out(_cwd(payload) if isinstance(payload, dict) else None):
+        if action == 'session-start':
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': policy.OFF}}))
+        elif action == 'copilot-session-start':
+            print(json.dumps({'additionalContext': policy.OFF}))
+        elif action in {'pre-compact', 'cursor-pre-compact', 'stop'}:
+            print('{}')
+        return 0
     if action in {'session-start', 'pre-compact', 'cursor-pre-compact', 'stop'} and not first_hook(payload, data_dir):
         print('{}')  # Another of Imprint's hooks answers this event (ADR 0236).
         return 0
@@ -281,8 +295,6 @@ def main():
         return cursor_approval(payload, data_dir)
     if action == 'codex-permission-request':
         return codex_permission_request(payload, data_dir)
-    if action == 'person-words':
-        return person_words(payload, data_dir)
     if action == 'opencode-idle':
         # Imprint's OpenCode plugin: {"session_id", "cwd"} when a session goes
         # idle. The learner exports the session from OpenCode's database

@@ -665,6 +665,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "The shell command setup defines for this installation. Empty (the default) defines istaryo and imprint. With two installations on one computer, name at least one of them, or each setup takes the command over from the other. Setup writes it to your shell profile; the earlier name stays there until you remove it.",
         "example": "\"istaryo-work\": beside a personal installation that keeps the name istaryo.",
     },
+    "workspace.required": {
+        "help": "Use Istaryo only in folders you gave a workspace, with `istaryo workspace use <name>` in the folder or a workspace root. A session anywhere else gets no Istaryo tools; nothing is searched, stored or learned there, and the session is not listed under Agents. `workspace.unassigned` then has no effect. Off (the default), such a session uses that workspace, or the active one. Apps that name no folder, such as Claude Desktop's chats, have no Istaryo while this is on.",
+        "example": "true: so work in a folder you never set up leaves no trace in any workspace.",
+    },
     "workspace.locked": {
         "help": "Keep each agent session in its own workspace. A tool call that names another workspace is refused before it reads or changes anything, use_workspace included, and the session is not told which other workspaces exist. The session's workspace is the one its folder is assigned to; you still change that in the dashboard or with `istaryo workspace`. Off (the default), an agent may search another workspace when you ask. It limits Istaryo's tools, not the agent's other ones: an agent that may run any command can still read this computer's files, so also deny it Istaryo's data folder in the client's own permissions.",
         "example": "true: so a session on a family project cannot look into the workspace that holds client work.",

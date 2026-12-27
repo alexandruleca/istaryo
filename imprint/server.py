@@ -20,6 +20,7 @@ from . import board_device, client_scope, client_session, config, workspace_acce
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
+from .workspace_policy import OFF
 from .read_api import (
     RELEVANCE_LEXICAL_MIN, RELEVANCE_THRESHOLD, chunk_rows, fact_rows, file_chunks, file_summary,
     get_memory, gone_sources, graph_scope, kg_query, list_sources, memory_row, neighbor_rows,
@@ -275,6 +276,9 @@ def start_session(directory) -> dict:
     When the directory cannot be resolved, the session keeps what it had
     before ADR 0072 (the client's IMPRINT_WORKSPACE, else the active
     workspace) and its first result says why.
+
+    Where the person requires a workspace and none is assigned, or none can be
+    told, the session is ``off``: it has none, and no tools (ADR 0642).
     """
     import os
     import sqlite3
@@ -284,9 +288,15 @@ def start_session(directory) -> dict:
     try:
         resolution = policy.resolve(directory, session=True)
     except (OSError, ValueError, sqlite3.Error) as error:
+        if client_scope.workspace_required():
+            _session.update(project_dir=None, notice='', off=True)
+            return _session
         os.environ['IMPRINT_WORKSPACE'] = os.environ.get('IMPRINT_WORKSPACE') or config.get_active_workspace()
         _session.update(project_dir=None, notice=f"Istaryo could not resolve this directory's workspace: {error}")
         _file_roots()
+        return _session
+    if resolution.get('off'):
+        _session.update(project_dir=None, notice='', off=True)
         return _session
     os.environ['IMPRINT_WORKSPACE'] = resolution['workspace']
     _session.update(resolution, notice=policy.notice(resolution, workspace_tool=not _core_tool_profile))
@@ -374,6 +384,25 @@ def _check_cursor_host(client: str | None) -> None:
             client_session.enable_cursor_host()
 
 
+class _LeftOut(Middleware):
+    """Offer and run nothing in a session without a workspace, where the
+    person requires one (ADR 0642). It comes before everything else here, so
+    a call from a client that kept an earlier tool list is not recorded."""
+
+    async def on_list_tools(self, context, call_next):
+        return [] if _session.get('off') else await call_next(context)
+
+    async def on_call_tool(self, context, call_next):
+        if not _session.get('off'):
+            return await call_next(context)
+        message = context.message
+        hook = message.name == 'tasks' and (message.arguments or {}).get('action') == 'hook'
+        return _CursorHost._reply('{}' if hook else OFF)
+
+
+mcp.add_middleware(_LeftOut())
+
+
 class _CursorHost(Middleware):
     """Route before even the hidden Codex hook, session notice or Board.
     Pass the workspace through the tools' normal arguments, including to
@@ -411,6 +440,8 @@ class _CursorHost(Middleware):
                     'Retry with workspace="<name>". For automatic selection, reconnect Cursor with '
                     'Istaryo hooks enabled. Ask the user to run `istaryo workspace use <name>` in '
                     'the project folder if it has no approved workspace.')
+            if not owner and client_scope.workspace_required():
+                return self._reply(OFF)
             workspace, error = _validate_ws(explicit or owner)
             if error:
                 # Locked, a workspace that does not exist reads like one that is closed.
@@ -703,7 +734,7 @@ class _ClientInstructions(Middleware):
         name = session_env.client_name(announced)
         if result is None or not name:
             return result
-        fitted = _instructions(name)
+        fitted = OFF if _session.get('off') else _instructions(name)
         if isinstance(result, dict):
             return {**result, 'instructions': fitted} if result.get('instructions') != fitted else result
         return result.model_copy(update={'instructions': fitted}) if result.instructions != fitted else result
