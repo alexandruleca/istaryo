@@ -130,6 +130,12 @@ const agents: Page = {
       links: [{ href: '/agents/features/', text: 'More about Features' }],
     },
     {
+      id: 'what-a-task-costs',
+      q: 'Can I see what a Task costs?',
+      a: 'Yes, in the advanced dashboard. A Task shows the tokens its agents used on that device for the work, rework, review and landing, with an estimate at the providers’ API prices. It is not a bill, and agents on a subscription are not paid by the token. Cursor and hosted sessions report no tokens, so the Task names them as missing. You can give a Task a budget: you hear once at 80%, and at the limit new sessions of the Dispatcher can wait for you.',
+      links: [{ href: '/tasks/#tokens-of-a-task', text: 'Tokens and budgets' }],
+    },
+    {
       id: 'one-operating-system',
       q: 'Can a Task be meant for one operating system?',
       a: 'Yes. Give a Task a platform, such as Windows or a Mac with Apple silicon, and only agents running there are offered it. An agent in WSL counts as Linux. When none of your devices matches, the Task says so.',
