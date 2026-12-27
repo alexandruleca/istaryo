@@ -95,6 +95,16 @@ def _learn(transcript: str) -> None:
     from . import cli_conversations, cli_extract, cli_summarize, learning_health
     from .progress import clear_progress, write_progress
     print(time.strftime("%Y-%m-%d %H:%M:%S"), transcript, flush=True)
+    # Extraction and summaries read the conversation without asking whose it
+    # is (ADR 0034), so the three share one check.
+    if not cli_conversations.owned(transcript):
+        print("  not learned: it belongs to another workspace", flush=True)
+        return
+    # What they store names no transcript, so the purge's exclusion would not
+    # stop it on the way in (ADR 0015).
+    if cli_conversations.purged(transcript):
+        print("  not learned: it was purged from this workspace", flush=True)
+        return
     started = time.time()
 
     def report(phase: str, done: int = 0, total: int = 0) -> None:

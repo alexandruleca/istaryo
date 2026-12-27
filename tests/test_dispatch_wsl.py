@@ -264,8 +264,12 @@ class WslClientTests(DispatchCase):
         (on_path / 'openclaw').write_text('#!/bin/sh\n')
         (on_path / 'openclaw').chmod(0o755)
 
+        # A login shell may set PATH anew before it reads this file, as Debian's
+        # /etc/profile does, so a folder of the person's own is added here.
+        (home / '.profile').write_text(f'PATH="{on_path}:$PATH"\n')
+
         def here(distro, argv, timeout=30):  # wsl.run, on this system, with the distribution's home
-            env = {'HOME': str(home), 'PATH': f'{on_path}:/usr/bin:/bin'}
+            env = {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
             done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
             if done.returncode:
                 raise RuntimeError(done.stderr or f'exit {done.returncode}')

@@ -23,6 +23,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+from .long_paths import os_path
 from .wsl_paths import native_path
 
 # Codex keeps record data under "payload". The session's working directory is
@@ -67,7 +68,7 @@ def records(path, *, strict=False, omissions=None):
     A Cline messages file is one JSON document: its records are the
     document's "messages".
     """
-    with open(path, encoding='utf-8') as transcript:
+    with open(os_path(path), encoding='utf-8') as transcript:
         if str(path).endswith(_CLINE_MESSAGES):
             try:
                 document = json.load(transcript)
@@ -245,7 +246,7 @@ def cline_manifest(path):
     if path.name != path.parent.name + _CLINE_MESSAGES:
         return None
     try:
-        with open(path.parent / f'{path.parent.name}.json', encoding='utf-8') as file:
+        with open(os_path(path.parent / f'{path.parent.name}.json'), encoding='utf-8') as file:
             manifest = json.load(file)
     except (OSError, ValueError):
         return None

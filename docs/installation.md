@@ -67,6 +67,7 @@ Every installation puts both names on `PATH`:
 - The container links both into `/usr/local/bin`, and a WSL home with a connected client gets both in `~/.local/bin`, unless its `imprint` is a Linux installation's ([Clients inside WSL](#clients-inside-wsl)).
 
 Setup also writes a shell alias for each name.
+On Windows it creates no PowerShell profile where the execution policy runs no scripts, as Windows' default does: every new window would show an error, and the command runs from `PATH` without it.
 Updates keep both names, also when an older release runs the update, and uninstall removes both.
 `istaryo version` and `imprint version` each name the command that ran ([ADR 0433](adr/0433-the-istaryo-command-is-a-link-to-imprint-on-linux-and-macos-and-a-copy-on-windows.md)).
 
@@ -221,7 +222,7 @@ A source checkout never deletes a separate release installation.
 Keeping data leaves the source or release tree in place.
 Use the native uninstaller to remove installer-owned files and OS shortcuts.
 Remove hosted ChatGPT connectors and project-local configurations installed by hand where you configured them.
-For custom native profiles, use the same setup environment (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`) during cleanup.
+With `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set, setup writes into that profile; keep it set during cleanup.
 
 See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) for client ownership and retry behavior, [ADR 0028](adr/0028-complete-uninstall.md) for process and data removal and [ADR 0074](adr/0074-uninstall-removes-the-shared-desktop-profile.md) for the desktop profile.
 

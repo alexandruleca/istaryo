@@ -16,6 +16,10 @@ class SessionLearnTests(unittest.TestCase):
         environment = patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(self.data), 'IMPRINT_WORKSPACE': 'default'})
         environment.start()
         self.addCleanup(environment.stop)
+        # Most tests write no transcript, and one that cannot be read belongs nowhere.
+        ours = patch('imprint.cli_conversations.owned', return_value=True)
+        self.owned = ours.start()
+        self.addCleanup(ours.stop)
         self.transcript = str(self.data / 'session.jsonl')
         self.slot = session_learn.slot_path(self.transcript)
 
@@ -103,6 +107,43 @@ class SessionLearnTests(unittest.TestCase):
         self.assertIn('conversation failed: RuntimeError: qdrant down', log)
         self.assertIn('extraction: 2', log)
         self.assertIsNone(queue_lock.read_holder())
+
+    def test_another_workspaces_conversation_leaves_nothing(self):
+        # Its exchanges were skipped, but its decisions were still extracted.
+        from imprint import cli_conversations, cli_extract, cli_summarize
+        self.owned.return_value = False
+        with patch.object(session_learn.time, 'sleep'), \
+                patch.object(cli_conversations, 'index_transcript', return_value=(1, 0)) as index, \
+                patch.object(cli_extract, 'extract', return_value=2) as extract, \
+                patch.object(cli_summarize, 'summarize_transcript', return_value={'status': 'disabled'}) as summarize:
+            session_learn.learn(self.transcript)
+        for step in (index, extract, summarize):
+            step.assert_not_called()
+        self.assertIn('not learned: it belongs to another workspace',
+                      (self.data / 'session_learn.log').read_text(encoding='utf-8'))
+
+    def test_a_purged_conversation_leaves_nothing_when_it_goes_on(self):
+        # Its exchanges were skipped, but its decisions were still extracted.
+        from imprint import cli_conversations, cli_extract, cli_summarize, workspace_policy
+        Path(self.transcript).write_text('{"type": "user", "cwd": "/code/a"}\n', encoding='utf-8')
+        other = self.data / 'other.jsonl'
+        other.write_text('{"type": "user", "cwd": "/code/a"}\n', encoding='utf-8')
+        for target, kind in ((str(workspace_policy.canonical(self.transcript)), 'path'), ('conversation/session', 'source')):
+            with self.subTest(kind=kind), patch.object(session_learn.time, 'sleep'), \
+                    patch.object(cli_conversations, 'index_transcript', return_value=(1, 0)) as index, \
+                    patch.object(cli_extract, 'extract', return_value=2) as extract, \
+                    patch.object(cli_summarize, 'summarize_transcript', return_value={'status': 'disabled'}) as summarize:
+                workspace_policy.exclude(target, kind, False, 'default')
+                session_learn.learn(self.transcript)
+                for step in (index, extract, summarize):
+                    step.assert_not_called()
+                self.assertIn('not learned: it was purged from this workspace',
+                              (self.data / 'session_learn.log').read_text(encoding='utf-8'))
+                session_learn.learn(str(other))
+                extract.assert_called_once_with(str(other))
+                workspace_policy.restore(target, kind, 'default')
+                session_learn.learn(self.transcript)
+                self.assertEqual(extract.call_count, 2)
 
     def test_each_step_is_reported_while_it_runs_and_nothing_after(self):
         # The progress record is what the dashboard, the desktop app and a

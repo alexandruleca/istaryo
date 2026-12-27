@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from imprint import text_files
 from imprint import tagger, vectorstore as vs
+from imprint.long_paths import os_path
 from imprint.message_paths import hidden
 
 # Minimum length for a message to be worth storing
@@ -147,7 +148,7 @@ def main():
 
 def extract(transcript_path: str, project: str = "") -> int:
     """Store a transcript's strongest decision-like messages. Returns how many."""
-    if not os.path.exists(transcript_path):
+    if not os.path.exists(os_path(transcript_path)):
         return 0
 
     if not project:
@@ -159,7 +160,7 @@ def extract(transcript_path: str, project: str = "") -> int:
     # Read transcript
     messages = []
     try:
-        with open(transcript_path, "r", encoding="utf-8") as f:
+        with open(os_path(transcript_path), "r", encoding="utf-8") as f:
             for line in f:
                 try:
                     entry = json.loads(line.strip())

@@ -421,6 +421,7 @@ class LiveCase(unittest.TestCase):
                         patch.object(aa, '_session_id', None)):
             patcher.start()
             self.addCleanup(patcher.stop)
+        os.environ.pop('CLAUDE_CONFIG_DIR', None)
         aa.close()
         self.addCleanup(aa.close)
         lt.forget()
@@ -580,6 +581,20 @@ class LiveTests(LiveCase):
             agents = {a['id']: a for a in agents_live.live(now)['agents']}
         self.assertEqual(agents[early]['state'], 'waiting')
         self.assertEqual(agents[late]['activity']['label'], 'Editing a.py')
+
+    def test_claude_codes_configured_profile_holds_its_conversations(self):
+        now = time.time()
+        folder = '/home/alex/code/shop'
+        profile = self.home / 'claude profile'
+        self.session('claude-code', folder, board='conversation:c0nv1')
+        self.transcript(profile / 'projects' / '-home-alex-code-shop' / 'c0nv1.jsonl',
+                        [prompt('Fix it', now - 30), tool_use('c1', 'Bash', {'command': 'pytest -q'}, now - 10)])
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(profile)}), \
+                patch.object(agents_live, '_runs', return_value=[]):
+            [agent] = agents_live.live(now)['agents']
+            wsl = agents_live._claude_projects('\\\\wsl.localhost\\Ubuntu\\home\\alex')
+        self.assertEqual((agent['state'], agent['activity']['label']), ('working', 'Testing'))
+        self.assertEqual(wsl, '\\\\wsl.localhost\\Ubuntu\\home\\alex\\.claude\\projects')
 
     def test_a_codex_session_uses_the_path_its_hook_recorded(self):
         now = time.time()

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from imprint import text_files
 from imprint import config_schema
 from imprint import transcripts
+from imprint.long_paths import os_path
 from imprint.message_paths import hidden
 from imprint import vectorstore as vs
 
@@ -52,7 +53,7 @@ def _estimate_tokens(text: str) -> int:
 def _extract_transcript_text(path: Path, max_tokens: int) -> str:
     """Keep the newest messages, including turns that have no reply yet."""
     entries: list[str] = []
-    if not path.exists():
+    if not os.path.exists(os_path(path)):
         return ""
     for record in transcripts.records(path):
         message = transcripts.message(record, legacy=True)

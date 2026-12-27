@@ -1093,10 +1093,31 @@ func bundledBinaryPath(projectDir string) string {
 	return ""
 }
 
+// powershellRunsProfiles says whether a new window of the PowerShell that
+// reads rcFile runs an unsigned script of this computer. One that cannot be
+// asked is taken to. A PowerShell started with -ExecutionPolicy hands its
+// policy to the programs it starts, in a variable that new windows lack.
+var powershellRunsProfiles = func(rcFile string) bool {
+	shell := "powershell"
+	if filepath.Base(filepath.Dir(rcFile)) == "PowerShell" { // DetectShell's choice for PowerShell 7
+		shell = "pwsh"
+	}
+	policy, err := runner.RunCapture(shell, "-NoProfile", "-NonInteractive", "-Command",
+		"Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue; Get-ExecutionPolicy")
+	return err != nil || !slices.Contains([]string{"restricted", "allsigned"}, strings.ToLower(strings.TrimSpace(policy)))
+}
+
 func setupShellAlias(name, targetPath string) {
 	shellName, rcFile := platform.DetectShell()
 	if rcFile == "" {
 		output.Warn("Unknown shell '" + shellName + "' — add alias manually: alias " + name + "=\"" + targetPath + "\"")
+		return
+	}
+
+	if shellName == "powershell" && !platform.FileExists(rcFile) && !powershellRunsProfiles(rcFile) {
+		// Windows' default policy runs no script, the profile included: one
+		// written here would only show an error in every new window.
+		output.Info("PowerShell runs no profile script on this computer, so " + name + " is not defined there. Run it as: & \"" + targetPath + "\"")
 		return
 	}
 
@@ -1231,12 +1252,13 @@ func gitBashFound() bool {
 	return false
 }
 
-// setupGlobalClaudeMD writes the managed Imprint section into
-// ~/.claude/CLAUDE.md, preserving any other user-authored content. The
+// setupGlobalClaudeMD writes the managed Imprint section into the
+// CLAUDE.md of Claude Code's profile (platform.ClaudeConfigDir),
+// preserving any other user-authored content. The
 // section is bracketed with marker comments so re-running setup replaces
 // only the managed block instead of clobbering the file.
 func setupGlobalClaudeMD(dataDir string) {
-	claudeDir := filepath.Join(platform.HomeDir(), ".claude")
+	claudeDir := platform.ClaudeConfigDir()
 	claudeMD := filepath.Join(claudeDir, "CLAUDE.md")
 
 	if !platform.DirExists(claudeDir) {
