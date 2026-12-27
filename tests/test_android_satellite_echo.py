@@ -57,7 +57,7 @@ WORDS = [
     'write a story about a dragon', 'open the story with a storm', 'set the scene for a play about a lighthouse',
     'set out three arguments for a four day week', 'turn this into a poem: the rain fell on the roof', 'turn the text above into bullet points',
     'switch to Romanian', 'switch the order of these two sentences', 'play the role of a job interviewer', 'play a word game with me',
-    "play devil's advocate on remote work", 'call it The Last Lantern instead', 'call me Alex from now on', 'text for a birthday card for my sister',
+    "play devil's advocate on remote work", 'call it The Last Lantern instead', 'call me Sam from now on', 'text for a birthday card for my sister',
     'send me a riddle', 'reply in French from now on', 'reply to this message politely: your parcel is late', 'book recommendations for a rainy week',
     'book titles about dwarves', 'order the planets by size', 'buy or rent, which is better in Bucharest?', 'add 17 and 25', 'add a second paragraph',
     'add a joke at the end', 'add more detail to the second point', 'cancel that, tell me about owls instead', 'delete the last sentence',
