@@ -164,12 +164,14 @@ class ListenEchoService : VoiceInteractionService() {
     private fun deafen() {
         main.removeCallbacks(resume)
         main.removeCallbacks(forget)
+        val waited = called
         called = false
         drop()
         ear?.close()
         ear = null
         wake?.let { if (it.isHeld) it.release() }
         wake = null
+        if (waited) EchoSession.go()
     }
 
     /** What [Ear] tells of a burst, on the main thread. */
@@ -291,7 +293,7 @@ class ListenEchoService : VoiceInteractionService() {
 
     /** The short list Echo does without Ranyar's PIN, then Ranyar itself. */
     private fun answer(question: String) {
-        if (WakePhrase.nothing(question)) return
+        if (WakePhrase.nothing(question)) return EchoSession.leave()
         (application as IstaryoApp).lights.hear(question) { said ->
             if (!listening) return@hear
             val done = said ?: TimerOrder.of(question)?.set(this)

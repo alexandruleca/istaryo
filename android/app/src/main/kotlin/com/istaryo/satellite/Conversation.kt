@@ -6,6 +6,8 @@ import org.json.JSONObject
 /** Who reads the answers aloud: [Voice], or a test's. */
 internal interface Speaks {
     val level: Float
+    /** Called when a call, another app or another answer ended the reading. */
+    var cut: () -> Unit
     fun more(text: String, last: Boolean, done: () -> Unit)
     fun hush()
 }
@@ -13,6 +15,7 @@ internal interface Speaks {
 /** This voice, as a conversation uses it. */
 internal fun Voice.speaks() = object : Speaks {
     override val level get() = Voice.level
+    override var cut by this@speaks::cut
     override fun more(text: String, last: Boolean, done: () -> Unit) = this@speaks.more(text, last, done)
     override fun hush() = this@speaks.hush()
 }
@@ -24,7 +27,8 @@ internal fun Voice.speaks() = object : Speaks {
 internal class Conversation(
     private val ears: Ears,
     private val voice: Speaks,
-    private val lights: (String, (String?) -> Unit) -> Unit,
+    /** Does what is said about the home. It asks the function before it changes anything, and leaves it at false. */
+    private val lights: (String, () -> Boolean, (String?) -> Unit) -> Unit,
     private val later: (Long, () -> Unit) -> Unit,
     now: () -> Long,
     /** Keeps the screen on. */
@@ -46,9 +50,13 @@ internal class Conversation(
     private var number = 0
     // The beginning of a question that the person went on with before Echo had answered.
     private var begun = ""
+    // What was asked is done, or is being done now: more words do not have it done again.
+    private var acted = false
     // The words Echo reads now: the microphone may still hear some of them.
     private var own = emptySet<String>()
     private var silence = 0
+
+    init { voice.cut = { if (state == State.SPEAKING) tap() } }
 
     /** Dictation and recordings are refused meanwhile. */
     val active get() = state != State.OFF
@@ -120,24 +128,30 @@ internal class Conversation(
         begun = ""
         asked = whole
         state = State.THINKING
+        acted = done != null
         silence++
+        val waits = { mine == number && state == State.THINKING }
         val pass = { answer: String? ->
-            if (mine == number && state == State.THINKING) tell { put("asked", whole).put("number", mine).put("said", answer ?: JSONObject.NULL) }
+            if (waits()) {
+                if (answer != null) acted = true
+                tell { put("asked", whole).put("number", mine).put("said", answer ?: JSONObject.NULL) }
+            }
         }
-        if (done != null) pass(done) else lights(whole, pass)
+        if (done != null) pass(done) else lights(whole, { waits().also { if (it) acted = true } }, pass)
         listen()
     }
 
-    /** Whether it is the person speaking, to Echo, and not Echo's own voice or a word from the next room. */
+    /** Whether it is the person speaking, to Echo, and not Echo's own voice or a word from the next room. While something
+     * in the home changes, Echo first says what came of it. */
     private fun meant(text: String): Boolean {
         val words = Spoken.words(text)
         val new = words.count { it !in own }
-        return words.joinToString(" ") in HUSH || (new >= 2 && new * 2 >= words.size)
+        return words.joinToString(" ") in HUSH || !(state == State.THINKING && acted) && (new >= 2 && new * 2 >= words.size)
     }
 
     private fun interrupt() {
         // Echo had said nothing yet: the person goes on with the same question.
-        begun = if (state == State.THINKING) asked else ""
+        begun = if (state == State.THINKING && !acted) asked else ""
         number++
         voice.hush()
         own = emptySet()

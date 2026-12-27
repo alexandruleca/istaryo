@@ -2,7 +2,10 @@ package com.istaryo.satellite
 
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Region
@@ -47,6 +50,12 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
     private var token: String? = null
     // The question that waits for the PIN.
     private var kept: String? = null
+    // The page wanted to close while the person entered it.
+    private var late = false
+    // Nobody finds an answer, or a PIN that still counts, on a screen that was dark. Android may show its lock screen only later.
+    private val dark = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = hide()
+    }
     // Where the page shows something, in the window's pixels: Beside leaves the rest to the app under it.
     private val covered = Region()
 
@@ -85,6 +94,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         close()
     }
 
+    override fun onLockscreenShown() = hide()
+
     /** Android may end a session that still shows. */
     override fun onDestroy() {
         close()
@@ -95,6 +106,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         val view = web ?: return  // Ranyar opened instead, or it is closed already.
         web = null
         shown = null
+        late = false
+        context.unregisterReceiver(dark)
         token = null
         kept = null
         conversation.end(null)
@@ -134,8 +147,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
     }
 
     /** What Echo does without the PIN (ADR 0647), and music while the PIN counts (ADR 0655). */
-    private fun order(text: String, then: (String?) -> Unit) =
-        app.lights.hear(text, unlocked = door.open) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
+    private fun order(text: String, begins: () -> Boolean, then: (String?) -> Unit) =
+        app.lights.hear(text, unlocked = door.open, begins) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
 
     private fun openRanyar(action: QuickAction) {
         kept?.let(ListenEcho.asked::keep)
@@ -150,6 +163,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         frame.setBackgroundColor(if (place == EchoPlace.STAGE) STAGE else Color.TRANSPARENT)
         val scale = PageSize.real(context.resources.displayMetrics)
         val assets = DashboardAssets(context.assets)
+        context.registerReceiver(dark, IntentFilter(Intent.ACTION_SCREEN_OFF))
         web = WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.allowFileAccess = false
@@ -199,7 +213,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
             "echo-unlock" -> main.post(::unlock)
             "echo-area" -> cover(JSONArray(value ?: return null))
             "echo-type" -> main.post { openRanyar(QuickAction.ASK) }
-            "echo-close" -> main.post(::hide)
+            "echo-close" -> main.post { if (door.asks) late = true else hide() }
             else -> return null
         }
         return ""
@@ -228,6 +242,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         conversation.mute(true)
         web?.visibility = View.INVISIBLE
         door.ask(context.getString(R.string.echo_pin), cancel = true) { passed ->
+            if (late && !passed) return@ask hide()
+            late = false
             door.lock.hide()
             web?.visibility = View.VISIBLE
             conversation.mute(muted)
@@ -273,6 +289,9 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
 
         /** The question came, or [ListenEchoService] waits for it no more. */
         fun go() { shown?.begin() }
+
+        /** The person called Echo and wants nothing. */
+        fun leave() { shown?.run { if (!conversation.active) hide() } }
     }
 }
 

@@ -150,6 +150,15 @@ class LightsTest {
         assertEquals(listOf(listOf(desk) to 0), home.changes)
     }
 
+    @Test fun aCommandThatWentOnMeanwhileChangesNothing() {
+        val home = Home(Result.success(all))
+        val lights = Lights(home, Kept(on = true))
+        lights.hear("turn off the desk lamp", begins = { false }) { throw AssertionError("nothing is said about it") }
+        assertTrue(home.changes.isEmpty())
+        // What changes nothing does not ask.
+        lights.hear("what is on my board", begins = { throw AssertionError() }) { assertNull(it) }
+    }
+
     @Test fun aCommandWithoutAValueIsAskedAbout() {
         val home = Home(Result.success(all))
         var clock = 0L

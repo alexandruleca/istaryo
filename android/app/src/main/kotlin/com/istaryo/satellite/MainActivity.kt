@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     private val microphone = Microphone(this)
     private val voice by lazy { Voice(this) }
     private val conversation by lazy {
-        Conversation(OpenEars(this), voice.speaks(), { text, then -> lights.hear(text, unlocked = true, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
+        Conversation(OpenEars(this), voice.speaks(), { text, begins, then -> lights.hear(text, unlocked = true, begins, then) }, { ms, run -> main.postDelayed(run, ms) }, SystemClock::elapsedRealtime,
             { on -> keepScreenOn(on, "conversation") }, ::deliver)
     }
     private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },

@@ -129,8 +129,9 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
 
     /** Do what [text] says to a light, the heating or a speaker, and tell [then] what to say. Null when it is about none,
      * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. A speaker is asked
-     * for something only in the [unlocked] app (ADR 0655). */
-    fun hear(text: String, unlocked: Boolean = false, then: (String?) -> Unit) {
+     * for something only in the [unlocked] app (ADR 0655). [begins] is asked right before something changes: false leaves
+     * the home as it is, and [then] is not called. */
+    fun hear(text: String, unlocked: Boolean = false, begins: () -> Boolean = { true }, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
         val last = asked?.first.takeIf { asks }
         asked = null
@@ -138,15 +139,17 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
         val reply = last?.with(text).takeIf { unlocked || it !is MusicOrder }
         val music = if (unlocked) MusicOrder.of(text) else null
         val orders = listOfNotNull(HeatOrder.of(text), music, LightOrder.of(text), reply, LightOrder.begun(text), HeatOrder.begun(text))
-        follow(home, orders, sure = reply != null || orders.any { it.sure }, then)
+        follow(home, orders, sure = reply != null || orders.any { it.sure }, begins, then)
     }
 
     /** The first of [orders] that names something in the home. */
-    private fun follow(home: HomeLights, orders: List<HomeOrder>, sure: Boolean, then: (String?) -> Unit) {
+    private fun follow(home: HomeLights, orders: List<HomeOrder>, sure: Boolean, begins: () -> Boolean, then: (String?) -> Unit) {
         val order = orders.firstOrNull() ?: return then(null)
         order.plan(home) { answer ->
-            when (val plan = answer.getOrElse { return@plan then(if (sure) SILENT else null) }) {
-                null -> follow(home, orders.drop(1), sure, then)
+            val plan = answer.getOrElse { return@plan then(if (sure) SILENT else null) }
+            if (plan != null && plan !is LightPlan.Say && plan !is LightPlan.Ask && !begins()) return@plan
+            when (plan) {
+                null -> follow(home, orders.drop(1), sure, begins, then)
                 is LightPlan.Say -> then(plan.text)
                 is LightPlan.Ask -> {
                     asked = order to now()

@@ -29,6 +29,7 @@ class ConversationTest {
         var speaking = false
         var done: () -> Unit = {}
         override val level get() = if (speaking) .5f else 0f
+        override var cut: () -> Unit = {}
         override fun more(text: String, last: Boolean, done: () -> Unit) {
             read += text
             speaking = true
@@ -42,7 +43,15 @@ class ConversationTest {
     private val time = PlayedTime()
     private var screenOn = false
     private val scripts = mutableListOf<String>()
-    private fun conversation() = Conversation(ears, reader, { text, then -> then(if ("lights" in text) "The lights are off." else null) },
+    // What the home was told to do, and its answer to it, which may take a while.
+    private val home = mutableListOf<String>()
+    private var slow: ((String?) -> Unit)? = null
+    private fun conversation(waits: Boolean = false) = Conversation(ears, reader, { text, begins, then ->
+        if ("lights" !in text) then(null) else if (begins()) {
+            home += text
+            if (waits) slow = then else then("The lights are off.")
+        }
+    },
         time::later, time::now, { screenOn = it }, { scripts += it })
 
     /** What the page heard since the last look, without the avatar's mouth. */
@@ -214,6 +223,44 @@ class ConversationTest {
         page()
         talk.ask("turn on the lights", "Already on.")
         assertEquals(listOf("2 turn on the lights -> Already on."), page())
+    }
+
+    @Test fun whatTheHomeIsDoingIsNotDoneAgainWithMoreWords() {
+        val talk = conversation(waits = true)
+        talk.start("t")
+        says("turn up the lights")
+        page()
+        says("in the bedroom")
+        assertEquals(emptyList<String>(), page())
+        slow!!("The lights are up.")
+        assertEquals(listOf("1 turn up the lights -> The lights are up."), page())
+        says("in the bedroom please")
+        assertEquals(listOf("turn up the lights"), home)
+        assertEquals(emptyList<String>(), page())
+        talk.say(1, "The lights are up.", last = true)
+        says("turn off the lights")
+        assertEquals(listOf("turn up the lights", "turn off the lights"), home)
+        page()
+        // "Stop" is always heard.
+        says("stop")
+        assertEquals(listOf("interrupted", "… stop", "listening"), page())
+    }
+
+    @Test fun anAnswerThatACallCutsOffGivesThePersonTheirTurn() {
+        val talk = conversation()
+        talk.start("t")
+        says("tell me about the relay")
+        talk.say(1, "It is a long story.", last = false)
+        page()
+        reader.hush()
+        reader.cut()
+        assertEquals(listOf("interrupted", "listening"), page())
+        talk.say(1, "It began long ago.", last = true)
+        assertEquals(1, reader.read.size)
+        time.pass(Conversation.QUIET_MS)
+        assertEquals(listOf("resting"), page())
+        reader.cut()
+        assertEquals(emptyList<String>(), page())
     }
 
     @Test fun aQuestionIsAskedOnceMoreAfterThePin() {

@@ -22,6 +22,9 @@ internal class Voice(private val context: Context) {
     private val voices by lazy { context.app.voices }
     private var answer: Reading? = null
 
+    /** Called on the main thread when a call, another app or another of Ranyar's voices ended the reading. */
+    var cut: () -> Unit = {}
+
     /** Reads [text], replacing whatever is being read. [done] is called once, on the main thread, when it was read to
      * its end or could not be read at all, and never when it was cut off. */
     fun speak(text: String, done: () -> Unit = {}) = speak(text, Look.chosen(context), done)
@@ -44,7 +47,7 @@ internal class Voice(private val context: Context) {
     }
 
     private fun begin(look: Look): Reading {
-        now?.voice?.hush()
+        now?.voice?.lose()
         // In a call Android refuses: the answer stays on the screen.
         val heard = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         val speaker = Playback()
@@ -67,6 +70,12 @@ internal class Voice(private val context: Context) {
         current.stop()
     }
 
+    private fun lose() {
+        if (answer == null) return
+        hush()
+        cut()
+    }
+
     private fun forget() {
         answer = null
         now = null
@@ -85,7 +94,7 @@ internal class Voice(private val context: Context) {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(Speaking.ATTRIBUTES)
             .setOnAudioFocusChangeListener({ change ->
                 // A call or another assistant ends it. A short sound over it does not.
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) hush()
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) lose()
             }, main).build()
     }
 
