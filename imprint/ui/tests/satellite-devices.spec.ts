@@ -400,6 +400,39 @@ test('a person chooses where Echo shows over other apps', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
+for (const width of [360, 1280]) {
+  test(`a choice far down Devices leaves the app where it is, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await fakePhone(page, { status: { ...PAIRED, laptops: [{ fingerprint: 'studio', name: 'Studio' }, { fingerprint: 'field', name: 'Field' }], home_device: '' },
+      peers: [STUDIO], live: [], needs: [], history: [] });
+    const looks = ['echo', 'iris', 'kai'].map(id => ({ id, title: id, says: 'A voice' }));
+    let look = 'echo', place = 'card';
+    page.on('dialog', async dialog => {
+      const value = dialog.defaultValue();
+      if (dialog.message() === 'voices') {
+        if (value.startsWith('look:')) look = value.slice(5);
+        return dialog.accept(JSON.stringify({ bytes: 1, installed: true, downloading: null, kept: 1, error: null, licence: '', look, looks }));
+      }
+      if (dialog.message() !== 'echo-place') return dialog.dismiss();
+      place = value || place;
+      await dialog.accept(JSON.stringify({ available: true, place }));
+    });
+    await page.goto('/satellite/#dashboard=unlock&open=page:devices');
+    const pageBox = page.locator('#satellite-page');
+    await expect(page.locator('input[type=radio][value=kai]')).toBeAttached();
+    const names = await pageBox.locator('input[type=radio]').evaluateAll(all => [...new Set(all.map(radio => (radio as HTMLInputElement).name))]);
+    expect(names).toEqual(expect.arrayContaining(['satellite-look', 'echo-place', 'satellite-home-device']));
+    for (const name of names) {
+      // A tap gives the focus to the radio, which is not drawn, and the browser scrolls to it.
+      await pageBox.locator(`label:has(input[name="${name}"]:not(:checked))`).last().click();
+      const box = (await pageBox.boundingBox())!;
+      expect(box.y, `${name} moved the app off the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, name).toBeLessThanOrEqual(700);
+      expect(await page.locator('#main-content').evaluate(main => main.scrollHeight - main.clientHeight), 'only the page scrolls').toBe(0);
+    }
+  });
+}
+
 for (const width of [360, 900]) {
   test(`Echo's voices download, are heard and chosen, and are removed, at ${width} px (ADR 0653)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

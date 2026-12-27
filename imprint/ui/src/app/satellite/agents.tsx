@@ -361,7 +361,7 @@ function SessionSheet({ open, onOpenChange, peer, agent, trail, stop, stopOff, o
         </div>
         <Button variant="ghost" className="min-h-11 min-w-11" onClick={() => onOpenChange(false)}>Close</Button>
       </SheetHeader>
-      <div className="grid min-h-0 gap-5 overflow-y-auto px-4 py-4 text-sm">
+      <div className="relative grid min-h-0 gap-5 overflow-y-auto px-4 py-4 text-sm">
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
           <Fact term="Device">{peer.name} · {peer.online ? "online" : "offline"}</Fact>
           <Fact term="Project">{agent.project || "—"}</Fact>

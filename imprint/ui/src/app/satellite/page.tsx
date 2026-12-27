@@ -282,7 +282,9 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} chip={open && <SessionChip peer={open.peer} agent={open.agent} />}
         actions={open && <SessionActions peer={open.peer} openDetails={() => setDetails(true)} newSession={() => startSession(open.peer)} />} />
-      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
+      {/* Relative: a radio or a text that is not drawn belongs to this box and scrolls with it. Placed by a box further
+          out, it takes the whole app off the screen as soon as a tap gives it the focus. */}
+      <div id="satellite-page" key={target ? "session" : page} className={cn("relative min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
         {/* Each page renders through the frame (frame.tsx), which shows these under its header. */}
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
           {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">

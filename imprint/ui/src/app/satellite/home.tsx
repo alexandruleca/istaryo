@@ -102,7 +102,7 @@ function DeviceCard({ name, pairs, peer, running, start }: {
 }
 
 /** A column of the landscape Home, which scrolls on its own; its sides leave room for the cards' focus rings. */
-const COLUMN = "lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-10";
+const COLUMN = "relative lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-10";
 
 /** Home. `openArtifact` opens a card of the Newest Artifacts, `artifacts` the whole library, `seeNeeds` the whole Needs you. */
 export function Home({ pairs, activity, openTask, openSession, ask, pair, start, openArtifact, artifacts, seeNeeds }: {
