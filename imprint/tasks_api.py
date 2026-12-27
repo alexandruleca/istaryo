@@ -13,7 +13,7 @@ from .page_reading import page_reading
 router = APIRouter(prefix="/api/tasks")
 
 # A null platform clears it: any platform can do the work (ADR 0438).
-EDITABLE = ('title', 'description', 'project', 'priority', 'acceptance', 'position', 'kind', 'platform')
+EDITABLE = ('title', 'description', 'project', 'priority', 'acceptance', 'position', 'kind', 'platform', 'external')
 
 
 def _refused(error: Exception) -> JSONResponse:
@@ -315,28 +315,35 @@ def mend(task_id: str):
 
 @router.post("/dispatch/{run_id}/stop")
 def dispatch_stop(run_id: str):
-    """Stop a running Dispatched session, as `istaryo tasks dispatch stop` does."""
-    from .dispatch import dispatched
+    """Stop a running Dispatched session, as `istaryo tasks dispatch stop`
+    does, and say what came of it. A stop that ended nothing is an error."""
+    from . import session_stops
     try:
-        return {'run': dispatched.request_stop(run_id)}
-    except (ValueError, LookupError) as error:
+        result = session_stops.stop(run_id)
+    except LookupError as error:
         return _refused(error)
+    if result['outcome'] in (session_stops.REFUSED, session_stops.FAILED):
+        return JSONResponse({"error": result['detail'], "outcome": result['outcome']}, status_code=409)
+    return result
 
 
 @router.post("")
 async def create(request: Request):
     try:
         body = await _body(request)
-        made = tasks.create(str(body.get('title') or ''), project=str(body.get('project') or ''),
+        # In a thread: an issue's repository is asked for once at GitHub (ADR 0667).
+        made = await run_in_threadpool(
+                            tasks.create, str(body.get('title') or ''), project=str(body.get('project') or ''),
                             description=str(body.get('description') or ''),
                             status=tasks.status_ref(body['status']) if body.get('status') else 'backlog',
                             priority=str(body.get('priority') or 'P2'), acceptance=_list(body, 'acceptance'),
                             tags=_list(body, 'tags'), assignees=_list(body, 'assignees'),
                             feature=str(body.get('feature') or '') or None, blockers=_list(body, 'blockers'),
-                            kind=str(body.get('kind') or 'task'), platform=body.get('platform'))
+                            kind=str(body.get('kind') or 'task'), platform=body.get('platform'),
+                            external=body.get('external'), new_work=body.get('new_work') is True)
     except (ValueError, LookupError, PermissionError) as error:
         return _refused(error)
-    return {'task': made}
+    return {'task': made, 'existing': made.pop('existing', False)}  # already on the Board for that issue (ADR 0667)
 
 
 def _evidence(state: dict, history: list[dict]) -> dict | None:
@@ -383,7 +390,7 @@ async def change(task_id: str, action: str, request: Request):
                                position=float(position) if position is not None else None)
         elif action == 'edit':
             fields = {key: body[key] for key in EDITABLE if key in body}
-            state = tasks.edit(task_id, **fields)
+            state = await run_in_threadpool(tasks.edit, task_id, **fields)
         elif action == 'append':
             state = tasks.append(task_id, str(body.get('text') or ''))
         elif action == 'comment':

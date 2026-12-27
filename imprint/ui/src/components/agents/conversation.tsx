@@ -17,7 +17,7 @@ import { agentAttach, useMessageDraft, type FilesDevice } from "./files";
 import { clientName, isHosted, messageState } from "./format";
 import { PromptAnswer } from "./prompt-answer";
 import { arrives, noTurn, sent, stops, write } from "./remote-write";
-import { StopDialog } from "./stop-dialog";
+import { STOP_LABEL, StopDialog } from "./stop-dialog";
 
 /** How often an open panel asks for what was written since. */
 const POLL_MS = 2500;
@@ -251,7 +251,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
         {remoteControl}
         {stop && (
           <Button size="xs" variant="outline" className="self-start" disabled={!!stopOff}
-            focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : undefined)} onClick={() => setStopping(true)}>Stop</Button>
+            focusableWhenDisabled title={stopOff} onClick={() => setStopping(true)}>{STOP_LABEL[stop]}</Button>
         )}
       </SheetHeader>
       <AttachDropZone className="flex min-h-0 flex-1 flex-col">

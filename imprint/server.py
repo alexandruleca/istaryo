@@ -204,8 +204,11 @@ _CORE_ARGUMENT_HINTS = {
         'text': 'Append, comment, block reason or checkpoint',
         'ask': 'A comment that asks another agent and stays open until answered',
         'answers': 'Id of the Peer question this comment answers',
+        'files': 'Checkpoint: files touched. Editing: all files and folders you plan to change now; [] when done',
         'category': 'Question category; security, data-loss, spending and access wait for the person',
         'platform': 'windows, linux or macos, optionally -x64 or -arm64; "" for any',
+        'external': 'The issue it is for: GitHub or GitLab URL, or source:repository#issue',
+        'new_work': 'Only when the person says a reopened issue is new work',
     },
     'skills': {'path': 'File inside the named skill'},
     'skill_edit': {'files': 'Map of relative paths to contents; null removes a file'},
@@ -337,6 +340,12 @@ def _file_roots() -> list[str]:
     return _session['roots']
 
 
+def _board_folder() -> str | None:
+    """The folder the calling session works in, as this process opens it."""
+    call = _cursor_call.get()
+    return (call.folder if call else _session.get('directory')) or None
+
+
 def _board_project() -> str | None:
     """The session's project as the Board names projects: derived from the
     session's folder, as `imprint tasks` and the session-start lines derive
@@ -459,7 +468,7 @@ class _CursorHost(Middleware):
         needs_caller = (tool == 'remote_control'
                         or tool == 'tasks' and args.get('action') == 'inbox'
                         # Commenting also chooses a Board name when the author has none.
-                        or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment',
+                        or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment', 'editing',
                                                                          'checkpoint', 'release', 'reconcile_landing'))
         if needs_caller and not caller:
             if ticket.needs_record:
@@ -1502,7 +1511,7 @@ def tasks(
 @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True})
 def task_edit(
     action: Literal["create", "edit", "append", "move", "tag", "assign", "link", "block", "unblock", "cancel",
-                    "claim", "checkpoint", "release", "name", "comment", "reconcile_landing"],
+                    "claim", "checkpoint", "release", "name", "comment", "editing", "reconcile_landing"],
     task: str = "",
     title: str | None = None,
     description: str | None = None,
@@ -1534,6 +1543,8 @@ def task_edit(
     pull_requests: list[str] | None = None,
     ask: bool = False,
     answers: str = "",
+    external: str | None = None,
+    new_work: bool = False,
     workspace: str = "",
     ctx: Context | None = None,
 ) -> str:
@@ -1549,7 +1560,9 @@ def task_edit(
                 options, a Question to the person), "unblock" or "cancel"; "claim" (take it to work on), "checkpoint" (record
                 progress while you hold it) or "release" (let it go unfinished); "name" (choose
                 the name you go by on the Board, before your first claim or comment); "comment"
-                (text, optionally to someone); "reconcile_landing" (verify an existing PR chain for a Done Task)
+                (text, optionally to someone); "editing" (announce the files you plan to change in a
+                checkout other sessions may use too: you are warned when another one holds them);
+                "reconcile_landing" (verify an existing PR chain for a Done Task)
         task: The Task to change, e.g. "T-7f3kq"
         title: The title
         description: What and why, in Markdown (edit replaces it; append adds to it)
@@ -1573,7 +1586,8 @@ def task_edit(
         token: For claim, the token an earlier claim of yours returned, to take it back after a restart
         branch: For checkpoint, the task branch the work is on
         commit: For checkpoint, its last commit; for reconcile_landing, the full reviewed Handoff revision
-        files: For checkpoint, the files touched
+        files: For checkpoint, the files touched; for editing, every file or folder you plan to change
+               now (absolute when outside this session's folder), [] when done
         next_step: For checkpoint, what comes next
         name: For name, 2 to 24 letters, digits and hyphens that others will know you by
         to: For comment, whom it is for: "user", "holder", an agent's name, a client ("codex"),
@@ -1586,25 +1600,33 @@ def task_edit(
         pull_requests: For reconcile_landing, GitHub PR URLs in source-to-target order (at most ten)
         ask: For comment, a Peer question: it asks an agent (to; default the holder) and stays open until answered
         answers: For comment, the id of the Peer question it answers. An answer never approves anything
+        external: For create or edit, the issue it is for: its GitHub or GitLab URL, or
+                  "source:repository#issue" ("jira:SHOP#42"); "" for none. When a Task for that issue
+                  exists, create makes nothing and returns that Task
+        new_work: For create with external, make a Task although a closed one is for that issue. Only
+                  when the person said that a reopened issue is new work
         workspace: Target workspace (default: the session's)
     """
     from . import tasks_tool
     who = tasks_tool.actor(_calling_client(ctx), workspace)
     if action == "name":
         return tasks_tool.choose_name(name, actor=who, workspace=workspace)
+    if action == "editing":
+        return tasks_tool.editing(files, task, actor=who, folder=_board_folder(), workspace=workspace)
     if action == "create":
         given = (project or '').strip()
         return tasks_tool.create(title=title or "", project=given or tasks_tool.project('', _board_project()),
                                  description=description or "", status=status, priority=priority or "",
                                  acceptance=acceptance, tags=tags, assignees=assignees, feature=feature or "",
                                  blockers=blockers, kind=kind, platform=platform or "", actor=who,
-                                 workspace=workspace)
+                                 workspace=workspace, external=external or "", new_work=new_work)
     return tasks_tool.change(action, task, actor=who, workspace=workspace, title=title, description=description,
                              project=project, status=status, priority=priority, position=position,
                              acceptance=acceptance, feature=feature, add=add, remove=remove, text=text,
                              token=token, branch=branch, commit=commit, files=files, next_step=next_step, to=to,
                              kind=kind or None, options=options, recommendation=recommendation, category=category,
-                             platform=platform, target=target, pull_requests=pull_requests, ask=ask, answers=answers)
+                             platform=platform, target=target, pull_requests=pull_requests, ask=ask, answers=answers,
+                             external=external)
 
 
 # ── Artifacts (ADRs 0406, 0410) ──────────────────────────────────────────

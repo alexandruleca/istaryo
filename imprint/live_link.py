@@ -576,7 +576,11 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     scope = current[1]
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
-        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+        said = f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace"
+        if op == 'stop' and body.get('run') and body['run'] == (agent.get('dispatched') or {}).get('run'):
+            from . import session_stops
+            session_stops.refused(body['run'], link.plan.hostname, said)
+        raise LinkError(said)
     # The one place that takes a message as confirmed by the person (ADR 0629): never by what the message says alone.
     trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
     claim, words = body.get('confirmed'), None
@@ -679,15 +683,18 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, w
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
-    from .dispatch import dispatched, store
+    from . import session_stops
+    from .dispatch import store
     run_id = (agent.get('dispatched') or {}).get('run')
     if not run_id or body.get('run') != run_id:
         raise LinkError('That Dispatched run does not belong to this shared agent')
     run = store.get(run_id)
     if run is None or run['workspace'] != workspace:
         raise LinkError('That Dispatched run is not shared with this device')
-    dispatched.request_stop(run_id, reason=store.REMOTE_STOP_PREFIX + source)
-    return {'stopped': True}
+    result = session_stops.stop(run_id, source=source)
+    if result['outcome'] in (session_stops.REFUSED, session_stops.FAILED):
+        raise LinkError(result['detail'])
+    return {'stopped': result['outcome'] == session_stops.STOPPED, 'outcome': result['outcome'], 'detail': result['detail']}
 
 
 @handler('answer')

@@ -164,6 +164,7 @@ _FOLD_READS = {
     6: ('stands',),  # ADR 0606: the person's move to Done or Cancelled, which no agent's event undoes
     7: ('reconciled_landing',),  # Verified nested squash landings, including events from newer peers.
     8: ('ask', 'answers'),  # ADR 0664: Peer questions and their answers
+    9: ('external',),  # ADR 0667: the issue a Task was made for
 }
 FOLD_VERSION = max(_FOLD_READS)
 

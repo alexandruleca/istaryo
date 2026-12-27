@@ -37,7 +37,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The switch lasts until the session ends and never appears for a paired device's agents.
   Turning it on lets the browser controllers you paired on Devices and sync see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
   `istaryo rc on|off` sets it from a terminal, the agent sets its own with `remote_control` or `/istaryo-rc`, and `remote.sessions` and `remote.dispatched` turn it on for new sessions ([configuration](../configuration.md#all-settings)).
-- A row in **List** shows the agent, what it is doing (or what it asks you), its Task, its context in use, and **Message**, **Conversation**, its menu and **Stop**, for many agents at a glance.
+- A session that announced which files it plans to change shows them on its card ([ADR 0666](../adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
+  When two sessions announced the same file or folder in one checkout, both cards name the other session, its Task and the files, and the row in **List** does too.
+  It is a warning: no edit is stopped ([files in one checkout](../tasks.md#files-in-one-checkout)).
+- A row in **List** shows the agent, what it is doing (or what it asks you), its Task, its context in use, and **Message**, **Conversation**, its menu and **Stop run** or **Stop the turn** where one applies, for many agents at a glance.
 - An agent **needs your answer** by any of three rules, read from its transcript ([ADR 0246](../adr/0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md)): a choice question it asked is pending (Claude Code's AskUserQuestion or a plan to approve, Codex's request_user_input, Grok's AskQuestion, OpenCode's question), shown with its options and "Answer it in its terminal"; its turn ended on a question, shown as "Asked you something" with the question quoted, until you prompt it again;
   or a shell command, an edit or a web fetch has had no result for a minute, shown as "May be waiting for your permission in its terminal" with the call, which a long test run also triggers since the transcript cannot show a permission prompt.
   Questions are redacted and cut at 300 characters.
@@ -136,18 +139,21 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Cursor records no times either: a prompt shows when Cursor says it was sent (to the minute), what Cursor writes while the panel is open shows about when it was written, and the rest shows no time.
     Your messages show their state, but never **seen**: Cursor's transcript does not record the Istaryo reply that told them.
 - **Message** and **Conversation** sit on the card's one row of actions; its **⋯** menu has **Open Task**, which opens it in the Board's drawer, and **History**, which opens the session in History.
-  **Stop** appears only on a Dispatched session and asks first.
+  **Stop run** appears only on a Dispatched session, never on a terminal session Istaryo did not start.
+  It asks first, lists the sessions known to end with the run, and ends that run's client and what it started; other sessions in the same folder keep running.
+  Istaryo stops nothing when it cannot tell that the process is still the run's, and the toast says what came of it: stopped, already ended, or not stopped with the reason.
+  Each request is kept with its outcome for 90 days on the device that runs it, and the session's conversation shows it.
 - Agents idle for over 30 minutes (a client left open) are dimmed, and in an active project they fold under one line.
 - **Linked devices' agents.** While the page is open, each paired device linked to this one pushes the agents of the workspaces both devices share every 3 seconds, over the pair's encrypted live link ([sync](../sync.md#live-link-between-paired-devices)); each request of the page asks for the next 15 seconds, so the pushes stop within seconds of closing it.
   Each online device that has reported gets a section under its name ("On studio-pc"), with the same cards and List rows, grouped by project; a report older than 30 seconds shows nothing.
   Nothing is stored.
   - **Conversation** opens an agent's trail from its own device.
-    **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
+    **Message**, **Stop run**, **Stop the turn** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
     Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
     Files sent to another device's agent show by name, kind and size, since only that device keeps them.
-    **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
+    **Stop the turn** on a hosted session asks, then cancels its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.
     The phone and tablet app shows the same sessions as chats, with the same actions ([Android](../android.md#what-the-phone-does)).
@@ -158,7 +164,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
-    A Dispatched stop names its source in the trail, stop reason and Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
+    A Dispatched stop names its source and its outcome in the trail, and its source in the stop reason and the Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
   - **Controllers through a linked device.** The same switch lets a browser controller paired with that peer reach this device's sessions whose **Remote control** switch is on, in the workspaces of that controller's scope ([ADR 0535](../adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
     The peer checks the controller and forwards each request over the live link; this device checks the grant, the switch and the workspace again before it acts.
     Its actions name both, as "`<controller>` (remote control) via `<device>`", in the conversation, the Task copy, the prompt's record, a hosted session's prompts and stopped turns, and the stop reason.

@@ -566,7 +566,7 @@ class LiveTests(LiveCase):
         tasks.claim(made['id'], actor=tasks.agent('conversation:r3v', client='claude-code'), workspace='default')
         with patch.object(agents_live, '_runs', return_value=[{'id': 'run1', 'role': 'review', 'conversation': 'r3v', 'session': None}]):
             [agent] = agents_live.live(now)['agents']
-        self.assertEqual((agent['task']['role'], agent['dispatched']), ('reviewing', {'run': 'run1', 'role': 'review'}))
+        self.assertEqual((agent['task']['role'], agent['dispatched']), ('reviewing', {'run': 'run1', 'role': 'review', 'children': []}))
 
     def test_sessions_without_a_conversation_id_are_matched_one_to_one_by_start_time(self):
         now = time.time()

@@ -197,6 +197,29 @@ def _ps_start(pid: int, *, stable: bool) -> str | None:
     return f'{sys.platform}:{text}' if out.returncode == 0 and text else None
 
 
+def ended(pid: int) -> bool:
+    """Whether a process of this machine has ended, also while the process that
+    started it has not yet collected it: ``is_alive`` still answers True then."""
+    if not is_alive(pid):
+        return True
+    if os.name == 'nt':
+        return False
+    if sys.platform.startswith('linux'):
+        try:
+            with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as stat:
+                text = stat.read()
+        except OSError:
+            return not is_alive(pid)
+        return text[text.rfind(')') + 2:][:1] in ('Z', 'X')
+    import subprocess
+    try:
+        out = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True, encoding='utf-8',
+                             errors='replace', timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out.stdout.strip()[:1] in ('', 'Z')
+
+
 def same(pid: int | None, identity: str | None) -> bool:
     """Whether ``pid`` is still the running process whose identity
     (``started``) was ``identity``; False without an identity to compare.

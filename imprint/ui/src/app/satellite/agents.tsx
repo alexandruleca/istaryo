@@ -16,6 +16,7 @@ import { agentAttach, useMessageDraft } from "@/components/agents/files";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { arrives, noTurn, ownWords, promptsTo, sent, stops } from "@/components/agents/remote-write";
 import { clientName } from "@/components/agents/format";
+import { STOP_LABEL, StopRunDialog } from "@/components/agents/stop-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -390,7 +391,7 @@ function SessionSheet({ open, onOpenChange, peer, agent, trail, stop, stopOff, o
         <div className="grid gap-2 border-t pt-4">
           {stop ? <>
             <Button variant="destructive" className="min-h-11 rounded-full" disabled={!!stopOff}
-              onClick={() => { onOpenChange(false); onStop(); }}>{stop === "turn" ? "Stop the turn" : "Stop run"}</Button>
+              onClick={() => { onOpenChange(false); onStop(); }}>{STOP_LABEL[stop]}</Button>
             {stopOff && <p className={hint}>{stopOff}</p>}
           </> : <p className={hint}>Started in a terminal on {peer.name}: stop it there.</p>}
         </div>
@@ -409,6 +410,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const view = useRef<ConversationViewHandle>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [askingStop, setAskingStop] = useState(false);
   const name = agent.name || clientName(agent.client);
   // An ended session is no longer served by its device: keep what was read, stop reading.
   const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint, { paused: ended });
@@ -455,24 +457,31 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
     }
   }
 
-  async function stopIt() {
-    if (stopping) return;
+  async function stopTurn() {
     setStopping(true);
     try {
-      if (stop === "turn") {
-        const { cancelled } = await confirmed(peer, agent, "cancel", {});
-        if (cancelled) toast.success(`Stopping ${name}'s turn`);
-        else toast.info(`${name} was not running a turn`);
-      } else {
-        await confirmed(peer, agent, "stop", { run: agent.dispatched?.run });
-        toast.success(`Stopping ${name}`);
-      }
+      const { cancelled } = await confirmed(peer, agent, "cancel", {});
+      if (cancelled) toast.success(`Stopping ${name}'s turn`);
+      else toast.info(`${name} was not running a turn`);
       changed();
     } catch (e) {
       toast.error("Not stopped", { description: errorText(e) });
     } finally {
       setStopping(false);
     }
+  }
+
+  /** A run asks first, with what ends with it (ADR 0220); a turn stops at once, for the session stays open. */
+  function askStop() {
+    if (stopping) return;
+    if (stop === "run") setAskingStop(true);
+    else void stopTurn();
+  }
+
+  async function stopRun() {
+    setStopping(true);
+    try { return await confirmed(peer, agent, "stop", { run: agent.dispatched?.run }); }
+    finally { setStopping(false); }
   }
 
   const asks = prompts.length ? <div data-focused={prompts.some(p => p.id === focus) || undefined}>
@@ -500,11 +509,13 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
       composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
-        running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
-        label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
+        running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? askStop : undefined} sendWhileRunning
+        label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop ? STOP_LABEL[stop] : undefined}
         dictation={AndroidDictate} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true, ownWords(agent, peer.words_workspaces))}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
-      onStop={() => void stopIt()} openTask={openTask} />
+      onStop={askStop} openTask={openTask} />
+    {stop === "run" && !refusal && <StopRunDialog name={name} task={agent.task?.id} known={agent.dispatched?.children} on={peer.name}
+      open={askingStop} onOpenChange={setAskingStop} stop={stopRun} onStopped={changed} />}
   </>;
 }
 

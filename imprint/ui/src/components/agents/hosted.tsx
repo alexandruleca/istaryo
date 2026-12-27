@@ -173,7 +173,7 @@ export function StopHosted({ session, onOpenChange, onStopped }: {
         <AlertDialogHeader>
           <AlertDialogTitle>Stop this {client} session?</AlertDialogTitle>
           <AlertDialogDescription>
-            {client} and everything it started end now, its turn included. Its conversation stays in Istaryo&apos;s record.
+            {client} and everything it started end now, its turn included. Its conversation stays in Istaryo&apos;s record, and other sessions in the same folder keep running.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

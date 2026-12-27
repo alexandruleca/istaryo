@@ -52,6 +52,7 @@ A Task belongs to one workspace and one project, and has:
 | Tags | Free-form words for grouping and filtering |
 | Assignees | `user`, a client (`codex`), a device (`@studio-pc`) or a client on a device (`codex@studio-pc`) |
 | Platform | The one platform its work can be done or checked on, such as `linux` or `macos-arm64`; none by default, meaning any ([below](#platform)) |
+| Issue | The issue it is for in another tracker; none by default ([below](#the-issue-a-task-is-for)) |
 | Blocked | A mark with a reason; the Task keeps its status. A Question is one that asks you to choose ([below](#questions)) |
 
 The project is a name.
@@ -82,6 +83,20 @@ When all devices matching a Task's platform have it off, the Task details say so
 This status is read-only and can lag until the next sync.
 A Windows device with a WSL distribution counts as both Windows and Linux.
 When no device that published its platform, nor this device or session, runs a Task's platform, its `get` view says so: `No paired device runs macos-arm64 yet.`
+
+### The issue a Task is for
+
+A Task can name the issue it is for in another tracker.
+Give its GitHub or GitLab address, or `source:repository#issue` such as `jira:SHOP#42`: in **New task** on the Board, with `istaryo tasks create|edit --issue`, or as `external` in `task_edit`; an empty value on an edit clears it.
+
+Creating a Task for an issue that already has one in the workspace creates nothing and shows that Task with its latest state.
+If that Task is Done or Cancelled and the issue was opened again, you decide whether it is new work: **Create as new work** in the dialog, `--new-work` in a terminal, or `new_work` when an agent has your word.
+Istaryo asks GitHub once for the repository's number as the Task is made, so a renamed repository still matches; without an answer the name decides.
+
+Two devices can each make a Task for the same issue before they sync.
+Both then show **Possible duplicate** with a link to the other.
+Nothing is merged or deleted; the mark goes when you cancel one.
+[ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md) has the reasons.
 
 ## Features
 
@@ -241,6 +256,19 @@ Landing a branch whose work the base already holds changes nothing. The [threat 
 Before a Dispatched client starts, its claim must reach the paired devices that are there. A device with a [live link](sync.md#live-link-between-paired-devices) stores the claim and answers with its own record of the Task and its Blockers, usually within seconds. It is asked the same before a Stale Task is taken over, since its holder's renewals may not have synced.
 Any other device seen in the last ten minutes must complete a sync of the Board that began after the claim, within two minutes. A known pause, a local receive-only pairing, or a device without a link whose last sync failed holds new claims before they are made.
 A timeout ends the pass and delays the next claim by two minutes; the kinds of start that come later in a pass then go before the one that timed out. Dispatcher status shows the reason for the workspace's hold only while a role is on. See ADRs [0352](adr/0352-dispatch-waits-for-outbound-board-delivery.md), [0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md) and [0452](adr/0452-after-a-claim-hold-the-other-kinds-of-start-go-first.md).
+
+### Files in one checkout
+
+Two sessions can hold different Tasks and still change the same file when they share a checkout.
+A session announces the files and folders it plans to change with `task_edit(action="editing", files=[…])`.
+If another session on this device has already announced one of them, or a folder around or below it, in the same checkout, the reply warns it and names that session and its Task.
+[Live](agents/live.md) shows the overlap on both.
+It never blocks an edit ([ADR 0666](adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
+
+Each call gives the whole list again and renews it for an hour; `files=[]` releases it.
+It also ends when the session ends, releases the Task or moves it out of In progress.
+Another worktree of the same repository is another checkout.
+Numbered records and migrations, the index of the decision records, lock files and generated folders stay outside.
 
 ## Dispatched sessions
 
@@ -618,6 +646,6 @@ Every command takes `--workspace` and `--json`; changes made here are yours. Ins
 
 ## For agents
 
-Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment` (with `ask` or `answers`, a [Peer question](#questions-between-agents) or its answer)).
+Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment` (with `ask` or `answers`, a [Peer question](#questions-between-agents) or its answer), `editing`).
 No tool starts a mending: only you ask for one ([ADR 0314](adr/0314-the-person-asks-for-a-mending-of-a-task-on-this-device.md)).
 The built-in `imprint-tasks` skill teaches them the steps, and describes the Board as an issue tracker for planning skills such as to-tickets and wayfinder ([ADR 0215](adr/0215-the-board-is-the-issue-tracker-of-the-planning-skills.md)).

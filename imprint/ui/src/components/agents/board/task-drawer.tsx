@@ -38,6 +38,7 @@ import { FEATURE_HINTS, PRIORITY_LABELS, STATUS_HINTS, STATUS_LABELS, STATUS_MAR
 import { CopyId, TaskRefs, copyTask, remarkTaskLinks, taskLinkRenderer } from "./links";
 import { lines } from "./new-task-dialog";
 import { PeerQuestions, openAsks } from "./peer-questions";
+import { TaskIssueLines } from "./issue";
 import { PLATFORM_ANY, PLATFORM_OPTIONS, platformLabel } from "./platform";
 import { ProgressSummary } from "./progress";
 import { ReviewEvidence } from "./review-evidence";
@@ -51,7 +52,7 @@ const TASKS_SHOWN = 8;
 const LINK_ORDER: TaskStatus[] = ["in_progress", "review", "ready", "backlog", "done", "cancelled"];
 const FIELD_NAMES: Record<string, string> = {
   title: "the title", description: "the description", project: "the project", priority: "the priority",
-  platform: "the platform", acceptance: "the acceptance criteria", position: "its place in the column",
+  platform: "the platform", external: "its issue", acceptance: "the acceptance criteria", position: "its place in the column",
 };
 const KIND_LABELS: Record<string, string> = {
   created: "created it", edited: "edited", appended: "added to the description", moved: "moved it", tagged: "changed tags",
@@ -232,6 +233,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
           )}
         </div>
 
+        <TaskIssueLines task={task} onOpen={onOpenTask} />
         {feature && desktop && <FeatureLandingDetails id={task.id} onOpen={onOpenTask} onChanged={onChanged} />}
         {feature && task.tasks.length > 0 && <FeatureProgress task={task} />}
         <HolderPanel task={task} now={now} simple={simple} onRelease={desktop ? () => act("release", {}, "Claim released") : undefined}

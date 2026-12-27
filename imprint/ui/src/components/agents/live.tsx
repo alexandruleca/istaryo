@@ -37,7 +37,8 @@ import { HostedPanel, HostedSessions } from "./hosted";
 import { PromptAnswer } from "./prompt-answer";
 import { useRemoteControls } from "./remote-control";
 import { arrives, noTurn, sent, stops, write } from "./remote-write";
-import { StopDialog } from "./stop-dialog";
+import { STOP_LABEL, StopDialog } from "./stop-dialog";
+import { Editing } from "./editing";
 import { clientName, folderName, isHosted, messageState } from "./format";
 import { ago } from "./board/format";
 import { TaskLink } from "./board/links";
@@ -573,6 +574,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
       ) : (
         <p className="text-xs text-muted-foreground">No Task on the Board.</p>
       )}
+      <Editing agent={agent} />
 
       {agent.tokens && (simple ? (
         <Collapsible>
@@ -609,8 +611,8 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
         <Button variant="ghost" size="xs" onClick={onConversation}><MessagesSquare aria-hidden /> Conversation</Button>
         <MoreActions agent={agent} remote={remote} />
         {stop && (
-          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
-            <Square aria-hidden /> Stop
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? STOP_LABEL[stop]} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
+            <Square aria-hidden /> {STOP_LABEL[stop]}
           </Button>
         )}
       </div>
@@ -690,6 +692,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
             <span className="min-w-0 truncate text-sm" title={agent.task.title}>{agent.task.title}</span>
           </p>
         ) : <p className="text-muted-foreground">No Task on the Board.</p>}
+        <Editing agent={agent} overlapsOnly />
       </div>
       <div className="text-xs text-muted-foreground tabular-nums" title={figures ? `Context ${tokens(figures.context)}${figures.window ? ` of ${tokens(figures.window)}` : ""}` : undefined}>
         {figures ? (
@@ -711,7 +714,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
         <Button variant="ghost" size="icon-xs" aria-label="Conversation" title="Conversation" onClick={onConversation}><MessagesSquare aria-hidden /></Button>
         <MoreActions agent={agent} remote={remote} />
         {stop && (
-          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label="Stop" onClick={() => setStopping(true)}>
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? STOP_LABEL[stop]} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label={STOP_LABEL[stop]} onClick={() => setStopping(true)}>
             <Square aria-hidden />
           </Button>
         )}

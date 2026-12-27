@@ -450,7 +450,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
         trail = (await controller.request('trail', to_second))['body']
         self.assertIn(f'Answered from {SOURCE}', [entry['text'] for entry in trail['remote_actions']])
         self.assertEqual(trail['messages'][0]['text'], f'From {SOURCE}: Check the fixture')
-        self.assertEqual((await controller.request('stop', {**to_second, 'run': 'fixture-run'}))['body'], {'stopped': True})
+        self.assertEqual((await controller.request('stop', {**to_second, 'run': 'fixture-run'}))['body'], {'stopped': True, 'outcome': 'stopped', 'detail': 'Its client ended'})
         state = await self.acall(self.second, 'state')
         self.assertEqual(state['messages'], [f'From {SOURCE}: Check the fixture'])
         self.assertEqual(state['comments'], [f'From {SOURCE}: Check the fixture'])
