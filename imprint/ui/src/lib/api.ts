@@ -1904,7 +1904,30 @@ export type TaskHandoff = { previous_holder: TaskHolder | null; last_checkpoint:
   branch: string | null; commit: string | null; files: string[]; conversation: string | null };
 /** A Task another one links to, as a link shows it. */
 export type RelatedTask = { title: string; status: TaskStatus; priority: TaskPriority; project: string; stale: boolean; blocked: boolean };
+/** One check: `outcome` in Istaryo's words. `os`, `arch` and `emulated` are what its name says, null when it does not say. */
+export type EvidenceCheck = { name: string; outcome: "passed" | "failed" | "running" | "queued" | "skipped" | "neutral" | "missing" | "unknown";
+  url: string | null; os: string | null; arch: string | null; emulated: true | null };
+/** What a Task's review and checks rest on (ADR 0660), only for reading. Each part names its revision, where it came
+ * from (`source`) and when it was seen. A part that could not be read is absent, and `next` says so. */
+export type ReviewEvidence = {
+  next: { state: string; label: string; advice: string; owner: string; reason: string };
+  head?: { commit: string; branch: string | null; source: string; at: number; text: string } | null;
+  base?: { branch: string; commit: string | null; source: string; text: string; notes: string[] } | null;
+  pull?: { number: number; url: string; state: string; draft: boolean } | null;
+  review?: { outcome: string; commit: string | null; at: number; by: string; stale: boolean; source: string; text: string } | null;
+  earlier?: { outcome: string; commit: string | null; at: number; by: string }[];
+  approval?: { outcome: string; commit: string; stale: boolean | null; source: string; text: string } | null;
+  checks?: { commit: string | null; outcome: string; current: boolean; fresh: boolean; source: string; seen_at: number | null;
+    text: string; notes: string[]; items: (EvidenceCheck & { workflow: string })[] };
+  native?: { covered: string | null; text: string; notes: string[] };
+  reported?: (EvidenceCheck & { platform: string | null; source: string; by: string; at: number; commit: string | null; current: boolean })[];
+  independence?: { relation: string; provider: string; text: string };
+  landed?: { commit: string; reviewed: string | null; source: string; text: string } | null;
+  observed_at?: number | null;
+};
 export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: TaskHandoff;
+  /** Absent from an older API and from Ranyar's read/task; null when there is nothing to summarise yet. */
+  evidence?: ReviewEvidence | null;
   /** Its Feature, the Feature's Tasks, the Tasks it waits on and those waiting on it, by id. */
   related?: Record<string, RelatedTask>;
   /** The Question the person can answer, as Needs you offers it. Only Ranyar's read/task sends it, and its
@@ -1948,6 +1971,8 @@ export type NeedsYouRow = {
   project?: string | null;
   /** Where the person acts on it: a reviewed Task's pull request or compare page (ADR 0270), or a Done Task waiting to land (ADR 0288). */
   links?: { label: string; url: string }[];
+  /** What a Waiting-to-land Task's review and checks rest on (ADR 0660). */
+  evidence?: ReviewEvidence;
   /** A Waiting-to-land row older than a day, counted on the orb and tray (ADR 0288). */
   escalated?: boolean;
   /** A day's Mend digest (ADR 0315): its first entries, how many more, and the Tasks Mend filed. */

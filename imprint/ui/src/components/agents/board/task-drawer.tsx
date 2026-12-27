@@ -39,6 +39,7 @@ import { CopyId, TaskRefs, copyTask, remarkTaskLinks, taskLinkRenderer } from ".
 import { lines } from "./new-task-dialog";
 import { PLATFORM_ANY, PLATFORM_OPTIONS, platformLabel } from "./platform";
 import { ProgressSummary } from "./progress";
+import { ReviewEvidence } from "./review-evidence";
 
 const PRIORITIES: TaskPriority[] = ["P0", "P1", "P2", "P3"];
 const NO_FEATURE = "__none__";
@@ -275,6 +276,9 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
               : task.assignees.length ? "Only these take it unasked." : "None: any agent may take it."} &quot;user&quot; is you; also a client (codex), a device (@laptop) or both (codex@laptop).
           </p>
         </Section>
+        {details.data.evidence && (
+          <Section title="Review evidence"><ReviewEvidence evidence={details.data.evidence} now={now} folded={simple} /></Section>
+        )}
         {(handoff.last_checkpoint || handoff.branch) && (
           <Section title="Where the work stands">
             {handoff.last_checkpoint && (
