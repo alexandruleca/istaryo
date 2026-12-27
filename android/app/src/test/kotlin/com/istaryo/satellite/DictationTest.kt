@@ -6,39 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DictationTest {
-    /** Android's recognizer, played by hand: the test says what each turn hears. */
-    private class Ear : Recognizer {
-        val turns = mutableListOf<Pair<Turn, Hears>>()
-        var open = false
-        val now get() = turns.last().second
-        override fun listen(how: Turn, hears: Hears) {
-            open = true
-            turns += how to hears
-        }
-        override fun finish() = open
-        override fun close() { open = false }
-    }
-
-    private val ear = Ear()
-    private var clock = 0L
+    private val ear = PlayedRecognizer()
+    private val time = PlayedTime()
     private var allowed: Boolean? = true
     private var asked: ((Boolean) -> Unit)? = null
     private var screenOn = false
-    private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private val scripts = mutableListOf<String>()
     private val dictation = Dictation(ear, { then -> allowed?.let(then) ?: run { asked = then } },
-        { ms, run -> timers += clock + ms to run }, { clock }, { screenOn = it }, { scripts += it })
+        time::later, time::now, { screenOn = it }, { scripts += it })
 
-    private fun pass(ms: Long) {
-        val until = clock + ms
-        while (true) {
-            val due = timers.filter { it.first <= until }.minByOrNull { it.first } ?: break
-            timers.remove(due)
-            clock = maxOf(clock, due.first)
-            due.second()
-        }
-        clock = until
-    }
+    private fun pass(ms: Long) = time.pass(ms)
 
     /** What the page heard: "token text", "token listening", or "token ended" with the problem. */
     private fun page() = scripts.map {

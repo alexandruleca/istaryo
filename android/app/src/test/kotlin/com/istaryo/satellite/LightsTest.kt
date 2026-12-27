@@ -28,6 +28,8 @@ class LightsTest {
 
     private fun says(text: String, said: String, lights: List<Light> = all) = assertEquals(text, LightPlan.Say(said), plan(text, lights))
 
+    private fun asks(text: String, asked: String) = assertEquals(text, LightPlan.Ask(asked), plan(text))
+
     @Test fun aCommandTurnsOneLightOnOrOff() {
         change("Turn on the desk lamp", null, desk)
         change("turn the desk lamp off.", 0, desk)
@@ -67,8 +69,8 @@ class LightsTest {
 
     @Test fun whatMatchesNoneOrSeveralChangesNothing() {
         says("turn off the attic light", "I found no light or room called attic.")
-        says("turn off the lamp", "I found Lamp in Bedroom and Lamp in Guest room. Say which one.")
-        says("turn off the lights", "Which lights? Say a room or a light, or say all the lights.")
+        asks("turn off the lamp", "I found Lamp in Bedroom and Lamp in Guest room. Say which one.")
+        asks("turn off the lights", "Which lights? Say a room or a light, or say all the lights.")
         says("dim the porch light to 30 percent", "Porch light can only be turned on or off.")
         says("turn off the kitchen lights and turn on the desk lamp", "Ask for one light or room at a time.")
         says("turn off the kitchen lights", "Google Home shared no lights with Ranyar.", emptyList())
@@ -126,6 +128,53 @@ class LightsTest {
         assertEquals(0, home.lists)
         assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp"))
         assertEquals(listOf(listOf(desk) to 0), home.changes)
+    }
+
+    @Test fun aCommandWithoutAValueIsAskedAbout() {
+        val home = Home(Result.success(all))
+        var clock = 0L
+        val lights = Lights(home, Kept(on = true)) { clock }
+        fun after(command: String, reply: String): String? {
+            heard(lights, command)
+            return heard(lights, reply)
+        }
+        assertEquals("Desk lamp: on, off, or what percentage?", heard(lights, "set the desk lamp"))
+        assertTrue(lights.asks)
+        assertTrue("nothing has changed", home.changes.isEmpty())
+        assertEquals("Desk lamp is at 40 percent.", heard(lights, "40 percent"))
+        assertFalse(lights.asks)
+        assertEquals("Kitchen lights: on, off, or what percentage?", heard(lights, "Set the kitchen"))
+        assertEquals("Porch light: on or off?", heard(lights, "change the porch light"))
+        for ((reply, said) in listOf("off" to "off", "turn it off please" to "off", "on" to "on", "to forty" to "at 40 percent", "make it 40%" to "at 40 percent", "half" to "at 50 percent"))
+            assertEquals(reply, "Desk lamp is $said.", after("set the desk lamp", reply))
+        // Another command, a question, and too late.
+        assertEquals("Porch light is on.", after("set the desk lamp", "turn on the porch light"))
+        assertNull(after("set the desk lamp", "what is on my board"))
+        assertNull(heard(lights, "40 percent"))
+        assertEquals("All right.", after("set the desk lamp", "never mind"))
+        heard(lights, "set the desk lamp")
+        clock += Lights.ANSWER_MS
+        assertNull(heard(lights, "off"))
+    }
+
+    @Test fun whichOneIsAnsweredWithItsNameAlone() {
+        val home = Home(Result.success(all))
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        heard(lights, "turn off the lamp")
+        assertEquals("Lamp is off.", heard(lights, "the bedroom one"))
+        assertEquals(listOf(bed) to 0, home.changes.last())
+        heard(lights, "dim the lights to 20 percent")
+        assertEquals("Desk lamp is at 20 percent.", heard(lights, "the office"))
+        heard(lights, "turn off the lamp")
+        assertNull("another sentence goes to Chat", heard(lights, "what is on my board"))
+        assertEquals(2, home.changes.size)
+    }
+
+    @Test fun onlyTheNameOfALightOrARoomIsAskedAbout() {
+        val lights = Lights(Home(Result.success(all)), Kept(on = true)) { 0 }
+        for (text in listOf("set the study", "set a reminder", "change the plan", "put milk on the list", "turn the page", "set the thermostat", "switch to the other branch"))
+            assertNull(text, heard(lights, text))
+        assertFalse(lights.asks)
     }
 
     @Test fun withoutAnAnswerFromGoogleOnlyWordsAboutLightsSaySo() {

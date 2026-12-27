@@ -343,7 +343,8 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   It continues only on that laptop: while it is away, the chat says so.
   A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.
   The page says under the box where answers come from and where the chat is kept.
-- **Talk** is Echo's push-to-talk: tap it, ask and pause.
+- **Talk** is Echo's push-to-talk: tap it and ask.
+  Echo waits as long as your words allow: under a second after a whole command, a second and a half after a sentence, and four seconds after words that cannot be the end, such as "and", "the" or "set the study".
   Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
@@ -373,10 +374,11 @@ Then tap **Talk** and name a light or a room:
 | "Turn on the desk lamp" | That light goes on. |
 | "Dim the bedroom lights to 40 percent" | Those that can be dimmed go to 40%; Echo names the others. |
 | "Turn off all the lights" | All of them go off. |
+| "Set the desk lamp" | Echo asks what to: say "off", "on" or "40 percent". |
 
 Echo says what it did, and which lights did not answer.
-When your words match no light, or several, it says so and changes nothing.
-"Turn off the lights" without a room asks which ones.
+When your words match no light, it says so and changes nothing.
+When they match several, or give no value, it asks, and for half a minute takes your next words as the answer.
 It takes commands in English.
 Anything that is not such a command, such as a question about your lights, goes to Chat as before.
 

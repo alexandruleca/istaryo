@@ -1,6 +1,7 @@
 package com.istaryo.satellite
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,14 +25,18 @@ internal interface HomeLights {
 }
 
 /** Whether the person uses the lights, what is known of them, and Echo's way to them. Main thread only. */
-internal class Lights(private val home: HomeLights?, private val kept: Kept) {
+internal class Lights(private val home: HomeLights?, private val kept: Kept, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** Whether the person connected a home; off until they do. */
     interface Kept { var on: Boolean }
 
     private var known: List<Light> = emptyList()
     private var problem = ""
     private var reading = false
+    // The command that Echo asked about, and when: the next words may answer it.
+    private var asked: Pair<LightOrder, Long>? = null
     val on get() = home != null && kept.on
+    /** Echo waits for the rest of a command. */
+    val asks get() = asked?.let { now() - it.second < ANSWER_MS } == true
 
     /** The page's Lights card. "connect" is [LightsActivity]'s, since Google asks over an activity. */
     fun card(action: String?): String {
@@ -76,12 +81,21 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept) {
      * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. */
     fun hear(text: String, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
-        val order = LightOrder.of(text) ?: return then(null)
+        val last = asked?.first.takeIf { asks }
+        asked = null
+        if (last != null && WakePhrase.nothing(text)) return then("All right.")
+        val reply = last?.with(text)
+        val orders = listOfNotNull(LightOrder.of(text), reply, LightOrder.begun(text))
+        if (orders.isEmpty()) return then(null)
         home.list { answer ->
-            val lights = answer.getOrElse { return@list then(if (order.aboutLights) SILENT else null) }
-            when (val plan = order.plan(lights)) {
-                null -> then(null)
+            val lights = answer.getOrElse { return@list then(if (reply != null || orders.any { it.aboutLights }) SILENT else null) }
+            val (order, plan) = orders.firstNotNullOfOrNull { order -> order.plan(lights)?.let { order to it } } ?: return@list then(null)
+            when (plan) {
                 is LightPlan.Say -> then(plan.text)
+                is LightPlan.Ask -> {
+                    asked = order to now()
+                    then(plan.text)
+                }
                 is LightPlan.Change -> home.set(plan.lights, plan.percent) { then(plan.said(it)) }
             }
         }
@@ -89,6 +103,7 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept) {
 
     companion object {
         private const val SILENT = "Google Home did not answer. Check the network, then try again."
+        const val ANSWER_MS = 30_000L
 
         fun of(context: Context): Lights {
             val prefs = context.applicationContext.getSharedPreferences("lights", Context.MODE_PRIVATE)
@@ -104,6 +119,9 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept) {
 internal sealed interface LightPlan {
     /** Nothing changes; Echo says why. */
     data class Say(val text: String) : LightPlan
+
+    /** Nothing changes yet: the person's next words complete the command. */
+    data class Ask(val text: String) : LightPlan
 
     /** [percent] is null for on, 0 for off. [plain] are lights in the same room that cannot be dimmed. */
     data class Change(val lights: List<Light>, val percent: Int?, val called: String, val plain: List<Light> = emptyList()) : LightPlan {
@@ -130,13 +148,39 @@ internal sealed interface LightPlan {
 
 /** One spoken command about lights: what to do, and the words that name them. It is taken only in the form of a
  * command, so a question about lights goes to Chat. English, as the rest of Ranyar. */
-internal class LightOrder private constructor(private val percent: Int?, private val target: List<String>, private val every: Boolean) {
+internal class LightOrder private constructor(
+    private val percent: Int?,
+    private val target: List<String>,
+    /** The words gave no value: "set the study". */
+    private val open: Boolean = false,
+    /** Put together from two sentences, the second of which may be about something else. */
+    private val guess: Boolean = false,
+) {
+    private val every = target.any { it == "all" || it == "every" }
     private val plural = target.any { it in LIGHTS }
     /** The words say light, lamp or bulb where a command names one. */
     val aboutLights = target.withIndex().any { (i, word) -> (word in LIGHT || word in LIGHTS) && (i == target.lastIndex || target[i + 1] in JOINS || target[i + 1] in SWITCH) }
 
+    /** This command, completed by what the person said when Echo asked; null when that is no answer to it. */
+    fun with(text: String): LightOrder? {
+        val words = plain(text)
+        if (!open) {
+            // "The bedroom one".
+            val name = if (words.size > 1 && words.last() in setOf("one", "ones")) words.dropLast(1) else words
+            return if (name.isEmpty()) null else LightOrder(percent, target + name, guess = true)
+        }
+        val value = words.dropWhile { it in ABOUT_IT }
+        return when {
+            value == listOf("on") -> LightOrder(null, target)
+            value.size == 1 && value[0] in setOf("off", "out") -> LightOrder(0, target)
+            else -> value(if (value.lastOrNull() == "percent") value.dropLast(1) else value)?.let { LightOrder(it, target) }
+        }
+    }
+
     /** What to do with these [lights]; null when the words name none and do not speak of lights. */
-    fun plan(lights: List<Light>): LightPlan? {
+    fun plan(lights: List<Light>): LightPlan? = choose(lights).takeUnless { guess && it is LightPlan.Say }
+
+    private fun choose(lights: List<Light>): LightPlan? {
         val words = key(target)
         val core = words.filter { it !in GENERIC }.toSet()
         // The name as it stands, then without the word light, then a room, then the words of one light in any order.
@@ -154,7 +198,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
             core.isEmpty() && words.none { it in LAMP } -> when {
                 every -> change(lights, "All the lights")
                 lights.size == 1 -> change(lights, "")
-                else -> LightPlan.Say("Which lights? Say a room or a light, or say all the lights.")
+                else -> LightPlan.Ask("Which lights? Say a room or a light, or say all the lights.")
             }
             lamps.size == 1 || (plural && lamps.isNotEmpty()) -> change(lamps, LightPlan.names(lamps))
             room.isNotEmpty() && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
@@ -162,7 +206,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
             })
             named.size == 1 -> change(named, "")
             named.isEmpty() && part.size == 1 -> change(part, "")
-            (named + part).isNotEmpty() -> LightPlan.Say("I found ${LightPlan.names(described(named.ifEmpty { part }))}. Say which one.")
+            (named + part).isNotEmpty() -> LightPlan.Ask("I found ${LightPlan.names(described(named.ifEmpty { part }))}. Say which one.")
             "and" in target -> LightPlan.Say("Ask for one light or room at a time.")
             else -> LightPlan.Say("I found no light or room called ${(core.ifEmpty { words }).joinToString(" ")}.")
         }
@@ -171,6 +215,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
     /** [group] is what to call them when they are several. */
     private fun change(lights: List<Light>, group: String): LightPlan {
         val called = lights.singleOrNull()?.name ?: group
+        if (open) return LightPlan.Ask(if (lights.any { it.dims }) "$called: on, off, or what percentage?" else "$called: on or off?")
         if (percent == null || percent == 0) return LightPlan.Change(lights, percent, called)
         val (dims, plain) = lights.partition { it.dims }
         if (dims.isEmpty()) return LightPlan.Say("$called can only be turned on or off.")
@@ -191,6 +236,11 @@ internal class LightOrder private constructor(private val percent: Int?, private
         private val SWITCH = setOf("switch", "switches")
         private val SMALL = JOINS + setOf("the", "a", "an", "my", "our", "all", "every", "both", "to")
         private val HELLO = setOf("hey", "hi", "ok", "okay", "echo", "please", "now", "and", "then", "just")
+        private val OPEN = setOf("set", "change", "adjust", "turn", "switch", "put")
+        // "Turn it on", "make it 40 percent", "to 40".
+        private val ABOUT_IT = setOf("turn", "switch", "set", "put", "make", "it", "them", "to", "at")
+        // More words than this between a verb and the end are a sentence, not a name.
+        private const val NAMES = 7
         private val ASK = setOf("can", "could", "will", "would")
         private fun words(text: String) = Spoken.words(text.replace("%", " percent ").replace("per cent", "percent", ignoreCase = true))
 
@@ -199,13 +249,29 @@ internal class LightOrder private constructor(private val percent: Int?, private
         private fun key(name: String) = key(words(name))
         private fun bare(name: String) = key(name).filter { it !in GENERIC }.toSet()
 
-        fun of(text: String): LightOrder? {
+        /** The words without the politeness around them. */
+        private fun plain(text: String): List<String> {
             var words = words(text)
             while (words.firstOrNull() in HELLO) words = words.drop(1)
             if (words.size > 2 && words[0] in ASK && words[1] == "you") words = words.drop(2)
             while (words.firstOrNull() in HELLO) words = words.drop(1)
             while (words.lastOrNull() in HELLO || words.takeLast(2) == listOf("for", "me") || words.takeLast(2) == listOf("thank", "you"))
                 words = words.dropLast(if (words.last() in HELLO) 1 else 2)
+            return words
+        }
+
+        /** "Set the study": a command that names something and says no value. It is one only if that is a light or a room. */
+        fun begun(text: String): LightOrder? {
+            val words = plain(text)
+            if (words.size !in 2..NAMES || words[0] !in OPEN || words[1] in setOf("to", "on", "off") || of(text) != null) return null
+            return LightOrder(null, words.drop(1), open = true)
+        }
+
+        /** Only the beginning of a command: "turn on", "set". */
+        fun started(text: String) = plain(text).let { words -> words.isNotEmpty() && words[0] in OPEN + "dim" && words.drop(1).all { it == "on" || it == "off" } }
+
+        fun of(text: String): LightOrder? {
+            val words = plain(text)
             val verb = words.firstOrNull() ?: return null
             val level = level(words)
             val turns = verb in setOf("turn", "switch", "put")
@@ -228,7 +294,7 @@ internal class LightOrder private constructor(private val percent: Int?, private
 
         private fun order(percent: Int?, target: List<String>): LightOrder? {
             val named = target.dropWhile { it in setOf("of") }
-            return if (named.isEmpty()) null else LightOrder(percent, named, named.any { it in setOf("all", "every") })
+            return if (named.isEmpty()) null else LightOrder(percent, named)
         }
 
         /** The words before a brightness at the end, and the brightness. */

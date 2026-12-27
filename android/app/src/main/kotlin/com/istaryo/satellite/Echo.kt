@@ -1,5 +1,6 @@
 package com.istaryo.satellite
 
+import android.os.SystemClock
 import android.speech.SpeechRecognizer
 import android.webkit.JsPromptResult
 import androidx.activity.ComponentActivity
@@ -8,11 +9,11 @@ import org.json.JSONObject
 /** Push-to-talk Echo on the phone: the system's speech recognizer hears one
  * question, the page asks Chat, and text-to-speech reads the answer. What it
  * hears about the person's lights is done here instead (ADR 0645). The
- * microphone opens only when the person taps Talk, and closes when they stop
- * speaking; "Hey Echo" is [HeyEchoService]'s. */
+ * microphone opens only when the person taps Talk, and closes when they are
+ * done speaking; "Hey Echo" is [HeyEchoService]'s. */
 internal class Echo(private val activity: ComponentActivity, private val microphone: Microphone, private val lights: () -> Lights) {
     private var heard: JsPromptResult? = null
-    private val recognizer = SystemRecognizer(activity)
+    private val question = Question(SystemRecognizer(activity), { ms, run -> activity.window.decorView.postDelayed(run, ms) }, SystemClock::elapsedRealtime)
     private val voice = Voice(activity)
 
     /** Hear one question and answer the page's prompt with {"text"} or {"error"}; {"said"} beside
@@ -29,28 +30,14 @@ internal class Echo(private val activity: ComponentActivity, private val microph
         }
     }
 
-    /** Ask the recognizer to stay on the phone first. When the phone has no
-     * speech pack for its language, ask once more without that preference. */
-    private fun start(offline: Boolean = true): Unit = recognizer.listen(Turn(offline, segments = false), object : Hears {
-        private var caught = false
-        override fun phrase(text: String) {
-            val result = heard ?: return
-            caught = true
-            recognizer.close()
-            lights().hear(text) { said -> if (heard === result) answer(null, text, said) }
-        }
-        override fun ended(error: Int?) {
-            if (caught) return  // The phrase answers by itself, once the lights have been asked.
-            if (error == null) return answer(Speech.problem(SpeechRecognizer.ERROR_NO_MATCH))
-            if (!Speech.retryOnline(error, offline)) return answer(Speech.problem(error))
-            recognizer.close()
-            activity.window.decorView.post { if (heard != null) start(offline = false) }
-        }
-    })
+    /** Through its pauses, until the words say that the question is whole. */
+    private fun start() = question.ask { text, problem ->
+        val result = heard ?: return@ask
+        if (problem != null) answer(problem)
+        else lights().hear(text) { said -> if (heard === result) answer(null, text, said) }
+    }
 
-    /** Answers once: what the turn says after its phrase finds no prompt that waits. */
     private fun answer(problem: String?, text: String = "", said: String? = null) {
-        recognizer.close()
         val result = heard ?: return
         heard = null
         result.confirm(JSONObject().apply { if (problem != null) put("error", problem) else put("text", text).put("said", said) }.toString())
@@ -65,7 +52,7 @@ internal class Echo(private val activity: ComponentActivity, private val microph
     fun stop() {
         heard?.cancel()
         heard = null
-        recognizer.close()
+        question.close()
         voice.close()
     }
 }
