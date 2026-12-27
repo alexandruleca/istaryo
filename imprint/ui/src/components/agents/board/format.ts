@@ -59,6 +59,7 @@ export function trouble(task: BoardTask): { label: string; tone: "danger" | "war
   if (task.stalling) found.push({ label: "Stalling", tone: "warning", detail: `No progress from ${who(task.holder)} for a while` });
   if (task.blocked) found.push({ label: "Blocked", tone: "danger", detail: task.blocked.reason });
   if (task.open_blockers.length) found.push({ label: `Waits on ${task.open_blockers.length}`, tone: "muted", detail: `Waits on ${task.open_blockers.join(", ")}` });
+  if (task.possible_duplicates?.length) found.push({ label: "Possible duplicate", tone: "warning", detail: `Made apart for the same issue as ${task.possible_duplicates.map((d) => d.id).join(", ")}` });
   if (task.status === "done" && task.landing) {
     if (task.landing.landed) {
       found.push({ label: "Landed", tone: "muted", detail: "Its work is on the project's base" });

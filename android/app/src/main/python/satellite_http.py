@@ -308,8 +308,8 @@ def task_details(task_id):
     TaskDrawer reads (TaskDetails, as /api/tasks/{id} answers): the Task with
     its Generation, its history, its handoff and the Tasks it links to. Beside
     them the Question the person can answer, as Needs you offers it, which the
-    drawer answers on the phone. No landing state of a Done Task and no
-    platform note: only a laptop knows them."""
+    drawer answers on the phone. No landing state of a Done Task, no review
+    evidence and no platform note: only a laptop knows them."""
     state = tasks.get(task_id, workspace='default')
     found = state['id']
     return {'task': {**state, 'generation': tasks.generation(found, workspace='default')},

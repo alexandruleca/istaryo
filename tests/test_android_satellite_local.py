@@ -262,7 +262,8 @@ class LocalModelTests(phone.PhoneCase):
         return {'where': 'phone', 'id': chat['id']}
 
     def tended(self):
-        satellite_local._tending.join(10)
+        # Hundreds of writes, each synced: a busy CI disk took longer than 10 seconds for them.
+        satellite_local._tending.join(90)
         self.assertFalse(satellite_local._tending.is_alive())
 
     def test_a_long_chat_keeps_its_newer_messages_and_brings_the_older_ones_that_fit(self):
@@ -357,15 +358,15 @@ class LocalModelTests(phone.PhoneCase):
         def slow(engine, messages, tokens=satellite_local.REPLY_TOKENS, hold=lambda connection: None, **sampling):
             if tokens == satellite_local.LINES_TOKENS:
                 reached.set()
-                go.wait(10)
+                go.wait(90)
             return ask(engine, messages, tokens, hold, **sampling)
         with patch.object(satellite_local, '_ask', slow), patch.object(satellite_local, 'QUIET', 0), self.online():
             self.chat('How deep?', chat)
-            self.assertTrue(reached.wait(10))
+            self.assertTrue(reached.wait(90))
             tending = satellite_local._tending
             tending.stop()
             go.set()
-            tending.join(10)
+            tending.join(90)
             state = satellite_recall.state(chat['id'])
             self.assertEqual((state['notes'], state['through']), ('', 0))
             self.assertGreater(state['start'], 0)  # the next question reads the shortened chat, not all of it

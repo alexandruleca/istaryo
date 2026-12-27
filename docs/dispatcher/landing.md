@@ -64,6 +64,7 @@ A device that previously enabled only Shepherd lands through approved pull reque
 The CLI accepts the old `deploy` and `shepherd` names with a migration note for one release.
 Each pass resolves a project's folder and remote once for pull requests.
 Land checks open pull requests about every five minutes.
+What each answer says about a head's checks is kept on the device for the Task's [review evidence](../tasks.md#review-evidence); Land decides nothing from that record.
 When only an approved pull request could land a Task, Land looks for it before checking Blockers or earlier deployment failures and refusals.
 The device remembers a missing, merged or closed pull request across dashboard restarts and skips those checks until the Task or its branch changes ([ADR 0581](../adr/0581-land-keeps-settled-pull-request-answers-across-restarts.md)).
 To ask Land to look again, comment on the Task.

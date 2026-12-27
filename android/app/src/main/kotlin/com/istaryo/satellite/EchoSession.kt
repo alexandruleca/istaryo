@@ -118,7 +118,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         frame.removeView(view)
         view.destroy()
         if (app.screen.visible) return
-        // As when the person leaves Ranyar (ADR 0623).
+        // As when the person leaves Ranyar (ADR 0623). Echo's own half hour goes on (ADR 0659).
         app.pin.leave()
         OrbService.follow(ranyarShows = false)
         Satellite.background.execute { app.model.close() }
@@ -148,7 +148,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
 
     /** What Echo does without the PIN (ADR 0647), and music while the PIN counts (ADR 0655). */
     private fun order(text: String, begins: () -> Boolean, then: (String?) -> Unit) =
-        app.lights.hear(text, unlocked = door.open, begins) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
+        app.lights.hear(text, unlocked = door.openForEcho, begins) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
 
     private fun openRanyar(action: QuickAction) {
         kept?.let(ListenEcho.asked::keep)
@@ -164,6 +164,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         val scale = PageSize.real(context.resources.displayMetrics)
         val assets = DashboardAssets(context.assets)
         context.registerReceiver(dark, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        answers.open()
         web = WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.allowFileAccess = false
@@ -203,7 +204,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
                 conversation.say(it.getInt("number"), it.getString("text"), it.getBoolean("last"))
             }
             "echo-ask" -> JSONObject(value ?: return null).let {
-                if (!door.open) {
+                if (!door.openForEcho) {
                     kept = it.getString("question")
                     return "locked"
                 }

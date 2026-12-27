@@ -1417,6 +1417,18 @@ export function connectSSE(onUpdate: (version: number) => void): EventSource {
 // ── Agents (ADR 0117) ──────────────────────────────────────────
 
 /** One MCP server process: the session of one client. */
+/** Who started a session, as its client reports it (ADR 0661). `known` names the parent's conversation, and its session
+ * where this device lists it; `unknown`: its client says another session started it, not which; `unreported`: its client
+ * never says; `person`: no other session. Null until its transcript was read. It gives no control over the session. */
+export type SessionParent = {
+  state: "person" | "known" | "unknown" | "unreported" | "dispatcher"; relation?: "child" | "fork" | null;
+  conversation?: string; session?: string; name?: string | null; run?: string;
+};
+/** The sub-agents a session started, and theirs: the last ones used, first (ADR 0661). Null where that is not known. */
+export type SessionChildren = {
+  count: number; tokens: number; last_at: number | null;
+  recent: { id: string; label: string | null; last_at: number | null; tokens: number; session: string | null }[];
+};
 export type AgentSession = {
   id: string; pid: number; client: string | null; client_version: string | null;
   directory: string | null; workspace: string | null;
@@ -1429,6 +1441,9 @@ export type AgentSession = {
   project?: string; tasks?: string[]; outcome?: string | null; dispatched_role?: string | null; model?: string | null;
   tokens?: { new_input: number; cached_input: number; output: number } | null;
   conversation?: { source: string; project: string } | null;
+  parent?: SessionParent | null; children?: SessionChildren | null;
+  /** What it and its sub-agents used, with an estimate at API prices (ADRs 0661, 0662); null where nothing was recorded. */
+  usage?: UsageFigures | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
   /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0530). */
@@ -1520,7 +1535,13 @@ export type LiveAgent = {
   question?: string | null; since?: number | null;
   task: { id: string; title: string; status: TaskStatus; role: "working" | "reviewing" | "taking-over" | "refining";
     stalling: boolean; next: string | null; checkpoint_at: number | null } | null;
-  dispatched: { run: string; role: string | null } | null;
+  /** Its Dispatched run, with the sub-agents that end with it (null: not known; undefined from a device on an earlier release). */
+  dispatched: { run: string; role: string | null; children?: RunChild[] | null } | null;
+  /** Who started it, and the sub-agents it started (ADR 0661). */
+  parent?: SessionParent | null; children?: SessionChildren | null;
+  /** What it announced that it plans to change in its checkout, and the other sessions that announced the same (ADR 0666). */
+  editing?: { files: string[]; until: number | null;
+    overlaps: { name: string | null; client: string | null; task: string | null; first: boolean; files: string[] }[] } | null;
   actions: LiveAction[]; tokens: LiveTokens | null; transcript: boolean; last_call_at: number | null;
   /** The person's last messages to it, oldest first (ADR 0245). */
   messages?: AgentMessage[];
@@ -1595,7 +1616,7 @@ function remoteAgentAction<T>(fingerprint: string, agent: string, action: "answe
 }
 
 export function stopRemoteAgent(fingerprint: string, agent: string, run: string) {
-  return remoteAgentAction<{ stopped: boolean }>(fingerprint, agent, "stop", { run });
+  return remoteAgentAction<{ stopped: boolean; outcome?: StopOutcome }>(fingerprint, agent, "stop", { run });
 }
 /** A prompt to a linked device's hosted session (ADR 0530): `sent` when it started a turn, `waiting` for the one that runs. */
 export type HostedPrompt = { id: string; text: string; sent_at: number; state: "sent" | "waiting" };
@@ -1697,6 +1718,59 @@ export type TokensReport = {
 /** Token use by day, client and model on this device and its linked devices, and the output rate now. */
 export function getTokens() {
   return fetchAPI<TokensReport>("/api/agents/tokens");
+}
+
+export type UsageRole = "refine" | "work" | "rework" | "review" | "landing" | "mend";
+export type UsageReason = "no_task" | "several_tasks" | "shared_session" | "unknown_parent" | "not_yet";
+/** Input, cache reads and writes, and output, added up and apart (ADR 0661). `cache_write`: writes whose kind the client does not say. */
+export type UsageFigures = {
+  tokens: number; estimate: UsageEstimate;
+  counts: Record<"input" | "cache_read" | "cache_write_5m" | "cache_write_1h" | "cache_write" | "output" | "thinking", number>;
+};
+/** What tokens cost at the API prices of the day `checked` (ADR 0662), never a bill. `usd` is null when none of them has a
+ * price, and `coverage` is the share that has one. */
+export type UsageEstimate = {
+  usd: number | null; coverage: number | null; checked: string;
+  unpriced: { model: string | null; why: "model" | "tier" | "size" | "cache_write" | "thinking"; tokens: number }[];
+};
+/** A subscription a client reports for this use. */
+export type UsagePlan = { client: string; plan: string };
+/** Work whose use is not known: the client reports none, its transcript was not found, or it still runs. */
+export type MissingUsage = { role: UsageRole; client: string; why: "not_reported" | "not_found" | "running"; count: number };
+type UsageCounted = { counted_at: number | null; stale: boolean };
+type MaybeFigures = UsageFigures | { tokens: null; counts: null; estimate: null };
+/** What the person lets a Task use on this device (ADR 0663). `used` and `share` are null when nothing it can count was recorded. */
+export type TaskBudget = {
+  unit: "tokens" | "usd"; amount: number; pause: boolean; warned_at: number | null;
+  used: number | null; share: number | null; reached: boolean; warn_percent: number;
+};
+/** What a Task, or a Feature with its Tasks, used on this device. Null tokens: nothing was recorded, which is not zero. */
+export type TaskUsage = MaybeFigures & UsageCounted & {
+  task: string; workspace: string;
+  roles: (MaybeFigures & { role: UsageRole; failed: number; missing: MissingUsage[] })[];
+  missing: MissingUsage[]; elsewhere: number; plans: UsagePlan[]; tasks: (MaybeFigures & { id: string; title: string })[];
+  /** Null while it has none; left out for a Feature. */
+  budget?: TaskBudget | null;
+};
+/** A workspace's last days on this device: `assigned` and `unassigned` add up to the total. */
+export type WorkspaceUsage = UsageFigures & UsageCounted & {
+  workspace: string; days: number; plans: UsagePlan[]; assigned: UsageFigures;
+  tasks: (UsageFigures & { id: string | null; title: string | null })[]; more_tasks: number;
+  unassigned: (UsageFigures & { why: UsageReason })[]; models: (UsageFigures & { model: string | null })[]; unplaced: number;
+};
+/** What a Task used on this device, by role (ADR 0661). */
+export function getTaskUsage(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/usage`);
+}
+export function setTaskBudget(id: string, budget: Pick<TaskBudget, "unit" | "amount" | "pause">) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "PUT", body: JSON.stringify(budget) });
+}
+export function removeTaskBudget(id: string) {
+  return fetchAPI<TaskUsage>(`/api/tasks/${encodeURIComponent(id)}/budget`, { method: "DELETE" });
+}
+/** The last 7 days of the workspace on show on this device, by Task (ADR 0661). */
+export function getWorkspaceUsage() {
+  return fetchAPI<WorkspaceUsage>("/api/agents/usage");
 }
 
 export function setRemoteControl(folder: string, id: string, on: boolean) {
@@ -1830,6 +1904,8 @@ export type TaskPriority = "P0" | "P1" | "P2" | "P3";
 export type TaskPerson = { kind: "user" | "agent" | "system"; device?: string; session?: string; name?: string | null; client?: string | null };
 export type TaskHolder = { session: string; name: string | null; client: string | null; device: string; since: number; progress_at?: number };
 export type TaskComment = { id: string; text: string; to: string[]; by: TaskPerson; at: number };
+/** A comment that asks another agent something, a Peer question (ADR 0664); `answer` is null until one names it. */
+export type TaskAsk = TaskComment & { answer: { id: string; text: string; by: TaskPerson; at: number } | null };
 export type TaskCheckpoint = { text: string; next?: string; branch?: string; commit?: string; files?: string[]; by: TaskPerson; at: number };
 export type FeatureBranch = {
   branch?: string | null; base?: string; paused?: boolean; landing?: string;
@@ -1842,6 +1918,8 @@ export type FeatureRepository = {
     | "merging" | "dependency" | "conflict" | "failed" | "refresh" | "pull" | "land_off" | "no_changes"
     | "landed" | "cancelled" | "disabled";
 };
+/** `url` is null for a tracker whose addresses Istaryo does not know. */
+export type TaskIssue = { source: string; host?: string; repo: string; issue: string; url: string | null };
 export type BoardTask = {
   branches?: Record<string, FeatureBranch>;
   feature_branch?: FeatureBranch;
@@ -1855,6 +1933,9 @@ export type BoardTask = {
   /** OS (and optional arch) this Task runs on; null or missing means any platform. */
   platform?: string | null;
   platform_board_off?: boolean;
+  /** The issue it is for in another tracker, and the other Tasks made apart for the same one (ADR 0667). */
+  external?: TaskIssue;
+  possible_duplicates?: { id: string; title: string; status: TaskStatus }[];
   position: number | null; acceptance: string[]; tags: string[]; assignees: string[];
   feature: string | null; feature_title: string | null; blockers: string[]; open_blockers: string[]; tasks: string[];
   /** Unix seconds when a ready-to-go Refinement can move to Ready. */
@@ -1865,6 +1946,7 @@ export type BoardTask = {
   blocked: { reason: string; by: TaskPerson; at: number; question?: string } | null;
   holder: TaskHolder | null; previous_holder: TaskHolder | null; stalling: boolean; stale: boolean; worked_by: string | null;
   last_checkpoint: TaskCheckpoint | null; checkpoints: number; comments: TaskComment[]; comment_count: number;
+  asks?: TaskAsk[];
   /** On a Done Task: whether its work is on the project's base (ADR 0288). */
   landing?: { landed: boolean; reason?: string | null; label: string; action?: string | null;
     links?: { label: string; url: string }[]; since?: number | null; escalated?: boolean; unknown?: boolean };
@@ -1904,7 +1986,30 @@ export type TaskHandoff = { previous_holder: TaskHolder | null; last_checkpoint:
   branch: string | null; commit: string | null; files: string[]; conversation: string | null };
 /** A Task another one links to, as a link shows it. */
 export type RelatedTask = { title: string; status: TaskStatus; priority: TaskPriority; project: string; stale: boolean; blocked: boolean };
+/** One check: `outcome` in Istaryo's words. `os`, `arch` and `emulated` are what its name says, null when it does not say. */
+export type EvidenceCheck = { name: string; outcome: "passed" | "failed" | "running" | "queued" | "skipped" | "neutral" | "missing" | "unknown";
+  url: string | null; os: string | null; arch: string | null; emulated: true | null };
+/** What a Task's review and checks rest on (ADR 0660), only for reading. Each part names its revision, where it came
+ * from (`source`) and when it was seen. A part that could not be read is absent, and `next` says so. */
+export type ReviewEvidence = {
+  next: { state: string; label: string; advice: string; owner: string; reason: string };
+  head?: { commit: string; branch: string | null; source: string; at: number; text: string } | null;
+  base?: { branch: string; commit: string | null; source: string; text: string; notes: string[] } | null;
+  pull?: { number: number; url: string; state: string; draft: boolean } | null;
+  review?: { outcome: string; commit: string | null; at: number; by: string; stale: boolean; source: string; text: string } | null;
+  earlier?: { outcome: string; commit: string | null; at: number; by: string }[];
+  approval?: { outcome: string; commit: string; stale: boolean | null; source: string; text: string } | null;
+  checks?: { commit: string | null; outcome: string; current: boolean; fresh: boolean; source: string; seen_at: number | null;
+    text: string; notes: string[]; items: (EvidenceCheck & { workflow: string })[] };
+  native?: { covered: string | null; text: string; notes: string[] };
+  reported?: (EvidenceCheck & { platform: string | null; source: string; by: string; at: number; commit: string | null; current: boolean })[];
+  independence?: { relation: string; provider: string; text: string };
+  landed?: { commit: string; reviewed: string | null; source: string; text: string } | null;
+  observed_at?: number | null;
+};
 export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: TaskHandoff;
+  /** Absent from an older API and from Ranyar's read/task; null when there is nothing to summarise yet. */
+  evidence?: ReviewEvidence | null;
   /** Its Feature, the Feature's Tasks, the Tasks it waits on and those waiting on it, by id. */
   related?: Record<string, RelatedTask>;
   /** The Question the person can answer, as Needs you offers it. Only Ranyar's read/task sends it, and its
@@ -1913,7 +2018,9 @@ export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: Task
 export type NewTask = { title: string; project: string; description?: string; status?: "backlog" | "ready"; priority?: TaskPriority;
   acceptance?: string[]; tags?: string[]; assignees?: string[]; feature?: string; kind?: "task" | "feature";
   /** Omit for any platform; otherwise one of windows / linux / macos (+ optional -x64 / -arm64). */
-  platform?: string };
+  platform?: string;
+  /** Its issue's URL, or source:repository#issue; `new_work` makes a Task although a closed one is for it. */
+  external?: string; new_work?: boolean };
 /** A Feature, how far it is, and its Tasks in the order they can be worked in. */
 export type FeatureEntry = { feature: BoardTask; summary: ProgressEntry; tasks: BoardTask[]; repositories?: FeatureRepository[] };
 export type FeaturesData = { workspace: string; features: FeatureEntry[] };
@@ -1948,6 +2055,8 @@ export type NeedsYouRow = {
   project?: string | null;
   /** Where the person acts on it: a reviewed Task's pull request or compare page (ADR 0270), or a Done Task waiting to land (ADR 0288). */
   links?: { label: string; url: string }[];
+  /** What a Waiting-to-land Task's review and checks rest on (ADR 0660). */
+  evidence?: ReviewEvidence;
   /** A Waiting-to-land row older than a day, counted on the orb and tray (ADR 0288). */
   escalated?: boolean;
   /** A day's Mend digest (ADR 0315): its first entries, how many more, and the Tasks Mend filed. */
@@ -2042,8 +2151,9 @@ export function getFeatures(filters: { project?: string; archived?: boolean } = 
 export function getTask(id: string) {
   return fetchAPI<TaskDetails>(`/api/tasks/${encodeURIComponent(id)}`);
 }
+/** `existing`: a Task for that issue was on the Board, so nothing was created and `task` is that one. */
 export function createTask(task: NewTask) {
-  return fetchAPI<{ task: BoardTask }>("/api/tasks", { method: "POST", body: JSON.stringify(task) });
+  return fetchAPI<{ task: BoardTask; existing?: boolean }>("/api/tasks", { method: "POST", body: JSON.stringify(task) });
 }
 /** A change to one Task as the user; the API refuses one that breaks the Board's rules, saying why. */
 export function changeTask(id: string, action: TaskAction, body: Record<string, unknown> = {}) {
@@ -2075,8 +2185,14 @@ export function getTaskStats(project?: string) {
 export function setAutonomy(value: Autonomy) {
   return fetchAPI<{ autonomy: Autonomy }>("/api/tasks/autonomy", { method: "PUT", body: JSON.stringify({ value }) });
 }
+/** A sub-agent a Dispatched run's session started and used lately, which ends when the run is stopped. */
+export type RunChild = { id: string; name: string | null; client: string; task: string | null };
+/** What came of a Stop that is not an error: the run ended by it, or had ended before it. */
+export type StopOutcome = "stopped" | "already_ended";
 /** One Dispatched session this device started (ADR 0220). */
 export type DispatchRun = {
+  /** Of a running one: the sub-agents its Stop ends too; null: not known. */
+  children?: RunChild[] | null;
   id: string; workspace: string; task: string; title: string; project: string; client: string; role: string;
   pid: number | null; worktree: string | null; branch: string | null; base: string | null; started_at: number;
   ended_at: number | null; exit_code: number | null; outcome: "review" | "passed" | "returned" | "refined" | "mended" | "failed" | "stopped" | "lost" | "refused" | "deployed" | "pull-request" | "conflict" | null; detail: string | null;
@@ -2182,7 +2298,7 @@ export function setDispatch(change: {
   return fetchAPI<DispatchSwitch>("/api/tasks/dispatch", { method: "PUT", body: JSON.stringify(change) });
 }
 export function stopDispatched(id: string) {
-  return fetchAPI<{ run: DispatchRun }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });
+  return fetchAPI<{ run: DispatchRun; outcome?: StopOutcome }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });
 }
 /** "Mend this Task" (ADR 0314): a mending of the Task on this device now, with or without a symptom.
  * The API refuses it with the reason when a limit or another device holds it back. */

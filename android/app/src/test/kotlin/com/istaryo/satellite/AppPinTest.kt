@@ -69,6 +69,34 @@ class AppPinTest {
         assertFalse(pin.open())
     }
 
+    @Test fun echoAnswersForHalfAnHourAfterRanyarIsLeft() {
+        val pin = pin()
+        assertFalse(pin.openForEcho())
+        pin.set("2468")
+        pin.leave()
+        assertTrue(pin.openForEcho())
+        // Nothing else counts by it: not Ranyar, a share or an action, and no message is sent as confirmed.
+        assertFalse(pin.open())
+        assertNull(pin.age())
+        clock += 30 * minute - 1
+        assertTrue(pin.openForEcho())
+        clock += 1
+        assertFalse(pin.openForEcho())
+        assertTrue(pin.enter("2468"))
+        assertFalse(pin.enter("1111"))
+        assertTrue(pin.openForEcho())
+        assertEquals(setOf("pin.salt", "pin.check", "pin.failures", "pin.wait"), disk.keys)
+        assertFalse(pin().openForEcho())  // Android ended the app.
+    }
+
+    @Test fun lockingTheDeviceEndsWhatThePinCoversForEchoToo() {
+        val pin = pin()
+        pin.set("2468")
+        pin.locked()
+        assertFalse(pin.openForEcho())
+        assertFalse(pin.open())
+    }
+
     @Test fun whatIsSentUnderAPinSaysHowLongAgoItWasEntered() {
         val pin = pin()
         assertNull(pin.age())

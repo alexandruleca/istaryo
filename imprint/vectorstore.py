@@ -29,6 +29,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import struct
 import threading
@@ -1310,7 +1311,7 @@ def _maybe_compact(just_inserted: int) -> None:
 # ── search ─────────────────────────────────────────────────────
 def _build_filter(
     project: str = "",
-    type: str = "",
+    type: str | list[str] = "",
     tag_filters: dict | None = None,
 ) -> qm.Filter | None:
     must: list[qm.FieldCondition] = []
@@ -1318,7 +1319,8 @@ def _build_filter(
         from .project_associations import project_filter
         must.append(project_filter(project))
     if type:
-        must.append(qm.FieldCondition(key="type", match=qm.MatchValue(value=type)))
+        match = qm.MatchValue(value=type) if isinstance(type, str) else qm.MatchAny(any=list(type))
+        must.append(qm.FieldCondition(key="type", match=match))
     if tag_filters:
         for k, v in tag_filters.items():
             if not v:
@@ -1345,14 +1347,14 @@ def _unavailable(error: Exception) -> str:
 
 
 def search(
-    query: str, limit: int = 10, offset: int = 0, project: str = "", type: str = "",
+    query: str, limit: int = 10, offset: int = 0, project: str = "", type: str | list[str] = "",
     tag_filters: dict | None = None, workspace: str | None = None,
     mode: str = "hybrid", source: str | list[str] = "", *, notes: list[str] | None = None,
 ) -> list[dict]:
     """Bounded semantic/lexical search. Similarity is not answer confidence.
 
     ``source`` restricts both channels to one source, or to any of a list
-    (the library's Artifacts, ADR 0406).
+    (the library's Artifacts, ADR 0406); ``type`` likewise.
     When the query cannot be embedded, hybrid search ranks the lexical
     channel alone and appends a note saying so to ``notes``; semantic search
     raises (ADR 0356)."""
@@ -1421,6 +1423,20 @@ def search(
         client, coll, conditions, terms, CANDIDATE_LIMIT, first_matches=first_lexical,
     )]
     return present(fuse(query, semantic, lexical)[offset:offset + limit])
+
+
+def naming(memory_ids: Iterable[str], project: str, workspace: str | None = None, limit: int = 20) -> list[dict]:
+    """Memories of ``project`` whose text names one of ``memory_ids``, as a
+    later note that corrects an earlier one does (ADR 0665). It embeds nothing."""
+    ids = [mid for mid in memory_ids if re.fullmatch(r'[0-9a-f]{12,64}', mid)]
+    if not ids:
+        return []
+    client, coll = _ensure_collection(workspace)
+    points, _ = client.scroll(
+        collection_name=coll, limit=limit, with_payload=_SEARCH_PAYLOAD, with_vectors=False,
+        scroll_filter=qm.Filter(must=[*_build_filter(project=project).must],
+                                should=[qm.FieldCondition(key="content", match=qm.MatchText(text=mid)) for mid in ids]))
+    return [{**(point.payload or {}), 'id': (point.payload or {}).get('_mid') or str(point.id)} for point in points]
 
 
 def _lexical_filter(conditions: list, terms: list[str]) -> qm.Filter:

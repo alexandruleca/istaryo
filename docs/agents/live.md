@@ -26,6 +26,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - its name, client and model, and how long it has run;
   - what it is doing and for how long: Editing *file*, Building, Testing, Running *command*, Reading code, Searching the web, Searching or Saving to Istaryo, Updating the Board, Delegating or Thinking, else Waiting for you (15 minutes after its turn ends), then Idle;
   - the Task it holds, as Working on, Reviewing or Taking over, with its last checkpoint's next step;
+  - who started it, when that was another session or the Dispatcher, and the sub-agents it started ([below](#who-started-a-session));
   - its context in use (with a bar where the client reports its window, as Codex does), its tokens in one line (all input with its cached share, and output; the split and thinking in the tooltip), and its last three actions.
 - Every Live card shows a Task only if the session holds it on the Board of the card's current workspace ([ADR 0251](../adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
   A card without a workspace shows no Task.
@@ -37,7 +38,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The switch lasts until the session ends and never appears for a paired device's agents.
   Turning it on lets the browser controllers you paired on Devices and sync see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
   `istaryo rc on|off` sets it from a terminal, the agent sets its own with `remote_control` or `/istaryo-rc`, and `remote.sessions` and `remote.dispatched` turn it on for new sessions ([configuration](../configuration.md#all-settings)).
-- A row in **List** shows the agent, what it is doing (or what it asks you), its Task, its context in use, and **Message**, **Conversation**, its menu and **Stop**, for many agents at a glance.
+- A session that announced which files it plans to change shows them on its card ([ADR 0666](../adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
+  When two sessions announced the same file or folder in one checkout, both cards name the other session, its Task and the files, and the row in **List** does too.
+  It is a warning: no edit is stopped ([files in one checkout](../tasks.md#files-in-one-checkout)).
+- A row in **List** shows the agent, what it is doing (or what it asks you), its Task, its context in use, and **Message**, **Conversation**, its menu and **Stop run** or **Stop the turn** where one applies, for many agents at a glance.
 - An agent **needs your answer** by any of three rules, read from its transcript ([ADR 0246](../adr/0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md)): a choice question it asked is pending (Claude Code's AskUserQuestion or a plan to approve, Codex's request_user_input, Grok's AskQuestion, OpenCode's question), shown with its options and "Answer it in its terminal"; its turn ended on a question, shown as "Asked you something" with the question quoted, until you prompt it again;
   or a shell command, an edit or a web fetch has had no result for a minute, shown as "May be waiting for your permission in its terminal" with the call, which a long test run also triggers since the transcript cannot show a permission prompt.
   Questions are redacted and cut at 300 characters.
@@ -136,18 +140,21 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Cursor records no times either: a prompt shows when Cursor says it was sent (to the minute), what Cursor writes while the panel is open shows about when it was written, and the rest shows no time.
     Your messages show their state, but never **seen**: Cursor's transcript does not record the Istaryo reply that told them.
 - **Message** and **Conversation** sit on the card's one row of actions; its **⋯** menu has **Open Task**, which opens it in the Board's drawer, and **History**, which opens the session in History.
-  **Stop** appears only on a Dispatched session and asks first.
+  **Stop run** appears only on a Dispatched session, never on a terminal session Istaryo did not start.
+  It asks first, lists the sub-agents that run used in the last 10 minutes (Claude Code, Codex and OpenCode report them), and ends that run's client and what it started; other sessions in the same folder keep running.
+  Istaryo stops nothing when it cannot tell that the process is still the run's, and the toast says what came of it: stopped, already ended, or not stopped with the reason.
+  Each request is kept with its outcome for 90 days on the device that runs it, and the session's conversation shows it.
 - Agents idle for over 30 minutes (a client left open) are dimmed, and in an active project they fold under one line.
 - **Linked devices' agents.** While the page is open, each paired device linked to this one pushes the agents of the workspaces both devices share every 3 seconds, over the pair's encrypted live link ([sync](../sync.md#live-link-between-paired-devices)); each request of the page asks for the next 15 seconds, so the pushes stop within seconds of closing it.
   Each online device that has reported gets a section under its name ("On studio-pc"), with the same cards and List rows, grouped by project; a report older than 30 seconds shows nothing.
   Nothing is stored.
   - **Conversation** opens an agent's trail from its own device.
-    **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
+    **Message**, **Stop run**, **Stop the turn** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
     Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
     Files sent to another device's agent show by name, kind and size, since only that device keeps them.
-    **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
+    **Stop the turn** on a hosted session asks, then cancels its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.
     The phone and tablet app shows the same sessions as chats, with the same actions ([Android](../android.md#what-the-phone-does)).
@@ -158,7 +165,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
-    A Dispatched stop names its source in the trail, stop reason and Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
+    A Dispatched stop names its source and its outcome in the trail, and its source in the stop reason and the Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
   - **Controllers through a linked device.** The same switch lets a browser controller paired with that peer reach this device's sessions whose **Remote control** switch is on, in the workspaces of that controller's scope ([ADR 0535](../adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
     The peer checks the controller and forwards each request over the live link; this device checks the grant, the switch and the workspace again before it acts.
     Its actions name both, as "`<controller>` (remote control) via `<device>`", in the conversation, the Task copy, the prompt's record, a hosted session's prompts and stopped turns, and the stop reason.
@@ -189,6 +196,19 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - In the simple dashboard, Live has token figures behind **Details**.
   It has **Sessions you start here** and **New session** too, with the same form and panel ([ADR 0297](../adr/0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md)).
   `istaryo rc start <client> [folder]` opens **New session** on the dashboard with the client, the folder's project and remote control filled in, and the person's Start there starts it; where the terminal holds the dashboard's secret, as in a container, the command starts it itself ([hosted sessions](hosted-cursor.md)).
+
+## Who started a session
+
+A card and a row of History say who started the session, as its client reports it, and list the session right after that one when both show ([ADR 0661](../adr/0661-each-token-use-is-recorded-once-with-the-session-and-task-it-belongs-to.md)).
+
+- Claude Code, Codex and OpenCode report the sub-agents a session starts.
+  Such a session shows how many it started, and theirs, with the tokens they used; click it for the last eight by type.
+- **Started by an unknown session** means that the client says another session started it, and not which.
+  Cursor and Grok never say, which a session's panel in History tells.
+  Istaryo does not guess from a folder, a time or a Task.
+- The relation is only shown.
+  It gives no control over a session and moves no claim.
+- [`session_children.py`](../../imprint/session_children.py) answers it from `data/usage.sqlite3`, which [`usage_collect.py`](../../imprint/usage_collect.py) fills from new bytes of the transcripts once a minute, with [`usage_log.py`](../../imprint/usage_log.py) for each client's format.
 
 ## Token use
 

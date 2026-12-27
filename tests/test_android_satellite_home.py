@@ -194,6 +194,76 @@ class PhoneCase(unittest.TestCase):
         return path
 
 
+class MeetTests(PhoneCase):
+    """A question that comes while the live links still open, as the first one in Echo's window over other apps does."""
+
+    def setUp(self):
+        super().setUp()
+        self.pair('p1')
+        for setting in (patch.object(satellite_home, '_opened', float('-inf')), patch.object(live_link, 'want')):
+            setting.start()
+            self.addCleanup(setting.stop)
+
+    def joins(self, after, *devices):
+        """Each of ``devices`` comes up ``after`` seconds later than the one before; the last one up answers."""
+        began = time.monotonic()
+
+        def home_device(op, workspace=''):
+            up = int((time.monotonic() - began) / after)
+            if not up:
+                raise LinkError('No linked device')
+            return devices[min(up, len(devices)) - 1]
+        return patch.object(live_link, 'home_device', side_effect=home_device)
+
+    def timed(self, call):
+        began = time.monotonic()
+        return call(), time.monotonic() - began
+
+    def test_a_first_question_waits_for_the_laptop_and_is_answered_there(self):
+        said = [{'type': 'token', 'text': 'Six at the gate.'}, {'type': 'done'}]
+        with patch.object(live_link, 'home_chat_parts', side_effect=lambda *a, **kw: iter(said)) as asked:
+            satellite_home.opening()
+            with self.joins(.3, 'fp'):
+                self.assertIsNone(self.ask('echo', text='what did we decide about the gate')['said'])  # the laptop's Chat searches
+            satellite_home.opening()
+            with self.joins(.3, 'fp'):
+                events = self.chat('How many dwarves are here?')
+        self.assertEqual([e['text'] for e in events if e['type'] == 'token'], ['Six at the gate.'])
+        asked.assert_called_once()
+
+    def test_only_links_that_are_still_opening_are_waited_for(self):
+        with patch.object(satellite_home, 'JOIN_WAIT', .4), self.online():
+            satellite_home.opening()
+            _, first = self.timed(satellite_home.meet)
+            _, later = self.timed(satellite_home.meet)
+            self.assertGreaterEqual(first, .35)
+            self.assertLess(later, .3)
+        satellite_home.opening()
+        with self.online(), patch.object(sync_pairs, 'pairs', return_value=[]):
+            self.assertLess(self.timed(satellite_home.meet)[1], 4)  # nothing is paired: JOIN_WAIT is 8
+
+    def test_the_laptop_the_person_chose_gets_a_moment_more(self):
+        peers = [{'fingerprint': 'other', 'name': 'Other'}, {'fingerprint': 'fp', 'name': 'Laptop'}]
+        with patch.object(live_link, 'peers', return_value=peers), patch.dict(os.environ, IMPRINT_SYNC_HOME_DEVICE='fp'):
+            satellite_home.opening()
+            with self.joins(.3, 'other', 'fp'):
+                satellite_home.meet()
+                self.assertEqual(satellite_home.home('chat'), 'Laptop')
+            satellite_home.opening()
+            with patch.object(satellite_home, 'PREFERRED_WAIT', .5), self.joins(.1, 'other'):
+                satellite_home.meet()
+                self.assertEqual(satellite_home.home('chat'), 'Other')
+
+    def test_agents_are_told_once_the_laptop_has_said_what_they_do(self):
+        began, report = time.monotonic(), {'agents': [{'id': 'a', 'name': 'Durin', 'state': 'needs_answer'}]}
+
+        def peers():
+            return [{'fingerprint': 'fp', 'name': 'Laptop', 'online': True, 'report': report if time.monotonic() - began > .4 else None}]
+        with patch.object(live_link, 'peers', side_effect=peers), self.online('chat'):
+            self.assertEqual(self.ask('echo', text='does anything need me')['said'], '1 agent waits for your answer: Durin.')
+            live_link.want.assert_called()
+
+
 class PhoneTests(PhoneCase):
     def test_pausing_or_ending_the_pair_deletes_its_summary_before_another_read(self):
         for action in ('enabled', 'forget', 'end', 'end_here', 'remove'):

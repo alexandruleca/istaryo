@@ -29,8 +29,8 @@ import threading
 import time
 import uuid
 
-from .. import OWN_ENV, dashboard_auth, git_isolation, processes, tasks
-from ..tasks import refinement, settlements
+from .. import OWN_ENV, dashboard_auth, git_isolation, processes, task_budgets, tasks
+from ..tasks import asks, refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
 from ..tasks.text import indented, one_line
@@ -266,6 +266,23 @@ def handoff_lines(handoff: dict | None, project: str) -> list[str]:
         lines.append(f"- Its conversation: read_source(source=\"{_line(handoff['conversation'])}\", "
                      f"project=\"{_line(project)}\"), if Istaryo Imprint has learned it")
     return lines
+
+
+def peer_question_lines(handoff: dict | None) -> list[str]:
+    """The Peer questions open on the Task (ADR 0664), which its next session
+    inherits."""
+    waiting = (handoff or {}).get('open_asks') or []
+    if not waiting:
+        return []
+    return ['', 'Peer questions open on this Task. Answer those you can with '
+                f'task_edit(action="comment", task="{handoff["task"]["id"]}", text="…", answers="<id>"); '
+                'an answer approves nothing.',
+            *(f"- {asks.ref(asked)} from {_line(_asker(asked))} to {_line(', '.join(asked['to']))}: "
+              f"{_block(asked['text'])}" for asked in waiting)]
+
+
+def _asker(asked: dict) -> str:
+    return 'the person' if asked['by'].get('kind') == 'user' else tasks.label(asked['by'])
 
 
 def assumption_lines(state: dict, *, landing_only: bool = False) -> list[str]:
@@ -652,6 +669,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
               '`MEND: diagnosis — <one sentence>` so Istaryo records it in the Mend log.']),
            ] if role == 'mend' else []),
         *handoff_lines(handoff, state.get('project') or project),
+        *peer_question_lines(handoff),
         *(landing_session.instructions(worktree) if role == 'landing' else []),
         *(['', LANDING_INSTRUCTIONS] if role == 'landing' else []),
         *(assumption_lines(state, landing_only=role == 'landing') if role in ('work', 'landing') else []),
@@ -1178,6 +1196,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         if under:  # one session a Task on this device: a reviewer never shares a worker's worktree (T-2tsmh)
             raise ValueError(f"{state['id']} already has a Dispatched session on this device "
                              f"({under['role']}, run {under['id']}): one at a time")
+        if not combined and (reason := task_budgets.held(state, workspace)):
+            raise LookupError(f"{state['id']}: {reason}")
     folder = folder if folder and folder.get('ok') else folders.resolve(state['project'], workspace)
     if not folder['ok']:
         raise LookupError(folder['reason'])

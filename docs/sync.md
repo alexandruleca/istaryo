@@ -524,7 +524,8 @@ It carries another device's agents, token use and what waits for you there, clai
   It starts a turn at once in an idle session and waits for the one that runs, as a message typed in its panel does, and answers `{prompt: {id, text, sent_at, state}}` with `state` `sent` or `waiting`.
   Op `cancel` (`{agent}`) stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and answers `{cancelled}`, false when no turn ran.
   The conversation names the asking device on the prompt and in a notice for the stop.
-  A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
+  Op `stop` (`{agent, run}`) ends a Dispatched run and answers `{stopped, outcome, detail}`: `outcome` is `stopped` or `already_ended`, and a stop that ended nothing, as when the process may no longer be the run's, is an error with its reason.
+  A session started in a terminal refuses `prompt` and `cancel`, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **Own words.** A phone adds `confirmed: {"pin_age": seconds}` to a `message` or `prompt` sent while Ranyar's PIN counts ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.

@@ -252,6 +252,9 @@ def _bring_up_to_date(conn: sqlite3.Connection) -> None:
                  ' remote TEXT NOT NULL, workflow TEXT NOT NULL, tasks TEXT NOT NULL, ci_run TEXT,'
                  ' question_task TEXT NOT NULL, state TEXT NOT NULL, at REAL NOT NULL, answered_at REAL,'
                  ' dispatched_at REAL, run TEXT, told TEXT)')
+    from .seen_checks import TABLES  # what GitHub said about each revision's checks (ADR 0660)
+    for table in TABLES:
+        conn.execute(table)
 
 
 def _take_legacy(conn: sqlite3.Connection) -> None:
@@ -637,18 +640,6 @@ def runs_of(task: str) -> list[dict]:
         return fetch(conn, f'SELECT {_LISTED} FROM runs WHERE task = ? ORDER BY started_at DESC', (task,))
 
 
-def remote_stops(session: str) -> list[dict]:
-    """The stop requests from a paired device for this agent's conversation."""
-    if not _db_path().exists():
-        return []
-    conversation = session.removeprefix('conversation:') if session.startswith('conversation:') else None
-    with closing(_connect()) as conn:
-        return [dict(row) for row in conn.execute(
-            'SELECT id, ended_at, stop_reason FROM runs WHERE (session = ? OR conversation = ?)'
-            ' AND stop_reason LIKE ? ORDER BY started_at DESC LIMIT 10',
-            (session, conversation, REMOTE_STOP_PREFIX + '%'))]
-
-
 def unfinished() -> list[dict]:
     """Runs that have not recorded how they ended, oldest first."""
     with closing(_connect()) as conn:
@@ -693,7 +684,7 @@ def recent(limit: int = 20) -> list[dict]:
 def remember_pass_over(workspace: str, task: str, role: str, reason: str, since: float, *,
                        check: str = 'start') -> None:
     """Record that ``task`` in ``workspace`` is being passed over for ``reason`` since ``since``;
-    ``check`` says what gave the reason: 'guard' (checked again on a held pass) or 'start'."""
+    ``check`` says what gave the reason: 'guard' or 'budget' (checked again on a held pass) or 'start'."""
     with closing(_connect()) as conn, conn:
         conn.execute(
             'INSERT INTO pass_overs (workspace, task, role, reason, since, "check") VALUES (?, ?, ?, ?, ?, ?) '

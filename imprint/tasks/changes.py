@@ -8,6 +8,7 @@ import uuid
 
 from .actors import _actor
 from .closes import refusal
+from .external import CLOSED, matching, parse, with_id
 from .state import _set_changes
 from .store import _append, _draw_id, _project, _state, _states, _uid, _writing
 from .validation import ASSIGNEES, CRITERION_CHARS, TAGS, TEXT_CHARS, TITLE_CHARS, _assignees, _criteria, _limit, _platform, _priority, _project_name, _question, _redacted, STATUS_LABELS, status_ref, _tags, _text
@@ -93,10 +94,16 @@ def _check_blockers(conn: sqlite3.Connection, uid: str, blockers: list[str]) -> 
             stack.extend(edges.get(current, []))
 
 
+def _external(value) -> dict | None:
+    """The issue a caller names, with its repository's numeric id where GitHub tells it (ADR 0667)."""
+    issue = parse(value)
+    return with_id(issue) if issue else None
+
+
 def create(title: str, *, project: str, description: str = '', status: str = 'backlog', priority: str = 'P2',
            acceptance=(), tags=(), assignees=(), feature: str | None = None, blockers=(), kind: str = 'task',
            platform: str | None = None, actor: dict | None = None, workspace: str | None = None,
-           generation_session: str | None = None) -> dict:
+           generation_session: str | None = None, external=None, new_work: bool = False) -> dict:
     """Put a new Task on the workspace's Board. A Feature (``kind='feature'``)
     groups Tasks and its status follows theirs, so it starts in Backlog
     whatever its criteria (ADR 0242). ``platform`` is the one its work needs
@@ -104,6 +111,11 @@ def create(title: str, *, project: str, description: str = '', status: str = 'ba
 
     ``generation_session`` attributes Generation to a Dispatched run without
     rewriting the caller's event session (ADR 0375).
+
+    ``external`` is the issue it is for (ADR 0667). When a Task for that issue
+    is on this Board, nothing is created and that Task comes back with
+    ``existing``; ``new_work`` creates one all the same, but only once every
+    Task for it is Done or Cancelled, for an issue that was opened again.
     """
     actor = _actor(actor)
     title = _text(title, 'title', TITLE_CHARS, required=True)
@@ -129,7 +141,15 @@ def create(title: str, *, project: str, description: str = '', status: str = 'ba
         data['platform'] = platform
     if isinstance(generation_session, str) and generation_session:
         data['generation_session'] = generation_session
+    issue = _external(external)
     with _writing(workspace) as conn:
+        view = _view(conn) if issue else None
+        if issue and (known := matching(issue, list(view.by_uid.values()))):
+            if not new_work or known[0]['status'] not in CLOSED:
+                return {**view.public(view.by_uid[known[0]['uid']]), 'existing': True}
+            issue = {**issue, 'after': [state['uid'] for state in known]}
+        if issue:
+            data['external'] = issue
         uid = uuid.uuid4().hex
         if feature:
             data['feature'] = _uid(conn, feature)
@@ -148,11 +168,12 @@ _UNSET = object()
 
 
 def edit(task: str, *, title=_UNSET, description=_UNSET, project=_UNSET, priority=_UNSET, acceptance=_UNSET,
-         position=_UNSET, kind=_UNSET, platform=_UNSET, actor: dict | None = None,
+         position=_UNSET, kind=_UNSET, platform=_UNSET, external=_UNSET, actor: dict | None = None,
          workspace: str | None = None) -> dict:
     """Replace some of a Task's fields; each field keeps its last edit.
     ``kind`` makes a Task a Feature or a Feature without Tasks a Task again;
-    ``platform`` None or empty lets any platform do the work (ADR 0438)."""
+    ``platform`` None or empty lets any platform do the work (ADR 0438);
+    ``external`` names the issue it is for, None or empty for none (ADR 0667)."""
     fields = {}
     if title is not _UNSET:
         fields['title'] = _redacted([_text(title, 'title', TITLE_CHARS, required=True)])[0]
@@ -170,6 +191,8 @@ def edit(task: str, *, title=_UNSET, description=_UNSET, project=_UNSET, priorit
         fields['kind'] = _kind(kind)
     if platform is not _UNSET:
         fields['platform'] = _platform(platform)
+    if external is not _UNSET:
+        fields['external'] = _external(external)
     if not fields:
         raise ValueError('Nothing to change: pass a field to edit')
 

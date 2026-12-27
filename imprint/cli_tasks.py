@@ -18,7 +18,7 @@ Usage:
     python -m imprint.cli_tasks handoff TASK
     python -m imprint.cli_tasks progress [--project P] [--feature F]
     python -m imprint.cli_tasks autonomy [off|stale|ready]
-    python -m imprint.cli_tasks comment TASK TEXT [--to A]...
+    python -m imprint.cli_tasks comment TASK TEXT [--to A]... [--ask] [--answers ID]
     python -m imprint.cli_tasks inbox [--read]
     python -m imprint.cli_tasks block TASK REASON [--option O --option O... --recommend O --category C]
     python -m imprint.cli_tasks answer TASK [ANSWER] [--option N]
@@ -55,6 +55,7 @@ def _print(value, as_json: bool, text: str) -> None:
 
 _PLATFORM_HELP = ('The only platform its work can be done or checked on (ADR 0438): windows, linux or macos, '
                   'optionally -x64 or -arm64, such as macos-arm64 (apple-silicon)')
+_ISSUE_HELP = ('The issue it is for (ADR 0667): its GitHub or GitLab URL, or source:repository#issue such as jira:SHOP#42')
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -88,6 +89,9 @@ def _parser() -> argparse.ArgumentParser:
     create.add_argument('--kind', choices=tasks.KINDS, default='task',
                         help='feature: a Feature, which groups Tasks and whose status follows theirs (ADR 0242)')
     create.add_argument('--platform', help=_PLATFORM_HELP)
+    create.add_argument('--issue', help=_ISSUE_HELP + '; a Task already for it is shown instead of making another')
+    create.add_argument('--new-work', action='store_true',
+                        help='The issue was opened again and this is new work: make a Task although a closed one is for it')
     edit = commands.add_parser('edit', parents=[common], help='Replace some of its fields')
     edit.add_argument('task')
     for name in ('title', 'description', 'project', 'priority'):
@@ -96,6 +100,7 @@ def _parser() -> argparse.ArgumentParser:
     edit.add_argument('--position', type=float)
     edit.add_argument('--kind', choices=tasks.KINDS, help='Make it a Feature, or a Feature without Tasks a Task')
     edit.add_argument('--platform', help=_PLATFORM_HELP + '; "" for any')
+    edit.add_argument('--issue', help=_ISSUE_HELP + '; "" for none')
     append = commands.add_parser('append', parents=[common], help='Add text to its description')
     append.add_argument('task')
     append.add_argument('text')
@@ -132,6 +137,8 @@ def _parser() -> argparse.ArgumentParser:
     comment.add_argument('text')
     comment.add_argument('--to', action='append', default=[], help='Address it (repeatable): a name, a client, '
                          '"@device", "client@device" or "holder"')
+    comment.add_argument('--ask', action='store_true', help='Ask the agent it is for; open until answered (ADR 0664)')
+    comment.add_argument('--answers', metavar='ID', default='', help='Answer the Peer question with this id')
     inbox = commands.add_parser('inbox', parents=[common], help='Unread comments agents addressed to you')
     inbox.add_argument('--read', action='store_true', help='Mark them read')
     block = commands.add_parser('block', parents=[common],
@@ -442,8 +449,13 @@ def _dispatch(args, workspace: str | None, as_json: bool) -> None:
         _print(status, as_json, _dispatch_status_text(status))
         return
     if action == 'stop':
-        stopped = dispatched.request_stop(args.run)
-        _print(stopped, as_json, f"Stopped Dispatched session {stopped['id']} on {stopped['task']}.")
+        from . import session_stops
+        result = session_stops.stop(args.run)
+        if result['outcome'] != session_stops.STOPPED:
+            raise ValueError(f"Dispatched session {args.run} was not stopped. {result['detail']}")
+        stopped = result['run']
+        _print(stopped, as_json, f"Stopped Dispatched session {stopped['id']} on {stopped['task']}. "
+                                 'Other sessions in its folder keep running.')
         return
 
     def started(run):
@@ -615,7 +627,12 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
                              status='ready' if args.ready else 'backlog', priority=args.priority,
                              acceptance=args.criterion, tags=args.tag, assignees=args.assign,
                              feature=args.feature, blockers=args.blocker, kind=args.kind, platform=args.platform,
-                             **user)
+                             external=args.issue, new_work=args.new_work, **user)
+        if state.pop('existing', False):
+            again = (' If the issue was opened again and this is new work, add --new-work.'
+                     if state['status'] in ('done', 'cancelled') else '')
+            _print({**state, 'existing': True}, as_json, f"{tasks_tool.issue_taken(state)}{again}\n{tasks_tool.detail(state)}")
+            return
         _print(state, as_json, f"Created {state['id']}.\n{tasks_tool.detail(tasks_tool.with_platform_note(state, workspace))}")
         return
     if command == 'delete':
@@ -628,7 +645,8 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
     if command == 'edit':
         fields = {k: v for k, v in {'title': args.title, 'description': args.description, 'project': args.project,
                                     'priority': args.priority, 'acceptance': args.criterion,
-                                    'position': args.position, 'kind': args.kind, 'platform': args.platform}.items()
+                                    'position': args.position, 'kind': args.kind, 'platform': args.platform,
+                                    'external': args.issue}.items()
                   if v is not None}
         state = tasks.edit(args.task, **fields, **user)
     elif command == 'append':
@@ -660,7 +678,7 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
         _print(done, as_json, f"Answered {state['id']}.{said}\n{tasks_tool.detail(state)}")
         return
     elif command == 'comment':
-        state = tasks.comment(args.task, args.text, to=args.to, **user)
+        state = tasks.comment(args.task, args.text, to=args.to, ask=args.ask, answers=args.answers, **user)
     elif command == 'release':
         state = tasks.release(args.task, **user)
     elif command == 'pickup':

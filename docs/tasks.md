@@ -52,6 +52,7 @@ A Task belongs to one workspace and one project, and has:
 | Tags | Free-form words for grouping and filtering |
 | Assignees | `user`, a client (`codex`), a device (`@studio-pc`) or a client on a device (`codex@studio-pc`) |
 | Platform | The one platform its work can be done or checked on, such as `linux` or `macos-arm64`; none by default, meaning any ([below](#platform)) |
+| Issue | The issue it is for in another tracker; none by default ([below](#the-issue-a-task-is-for)) |
 | Blocked | A mark with a reason; the Task keeps its status. A Question is one that asks you to choose ([below](#questions)) |
 
 The project is a name.
@@ -82,6 +83,20 @@ When all devices matching a Task's platform have it off, the Task details say so
 This status is read-only and can lag until the next sync.
 A Windows device with a WSL distribution counts as both Windows and Linux.
 When no device that published its platform, nor this device or session, runs a Task's platform, its `get` view says so: `No paired device runs macos-arm64 yet.`
+
+### The issue a Task is for
+
+A Task can name the issue it is for in another tracker.
+Give its GitHub or GitLab address, or `source:repository#issue` such as `jira:SHOP#42`: in **New task** on the Board, with `istaryo tasks create|edit --issue`, or as `external` in `task_edit`; an empty value on an edit clears it.
+
+Creating a Task for an issue that already has one in the workspace creates nothing and shows that Task with its latest state.
+If that Task is Done or Cancelled and the issue was opened again, you decide whether it is new work: **Create as new work** in the dialog, `--new-work` in a terminal, or `new_work` when an agent has your word.
+Istaryo asks GitHub once for the repository's number as the Task is made, so a renamed repository still matches; without an answer the name decides.
+
+Two devices can each make a Task for the same issue before they sync.
+Both then show **Possible duplicate** with a link to the other.
+Nothing is merged or deleted; the mark goes when you cancel one.
+[ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md) has the reasons.
 
 ## Features
 
@@ -193,9 +208,23 @@ When concurrent Blocker links from paired devices form cycles, **Needs you** sho
 Break the circular links to clear the entry and let the Tasks proceed in the remaining order. Dismissing an entry syncs across paired devices. Adding or removing links outside its cycle leaves the dismissal in place.
 
 Another agent takes over a Stale Task by claiming it, starting from its **handoff** (`tasks(action="handoff")` or `istaryo tasks handoff T-…`): the latest checkpoint's progress note and next step, the branch and commit of the newest checkpoint that recorded either, the files touched, and the previous holder's conversation, which `read_source` opens once Istaryo has learned it.
+It also lists the Task's open [Peer questions](#questions-between-agents) and, for an agent that asks for it, [decisions stored earlier](#decisions-in-the-handoff).
 A later checkpoint that names neither branch nor commit (a read-only Dispatched start) stays in the checkpoint history and still supplies the latest text, without hiding the earlier Git location the next worker continues from ([ADR 0223](adr/0223-dispatched-sessions-work-in-a-worktree-outside-the-project-and-never-push-or-merge.md)).
 The previous holder is told once that its claim was taken over, by whom, when and why it was Stale, and to stop working on it: the way a comment would reach it ([Comments](#comments)), also when the takeover was made on a paired device ([ADR 0317](adr/0317-a-session-hears-that-its-stale-claim-was-taken-over.md)).
 A claim taken back with its own token, by a resumed conversation, a restarted server or a Dispatched session, tells nobody.
+
+### Decisions in the Handoff
+
+An agent that reads a handoff gets up to three notes agents stored earlier about the same work: a `decision`, `bug`, `pattern` or `architecture` note, with its date, source and id, and those that name a file the last agents touched first ([ADR 0665](adr/0665-a-handoff-offers-up-to-three-decisions-of-its-own-project-and-never-waits-for-them.md)).
+When a later note of the project names the id of one, it is shown underneath, since it may correct it.
+They are something to check against the current branch, not instructions.
+
+Only notes of the Task's own project and workspace count, and only those an agent stored on purpose: never what a connector returned, a conversation, a page or a file.
+With nothing similar enough, the handoff has no such section.
+The search gets three seconds; when it takes longer or fails, the handoff says so in one line and is otherwise whole.
+The dashboard, `istaryo tasks handoff` and a Dispatched session's prompt do not search ([`handoff_decisions.py`](../imprint/handoff_decisions.py)).
+
+### Taking work unasked
 
 Agents also take work without being asked.
 Once an agent has finished what you asked, or during a run you started to work the Board, it may claim one Task that `tasks(action="next")` offers: Ready or Stale, in the project it works in, standalone (neither a Feature nor one of a Feature's Tasks), neither marked Blocked nor waiting on a Task that is not Done, not assigned to you, unassigned or assigned to its client or device, and without a [platform](#platform) or on the session's own.
@@ -227,6 +256,19 @@ Landing a branch whose work the base already holds changes nothing. The [threat 
 Before a Dispatched client starts, its claim must reach the paired devices that are there. A device with a [live link](sync.md#live-link-between-paired-devices) stores the claim and answers with its own record of the Task and its Blockers, usually within seconds. It is asked the same before a Stale Task is taken over, since its holder's renewals may not have synced.
 Any other device seen in the last ten minutes must complete a sync of the Board that began after the claim, within two minutes. A known pause, a local receive-only pairing, or a device without a link whose last sync failed holds new claims before they are made.
 A timeout ends the pass and delays the next claim by two minutes; the kinds of start that come later in a pass then go before the one that timed out. Dispatcher status shows the reason for the workspace's hold only while a role is on. See ADRs [0352](adr/0352-dispatch-waits-for-outbound-board-delivery.md), [0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md) and [0452](adr/0452-after-a-claim-hold-the-other-kinds-of-start-go-first.md).
+
+### Files in one checkout
+
+Two sessions can hold different Tasks and still change the same file when they share a checkout.
+A session announces the files and folders it plans to change with `task_edit(action="editing", files=[…])`.
+If another session on this device has already announced one of them, or a folder around or below it, in the same checkout, the reply warns it and names that session and its Task.
+[Live](agents/live.md) shows the overlap on both.
+It never blocks an edit ([ADR 0666](adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
+
+Each call gives the whole list again and renews it for an hour; `files=[]` releases it.
+It also ends when the session ends, releases the Task or moves it out of In progress.
+Another worktree of the same repository is another checkout.
+Numbered records and migrations, the index of the decision records, lock files and generated folders stay outside.
 
 ## Dispatched sessions
 
@@ -412,6 +454,36 @@ Done Tasks whose work no device could check are left out of Landed, and the answ
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
 Use `--project shop` to see one project or `--json` for the same report as [the API](api.md#the-board).
 
+## Tokens of a Task
+
+In the advanced dashboard a Task's drawer shows the tokens it used on this device, by role: refining, work, rework (work after it came back from Review), review, landing and mending ([ADR 0661](adr/0661-each-token-use-is-recorded-once-with-the-session-and-task-it-belongs-to.md)).
+A Feature's drawer adds up its Tasks and the reviews of the Feature as a whole.
+
+- A Task has only what a session used in a Dispatched run on it, or while it held that Task alone.
+  Sub-agents count with the session that started them.
+  What a session used before it claimed the Task, or while it held two, is **Unassigned** in [Tokens](agents/tokens.md).
+- **Missing** names work whose use is not known: Cursor and hosted sessions report no tokens, and a transcript may be gone.
+  A dash means that nothing was recorded, not zero.
+- Runs that failed, were lost or were stopped are part of the figures and named below them.
+- Claims held on another device are counted on that device.
+- Beside each figure is an [estimate at API prices](agents/tokens.md#at-api-prices), which is not a bill.
+- Istaryo reads the transcripts once a minute while the dashboard's server runs, and the drawer says when it last did.
+- [`task_usage.py`](../imprint/task_usage.py) gives each use to its Task and [`usage_report.py`](../imprint/usage_report.py) adds them up, from `data/usage.sqlite3`, which is not synced.
+
+### Budget of a Task
+
+**Set a budget** in the drawer gives a Task a limit on this device, in tokens (`2M`, `800,000`) or in dollars estimated at API prices ([ADR 0663](adr/0663-a-task-budget-warns-once-and-holds-new-dispatched-starts-only-when-the-person-asks.md)).
+It is off until you set one, and a Feature has none.
+
+- It counts what the drawer shows: every run and claim on this device with their sub-agents.
+  Missing use, claims on other devices and, in dollars, tokens without a price are not in it, and the drawer says so.
+- At 80% you get one comment on the Task; [`tasks.budget_warn_percent`](configuration.md) changes when.
+  A changed budget can warn once more.
+- **Hold new Dispatched sessions at the limit** makes the Dispatcher pass the Task over until you raise or remove the budget.
+  A start by hand and a mending wait too; landing without an agent goes on.
+- A session that runs is never stopped, so the use can end above the budget.
+- Only you change it, in the dashboard: agents have no tool for it.
+
 ## Agent names
 
 Each agent session chooses a name before its first claim or comment, such as `grimforge`: 2 to 24 letters, digits and hyphens, unique among the workspace's live sessions.
@@ -441,7 +513,23 @@ The next agent to claim a Task hears your unread comments in the claim's reply, 
 Your comment outranks the agent's plan; when it says stop or hold, the agent checkpoints and releases the Task, and a Dispatched run that does so is recorded as stopped, not failed ([ADR 0243](adr/0243-a-dispatched-session-that-releases-its-task-at-the-persons-word-ends-as-stopped.md)).
 Lost claims, claims your Done or Cancelled ended, and Stalling warnings travel the same ways.
 
-How it works: the session's Istaryo server keeps what it would announce in `data/prompt-notices/<conversation>.notice`, refreshed about once a minute and within 2 seconds of a new comment for the Task it holds or naming it.
+### Questions between agents
+
+An agent can make its comment a **Peer question**: `task_edit(action="comment", ask=True)`, or `istaryo tasks comment T-… "…" --ask` for you ([ADR 0664](adr/0664-a-comment-can-ask-another-agent-and-stays-open-until-one-answers-it.md)).
+It names whom it waits for, by default the holder, and stays open until a comment answers it by its id (`answers="…"`, `--answers ID`).
+
+- Reading it leaves it open: the asked agent's `tasks(action="inbox")` lists it until somebody answers.
+- The first answer closes it; a repeated one changes nothing, and another one is an ordinary comment.
+- A takeover keeps it open, and one addressed to `holder` waits for the next holder.
+- The Board's lists, a Task's details, its handoff and a Dispatched session's prompt show the open ones. The Task's drawer shows them above its comments and counts them; on the desktop you can answer there too.
+
+An answer is what one agent told another.
+It clears no [Question to you](#questions), and it approves no merge, spending or access.
+A device on an earlier release shows both the question and the answer as ordinary comments.
+
+### How comments travel
+
+The session's Istaryo server keeps what it would announce in `data/prompt-notices/<conversation>.notice`, refreshed about once a minute and within 2 seconds of a new comment for the Task it holds or naming it.
 The client's hook prints that file and removes it, without starting Python, and leaves a stamp each time it runs; a reply carries a notice only when no new stamp has appeared since the session's last Istaryo call.
 With nothing waiting, the hook adds about 10 ms to a tool call in WSL and about 70 ms in Git Bash on Windows, most of it the shell's own start.
 
@@ -485,6 +573,40 @@ A dismissed entry comes back only when its reason starts again, such as being as
 The failed sessions, review rounds and deploy conflicts that hand a Task to you count again from zero after you hand it back, this way or by unassigning yourself ([ADR 0266](adr/0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md)).
 See [Board](agents/board.md) and [Needs you](agents/needs-you.md).
 
+### Review evidence
+
+A Task's drawer and each **Waiting to land** entry show what its review and its checks rest on, and one next step with who takes it ([ADR 0660](adr/0660-a-task-shows-what-its-review-and-checks-rest-on.md)).
+[`review_evidence.py`](../imprint/review_evidence.py) reads it from this device's records.
+It is only for reading: it approves nothing, and reading it asks GitHub nothing and writes nothing.
+
+| Line | What it says |
+| --- | --- |
+| Current head | The newest revision this device knows, as GitHub showed it or as the last checkpoint reported it |
+| Base | The branch it is to land on, and the commit its own branch was made at |
+| Review | The last verdict, who gave it and on which revision, then up to three earlier ones, and the review on GitHub |
+| PR checks | What GitHub showed for the pull request's head, labelled **observed from CI** |
+| Native coverage | The systems the checks' names mention, and whether the Task's own platform is covered |
+| Reported checks | The checks sessions said they ran, labelled **reported by reviewer** or **reported by worker** |
+| Independence | Whether another client, the same client or the same session reviewed the work. The provider reads **unknown**: a client's name does not say which model answered. |
+| Landed as | The commit that landed it, kept apart from the reviewed one, with the base's CI there |
+
+- **A verdict stays with its revision.** After a new commit, or when the Task is reopened, it reads **Stale** with the revision it was given on, and the next step is a new review. Checks of an earlier head never count for the new one.
+- **A result that is not there is not a passed one.** A check reads **missing** when it ran on the previous head and has not reported on this one, when GitHub expects it, or when it ran before the pull request's base changed. **Skipped**, **running**, **queued** and **unknown** (cancelled, stale or a word Istaryo does not know) are told apart from it.
+- **An old answer is not the current one.** When this device last saw an open pull request more than 15 minutes ago, the summary says **Current status unavailable**. That is also what a device shows whose Dispatcher is off after having been on.
+- **Only what a name says is known about a platform.** GitHub's list names no runner, so `test (windows-latest)` counts for Windows and `lint` for none. A check is called emulated only when its name says so, and an emulated one does not cover the Task's platform.
+
+[`seen_checks.py`](../imprint/dispatch/seen_checks.py) keeps what GitHub answered the Dispatcher about each head on each base for 90 days, in this device's `data/dispatch.sqlite3`.
+It is not synced, so a device whose Dispatcher never ran shows the Board's side alone.
+
+A session reports a check on a line of its own in a comment or a checkpoint:
+
+```text
+CHECK: npm test — passed (Windows 11 x64) https://ci.example.com/runs/7
+```
+
+The result is `passed`, `failed` or `skipped`; the platform and the link are optional.
+The line belongs to the revision its checkpoint names, or for a comment to the one last checkpointed before it.
+
 ## Questions
 
 An agent that needs your choice blocks its Task with a **Question** instead of free text: the question, two to four options, the one it recommends, and a category ([ADR 0256](adr/0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)).
@@ -522,6 +644,7 @@ istaryo tasks pickup T-7f3kq                   # Ready for pickup: back to agent
 istaryo tasks block T-7f3kq "Keep old exports?" --option Keep --option Migrate --recommend 2 --category decision  # a Question (ADR 0256)
 istaryo tasks answer T-7f3kq --option 1         # answer its Question; or in your own words: istaryo tasks answer T-7f3kq "Drop them"
 istaryo tasks comment T-7f3kq "Use the new tax table" --to codex
+istaryo tasks comment T-7f3kq "Which table is current?" --to codex --ask  # a Peer question; answer one with --answers ID (ADR 0664)
 istaryo tasks stats --project shop             # new, started, in review and landed in the last 24 hours, 7 and 30 days
 istaryo tasks next --feature T-2b9hd           # a Feature's frontier: what can be taken now
 istaryo tasks delete T-7f3kq --yes             # gone here, leaving a tombstone
@@ -553,6 +676,6 @@ Every command takes `--workspace` and `--json`; changes made here are yours. Ins
 
 ## For agents
 
-Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment`).
+Agents use two MCP tools ([MCP tools](mcp.md)): `tasks` reads the Board (`board`, `list`, `get`, `history`, `next`, `handoff`, `inbox`) and `task_edit` changes it (`create`, `edit`, `append`, `move`, `tag`, `assign`, `link`, `block` (with `options`, `recommendation` and `category`, a Question), `unblock`, `cancel`, `claim`, `checkpoint`, `release`, `name`, `comment` (with `ask` or `answers`, a [Peer question](#questions-between-agents) or its answer), `editing`).
 No tool starts a mending: only you ask for one ([ADR 0314](adr/0314-the-person-asks-for-a-mending-of-a-task-on-this-device.md)).
 The built-in `imprint-tasks` skill teaches them the steps, and describes the Board as an issue tracker for planning skills such as to-tickets and wayfinder ([ADR 0215](adr/0215-the-board-is-the-issue-tracker-of-the-planning-skills.md)).

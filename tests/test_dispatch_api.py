@@ -143,10 +143,10 @@ class StripTests(DispatchApiCase):
             run, proc = dispatched.start(self.task)
             session = dispatched.Session(run, proc)
             shown = self.api.get('/api/tasks/dispatch').json()
-            self.assertEqual([r['id'] for r in shown['running']], [run['id']])
+            self.assertEqual([(r['id'], r['children']) for r in shown['running']], [(run['id'], None)])  # no sub-agents are known: its conversation was not read
 
             response = self.api.post(f"/api/tasks/dispatch/{run['id']}/stop")
-            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual((response.status_code, response.json()['outcome']), (200, 'stopped'), response.text)
             deadline = time.monotonic() + 20
             while session.step() is None and time.monotonic() < deadline:
                 time.sleep(0.1)
@@ -160,6 +160,15 @@ class StripTests(DispatchApiCase):
 
     def test_stopping_an_unknown_session_is_not_found(self):
         self.assertEqual(self.api.post('/api/tasks/dispatch/nope/stop').status_code, 404)
+
+    def test_a_stop_that_ended_nothing_is_an_error_with_its_outcome(self):
+        run = store.add({'id': 'starting', 'workspace': 'default', 'task': self.task, 'title': 'Fix the cart', 'client': 'claude-code',
+                         'role': 'work', 'started_at': time.time()})
+        response = self.api.post(f"/api/tasks/dispatch/{run['id']}/stop")
+        self.assertEqual((response.status_code, response.json()['outcome']), (409, 'refused'), response.text)
+        self.assertIn('still starting', response.json()['error'])
+        store.update(run['id'], ended_at=time.time(), outcome='failed', detail='the client did not start')
+        self.assertEqual(self.api.post(f"/api/tasks/dispatch/{run['id']}/stop").json()['outcome'], 'already_ended')
 
 
 class PairedDeviceTests(DispatchApiCase):

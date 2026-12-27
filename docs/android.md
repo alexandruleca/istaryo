@@ -41,6 +41,7 @@ The scanner for a share code is part of Ranyar, so coming back from it does not 
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
 **Change PIN**, under **Devices → Unlocking**, asks for the old one first.
+A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps) for half an hour.
 Fingerprints and faces do not open Ranyar.
 While it is locked, Ranyar shows Istaryo's mark with its arches running outward, and the keypad.
 In a low, wide window the keypad stands beside the mark; an attached keyboard works too.
@@ -176,7 +177,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
-  **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, **Stop the turn** cancels a hosted session's turn, and **Stop run** ends a Dispatched run after it asks.
   Those answers count as yours.
   A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, in the same list as **Let `<device>` answer my agents** ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   It then holds for each message you send while your PIN counts, and the agent reads which phone sent it and when you entered the PIN.
@@ -509,7 +510,7 @@ Then say "Listen Echo" and what you want in one go, or say it alone, wait for th
 | "Listen Echo, never mind" | Nothing. |
 
 Lights, heating and timers are all Echo does without your PIN, and it does them for anyone it hears.
-On an unlocked screen Echo comes [over the app you use](#echo-over-other-apps), and asks for the PIN there before it answers anything else.
+On an unlocked screen Echo comes [over the app you use](#echo-over-other-apps), and asks for the PIN there before it answers anything else, unless you entered it in the last half hour.
 With the screen locked or off it only speaks, and music or another question waits in memory for two minutes until you unlock Ranyar.
 
 It takes English, as **Talk**'s commands do, and needs Android's English speech pack on the device; Ranyar asks Android to download it when it is missing.
@@ -539,8 +540,10 @@ Choose how it shows in **Devices → Echo over other apps**:
 | Stage | On the whole screen, with the words like subtitles. |
 
 - **Lights, heating and timers need no PIN.** For anything else, music included, tap **Enter PIN**, and Echo answers the question you asked.
+- **One PIN lasts half an hour,** wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
+- **Your laptops are called as Echo comes.** The first question may take a few seconds: Echo gives an online laptop up to eight to answer before it says that none is reachable.
 - **The keyboard button** opens **Ask** in Ranyar, to type instead.
-- **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word, and then needs the PIN again.
+- **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word.
 
 Gestures differ between devices: usually you hold the power button, or swipe up from a lower corner.
 Echo comes over other apps on Android 13 and later, once Ranyar may use the microphone.

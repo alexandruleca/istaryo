@@ -22,7 +22,8 @@ import threading
 import time
 from concurrent.futures import Future
 
-from imprint import artifacts, chat_attachments, config, live_link, person_notes, satellite_summary, tasks
+from imprint import artifacts, chat_attachments, config, live_link, person_notes, satellite_summary, sync_pairs, tasks
+from imprint.config_schema import resolve
 from imprint.redaction import redact
 
 import satellite_cloud
@@ -45,6 +46,10 @@ CHATS = 'phone-chats.json'    # beside the share outbox; no sync dataset reads i
 URL = re.compile(r'https?://\S+', re.IGNORECASE)
 OFFLINE = 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.'
 NOTE_ACTIONS = ('title', 'summarize', 'tidy')
+JOIN_WAIT = 8.0       # seconds a question waits for a laptop, from when the links began to open
+PREFERRED_WAIT = 4.0  # of these, for the laptop the person chose while another one is up
+REPORT_WAIT = 4.0     # and from the question on, for what the laptops say about their agents
+_opened = float('-inf')
 
 
 def _home_of(op: str) -> tuple[str, str] | None:
@@ -61,6 +66,35 @@ def home(op: str) -> str | None:
     """The name of the paired device that would answer ``op`` now, or None."""
     found = _home_of(op)
     return found[1] if found else None
+
+
+def opening() -> None:
+    """The links begin to open now, so a question may come before a laptop is up."""
+    global _opened
+    _opened = time.monotonic()
+
+
+def meet(reports: bool = False) -> None:
+    """Wait for a laptop as long as the links are still opening, and with
+    ``reports`` for what the laptops that are up say about their agents.
+    Echo's window opens the links only as it shows, moments before its first question."""
+    asked = time.monotonic()
+    if reports:
+        live_link.want()
+    if asked < _opened + JOIN_WAIT and not any(p['enabled'] and p['state'] == 'active' for p in sync_pairs.pairs()):
+        return
+    while _joining(asked, reports):
+        time.sleep(.1)
+
+
+def _joining(asked: float, reports: bool) -> bool:
+    now, found, peers = time.monotonic(), _home_of('chat'), live_link.peers()
+    if not found:
+        return now < _opened + JOIN_WAIT
+    chosen = resolve('sync.home_device')[0]
+    if found[0] != chosen and any(p['fingerprint'] == chosen for p in peers) and now < _opened + PREFERRED_WAIT:
+        return True
+    return reports and now < asked + REPORT_WAIT and any(p.get('online') and p.get('report') is None for p in peers)
 
 
 def _peer_name(fingerprint: str) -> str:
@@ -737,6 +771,7 @@ def _from_here(chat_id: str, message: str, rows: list[dict], model, files):
 
 def _chat(message: str, kept: dict | None, keys, model, retry: bool, attachments, files):
     """Continue where the chat is kept. Pick one answerer before saving the question."""
+    meet()
     body = {'message': message}
     if attachments:
         body['attachments'] = attachments

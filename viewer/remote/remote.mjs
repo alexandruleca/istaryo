@@ -553,15 +553,16 @@ function sessionView() {
   const stop = open.confirmStop && stopCan.ok && stopsTurn(agent) ? confirmTurnStop(entry, agent, name)
     : open.confirmStop && stopCan.ok
     ? h('div', {class: 'card confirm', role: 'alertdialog', 'aria-label': `Stop ${name}?`},
-      h('p', {}, h('strong', {}, `Stop ${name}?`), ' The Dispatcher stops this session and keeps its worktree',
-        agent.task ? `; ${agent.task.id} goes back to the Board.` : '.'),
+      h('p', {}, h('strong', {}, `Stop ${name}?`), ' This Dispatched run ends, with everything its client started. Its worktree stays',
+        agent.task ? `, and ${agent.task.id} goes back to the Board.` : '.', ' ', endsWith(agent.dispatched?.children),
+        'Other sessions in the same folder keep running.'),
       h('div', {class: 'row'},
         h('button', {type: 'button', class: 'btn destructive', 'data-testid': 'stop-confirm',
-          onclick: () => stopRun(entry, agent)}, 'Stop'),
+          onclick: () => stopRun(entry, agent)}, 'Stop run'),
         h('button', {type: 'button', class: 'btn ghost', onclick: () => { open.confirmStop = false; render(); }},
           'Keep it running')))
     : h('div', {class: 'row'},
-      control('Stop', stopCan, () => { open.confirmStop = true; render(); },
+      control(agent && stopsTurn(agent) ? 'Stop the turn' : agent?.dispatched ? 'Stop run' : 'Stop', stopCan, () => { open.confirmStop = true; render(); },
         {variant: 'outline danger', testid: 'stop', reasons}),
       stopCan.ok && stopCan.note ? h('span', {class: 'muted small'}, stopCan.note) : null);
 
@@ -879,13 +880,21 @@ async function sendMessage(entry, agent) {
   }
 }
 
+/** The sessions known to end with a run; a device on an earlier release names none, and nothing is said. */
+function endsWith(children) {
+  if (!children) return '';
+  if (!children.length) return 'It used no sub-agent in the last 10 minutes. ';
+  const names = children.map(child => [child.name || clientName(child.client), child.task && `on ${child.task}`].filter(Boolean).join(' '));
+  return `Sub-agents it started end with it: ${names.join(', ')}. `;
+}
+
 async function stopRun(entry, agent) {
   open.confirmStop = false;
   render();
   const name = agent.name || clientName(agent.client);
   try {
-    await ask(entry, 'stop', {agent: agent.id, run: agent.dispatched.run});
-    say(`Stopping ${name}.`);
+    const result = await ask(entry, 'stop', {agent: agent.id, run: agent.dispatched.run});
+    say(result?.outcome === 'already_ended' ? `Already ended: ${name}.` : `Stopped ${name}.`);
   } catch (error) {
     say(`Not stopped: ${error.message}`, 'error');
   }
@@ -917,7 +926,8 @@ async function sendPrompt(entry, agent) {
 function confirmTurnStop(entry, agent, name) {
   return h('div', {class: 'card confirm', role: 'alertdialog', 'aria-label': `Stop ${name}'s turn?`},
     h('p', {}, h('strong', {}, `Stop ${name}'s turn?`),
-      ' It stops what it is doing now and answers the requests it waits on as cancelled. The session stays open.'),
+      ' It stops what it is doing now and answers the requests it waits on as cancelled. The session stays open. ' +
+        'Other sessions in the same folder keep running.'),
     h('div', {class: 'row'},
       h('button', {type: 'button', class: 'btn destructive', 'data-testid': 'stop-confirm',
         onclick: () => cancelTurn(entry, agent)}, 'Stop the turn'),

@@ -7,8 +7,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
-/** Ranyar's own PIN, and what one entry covers (ADRs 0622, 0623): the actions on a laptop's agents, for half
- * an hour and only until the person leaves Ranyar. That is never kept, so it ends with the process too.
+/** Ranyar's own PIN, and what one entry covers for half an hour: the actions on a laptop's agents, only until the
+ * person leaves Ranyar (ADRs 0622, 0623), and Echo's answers over other apps, only until the device locks (ADR 0659).
+ * That is never kept, so it ends with the process too.
  * Times count from the device's start, sleep included, so a changed clock does not move them; the wait after
  * wrong PINs is kept with which start that was.
  * [mac] signs with a key that never leaves the Android Keystore, so a copy of what is [kept] cannot be
@@ -25,14 +26,26 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
     /** Until when the last PIN counts; null once it does not. */
     private var until: Long? = null
 
+    /** Until when the last PIN also counts for Echo over other apps: a time of its own, which [leave] does not end. */
+    private var echoUntil: Long? = null
+
     /** Whether the last PIN still counts. */
     fun open() = until?.let { now() < it } ?: false
+
+    /** Whether Echo over other apps may answer (ADR 0659). It opens nothing else: not Ranyar, a share or an agent's action. */
+    fun openForEcho() = echoUntil?.let { now() < it } ?: false
+
+    /** The device was locked: the last PIN counts for nothing more. */
+    fun locked() {
+        leave()
+        echoUntil = null
+    }
 
     /** How long ago the PIN that counts now was entered, in ms; null when none does. A message sent under it tells the
      * laptop so, which can take it as the person's own words (ADR 0629). An age, since the clock may be wrong. */
     fun age(): Long? = until?.let { it - OPEN_MS }?.let { now() - it }?.takeIf { it in 0 until OPEN_MS }
 
-    /** The person left Ranyar: the next opening, share or action asks again. */
+    /** The person left Ranyar: the next opening, share or action asks again. Echo still answers until [echoUntil]. */
     fun leave() { until = null }
 
     /** How long until a PIN is looked at again, in ms: 0 when it may be entered now. */
@@ -53,7 +66,7 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
         val right = MessageDigest.isEqual(sign(salt, pin), Base64.getDecoder().decode(kept.get(CHECK)))
         if (right) {
             kept.put(mapOf(FAILURES to null, WAIT to null))
-            until = now() + OPEN_MS
+            counts()
         } else (failures() + 1).let { kept.put(mapOf(FAILURES to "$it", WAIT to "${start()}:${now() + wait(it)}")) }
         return right
     }
@@ -64,7 +77,12 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
         val salt = Base64.getEncoder().encodeToString(ByteArray(16).also(SecureRandom()::nextBytes))
         kept.put(mapOf(SALT to salt, CHECK to Base64.getEncoder().encodeToString(sign(salt, pin)),
             FAILURES to null, WAIT to null))
+        counts()
+    }
+
+    private fun counts() {
         until = now() + OPEN_MS
+        echoUntil = until
     }
 
     private fun sign(salt: String, pin: String) = mac("$salt:$pin".toByteArray())

@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import board_device, client_session, tasks
+from .tasks import asks
 from .tasks.text import indented, one_line
 
 STATUS_LABELS = tasks.STATUS_LABELS
@@ -269,7 +270,8 @@ def _pending(me: dict, workspace: str | None) -> tuple[list[str], list[str]]:
         item = unread[key]
         text = one_line(item['text'])
         text = text if len(text) <= NOTICE_CHARS else text[:NOTICE_CHARS] + '…'
-        lines.append(f"New comment on {item['task']} ({one_line(item['title'])}) from {_who(item['by'])}: {text}")
+        lines.append(f"{_kind_of(item)} on {item['task']} ({one_line(item['title'])}) from {_who(item['by'])}: {text}"
+                     + (f' {_how_to_answer(item)}' if item.get('ask') else ''))
     if len(fresh) > NOTICE_COMMENTS:
         lines.append(f'And {len(fresh) - NOTICE_COMMENTS} more: tasks(action="inbox").')
     held = [state for state in tasks.listing(workspace=workspace)
@@ -478,12 +480,61 @@ def persons_comments(task: str, board_session: str, workspace: str | None) -> st
             + '\n'.join(line for _, line in shown) + '\n')
 
 
-def inbox_text(items: list[dict]) -> str:
-    if not items:
-        return 'No unread comments.'
-    return '\n'.join(f"{item['task']} ({one_line(item['title'])}), {_when(item['at'])}, from {_who(item['by'])}"
-                     f"{' to ' + ', '.join(item['to']) if item['to'] else ''}: {indented(item['text'])}"
-                     for item in items)
+def inbox_text(items: list[dict], waiting=()) -> str:
+    """The unread comments, then the Peer questions read before that still
+    wait for an answer (``waiting``, ADR 0664)."""
+    lines = [_inbox_line(item) for item in items] or ['No unread comments.']
+    unread = {item['id'] for item in items}
+    waiting = [item for item in waiting if item['id'] not in unread]
+    if waiting:
+        lines += ['Peer questions still waiting for your answer:', *map(_inbox_line, waiting)]
+    return '\n'.join(lines)
+
+
+def _inbox_line(item: dict) -> str:
+    return (f"{item['task']} ({one_line(item['title'])}), {_when(item['at'])}, from {_who(item['by'])}"
+            f"{' to ' + ', '.join(item['to']) if item['to'] else ''}: {indented(item['text'])}"
+            + (f'\n  {_how_to_answer(item)}' if item.get('ask') else ''))
+
+
+# ── Peer questions (ADR 0664) ────────────────────────────────────
+
+PEER_CHARS = 200
+
+
+def _kind_of(item: dict) -> str:
+    return ('New Peer question' if item.get('ask') else
+            f"Answer to Peer question {asks.ref(item['answers'])}" if item.get('answers') else 'New comment')
+
+
+def _how_to_answer(item: dict) -> str:
+    return f'It stays open until you answer it: task_edit(action="comment", task="{item["task"]}", ' \
+           f'text="…", answers="{asks.ref(item)}").'
+
+
+def _clipped(text: str) -> str:
+    text = one_line(text)
+    return text if len(text) <= PEER_CHARS else text[:PEER_CHARS] + '…'
+
+
+def peer_lines(state: dict) -> list[str]:
+    """A Task's Peer questions: each open one with whom it waits for, and the
+    ones answered last. Nothing for a Task without any."""
+    waiting, answered = asks.open_in(state), asks.answered_in(state)
+    lines = []
+    if waiting:
+        lines.append(f'Peer questions open ({len(waiting)}), answered with task_edit(action="comment", '
+                     f'task="{state["id"]}", text="…", answers="<id>"):')
+        for asked in waiting:
+            holder = state.get('holder')
+            now = f" (now {tasks.label(holder)})" if holder and 'holder' in asked['to'] else ''
+            lines.append(f"- {asks.ref(asked)} {_when(asked['at'])} {_who(asked['by'])} asks "
+                         f"{', '.join(asked['to'])}{now}: {indented(asked['text'])}")
+    if answered:
+        lines.append('Peer questions answered (what an agent said, never an approval):')
+        lines.extend(f"- {_clipped(asked['text'])} → {_who(asked['answer']['by'])}: {_clipped(asked['answer']['text'])}"
+                     for asked in answered)
+    return lines
 
 
 SESSION_START_LINES = 6
@@ -558,6 +609,10 @@ def _ago(seconds: float) -> str:
     return f'{minutes} min ago' if minutes < 120 else f'{minutes // 60} h ago'
 
 
+def _issue(ref: dict) -> str:
+    return f"{ref['source']} {ref['host'] + ' ' if ref.get('host') else ''}{ref['repo']}#{ref['issue']}"
+
+
 def line(state: dict) -> str:
     """One Task on one line: id, priority, title, project, tags, assignees and
     what holds it up."""
@@ -572,12 +627,16 @@ def line(state: dict) -> str:
         text += ' → ' + ', '.join(state['assignees'])
     if state.get('platform'):
         text += f" [platform: {tasks.platform_label(state['platform'])}]"
+    if state.get('possible_duplicates'):
+        text += f" [possible duplicate of {', '.join(d['id'] for d in state['possible_duplicates'])}]"
     if state.get('holder'):
         text += f" [{'stalling, ' if state.get('stalling') else ''}held by {tasks.label(state['holder'])}]"
     elif state.get('stale'):
         text += f" [stale: {tasks.label(state['previous_holder'])} stopped]"
     if state.get('blocked'):
         text += ' [blocked]'
+    if waiting := len(asks.open_in(state)):
+        text += f" [{waiting} Peer question{'s' if waiting != 1 else ''} open]"
     if state.get('ready_at') is not None:
         text += f" [ready to go: moves to Ready at {_when(state['ready_at'])}]"
     if state.get('open_blockers'):
@@ -651,6 +710,12 @@ def detail(state: dict, *, guide: bool = False, workspace: str | None = None) ->
             lines.append('Board work is off on every device that matches this platform.')
         elif state.get('platform_unserved'):
             lines.append(f"No paired device runs {one_line(state['platform'])} yet.")
+    if state.get('external'):
+        lines.append(f"Issue: {_issue(state['external'])}" + (f" · {state['external']['url']}" if state['external'].get('url') else ''))
+    if state.get('possible_duplicates'):
+        lines.append('Possible duplicate, made apart for the same issue: ' + ', '.join(
+            f"{d['id']} ({STATUS_LABELS[d['status']]}) {one_line(d['title'])}" for d in state['possible_duplicates'])
+            + '. The person decides which one stays')
     if state.get('ready_at') is not None:
         lines.append(f"Ready to go: moves to Ready at {_when(state['ready_at'])}")
     if state.get('feature'):
@@ -728,6 +793,7 @@ def detail(state: dict, *, guide: bool = False, workspace: str | None = None) ->
         lines.extend(f'- {indented(criterion)}' for criterion in state['acceptance'])
     if state.get('description'):
         lines.extend(['Description:', '  ' + indented(state['description'])])
+    lines.extend(peer_lines(state))
     comments = state.get('comments') or []
     if comments:
         more = state.get('comment_count', len(comments)) - len(comments[-5:])
@@ -850,7 +916,8 @@ def progress_text(report: dict) -> str:
     return '\n'.join(lines)
 
 
-def handoff_text(handoff: dict, workspace: str | None = None) -> str:
+def handoff_text(handoff: dict, workspace: str | None = None, decisions: str = '') -> str:
+    """``decisions``: what memory holds on this work (``handoff_decisions``)."""
     state = handoff['task']
     lines = [f"Handoff for {state['id']} · {one_line(state['title'])}"]
     previous = handoff['previous_holder']
@@ -874,8 +941,11 @@ def handoff_text(handoff: dict, workspace: str | None = None) -> str:
     if handoff['conversation']:
         lines.append(f'Conversation: read_source(source="{handoff["conversation"]}", project="{state["project"]}"), '
                      'if Istaryo Imprint has learned it')
+    lines.extend(peer_lines(state))
+    if decisions:
+        lines.append(decisions)
     lines.append(f'Take it over with task_edit(action="claim", task="{state["id"]}").')
-    lines.extend(['', detail(state, guide=True, workspace=workspace)])
+    lines.extend(['', detail({**state, 'asks': []}, guide=True, workspace=workspace)])  # its Peer questions are above
     return '\n'.join(lines)
 
 
@@ -887,8 +957,8 @@ def read(action: str, *, task: str = '', archived: bool = False, workspace: str 
                                             workspace=workspace))
     if action == 'inbox':
         me = actor(client, workspace or '')
-        return inbox_text(tasks.inbox(me['session'], name=me.get('name'), client=me.get('client'),
-                                      device=tasks.device_name(), workspace=workspace))
+        reader = {'name': me.get('name'), 'client': me.get('client'), 'device': tasks.device_name(), 'workspace': workspace}
+        return inbox_text(tasks.inbox(me['session'], **reader), tasks.open_asks(me['session'], **reader))
     if action == 'next':
         # Only Tasks this session's platform can do (ADR 0438): a session in WSL is Linux.
         from . import platform_profile
@@ -927,7 +997,9 @@ def read(action: str, *, task: str = '', archived: bool = False, workspace: str 
     if action == 'history':
         return history_text(tasks.history(task, workspace=workspace))
     if action == 'handoff':
-        return handoff_text(tasks.handoff(task, workspace=workspace), workspace)
+        from . import handoff_decisions
+        handoff = tasks.handoff(task, workspace=workspace)
+        return handoff_text(handoff, workspace, handoff_decisions.text(handoff, workspace))
     raise ValueError(f'Unknown action {action!r}')
 
 
@@ -962,7 +1034,10 @@ def _follow_up(actor: dict, workspace: str) -> int:
 
 def create(*, title: str, project: str, description: str = '', status: str = '', priority: str = '',
            acceptance=None, tags=None, assignees=None, feature: str = '', blockers=None, kind: str = '',
-           platform: str = '', actor: dict, workspace: str = '') -> str:
+           platform: str = '', actor: dict, workspace: str = '', external: str = '', new_work: bool = False) -> str:
+    if new_work and os.environ.get('IMPRINT_DISPATCH_RUN'):
+        raise PermissionError('Whether a reopened issue is new work is the person\'s decision, and nobody is here to take it: '
+                              'ask it as a Question on your Task')
     note = ''
     if status and tasks.status_ref(status) == 'ready' and _follow_up(actor, workspace) >= tasks.LAST_GENERATION:
         # A follow-up's own follow-ups wait for the person: dispatched work cannot feed itself without end.
@@ -973,10 +1048,52 @@ def create(*, title: str, project: str, description: str = '', status: str = '',
                         acceptance=acceptance or (), tags=tags or (), assignees=assignees or (),
                         feature=feature or None, blockers=blockers or (), kind=kind or 'task',
                         platform=platform or None, actor=actor, workspace=workspace or None,
-                        generation_session=_dispatch_generation_session(actor, workspace))
+                        generation_session=_dispatch_generation_session(actor, workspace),
+                        external=external or None, new_work=new_work)
+    if made.get('existing'):
+        return f"{existing_note(made)}\n{detail(with_platform_note(made, workspace or None))}"
     made['generation'] = tasks.generation(made['id'], workspace=workspace or None)
     _note_filed(made['id'], workspace)
     return f"{note}Created {made['id']}.\n{detail(with_platform_note(made, workspace or None))}"
+
+
+def _heard_first(state: dict, answers: str, actor: dict) -> str:
+    """What to say when somebody else answered the Peer question first."""
+    answer = asks.find(state, answers)['answer'] if answers else None
+    if not answer or asks.same_writer(answer['by'], actor):
+        return ''
+    return f"{_who(answer['by'])} answered it first; yours is on the Task as a comment.\n"
+
+
+def editing(files: list[str] | None, task: str, *, actor: dict, folder: str | None, workspace: str = '') -> str:
+    """Announce the files this session plans to change in a checkout (ADR 0666)."""
+    from . import checkout_edits
+    from .workspace_policy import workspace_name
+    if files is None:
+        raise ValueError('Name the files and folders you plan to change in files; files=[] releases them')
+    actor, told = _named(actor, workspace)
+    if task:
+        task = tasks.get(task, workspace=workspace or None)['id']
+    elif files:
+        held = [t['id'] for t in tasks.listing(holder=actor['name'], workspace=workspace or None)
+                if (t.get('holder') or {}).get('session') == actor['session']]
+        task = held[0] if len(held) == 1 else ''
+    return told + checkout_edits.said(checkout_edits.announce(files, actor=actor, folder=folder, task=task or None,
+                                                              workspace=workspace_name(workspace or None)))
+
+
+def issue_taken(state: dict) -> str:
+    """Why a create made nothing: a Task for its issue is on the Board (ADR 0667)."""
+    return f"Nothing was created: {state['id']} is already for {_issue(state['external'])} and is {STATUS_LABELS[state['status']]}."
+
+
+def existing_note(state: dict) -> str:
+    """The same for an agent, with what it may do next."""
+    said = issue_taken(state)
+    if state['status'] in ('done', 'cancelled'):
+        return said + (' If the issue was opened again, whether that is new work is the person\'s decision: ask them, and only on '
+                       'their word create it again with new_work=true.')
+    return said + ' Work on it there, or comment on it.'
 
 
 def _mending() -> bool:
@@ -1005,7 +1122,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
            project=None, status='', priority=None, position=None, acceptance=None, feature=None,
            add=None, remove=None, text='', token='', branch='', commit='', files=None, next_step='', to=None,
            kind=None, options=None, recommendation='', category='', platform=None,
-           target='', pull_requests=None) -> str:
+           target='', pull_requests=None, ask=False, answers='', external=None) -> str:
     """Every task_edit action but create, on one existing Task."""
     if not task:
         raise ValueError('Name the task: task="T-…"')
@@ -1030,8 +1147,8 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
                 'checkpoint at each step and at least every 30 minutes.\n' + said + shown)
     if action == 'comment':
         actor, told = _named(actor, workspace)
-        state = tasks.comment(task, text, to=to or (), **{**where, 'actor': actor})
-        return told + detail(state)
+        state = tasks.comment(task, text, to=to or (), ask=ask, answers=answers, **{**where, 'actor': actor})
+        return told + _heard_first(state, answers, actor) + detail(state)
     if action == 'checkpoint':
         state = tasks.checkpoint(task, text, branch=branch or None, commit=commit or None, files=files or (),
                                  next_step=next_step or None, check_git=True, **where)
@@ -1052,7 +1169,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
     elif action == 'edit':
         fields = {k: v for k, v in {'title': title, 'description': description, 'project': project,
                                     'priority': priority, 'acceptance': acceptance, 'position': position,
-                                    'kind': kind or None, 'platform': platform}.items()
+                                    'kind': kind or None, 'platform': platform, 'external': external}.items()
                   if v is not None}
         state = with_platform_note(tasks.edit(task, **fields, **where), workspace or None)
     elif action == 'append':
@@ -1088,4 +1205,7 @@ def change(action: str, task: str, *, actor: dict, workspace: str = '', title=No
         state = tasks.unblock(task, **where)
     else:
         raise ValueError(f'Unknown action {action!r}')
+    if action in ('release', 'move', 'cancel') and state['status'] != 'in_progress':
+        from . import checkout_edits
+        checkout_edits.release(actor['session'], task=state['id'])  # the work on it is over (ADR 0666)
     return detail(state)

@@ -182,6 +182,8 @@ from .person_notes_api import router as notes_router
 app.include_router(notes_router)
 from .tasks_api import router as tasks_router
 app.include_router(tasks_router)
+from .usage_api import router as usage_router
+app.include_router(usage_router)
 from .artifacts_api import router as artifacts_router
 app.include_router(artifacts_router)
 from .presentations_api import router as presentations_router

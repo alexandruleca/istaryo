@@ -16,6 +16,7 @@ import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
 import { MendDigestLines, openMendLog } from "@/components/agents/mend";
 import { MendLine } from "@/components/agents/mend-line";
+import { ReviewEvidence } from "@/components/agents/board/review-evidence";
 import { WhyYou } from "@/components/agents/mend-settled";
 import { useUiMode } from "@/lib/ui-mode";
 import { useCached } from "@/lib/use-cached";
@@ -235,6 +236,8 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const digest = first.digest;
   // An agent's request to approve a project folder for a workspace is answered in the entry (ADR 0386).
   const approval = first.approval;
+  // What the review and checks of work waiting to land rest on (ADR 0660).
+  const evidence = entry.rows.find((row) => row.evidence)?.evidence;
   const { simple } = useUiMode();
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
   const plainTitle = approval || (first.device?.name && !entry.task);
@@ -356,6 +359,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           </Button>
         )}
       </div>
+      {!dense && evidence && <ReviewEvidence evidence={evidence} now={now} folded className="col-span-full mt-1.5 sm:col-start-2" />}
     </li>
   );
 }

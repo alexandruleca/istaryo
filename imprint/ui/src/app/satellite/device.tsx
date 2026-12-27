@@ -182,7 +182,8 @@ function Unlocking() {
     <h2 className="font-semibold">Unlocking</h2>
     <p>
       Ranyar asks for its PIN each time you open it or come back to it, and for each share. While it stays open, what
-      you do on an agent asks at most once every {state.minutes} minutes.
+      you do on an agent asks at most once every {state.minutes} minutes. Echo may answer over other apps
+      for {state.minutes} minutes after a PIN, until you lock the device.
     </p>
     <div><Button className="min-h-11" variant="outline" onClick={() => { pin("change"); }}>Change PIN</Button></div>
     <p className={hint}>If you forget it, tap <b>Forgot PIN?</b> on the lock screen. Android&apos;s own screen lock then lets you choose a new one.</p>
@@ -330,7 +331,7 @@ function EchoOverApps() {
     </fieldset>
     <p className={hint}>
       Echo comes when you hold the button of Android&apos;s assistant, once Ranyar is that assistant, or when it hears its phrase.
-      It asks for your PIN before it answers from your memory.
+      It asks for your PIN before it answers from your memory, and then not again for 30 minutes unless you lock the device.
     </p>
   </PageCard>;
 }

@@ -3,10 +3,11 @@ title: ADR 0623 — Ranyar asks for its PIN each time the person comes to it
 description: What one entry of Ranyar's PIN covers ends when the app leaves the screen, so opening it, coming back to it and a share from another app take the PIN each time; the half hour counts only for agent actions while Ranyar stays on screen.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-25
 - Scope: the Android app, Istaryo Ranyar
 - Amends: [ADR 0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) — what ends the half hour, and what one entry covers
+- Amended by: [ADR 0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) — an entry also covers Echo over other apps, after Ranyar is left
 - Related: [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) (a file picker), [ADR 0593](0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md) (what leaving the app does), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

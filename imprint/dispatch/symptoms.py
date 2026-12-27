@@ -121,7 +121,8 @@ def _pass_overs(workspace: str, *, now: float) -> list[dict]:
     found = []
     for entry in loop.pass_overs(workspace):
         since = entry['since']
-        if now - since < threshold:
+        # A Task held at its budget (ADR 0663) waits for the person: no mending can raise it.
+        if now - since < threshold or entry['check'] == loop.BUDGET_CHECK:
             continue
         task = entry['task']
         # A refused mending must never become a pass_over symptom (mend:… is not a Task id).

@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import git, github
+from . import git, github, seen_checks
 
 # How long one open branch's answer is kept. Merged, closed or missing PRs are
 # remembered on this device until the Task changes (store.settled_prs, ADR 0280).
@@ -87,6 +87,7 @@ def open_pulls(repo: str, *, optional: bool = True) -> dict[str, dict]:
     if held and time.monotonic() - held[0] < TTL:
         if held[1] is None:
             raise GitHubError('gh: the list of open pull requests failed a moment ago')
+        seen_checks.settle(repo)
         return held[1]
     try:
         listed = json.loads(_gh('pr', 'list', '--repo', repo, '--state', 'open', '--limit', str(OPEN_LIMIT),
@@ -101,6 +102,8 @@ def open_pulls(repo: str, *, optional: bool = True) -> dict[str, dict]:
         if isinstance(pr, dict) and pr.get('headRefName') and pr.get('state', 'OPEN') == 'OPEN':
             by_head.setdefault(pr['headRefName'], pr)
     _open[repo] = (time.monotonic(), by_head)
+    if isinstance(listed, list):
+        seen_checks.remember(repo, [pr for pr in listed if isinstance(pr, dict)], every_open=len(listed) < OPEN_LIMIT)
     return by_head
 
 
@@ -132,6 +135,8 @@ def find(remote_url: str, branch: str | None, *, refresh: bool = False, optional
         raise GitHubError('gh: its answer was not JSON') from None
     found = _chosen(listed if isinstance(listed, list) else [])
     _cache[key] = (time.monotonic(), found)
+    if found:
+        seen_checks.remember(repo, [found])
     return found
 
 
@@ -223,3 +228,4 @@ def reset() -> None:
     _cache.clear()
     _open.clear()
     _unanswered.clear()
+    seen_checks.reset()

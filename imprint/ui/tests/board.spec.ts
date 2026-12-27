@@ -202,6 +202,48 @@ test('a new Task is created from the dialog and opens', async ({ page }) => {
   expect(created?.body).toMatchObject({ title: 'Add a coupon field', project: 'shop', status: 'ready', acceptance: ['A valid coupon lowers the total'] });
 });
 
+test('an issue that has a Task shows it; the person decides about a closed one; two made apart name each other (ADR 0667)', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const external = { source: 'github', repo: 'example/shop', issue: '42', url: 'https://github.com/example/shop/issues/42' };
+  const first = task({ id: 'T-aaaa1', title: 'Fix the tax rounding', status: 'done', external,
+    possible_duplicates: [{ id: 'T-bbbb2', title: 'Tax is wrong', status: 'ready' }] });
+  const second = task({ id: 'T-bbbb2', title: 'Tax is wrong', status: 'ready', external,
+    possible_duplicates: [{ id: 'T-aaaa1', title: 'Fix the tax rounding', status: 'done' }] });
+  await mockBoard(page, [first, second]);
+  const sent: Record<string, unknown>[] = [];
+  let answer = { task: first, existing: true };
+  await page.route('**/api/tasks', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 2) answer = { task: { ...second, possible_duplicates: undefined } as unknown as typeof first, existing: false };
+    return route.fulfill({ json: answer });
+  });
+  await page.goto('/agents/#board');
+  // Marked on the card, and linked both ways in the drawer.
+  await expect(page.locator('[data-task="T-bbbb2"]')).toContainText('Possible duplicate');
+  await page.getByRole('button', { name: /^T-bbbb2: Tax is wrong/ }).click();
+  const drawer = (name: RegExp) => page.getByRole('dialog', { name });
+  const issue = drawer(/Tax is wrong/).getByTestId('task-issue');
+  await expect(issue.getByRole('link', { name: 'GitHub example/shop#42' })).toHaveAttribute('href', external.url);
+  await issue.getByRole('group', { name: 'Possible duplicate' }).getByRole('button', { name: 'T-aaaa1' }).click();
+  await expect(drawer(/Fix the tax rounding/).getByRole('group', { name: 'Possible duplicate' })).toContainText('T-bbbb2 Tax is wrong · Ready');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await dialog.getByLabel('Title').fill('Tax is wrong again');
+  await dialog.getByLabel('Project').fill('shop');
+  await dialog.getByLabel('Issue').fill(external.url);
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  const told = dialog.getByRole('alert');
+  await expect(told).toContainText('T-aaaa1 Fix the tax rounding is already for this issue and is Done. Nothing was created.');
+  await expect(told.getByRole('button', { name: 'Open T-aaaa1' })).toBeVisible();
+  await told.getByRole('button', { name: 'Create as new work' }).click();
+  await expect(page.getByText('Created T-bbbb2')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(sent.map(body => [body.external, body.new_work])).toEqual([[external.url, undefined], [external.url, true]]);
+});
+
 test('dragging moves a Task, and a move the Board refuses says why and stays put', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   const asked = await mockBoard(page, board());
@@ -319,6 +361,30 @@ test("the drawer shows a Task and sends a comment to its holder's agent", async 
   // In the comment list: for a moment after sending, the box still holds the same text.
   await expect(drawer.getByRole('listitem').getByText('Use the new retry policy')).toBeVisible();
   expect(asked.find(a => a.path === '/api/tasks/T-cccc3/comment')?.body).toEqual({ text: 'Use the new retry policy', to: ['grimforge'] });
+});
+
+test('the drawer shows an unanswered Peer question, and an answer names it', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const tasks = board();
+  const asking = { kind: 'agent', name: 'quill', client: 'codex' };
+  const found = tasks.find(t => t.id === 'T-cccc3')! as Task & { asks?: unknown[] };
+  found.asks = [
+    { id: 'a'.repeat(32), text: 'Does it retry a 503?', to: ['holder'], by: asking, at: now - 600, answer: null },
+    { id: 'b'.repeat(32), text: 'Which bucket?', to: ['holder'], by: asking, at: now - 900,
+      answer: { id: 'c'.repeat(32), text: 'The new one.', by: holder, at: now - 700 } },
+  ];
+  const asked = await mockBoard(page, tasks);
+  await page.goto('/agents/?task=T-cccc3#board');
+  const drawer = page.getByRole('dialog', { name: /Upload retries/ });
+  await expect(drawer.getByRole('heading', { name: 'Comments (2, 1 unanswered)' })).toBeVisible();
+  const waiting = drawer.getByRole('list', { name: 'Unanswered Peer questions' }).getByRole('listitem');
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText('asked the holder, now grimforge');
+  await waiting.getByRole('button', { name: 'Answer' }).click();
+  await waiting.getByLabel('Answer').fill('Three times.');
+  await waiting.getByRole('button', { name: 'Send answer' }).click();
+  await expect.poll(() => asked.find(a => a.path === '/api/tasks/T-cccc3/comment')?.body)
+    .toEqual({ text: 'Three times.', to: [], answers: 'a'.repeat(32) });
 });
 
 test('simple mode shows the agents and the Board without session history, the Mend log and lease details', async ({ page }) => {
@@ -972,7 +1038,8 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
   const push = 'Push the Task branch so others and Land can see it.';
   await mockDispatch(page, {
     roles: ['work'], on: true,
-    running: [{ id: 'r1', task: 'T-cccc3', title: 'Upload retries', role: 'work', client: 'cursor', started_at: now - 120, ended_at: null, outcome: null, detail: null }],
+    running: [{ id: 'r1', task: 'T-cccc3', title: 'Upload retries', role: 'work', client: 'cursor', started_at: now - 120, ended_at: null, outcome: null, detail: null,
+      children: [{ id: 'k1', name: 'bellows', client: 'codex', task: 'T-ffff6' }] }],
     next: [{ id: 'T-ffff6', title: 'Retry budget', project: 'imprint-memory-layer', client: 'cursor', role: 'work' }],
     symptoms: [
       notLanded('T-aaaa1', 'not pushed', push), notLanded('T-bbbb2', 'conflicts with the base', 'Merge the base into the Task branch.'),
@@ -982,18 +1049,29 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
     ],
   });
   const stops: string[] = [];
-  await page.route('**/api/tasks/dispatch/*/stop', route => { stops.push(route.request().url()); return route.fulfill({ json: { run: {} } }); });
+  await page.route('**/api/tasks/dispatch/*/stop', route => { stops.push(route.request().url()); return route.fulfill({ json: { run: {}, outcome: 'already_ended' } }); });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   await expect(strip).toContainText('Working on T-cccc3 Upload retries · Cursor CLI');
-  await strip.getByRole('button', { name: 'Stop the session on T-cccc3' }).click();
+  // Stop asks first and names what ends with the run; the rest of the folder goes on.
+  await strip.getByRole('button', { name: 'Stop the run on T-cccc3' }).click();
+  const asking = page.getByRole('alertdialog', { name: 'Stop the run on T-cccc3?' });
+  await expect(asking).toContainText('T-cccc3 goes back to the Board');
+  await expect(asking.getByRole('list', { name: 'Sub-agents that end with it' }).getByRole('listitem')).toHaveText(['bellows (Codex) on T-ffff6']);
+  await expect(asking).toContainText('Other sessions in the same folder keep running.');
+  await asking.getByRole('button', { name: 'Keep it running' }).click();
+  await expect(asking).toHaveCount(0);
+  expect(stops).toHaveLength(0);
+  await strip.getByRole('button', { name: 'Stop the run on T-cccc3' }).click();
+  await asking.getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => stops.length).toBe(1);
+  await expect(page.getByText('Already ended: the run on T-cccc3')).toBeVisible();
 
   // Four not landed and one failure streak: the folded strip counts them and opens on them.
   await strip.getByRole('button', { name: '5 need a look' }).click();
   // Open, Now shows the running session with its Stop and, beside it, what comes next.
   const nowPart = strip.getByRole('region', { name: 'Now', exact: true });
-  await expect(nowPart.getByRole('button', { name: 'Stop the session on T-cccc3' })).toBeVisible();
+  await expect(nowPart.getByRole('button', { name: 'Stop the run on T-cccc3' })).toBeVisible();
   await expect(nowPart).toContainText('Next: T-ffff6 Retry budget, for Cursor CLI');
   const groups = strip.getByRole('list', { name: 'Dispatcher symptoms' }).locator(':scope > li');
   await expect(groups).toHaveCount(3);
@@ -1074,16 +1152,17 @@ test('the Dispatcher strip names a taskless device mending by its symptom title,
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   // Folded: the symptom title stands in for the missing Task id; Stop names it too.
   await expect(strip).toContainText(`Mending ${title}`);
-  await expect(strip.getByRole('button', { name: `Stop the session on ${title}` })).toBeVisible();
+  await expect(strip.getByRole('button', { name: `Stop the run on ${title}` })).toBeVisible();
   await expect(strip.getByRole('button', { name: '', exact: true })).toHaveCount(0);
-  await strip.getByRole('button', { name: `Stop the session on ${title}` }).click();
+  await strip.getByRole('button', { name: `Stop the run on ${title}` }).click();
+  await page.getByRole('alertdialog', { name: `Stop the run on ${title}?` }).getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => stops.length).toBe(1);
-  await expect(page.getByText(`Stopped the session on ${title}`)).toBeVisible();
+  await expect(page.getByText(`Stopped the run on ${title}`)).toBeVisible();
 
   await strip.getByRole('button', { name: 'More' }).click();
   const nowPart = strip.getByRole('region', { name: 'Now', exact: true });
   await expect(nowPart).toContainText(title);
-  await expect(nowPart.getByRole('button', { name: `Stop the session on ${title}` })).toBeVisible();
+  await expect(nowPart.getByRole('button', { name: `Stop the run on ${title}` })).toBeVisible();
   // No nameless Task control that would clear the Board selection via open('').
   await expect(nowPart.getByRole('button', { name: '', exact: true })).toHaveCount(0);
   await expect(nowPart.getByRole('button', { name: /^T-/ })).toHaveCount(0);
@@ -1139,7 +1218,7 @@ test('the Dispatcher strip fits a phone folded and open', async ({ page }) => {
   // The strip clips what overflows it, so each control must lie wholly inside the screen.
   await expect(strip.getByRole('button', { name: 'More' })).toBeInViewport({ ratio: 1 });
   await expect(strip.getByRole('button', { name: '3 not landed' })).toBeInViewport({ ratio: 1 });
-  await expect(strip.getByRole('button', { name: 'Stop the session on T-cccc3' })).toBeInViewport({ ratio: 1 });
+  await expect(strip.getByRole('button', { name: 'Stop the run on T-cccc3' })).toBeInViewport({ ratio: 1 });
   expect(await overflow()).toBeLessThanOrEqual(1);
   await strip.getByRole('button', { name: 'More' }).click();
   await expect(strip.getByRole('switch', { name: 'Work', exact: true })).toBeVisible();
@@ -1147,7 +1226,7 @@ test('the Dispatcher strip fits a phone folded and open', async ({ page }) => {
   await expect(strip.getByText('Board work is off on Laptop.')).toBeVisible();
   await workClient.scrollIntoViewIfNeeded();
   await expect(workClient).toBeInViewport({ ratio: 1 });
-  const stop = strip.getByRole('button', { name: 'Stop the session on T-cccc3' });
+  const stop = strip.getByRole('button', { name: 'Stop the run on T-cccc3' });
   await stop.scrollIntoViewIfNeeded();
   await expect(stop).toBeInViewport({ ratio: 1 });
   expect(await overflow()).toBeLessThanOrEqual(1);

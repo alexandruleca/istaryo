@@ -4,7 +4,9 @@ are checked when a change is made, not here: an event from a paired device is ap
 
 from __future__ import annotations
 
+from . import asks
 from .actors import MEND, _who
+from .external import clean as clean_external
 
 
 def _created(state: dict | None, event: dict) -> dict:
@@ -23,6 +25,8 @@ def _created(state: dict | None, event: dict) -> dict:
         'created_at': event['recorded_at'], 'created_hlc': event['hlc'], 'created_by': _who(event),
         'updated_at': event['recorded_at'], 'ended_at': None, 'status_at': event['recorded_at'], 'former_ids': [],
     }
+    if external := clean_external(data.get('external')):
+        state['external'] = external  # the issue it was made for (ADR 0667)
     # Needs-you versions an assigned row by when the person was last added (ADR 0370).
     if 'user' in assignees:
         state['user_assigned_at'] = event['recorded_at']
@@ -49,6 +53,9 @@ def _edited(state: dict, event: dict) -> dict:
         if field == 'branches':
             # Per-project Feature branch state; person-only mode/pause (Feature branches ADR).
             state['branches'] = merge_branches(state.get('branches'), value, actor=event.get('actor') or '')
+            continue
+        if field == 'external':
+            state['external'] = clean_external(value)
             continue
         if field in _EDITABLE:
             state[field] = value
@@ -276,6 +283,7 @@ def _commented(state: dict, event: dict) -> dict:
                'by': _who(event), 'at': event['recorded_at']}
     state['comments'] = (state['comments'] + [comment])[-COMMENTS_KEPT:]
     state['comment_count'] += 1
+    asks.apply(state, event)
     tag = event['data'].get('dispatch')
     if event['actor'] == 'system' and isinstance(tag, dict) and (tag.get('role'), tag.get('outcome')) == ('land', 'deployed'):
         if isinstance(tag.get('landing'), dict):
@@ -306,8 +314,9 @@ _APPLY = {'landing_reconciled': _landing_reconciled, 'renamed': _renamed, 'creat
           'answered': _answered, 'refinement_promoted': _refinement_promoted}
 
 
-def _fold(events: list[dict], on_status=None) -> dict:
-    """The state; ``on_status(status, at)`` hears each change of status, its first one too."""
+def _fold(events: list[dict], on_status=None, on_event=None) -> dict:
+    """The state; ``on_status(status, at)`` hears each change of status, its first one too, and
+    ``on_event(state, event)`` the state as each event left it, which it must not change."""
     tombstone = next((event for event in events if event['kind'] == 'deleted'), None)
     if tombstone is not None:  # Nothing else applies, and the other events lost their content.
         return {'uid': tombstone['task'], 'id': tombstone['data'].get('id'), 'deleted': True,
@@ -331,6 +340,8 @@ def _fold(events: list[dict], on_status=None) -> dict:
         holder = state['holder']
         if holder and event['session'] == holder['session']:  # Anything the holder writes is progress.
             holder['progress_at'] = max(holder['progress_at'], event['recorded_at'])
+        if on_event:
+            on_event(state, event)
     if state is None:
         raise LookupError('task has no created event')
     return state

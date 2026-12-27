@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlencode
 
 from ..config_schema import resolve
-from . import ci_triggers, folders, git, github, guards, prs, store
+from . import ci_triggers, folders, git, github, guards, prs, seen_checks, store
 
 WORKFLOW = '.github/workflows/ci.yml'
 _NO_GH = 'GitHub CLI (gh) is missing'
@@ -57,6 +57,8 @@ def _verdict(repo: str, base: str, head: str, *, event: str = 'push', workflow: 
     if not runs:
         return 'pending', ''
     run = runs[0]
+    if (run.get('head_sha'), run.get('head_branch'), run.get('event')) == (head, base, event):
+        seen_checks.remember_run(repo, run, workflow=workflow)
     if (run.get('head_sha'), run.get('head_branch'), run.get('event'), run.get('status')) != (
             head, base, event, 'completed'):
         return 'pending', ''

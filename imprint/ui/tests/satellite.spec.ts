@@ -121,6 +121,11 @@ test('a canceled answer requires another native confirmation, as do messages and
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByLabel('Message to Field agent')).toHaveValue('');
   await page.getByRole('button', { name: 'Stop run' }).click();
+  // It says first what ends, and asks nothing of the app until that is confirmed.
+  const ends = page.getByRole('alertdialog', { name: 'Stop Field agent?' });
+  await expect(ends).toBeVisible();
+  expect(approvals).toHaveLength(3);
+  await ends.getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => approvals.length).toBe(4);
   const answer = { fingerprint: 'fp', op: 'answer', body: { agent: 'a', prompt: 'perm', answer: { decision: 'allow' } } };
   expect(approvals).toEqual([answer, answer, { fingerprint: 'fp', op: 'message', body: { agent: 'a', text: 'Go ahead' } },

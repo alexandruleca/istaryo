@@ -69,7 +69,7 @@ def connection() -> Iterator[sqlite3.Connection]:
 
 def _connect() -> sqlite3.Connection:
     """Open the shared connection once; only inside a connection() block."""
-    from . import remote_control
+    from . import checkout_edits, remote_control
     global _conn
     if not getattr(_held, "depth", 0):
         raise RuntimeError("agent_activity's connection is used only inside `with agent_activity.connection()`")
@@ -184,6 +184,7 @@ def _connect() -> sqlite3.Connection:
             conn.execute(f"ALTER TABLE agent_sessions ADD COLUMN {column} TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_sessions_served ON agent_sessions(served_by)")
     remote_control.install(conn)
+    checkout_edits.install(conn)
     conn.commit()
     _conn = conn
     return conn
@@ -451,6 +452,7 @@ def end_conversation(conversation: str, *, server: str | None = None) -> None:
     owner = server or _session_id
     if owner:
         _write("DELETE FROM agent_remote_control WHERE session_id = ? AND conversation = ?", (owner, conversation))
+        _write("DELETE FROM checkout_edits WHERE server = ? AND session = ?", (owner, f"conversation:{conversation}"))
 
 
 def is_hosted(session: dict) -> bool:

@@ -7,7 +7,7 @@ import re
 import time
 
 from ..sqlite_rows import fetch
-from . import actors, sessions
+from . import actors, asks, sessions
 from .actors import _who
 from .platforms import matches
 from .store import _events, _reading, _uid, _writing
@@ -400,7 +400,8 @@ def handoff(task: str, workspace: str | None = None) -> dict:
     The latest non-landing checkpoint supplies the progress note. Branch and
     commit come from the newest non-landing checkpoint that recorded either,
     so a later branchless checkpoint (a read-only Dispatched start) does not
-    hide earlier Git work (ADR 0223)."""
+    hide earlier Git work (ADR 0223). ``open_asks`` are the Peer questions
+    still waiting for an answer, which a takeover inherits (ADR 0664)."""
     with _reading(workspace) as conn:
         uid = _uid(conn, task)
         view = _view(conn)
@@ -420,4 +421,5 @@ def handoff(task: str, workspace: str | None = None) -> dict:
     missing = {'commit_missing_device': located['by'].get('device')} if located and located.get('commit_missing') else {}
     return {'task': shown, 'previous_holder': previous, 'last_checkpoint': last, 'checkpoints': checkpoints[-10:],
             'branch': (located or {}).get('branch'), 'commit': (located or {}).get('commit'), 'files': files[:100],
+            'open_asks': asks.open_in(shown), 'answered_asks': asks.answered_in(shown),
             'conversation': _conversation(previous), **missing}

@@ -37,8 +37,10 @@ import { HostedPanel, HostedSessions } from "./hosted";
 import { PromptAnswer } from "./prompt-answer";
 import { useRemoteControls } from "./remote-control";
 import { arrives, noTurn, sent, stops, write } from "./remote-write";
-import { StopDialog } from "./stop-dialog";
+import { STOP_LABEL, StopDialog } from "./stop-dialog";
+import { Editing } from "./editing";
 import { clientName, folderName, isHosted, messageState } from "./format";
+import { StartedBy, SubAgents, underParents } from "./lineage";
 import { ago } from "./board/format";
 import { TaskLink } from "./board/links";
 
@@ -321,8 +323,8 @@ function AgentGroups({ agents, remote, controls, unfolded = false, now, simple, 
   const projects = [...new Set(agents.map((a) => a.project || ""))];
   const Heading = remote ? "h3" : "h2";
   return projects.map((project) => {
-    const mine = agents.filter((a) => (a.project || "") === project)
-      .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || b.activity.since - a.activity.since);
+    const mine = underParents(agents.filter((a) => (a.project || "") === project)
+      .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || b.activity.since - a.activity.since));
     // Agents idle for over 30 minutes (a client left open) fold away, so those at work come first.
     const folds = (agent: LiveAgent) => !unfolded && quietFor(agent, now);
     const quiet = mine.filter(folds);
@@ -539,6 +541,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
           <Clock className="mr-0.5 inline size-3" aria-hidden />{lasting(seconds - agent.started_at)}
         </span>
       </div>
+      <StartedBy parent={agent.parent} client={agent.client} className="-mt-1.5 pl-4" />
 
       <div className={cn("flex min-w-0 items-start gap-2 rounded-lg px-2.5 py-2 text-sm",
         agent.state === "needs_answer" ? "bg-rose-500/10" : agent.state === "waiting" ? "bg-amber-500/10"
@@ -573,6 +576,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
       ) : (
         <p className="text-xs text-muted-foreground">No Task on the Board.</p>
       )}
+      <Editing agent={agent} />
 
       {agent.tokens && (simple ? (
         <Collapsible>
@@ -596,6 +600,7 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
           })}
         </ol>
       )}
+      <SubAgents started={agent.children} now={now} />
       {!agent.transcript && (
         <p className="text-xs text-muted-foreground">Its transcript is not found yet, so only its Istaryo calls show.</p>
       )}
@@ -609,8 +614,8 @@ function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onCon
         <Button variant="ghost" size="xs" onClick={onConversation}><MessagesSquare aria-hidden /> Conversation</Button>
         <MoreActions agent={agent} remote={remote} />
         {stop && (
-          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
-            <Square aria-hidden /> Stop
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? STOP_LABEL[stop]} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
+            <Square aria-hidden /> {STOP_LABEL[stop]}
           </Button>
         )}
       </div>
@@ -668,6 +673,8 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
           <p className="truncate text-xs text-muted-foreground" title={agent.directory ?? undefined}>
             {agent.name ? clientName(agent.client) : folderName(agent.directory)}{agent.model ? ` · ${agent.model}` : ""}
           </p>
+          <StartedBy parent={agent.parent} client={agent.client} />
+          <SubAgents started={agent.children} now={now} />
         </div>
       </div>
       <div className="flex min-w-0 items-start gap-1.5">
@@ -690,6 +697,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
             <span className="min-w-0 truncate text-sm" title={agent.task.title}>{agent.task.title}</span>
           </p>
         ) : <p className="text-muted-foreground">No Task on the Board.</p>}
+        <Editing agent={agent} overlapsOnly />
       </div>
       <div className="text-xs text-muted-foreground tabular-nums" title={figures ? `Context ${tokens(figures.context)}${figures.window ? ` of ${tokens(figures.window)}` : ""}` : undefined}>
         {figures ? (
@@ -711,7 +719,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
         <Button variant="ghost" size="icon-xs" aria-label="Conversation" title="Conversation" onClick={onConversation}><MessagesSquare aria-hidden /></Button>
         <MoreActions agent={agent} remote={remote} />
         {stop && (
-          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label="Stop" onClick={() => setStopping(true)}>
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? STOP_LABEL[stop]} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label={STOP_LABEL[stop]} onClick={() => setStopping(true)}>
             <Square aria-hidden />
           </Button>
         )}

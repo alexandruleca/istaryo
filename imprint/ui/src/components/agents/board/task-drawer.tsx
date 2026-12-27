@@ -37,8 +37,12 @@ import { useDesktopBoard } from "./device";
 import { FEATURE_HINTS, PRIORITY_LABELS, STATUS_HINTS, STATUS_LABELS, STATUS_MARKS, ago, who } from "./format";
 import { CopyId, TaskRefs, copyTask, remarkTaskLinks, taskLinkRenderer } from "./links";
 import { lines } from "./new-task-dialog";
+import { PeerQuestions, openAsks } from "./peer-questions";
+import { TaskIssueLines } from "./issue";
 import { PLATFORM_ANY, PLATFORM_OPTIONS, platformLabel } from "./platform";
 import { ProgressSummary } from "./progress";
+import { ReviewEvidence } from "./review-evidence";
+import { TaskCost } from "./task-cost";
 
 const PRIORITIES: TaskPriority[] = ["P0", "P1", "P2", "P3"];
 const NO_FEATURE = "__none__";
@@ -49,7 +53,7 @@ const TASKS_SHOWN = 8;
 const LINK_ORDER: TaskStatus[] = ["in_progress", "review", "ready", "backlog", "done", "cancelled"];
 const FIELD_NAMES: Record<string, string> = {
   title: "the title", description: "the description", project: "the project", priority: "the priority",
-  platform: "the platform", acceptance: "the acceptance criteria", position: "its place in the column",
+  platform: "the platform", external: "its issue", acceptance: "the acceptance criteria", position: "its place in the column",
 };
 const KIND_LABELS: Record<string, string> = {
   created: "created it", edited: "edited", appended: "added to the description", moved: "moved it", tagged: "changed tags",
@@ -230,6 +234,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
           )}
         </div>
 
+        <TaskIssueLines task={task} onOpen={onOpenTask} />
         {feature && desktop && <FeatureLandingDetails id={task.id} onOpen={onOpenTask} onChanged={onChanged} />}
         {feature && task.tasks.length > 0 && <FeatureProgress task={task} />}
         <HolderPanel task={task} now={now} simple={simple} onRelease={desktop ? () => act("release", {}, "Claim released") : undefined}
@@ -275,6 +280,9 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
               : task.assignees.length ? "Only these take it unasked." : "None: any agent may take it."} &quot;user&quot; is you; also a client (codex), a device (@laptop) or both (codex@laptop).
           </p>
         </Section>
+        {details.data.evidence && (
+          <Section title="Review evidence"><ReviewEvidence evidence={details.data.evidence} now={now} folded={simple} /></Section>
+        )}
         {(handoff.last_checkpoint || handoff.branch) && (
           <Section title="Where the work stands">
             {handoff.last_checkpoint && (
@@ -296,7 +304,10 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
           </Section>
         )}
 
-        <Comments task={task} now={now} refs={refs} onSend={(text, to) => act("comment", { text, to })} />
+        {desktop && !simple && <TaskCost task={task} now={now} onOpenTask={onOpenTask} />}
+
+        <Comments task={task} now={now} refs={refs} onSend={(text, to) => act("comment", { text, to })}
+          onAnswer={desktop ? (text, answers) => act("comment", { text, to: [], answers }) : undefined} />
 
         {!simple && (
           <Collapsible>
@@ -607,16 +618,19 @@ function Chips({ values, prefix = "", label, onAdd, onRemove }: {
   );
 }
 
-function Comments({ task, now, refs, onSend }: {
+function Comments({ task, now, refs, onSend, onAnswer }: {
   task: BoardTask; now: Date; refs: (text: string) => React.ReactNode; onSend: (text: string, to: string[]) => Promise<boolean>;
+  onAnswer?: (text: string, id: string) => Promise<boolean>;
 }) {
   const id = useId();
   const [text, setText] = useState("");
   const [to, setTo] = useState("");
   const shown = task.comments.slice(-20);
+  const unanswered = openAsks(task).length;
   const suggestions = [...new Set(["holder", ...(task.holder?.name ? [task.holder.name] : []), ...task.assignees.filter((a) => a !== "user")])];
   return (
-    <Section title={`Comments${task.comment_count ? ` (${task.comment_count})` : ""}`}>
+    <Section title={`Comments${task.comment_count ? ` (${task.comment_count}${unanswered ? `, ${unanswered} unanswered` : ""})` : ""}`}>
+      <PeerQuestions task={task} now={now} refs={refs} onAnswer={onAnswer} />
       {shown.length > 0 ? (
         <ol className="space-y-2">
           {shown.map((c) => (
