@@ -120,7 +120,7 @@ It stays on this phone; enter it again on a new phone, or when the app no longer
 
 `Voice.kt` reads answers aloud, one at a time in the whole app.
 Without a download it uses Android's text-to-speech.
-Once the person downloads them on **Devices**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0650](../docs/adr/0650-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
+Once the person downloads them on **Devices**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0653](../docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
 `Sentences.kt` cuts an answer into pieces and finds the language of each, and `Look.kt` keeps which of the three the person chose.
 `OptionalDownload.kt` fetches the pinned files, for the model on the device as well.
 

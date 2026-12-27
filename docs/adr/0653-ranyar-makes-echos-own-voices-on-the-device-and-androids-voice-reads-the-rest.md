@@ -1,5 +1,5 @@
 ---
-title: ADR 0650 — Ranyar makes Echo's own voices on the device, and Android's voice reads the rest
+title: ADR 0653 — Ranyar makes Echo's own voices on the device, and Android's voice reads the rest
 description: The person may download Supertonic 3, and Echo, Iris and Kai speak with it on the phone or tablet through ONNX Runtime 1.23.2, in English and Romanian by sentence; Android's text-to-speech reads whatever that cannot.
 ---
 

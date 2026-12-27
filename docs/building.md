@@ -262,7 +262,7 @@ An `x86_64` build has no engine, so the emulator shows no model.
 ### Echo's voices
 
 ONNX Runtime makes [Echo's voices](android.md#echos-voices) and adds about 7 MiB; Gradle takes it from Maven Central.
-Keep it below version 1.29: later ones report to Microsoft from the moment the app starts ([ADR 0650](adr/0650-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+Keep it below version 1.29: later ones report to Microsoft from the moment the app starts ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
 
 ### Google Home library
 

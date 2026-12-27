@@ -1,4 +1,4 @@
-"""Writes what the desktop's voice makes of a few phrases, for Ranyar's Kotlin tests (ADR 0650).
+"""Writes what the desktop's voice makes of a few phrases, for Ranyar's Kotlin tests (ADR 0653).
 
 Run it in the voice's own Python environment (docs/live-voice.md), with `onnx` added, when the model, its
 Python package or a look's voice changes:

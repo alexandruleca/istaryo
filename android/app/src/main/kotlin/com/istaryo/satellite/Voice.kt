@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Reads answers aloud: in the voice of the look the person chose where Echo's own voices are downloaded (ADR 0650),
+/** Reads answers aloud: in the voice of the look the person chose where Echo's own voices are downloaded (ADR 0653),
  * else, and for what those cannot read, in Android's. One answer at a time in the whole app: a new one takes the place
  * of any other. Main thread only; [speaking] and [level] may be read from anywhere. */
 internal class Voice(private val context: Context) {

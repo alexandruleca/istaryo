@@ -14,7 +14,7 @@ class IstaryoApp : Application() {
     /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }
 
-    /** Echo's own voices, if the person downloaded them (ADR 0650). */
+    /** Echo's own voices, if the person downloaded them (ADR 0653). */
     internal val voices by lazy { Voices(this) }
 
     /** The optional part of this name, for the worker that fetches it. */

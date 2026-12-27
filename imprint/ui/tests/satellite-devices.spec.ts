@@ -383,7 +383,7 @@ test('a device that cannot hear the phrase by itself shows no Hey Echo card', as
 });
 
 for (const width of [360, 900]) {
-  test(`Echo's voices download, are heard and chosen, and are removed, at ${width} px (ADR 0650)`, async ({ page }) => {
+  test(`Echo's voices download, are heard and chosen, and are removed, at ${width} px (ADR 0653)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const asked: string[] = [];
     const absent = { bytes: 399228798, installed: false, downloading: null as number | null, kept: 0, error: null as string | null };

@@ -160,7 +160,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   A chat kept on the device stays there whole, with the redacted text of its text files and, for a long one, the model's notes and a vector for each piece, in app-private storage ([ADR 0648](adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
   None of it syncs, and **Delete chat** overwrites it in the database.
   Text a person attached can come back with a later question, so what it says could mislead an answer, as it could when it was first read.
-- **Echo's voices on the device** ([ADR 0650](adr/0650-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+- **Echo's voices on the device** ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
   The person downloads eight files from a fixed address, and Ranyar uses each only when its SHA-256 matches the one built into the app.
   ONNX Runtime runs them inside Ranyar's own process, so a fault in it reaches what Ranyar holds; the files are pinned, and the only other thing it reads is numbers Ranyar made from the text.
   What is read aloud leaves neither the device nor the app, and nothing of it is kept; Android's voice, which reads the rest, is the engine the person chose in Android's settings and may have rules of its own.

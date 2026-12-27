@@ -45,7 +45,7 @@ internal object VoiceThreads {
     })
 }
 
-/** Echo's own voices on this device, the desktop's, made without a laptop (ADR 0650): not there until the person
+/** Echo's own voices on this device, the desktop's, made without a laptop (ADR 0653): not there until the person
  * downloads them. The engine is loaded for speech and gives its half gigabyte back after a while without any. */
 internal class Voices(private val context: Context) {
     val files = OptionalDownload(context, "voices", "Echo's voices", VoiceFiles.ALL)

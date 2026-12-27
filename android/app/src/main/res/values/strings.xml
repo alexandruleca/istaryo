@@ -24,7 +24,7 @@
         <item quantity="one">%d digit entered</item>
         <item quantity="other">%d digits entered</item>
     </plurals>
-    <!-- What a look says when the person listens to its voice on Devices (ADR 0650). -->
+    <!-- What a look says when the person listens to its voice on Devices (ADR 0653). -->
     <string name="look_sample">Hello, I am %1$s. This is how I sound on this device.</string>
     <string name="share_label">Save to Istaryo</string>
     <string name="share_confirm">Send to Istaryo?</string>

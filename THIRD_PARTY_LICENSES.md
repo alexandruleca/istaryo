@@ -121,7 +121,7 @@ The model it runs, Qwen3.5 2B (Apache 2.0), is not in the APK: the person downlo
 
 ## The Android app's voices
 
-Packed in every release APK of Istaryo Ranyar ([ADR 0650](docs/adr/0650-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)):
+Packed in every release APK of Istaryo Ranyar ([ADR 0653](docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)):
 
 | Component | License | Source | Pinned via |
 |---|---|---|---|

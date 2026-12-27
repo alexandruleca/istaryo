@@ -412,7 +412,7 @@ Typed in Chat, the same questions are looked up only when the [model on this dev
 
 ### Echo's voices
 
-Echo, Iris and Kai speak on the phone or tablet with the voices they have on your computer, and no laptop or network is needed for it ([ADR 0650](adr/0650-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
+Echo, Iris and Kai speak on the phone or tablet with the voices they have on your computer, and no laptop or network is needed for it ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
 They are off until you download them: 399 MB, over Wi-Fi only, checked before they are used, and the download goes on where it stopped after a break.
 
 1. In **Devices → Echo's voice**, choose Echo, Iris or Kai.

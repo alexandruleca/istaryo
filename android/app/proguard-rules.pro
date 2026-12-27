@@ -16,5 +16,5 @@
 -keep class * extends androidx.work.InputMerger { public <init>(); }
 
 # ONNX Runtime's library looks its Java classes and their fields up by name, and
-# the package carries no rules of its own (ADR 0650).
+# the package carries no rules of its own (ADR 0653).
 -keep class ai.onnxruntime.** { *; }
