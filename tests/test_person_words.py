@@ -119,6 +119,27 @@ class GateTests(unittest.TestCase):
         self.assertAlmostEqual(by.sent_at, began, delta=1)
         self.assertAlmostEqual(by.pin_at, began - 60, delta=1)
 
+    def test_a_message_that_waited_on_the_phone_says_so_and_its_pin_counts_no_longer_for_it(self):
+        """ADR 0669: a "yes" written before the agent asked something else must not read as an answer to that."""
+        self.switches()
+        now = time.time()
+        by = self.sent({'text': 'yes', 'waited': 600, 'confirmed': {'pin_age': 900}})
+        self.assertAlmostEqual(by.sent_at, now - 600, delta=2)
+        self.assertAlmostEqual(by.pin_at, now - 900, delta=2)
+        self.assertIn(f'at {person_words._at(by.sent_at)}, under the PIN they entered there at {person_words._at(by.pin_at)}. '
+                      f'This computer was out of reach then, so it came at {person_words._at(by.came_at)}', by.line())
+        # A drop of seconds says nothing more.
+        self.assertIsNone(self.sent({'text': 'yes', 'waited': 20, 'confirmed': {'pin_age': 30}}).came_at)
+        # A PIN older than half an hour, or one entered after the message, confirms nothing: it goes as any other.
+        for waited, age in ((600, 1801), (600, 60)):
+            with self.subTest(waited=waited, age=age), patch.object(live_link, 'act', side_effect=lambda *a, **k: (a[2]['text'], k)):
+                text, more = self.sent({'text': 'yes', 'waited': waited, 'confirmed': {'pin_age': age}})
+                self.assertIsNone(more['words'])
+                self.assertRegex(text, r'^\[Istaryo: the person wrote this in Ranyar on "Tab One" at .* out of reach then.*\]\nyes$')
+        for odd in (-1, True, '5', float('nan'), person_words.WAIT_SECONDS + 1):
+            with self.subTest(odd), self.assertRaises(ValueError):
+                self.sent({'text': 'yes', 'waited': odd})
+
     def test_a_link_keeps_only_the_last_marks_that_no_message_used(self):
         marks = person_words.Marks()
         given = [marks.give() for _ in range(person_words.MARKS_AT_ONCE + 1)]

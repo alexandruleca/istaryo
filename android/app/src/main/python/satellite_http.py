@@ -29,6 +29,7 @@ import satellite_local
 import satellite_files
 import satellite_echo
 import satellite_home
+import satellite_outbox
 import satellite_staged
 
 # What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
@@ -396,6 +397,8 @@ def read(view, body, pairing, files=None):
         return peers
     if view == 'history':
         return satellite_agents.history()
+    if view == 'waiting':
+        return satellite_outbox.waiting()
     if view == 'board':
         return board(body)
     if view == 'progress':
@@ -457,6 +460,9 @@ def change(action, body, pairing):
     if action == 'cancel':
         pairing.cancel()
         return
+    if action == 'take-back':
+        # A message that waits for its laptop, removed or taken back into the box (ADR 0669).
+        return satellite_outbox.take_back(body.get('id'))
     if action == 'peer':
         # A pause or an end restarts that pair's attempt on its own; Sync now asks for it.
         peer(body)

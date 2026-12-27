@@ -190,6 +190,10 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   When the session or its laptop takes no files, or no pictures, **Attach** says why before anything is sent, and the box never sends its text without the files in it.
   The files wait on the phone, in the app's memory only, until the message goes; the lock screen says how many go when it asks for your PIN; they leave the phone once sent, when you cancel, when the app locks and when it restarts ([ADR 0602](adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
+  When the laptop goes out of reach, write on: a text you send then waits above the box and goes by itself once the laptop is back, in order and only once ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
+  Until it goes you can change or remove it there, and **Agents** lists all that waits.
+  It counts as your own words for half an hour from your PIN, and the agent reads when you wrote it. After a day it no longer goes by itself.
+  Answers to permission requests, **Stop** and files need the laptop there.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, open **What `<phone>` may do here** under **Paired devices** in the laptop's **Devices and sync**, and turn on **Let … answer my agents** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a live connection, and your PIN if you entered it more than half an hour ago ([Unlock](#unlock)).

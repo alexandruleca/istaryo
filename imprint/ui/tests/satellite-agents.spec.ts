@@ -236,11 +236,11 @@ test.describe('on a landscape tablet', () => {
     await box.fill('Run the tests again');
     await send.click();
     await expect(page.getByText('Sent to Cursor (hosted) as a prompt')).toBeVisible();
-    expect(payloads).toEqual([{ op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run the tests again' } }]);
-    // The device goes offline while the person speaks: the box is off, and what it could not take is shown.
+    expect(payloads).toEqual([{ op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run the tests again', waits: { title: 'Schema move' } } }]);
+    // The session ends while the person speaks: the box is off, and what it could not take is shown.
     await page.getByRole('button', { name: 'Start dictation' }).click();
     await host.listening();
-    data.live = [{ ...(data.live as object[])[0], online: false }];
+    data.live = [{ ...(data.live as object[])[0], report: { agents: [ada] } }];
     await expect(box).toBeDisabled({ timeout: 15_000 });
     await host.say('and deploy');
     await expect(page.getByText('This box takes no words now. Not written: “and deploy”')).toBeVisible();
@@ -301,7 +301,7 @@ test.describe('on a landscape tablet', () => {
     expect(payloads).toEqual([
       { op: 'stop', fingerprint: 'ws', body: { agent: 'a1', run: 'r1' } },
       { op: 'cancel', fingerprint: 'ws', body: { agent: 'h1' } },
-      { op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run it' } },
+      { op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run it', waits: { title: 'Schema move' } } },
     ]);
   });
 
@@ -322,7 +322,7 @@ test.describe('on a landscape tablet', () => {
     // The laptop tells it after its next tool call, and it reads it.
     data.conversation = { ...trail, entries: [], messages: [{ ...message, state: 'delivered', via: 'tool', delivered_at: now + 1, seen_at: now + 2 }] };
     await expect(log.getByTestId('message-state')).toHaveText('Told after its next tool call · seen', { timeout: 8000 });
-    expect(payloads).toEqual([{ op: 'message', fingerprint: 'ws', body: { agent: 'a1', text: 'Use a burst of 20' } }]);
+    expect(payloads).toEqual([{ op: 'message', fingerprint: 'ws', body: { agent: 'a1', text: 'Use a burst of 20', waits: { title: 'Rate limits for uploads' } } }]);
   });
 
   test('typing a message renders the box alone, and a failed send keeps its text (T-w81en)', async ({ page }) => {
@@ -385,7 +385,7 @@ test.describe('on a landscape tablet', () => {
     data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
       report: { agents: [hosted] } }];
     await expect(page.getByTestId('message-note')).toHaveText(
-      'Workstation no longer reports this session: it ended, or Workstation is offline.', { timeout: 8000 });
+      'Workstation no longer reports this session: it ended.', { timeout: 8000 });
     // Neither the refusal nor an offline note heads what was read.
     const notes = page.getByRole('alert').filter({ hasText: /not shared|is offline/ });
     await expect(notes).toHaveCount(0);
@@ -394,6 +394,63 @@ test.describe('on a landscape tablet', () => {
     await page.waitForTimeout(6000); // over two of the trail's 2.5 s polls
     expect(reads).toBe(after);
     await expect(notes).toHaveCount(0);
+  });
+
+  test('what the person writes while the laptop is away waits above the box, to be sent, rewritten or removed', async ({ page }) => {
+    const laptop = { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], words_workspaces: ['team'],
+      attachments: true, report: { agents: [{ ...ada, attachments: { images: true, documents: false, max_files: 6, max_image_bytes: 2 << 20,
+        max_text_bytes: 256 << 10, max_document_bytes: 10 << 20 } }] } };
+    const outbox: Record<string, unknown>[] = [];
+    const { data, writes } = await open(page, TABLET, { live: [laptop], waiting: () => outbox });
+    data['take-back'] = (body: Record<string, unknown>) => {
+      const at = outbox.findIndex(m => m.id === body.id);
+      return { taken: at >= 0 && !!outbox.splice(at, 1) };
+    };
+    // As the phone's outbox answers once Android confirmed the message (ADR 0669).
+    const payloads = native(page, ({ fingerprint, body }) => {
+      outbox.push({ id: `w${outbox.length}`, fingerprint, agent: body.agent, title: (body.waits as { title: string }).title, text: body.text,
+        at: now, state: 'waiting', error: null, confirmed: true });
+      return { waiting: 'w' };
+    });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const note = page.getByTestId('message-note');
+    const box = page.getByRole('textbox', { name: 'Message to Ada' });
+    await expect(note).toContainText('it counts as your own words');
+    // The link drops: the laptop's last report is gone, the session stays with what was read.
+    data.live = [{ ...laptop, online: false, report: null, answer_workspaces: [], words_workspaces: [], attachments: false }];
+    data.conversation = { offline: true, error: 'Workstation is offline' };
+    await expect(note).toHaveText('Workstation is out of reach. What you send waits here and goes when it is back.', { timeout: 8000 });
+    await expect(page.getByRole('log').getByText('Now I need to run the upload tests.')).toBeVisible();
+    await expect(box).toBeEnabled();
+    for (const text of ['Run them on the small set', 'Then open the pull request']) {
+      await box.fill(text);
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(box).toHaveValue('');
+    }
+    const list = page.getByRole('region', { name: 'Waiting to go' });
+    await expect(list.getByText('Goes when Workstation is back.')).toHaveCount(2);
+    await expect(page.getByText('Not sent')).toHaveCount(0);
+    // Allow needs the laptop now: it does not wait.
+    await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
+    await expect(page.getByText('Workstation is offline: it takes an answer once it is back.')).toBeVisible();
+    // Edit puts the words back in the box, before what it holds, for the person to confirm again.
+    await box.fill('Tell me when it is up');
+    await list.getByRole('button', { name: 'Edit this message' }).nth(1).click();
+    await expect(box).toHaveValue('Then open the pull request\n\nTell me when it is up');
+    await expect(list.getByText('Then open the pull request')).toHaveCount(0);
+    outbox[0].state = 'refused';
+    outbox[0].error = "That agent's session has ended on this device";
+    await expect(list.getByText("Not sent: That agent's session has ended on this device")).toBeVisible();
+    await list.getByRole('button', { name: 'Remove this message' }).click();
+    await expect(list).toHaveCount(0);
+    expect(writes).toEqual([['take-back', { id: 'w1' }], ['take-back', { id: 'w0' }]]);
+    expect(payloads.map(p => p.body.text)).toEqual(['Run them on the small set', 'Then open the pull request']);
+    // Back: the box is as before, with the words still in it.
+    data.live = [laptop];
+    data.conversation = trail;
+    await expect(note).toContainText('it counts as your own words', { timeout: 8000 });
+    await expect(box).toHaveValue('Then open the pull request\n\nTell me when it is up');
   });
 
   test('the message box says when what it sends counts as your own words', async ({ page }) => {
@@ -822,3 +879,24 @@ test.describe('files with a message on a phone', () => {
     await expect(chips(page)).toHaveCount(1);
   });
 });
+
+for (const [viewport, line] of [[PHONE, 'a phone'], [TABLET, 'a tablet']] as const) {
+  test(`the Agents page lists what waits for a laptop, each with its session and what became of it, on ${line}`, async ({ page }) => {
+    const item = { fingerprint: 'ws', agent: 'a1', title: 'Rate limits for uploads', at: now, error: null, confirmed: false };
+    const outbox = [
+      { ...item, id: 'w0', state: 'unsure', text: 'Run them on the small set' },
+      { ...item, id: 'w1', state: 'waiting', text: 'Then '.repeat(80) },
+      { ...item, id: 'w2', state: 'old', text: 'Good morning' },
+    ];
+    await open(page, viewport, { waiting: outbox,
+      live: [{ name: 'Workstation', fingerprint: 'ws', online: false, answer_workspaces: [], report: null }] });
+    await page.getByRole('button', { name: /^Agents/ }).first().click();
+    const list = page.getByRole('region', { name: 'Waiting to go' });
+    await expect(list.getByText('Rate limits for uploads · Workstation')).toHaveCount(3);
+    await expect(list.getByText('it may have reached Workstation')).toBeVisible();
+    await expect(list.getByText('Not sent: Workstation was away for a day.')).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Remove this message' })).toHaveCount(3);
+    await expect(list.getByRole('button', { name: 'Edit this message' })).toHaveCount(0);
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}

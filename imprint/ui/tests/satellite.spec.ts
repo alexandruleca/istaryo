@@ -128,7 +128,7 @@ test('a canceled answer requires another native confirmation, as do messages and
   await ends.getByRole('button', { name: 'Stop run' }).click();
   await expect.poll(() => approvals.length).toBe(4);
   const answer = { fingerprint: 'fp', op: 'answer', body: { agent: 'a', prompt: 'perm', answer: { decision: 'allow' } } };
-  expect(approvals).toEqual([answer, answer, { fingerprint: 'fp', op: 'message', body: { agent: 'a', text: 'Go ahead' } },
+  expect(approvals).toEqual([answer, answer, { fingerprint: 'fp', op: 'message', body: { agent: 'a', text: 'Go ahead', waits: { title: 'Field agent' } } },
     { fingerprint: 'fp', op: 'stop', body: { agent: 'a', run: 'r' } }]);
   expect(writes).toEqual([]);
 });

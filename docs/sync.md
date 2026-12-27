@@ -531,6 +531,9 @@ It carries another device's agents, token use and what waits for you there, clai
   The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.
   Right before it the phone asks for a mark, op `mark`, which answers `{mark}`, and sends it in `confirmed` as `mark`.
   With both switches on, a confirmation whose mark is missing, used, or older than the phone waits for its answer has the whole message refused, so a relay cannot let one out later.
+- **A message that waited.** `waiting: true` in the hello says that a device reads two more fields of a `message` or `prompt` ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
+  `key`, up to 64 characters, names it: the device answers a second one with the first one's answer and does nothing twice.
+  `waited`, in seconds and at most a day, is how long it waited on the phone: after more than a minute the agent reads when it was written, and `pin_age` still counts from the PIN.
   `words` in the hello's and each pairs frame's `pairs` lists the sending pairs with both on, and is missing from an earlier release.
 - **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   A device that takes them says `attachments: true` in its hello.

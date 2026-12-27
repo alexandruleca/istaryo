@@ -287,6 +287,9 @@ What could forge a confirmed message, and what stops it:
 - **Ranyar's page** cannot say it: the native code that asks for the PIN adds the confirmation and drops one the page wrote.
 - **The relay** forwards sealed frames and holds no key.
   It cannot keep your "yes" and let it out when the agent asks something else: a confirmed message that arrives after the phone stopped waiting for its answer, usually 10 seconds, is refused.
+  By cutting the link it can delay a message that then waits on the phone, for at most 30 minutes from the PIN; the agent reads when it was written, when it came and that it answers nothing asked since ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
+- **A message that waits on the phone** got there only after Android's confirmation; Ranyar's page can list and remove it, not add or change one.
+  Its text lies in the app's private storage until it goes. That a PIN confirmed it is in the app's memory only.
 
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 

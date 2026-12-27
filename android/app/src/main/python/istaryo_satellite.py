@@ -76,7 +76,7 @@ class Sync:
     def _run(self):
         async def watch():
             from imprint import sync_pairs, live_link
-            import satellite_home
+            import satellite_home, satellite_outbox
             self.loop = asyncio.get_running_loop()
             self.stop = asyncio.Event()
             self.ready.set()
@@ -85,10 +85,12 @@ class Sync:
                 links = group.create_task(live_link.run(report=lambda: {'agents': []}))
                 pairs = group.create_task(sync_pairs.run())
                 shares = group.create_task(satellite_home.deliver_forever())
+                messages = group.create_task(satellite_outbox.deliver_forever())
                 await self.stop.wait()
                 links.cancel()
                 pairs.cancel()
                 shares.cancel()
+                messages.cancel()
         asyncio.run(watch())
 
     def acquire(self, owner):
@@ -129,15 +131,19 @@ def periodic(seconds=120):
     """Give the laptop time to join its room, even if it just checked.
     Whether every active pair finished an exchange that began after the
     call: the worker that sends a stopped recording or a reminder marked
-    done tries again later when one did not, say while the network was down."""
+    done tries again later when one did not, say while the network was down.
+    A message that waits for its laptop gets a moment for its link (ADR 0669)."""
     from imprint import sync_pairs
+    import satellite_outbox
     owner = object()  # A retry may start while an earlier run still waits.
     try:
         start = _sync.acquire(owner)
         until = time.monotonic() + float(seconds)
+        linked = time.monotonic() + 20
         while time.monotonic() < until:
-            if all((pair.get('last_exchange_began') or 0) >= start
-                   for pair in sync_pairs.pairs() if pair['enabled'] and pair['state'] == 'active'):
+            exchanged = all((pair.get('last_exchange_began') or 0) >= start
+                            for pair in sync_pairs.pairs() if pair['enabled'] and pair['state'] == 'active')
+            if exchanged and (time.monotonic() > linked or not satellite_outbox.due()):
                 return True
             time.sleep(2)
         return False
@@ -457,14 +463,22 @@ def confirmed_action(payload, pin_age=None):
     A message's files come from the page's staged ones, which go now (ADR 0602).
     ``pin_age`` is how long ago the PIN that counts was entered, in ms: a
     message or prompt says so to the laptop. Only this says it, so what the
-    page wrote under that name goes."""
+    page wrote under that name goes. A text whose body has ``waits``, with the
+    session's title, waits on the phone when its laptop is out of reach (ADR 0669)."""
     from imprint import live_link
-    import satellite_agents, satellite_staged
+    import satellite_agents, satellite_outbox, satellite_staged
     request = json.loads(payload)
     op = request['op']
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
-    asked = {key: value for key, value in request['body'].items() if key != 'confirmed'}
+    asked = {key: value for key, value in request['body'].items() if key not in ('confirmed', 'waits', 'waited', 'key')}
+    waits = request['body'].get('waits')
+    if op in WORDS_OPS and isinstance(waits, dict) and 'staged' not in asked and 'attachments' not in asked:
+        try:
+            return json.dumps(satellite_outbox.send(op, request['fingerprint'], asked, str(waits.get('title') or '')[:200],
+                                                    None if pin_age is None else pin_age / 1000))
+        except (live_link.LinkError, ValueError) as error:
+            return json.dumps({'error': str(error)})
     if op in WORDS_OPS and pin_age is not None:
         asked['confirmed'] = {'pin_age': pin_age / 1000}
     try:
