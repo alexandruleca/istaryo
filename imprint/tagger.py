@@ -652,7 +652,8 @@ def _call_llm_raw_text(full_input: str) -> str:
     kwargs: dict = {"api_key": api_key}
     if base_url:
         kwargs["base_url"] = base_url
-    client = openai.OpenAI(**kwargs)
+    from . import loopback
+    client = loopback.openai_client(**kwargs)
     model = _get_llm_model()
 
     def create(switch: dict | None):

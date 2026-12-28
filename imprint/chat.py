@@ -1098,7 +1098,7 @@ def _trim_tool_result(result: str, max_chars: int = 4000) -> str:
 
 def _get_openai_client():
     """Build an OpenAI client for the configured remote provider."""
-    import openai
+    from . import loopback
     if (found := connections.chosen("chat")) is not None:
         return connections.client(found)
     provider = _get_chat_provider()
@@ -1117,7 +1117,7 @@ def _get_openai_client():
     kwargs: dict = {"api_key": api_key}
     if base_url:
         kwargs["base_url"] = base_url
-    return openai.OpenAI(**kwargs)
+    return loopback.openai_client(**kwargs)
 
 
 def _wire_message(message: dict) -> dict:

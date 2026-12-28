@@ -504,7 +504,7 @@ class FakeModels:
                 return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
 
         self.anthropic = types.SimpleNamespace(Anthropic=lambda **_: types.SimpleNamespace(messages=Messages()))
-        self.openai = types.SimpleNamespace(OpenAI=lambda **kw: types.SimpleNamespace(
+        self.openai = types.SimpleNamespace(DefaultHttpxClient=lambda **_: None, OpenAI=lambda **kw: types.SimpleNamespace(
             chat=types.SimpleNamespace(completions=Completions(kw.get("base_url")))))
 
     def local_complete(self, llm, prompt, **_):
