@@ -62,10 +62,10 @@ export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: stri
 };
 export const KIND_ORDER = Object.keys(KINDS) as Kind[];
 
-/** Dismissing a folder declines it on its own device. Ranyar only reads
+/** Dismissing a folder or a copy declines it on its own device. Ranyar only reads
  * the other device-only rows, too. Its agents still have their own dismissal. */
 export function canDismiss(row: NeedsYouRow, phone: boolean): boolean {
-  return !(row.kind === "workspace" && row.device) && !(phone && row.remote);
+  return !((row.kind === "workspace" || row.kind === "copy") && row.device) && !(phone && row.remote);
 }
 
 /** One Task's rows together (or one row without a Task), newest first (ADR 0248). */
@@ -315,7 +315,9 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
         {first.kind === "workspace" && first.device
           ? <p className="mt-1 text-xs text-muted-foreground">Approve on {first.device.name}</p>
           : approval && "id" in approval && <WorkspaceApproval key={approval.id} request={approval} onAnswered={onAnswered} className="mt-2" />}
-        {copy && !first.device && <WorkspaceCopyApproval key={copy.seal} copy={copy} onAnswered={() => onAnswered?.()} className="mt-2" />}
+        {copy && (!first.device || phone)
+          ? <WorkspaceCopyApproval key={copy.seal} copy={copy} onAnswered={() => onAnswered?.()} className="mt-2" />
+          : first.kind === "copy" && first.device && <p className="mt-1 text-xs text-muted-foreground">Decide on {first.device.name}</p>}
         {question?.question && question.task && !elsewhere && (
           <QuestionAnswer key={question.question.id} task={question.task} workspace={question.workspace} question={question.question}
             now={now} onAnswered={onAnswered} className="mt-2" />

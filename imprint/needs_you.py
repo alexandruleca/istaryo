@@ -494,10 +494,12 @@ def _workspace_requests(workspace: str | None = None, *, shared: frozenset | Non
 COPY_REQUEST = 'copy:'
 
 
-def _copies(workspace: str) -> list[dict]:
+def _copies(workspace: str | None = None, *, shared: frozenset | None = None) -> list[dict]:
     """The copies to another workspace that agents prepared (ADR 0678), and
     those that stopped before the end, each decided in the list. Device-wide,
-    as a folder's request is; dismissing one declines it."""
+    as a folder's request is; dismissing one declines it. On a live link only
+    those from a ``shared`` workspace, and one into a workspace the other
+    device does not share names neither it nor the list: that one is decided here."""
     from . import workspace_copies as copies
     from .workspace_copy_tool import said
     try:
@@ -507,13 +509,19 @@ def _copies(workspace: str) -> list[dict]:
         return []
     found = []
     for held in waiting:
+        if shared is not None and held['from'] not in shared:
+            continue
+        hidden = shared is not None and held['target_exists'] and held['to'] not in shared
+        to = 'another workspace' if hidden else f"{'' if held['target_exists'] else 'a new '}workspace {held['to']}"
         who = CLIENTS.get(held['client'], held['client']) or 'Istaryo Chat'
-        reason = (f"The copy to {held['to']} stopped: {held['result'].get('error')}" if held['state'] == copies.FAILED else
-                  f"{who} asks to copy {said(held['counts'])} from {held['from']} to {held['to']}.")
-        row = _row('copy', f"{COPY_REQUEST}{held['id']}", None,
-                   f"Copy “{held['subject']}” to {'' if held['target_exists'] else 'a new '}workspace {held['to']}",
-                   _short(reason), held['changed_at'], workspace)
-        row['copy'] = held
+        # Why one stopped can name a file or a workspace of this device.
+        why = f": {held['result'].get('error')}" if shared is None else '.'
+        reason = (f"The copy to {to} stopped{why}" if held['state'] == copies.FAILED else
+                  f"{who} asks to copy {said(held['counts'])} from {held['from']} to {to}.")
+        row = _row('copy', f"{COPY_REQUEST}{held['id']}", None, f"Copy “{held['subject']}” to {to}",
+                   _short(reason), held['changed_at'], workspace or held['from'])
+        if not hidden:
+            row['copy'] = held
         found.append(row)
     return found
 
@@ -556,6 +564,31 @@ def _digest(digest: dict, text) -> dict:
     }
 
 
+def _linked_copy(copy, text) -> dict | None:
+    """What a paired phone reads to decide on a copy, or None when any part
+    is not readable: nobody approves a list they see only in part."""
+    from . import workspace_copies as copies
+    if not isinstance(copy, dict) or copy.get('state') not in (copies.WAITING, copies.FAILED):
+        return None
+    items, counts, reaches = copy.get('items'), copy.get('counts'), copy.get('reaches')
+    if (not all(isinstance(copy.get(key), str) and 0 < len(copy[key]) <= 200 for key in ('id', 'seal', 'subject', 'from', 'to'))
+            or type(copy.get('target_exists')) is not bool or not isinstance(counts, dict)
+            or not isinstance(items, list) or not 0 < len(items) <= copies.ITEMS
+            or not isinstance(reaches, list) or not all(isinstance(name, str) for name in reaches)):
+        return None
+    listed = []
+    for item in items:
+        if (not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ('kind', 'title', 'project'))
+                or not all(type(item.get(key)) is int for key in ('n', 'memories', 'fits')) or type(item.get('whole')) is not bool):
+            return None
+        listed.append({key: item[key] for key in ('n', 'memories', 'fits', 'whole')}
+                      | {key: text(item[key])[:200] for key in ('kind', 'title', 'project')})
+    return {**{key: copy[key] for key in ('id', 'seal', 'state', 'from', 'to', 'target_exists')},
+            'subject': text(copy['subject']), 'reaches': [text(name)[:100] for name in reaches[:20]], 'items': listed,
+            'counts': {key: counts[key] for key in ('memories', 'existing', 'sources', 'facts', 'notes', 'artifacts')
+                       if type(counts.get(key)) is int}}
+
+
 def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = False) -> list[dict]:
     """The device-only rows understood on both ends of a live link (ADR 0566).
     Select fields explicitly: a peer cannot supply local actions or Board rows."""
@@ -596,6 +629,9 @@ def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = Fal
             row['approval'] = {'workspace': workspace, 'folder': text(approval['folder']),
                                'client': text(approval['client']) if isinstance(approval.get('client'), str) else None,
                                'asked_at': approval['asked_at']}
+        elif kind == 'copy' and key.startswith(COPY_REQUEST):
+            if copy := _linked_copy(item.get('copy'), text):
+                row['copy'] = copy
         else:
             continue
         found.append(row)
@@ -609,7 +645,7 @@ def device_rows(workspaces: frozenset) -> list[dict]:
     with page_reading():
         if not workspaces:
             return []
-        found = _workspace_requests(shared=workspaces)
+        found = [*_workspace_requests(shared=workspaces), *_copies(shared=workspaces)]
         if board_device.enabled():
             for name in sorted(workspaces):
                 found.extend(symptoms.needs_you_rows(name))

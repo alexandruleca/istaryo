@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from qdrant_client import models as qm
 
 import test_indexing_retrieval as indexing
-from imprint import (cli_migrate, config, dashboard_auth, imprint_graph as kg, needs_you, person_notes, queue,
+import test_live_link as live
+from imprint import (cli_migrate, config, dashboard_auth, imprint_graph as kg, live_link, needs_you, person_notes, queue,
                      vectorstore as vs, workspace_copies as copies, workspace_copy_tool as tool)
 from imprint.artifacts import changes as artifact_changes, search as artifact_search, store as artifact_store
 
@@ -300,6 +301,74 @@ class CopyTests(unittest.TestCase):
         self.assertEqual(api.post(f'{url}/decline').status_code, 404)
         [job] = [job for job in queue.list_queue()['queued'] if job['command'] == copies.COMMAND]
         self.assertEqual(queue._build_argv(job['command'], job['body'])[-2:], ['imprint.workspace_copies', held['id']])
+
+    # ── A paired phone ──
+
+    def phone(self, *shared, answers=True):
+        """The live link of a phone that shares these workspaces of this device."""
+        pairs = [{**live.pair(f'p{n}', live.B, workspace=name), 'lets_peer_answer': answers} for n, name in enumerate(shared)]
+        link = live_link.Link(*live_link.plans(pairs, live.A)[live.B], live.identity(live.A))
+        ids = [pair['id'] for pair in pairs]
+        link.theirs, link.online, link._channel = live_link._their_pairs({'sends': ids, 'receives': ids}), True, object()
+        now = patch('imprint.sync_pairs.pairs', side_effect=lambda **_: pairs)
+        now.start()
+        self.addCleanup(now.stop)
+        return link
+
+    def decide(self, link, held, **body):
+        return live_link._decide_copy(link, link._channel, {'copy': held['id'], 'seal': copies.seal(held), 'approve': True, **body})
+
+    def rows(self, *shared):
+        return [row for row in needs_you.device_rows(frozenset(shared)) if row['kind'] == 'copy']
+
+    def test_a_phone_that_shares_the_workspace_sees_the_list_and_decides(self):
+        config.register_workspace('other')
+        held = self.asked()
+        self.assertEqual(self.rows('other'), [])
+        [row] = self.rows('default')
+        shown, seen = row['copy'], copies.public(held)
+        self.assertEqual((row['workspace'], shown['seal'], shown['to'], shown['items']), ('default', seen['seal'], 'gateway', seen['items']))
+        self.assertTrue({'session', 'job', 'result'}.isdisjoint(shown))
+        link = self.phone('default')
+        with self.assertRaises(copies.Changed):
+            self.decide(link, held, seal='0' * 32)
+        first = shown['items'][0]['n']
+        self.assertEqual(self.decide(link, held, leave_out=[first]), {'state': 'copying'})
+        self.assertNotIn(first, [item['n'] for item in copies.public(copies.get(held['id']))['items']])
+        self.assertEqual(self.rows('default'), [])
+        with self.assertRaises(LookupError):
+            self.decide(link, held, approve=False)
+
+    def test_a_phone_decides_only_where_it_may_answer_agents(self):
+        held = self.asked()
+        for shared, answers, error in (('default', False, live_link.LinkError), ('other', True, LookupError)):
+            link = self.phone(shared, answers=answers)
+            for approve in (True, False):
+                with self.assertRaises(error):
+                    self.decide(link, held, approve=approve)
+        with self.assertRaises(live_link.LinkError):
+            self.decide(self.phone('default'), held, approve='yes')
+        self.assertEqual(copies.get(held['id'])['state'], copies.WAITING)
+        self.assertEqual(self.decide(self.phone('default'), held, approve=False), {'state': 'declined'})
+
+    def test_a_phone_is_not_told_of_a_workspace_it_does_not_share(self):
+        config.register_workspace('gateway')
+        held = self.asked()
+        [row] = self.rows('default')
+        self.assertNotIn('copy', row)
+        self.assertNotIn('gateway', (row['title'] + row['reason']).replace('payment gateway', ''))
+        with self.assertRaisesRegex(live_link.LinkError, 'Decide on this copy on'):
+            self.decide(self.phone('default'), held)
+        self.assertEqual(self.rows('default', 'gateway')[0]['copy']['to'], 'gateway')
+        self.assertEqual(self.decide(self.phone('default', 'gateway'), held), {'state': 'copying'})
+
+    def test_a_list_that_arrives_in_part_cannot_be_approved(self):
+        self.asked()
+        [row] = self.rows('default')
+        for broken in ({'items': [*row['copy']['items'], {'n': 9}]}, {'items': []}, {'seal': None}, {'state': 'copying'}):
+            with self.subTest(broken=broken):
+                [read] = needs_you.link_rows([{**row, 'copy': {**row['copy'], **broken}}], frozenset({'default'}))
+                self.assertNotIn('copy', read)
 
     def test_a_deleted_workspace_takes_its_copies_along(self):
         from imprint import workspace_policy

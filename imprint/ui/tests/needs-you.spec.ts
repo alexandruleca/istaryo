@@ -88,7 +88,9 @@ test('a linked device names its rows and only its granted prompt can be answered
   const symptom = { ...row({ kind: 'symptom', id: 'symptom:ci_failed:shop', reason: 'CI failed on main.' }), device, remote: true };
   const folder = { ...row({ kind: 'workspace', id: 'workspace:root', title: 'Use workspace shop for /work', reason: 'Approve this folder.' }),
     device, remote: true, approval: { workspace: 'shop', folder: '/work', client: 'codex', asked_at: now } };
-  const dismissed = await mockNeedsYou(page, [allowed, refused, symptom, folder]);
+  const copy = { ...row({ kind: 'copy', id: 'copy:W-0123456789ab', title: 'Copy “rates” to a new workspace rates', reason: 'Codex asks to copy 2 memories.' }),
+    device, remote: true, copy: { id: 'W-0123456789ab', seal: 's', state: 'waiting', items: [], counts: {}, reaches: [] } };
+  const dismissed = await mockNeedsYou(page, [allowed, refused, symptom, folder, copy]);
   const answers: unknown[] = [];
   await page.route('**/api/agents/remote/bbbbbbbb/s1/actions/answer', route => {
     answers.push([route.request().method(), route.request().postDataJSON()]);
@@ -103,6 +105,9 @@ test('a linked device names its rows and only its granted prompt can be answered
   await expect(entry(refused.id).getByTestId('prompt-answer')).toHaveCount(0);
   await expect(entry(folder.id)).toContainText('Approve on Outpost');
   await expect(entry(folder.id).getByRole('button')).toHaveCount(0);
+  // Only its own device or a phone's native confirmation decides on a copy (ADR 0678).
+  await expect(entry(copy.id)).toContainText('Decide on Outpost');
+  await expect(entry(copy.id).getByRole('button')).toHaveCount(0);
   await entry(allowed.id).getByRole('button', { name: 'Allow', exact: true }).click();
   await expect(entry(allowed.id).getByTestId('prompt-answered')).toBeVisible();
   expect(answers).toEqual([['POST', { prompt: 'perm', answer: { decision: 'allow' } }]]);

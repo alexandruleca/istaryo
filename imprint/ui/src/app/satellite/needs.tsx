@@ -6,13 +6,13 @@
 // device's live report, and their prompts are answered through Android's own
 // confirmation, sent to that device over the live link (ADR 0252).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { NeedsYouRow } from "@/lib/api";
+import type { NeedsYouRow, WorkspaceCopy } from "@/lib/api";
 import type { Api, LocalApi } from "@/lib/data-source";
 import { revalidateCached } from "@/lib/use-cached";
 import { NeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { clientName } from "@/components/agents/format";
-import { agentTitle, confirmed, type Peer } from "./agents";
+import { agentTitle, confirmed, nativeAction, type Peer } from "./agents";
 import { PhoneSource, readView } from "./local";
 import { SatellitePage } from "./frame";
 import { useWidth } from "./shell";
@@ -33,6 +33,8 @@ export type PhoneNeedsRow = NeedsYouRow & { asker?: { fingerprint: string; agent
 const putAway = new Set<string>();
 const AGENT_ROW = "answer:";
 
+const allowHere = (peer: Peer) => `On ${peer.name}, allow this device to answer agents in Devices and sync.`;
+
 /** The agents on every online device that wait for the person's answer, one
  * row each as the laptop lists its own (needs_you._answers): what it asks, on
  * which device, and its client's first prompt where that device lets this one
@@ -46,7 +48,7 @@ function agentRows(peers: Peer[]): PhoneNeedsRow[] {
       const asks = agent.question || agent.activity?.question || "It is waiting for your answer.";
       const allowed = !!peer.answer_workspaces?.includes(agent.workspace ?? "");
       const prompt = agent.prompts?.[0];
-      const refused = allowed ? "" : ` On ${peer.name}, allow this device to answer agents in Devices and sync.`;
+      const refused = allowed ? "" : ` ${allowHere(peer)}`;
       const row: PhoneNeedsRow = {
         kind: "answer", id: `${AGENT_ROW}${peer.fingerprint}:${agent.id}:${since ?? 0}`, task: agent.task?.id ?? null,
         title: agentTitle(agent), reason: `${agent.name || clientName(agent.client)} on ${peer.name} asks: ${asks}${refused}`,
@@ -71,9 +73,12 @@ export function phoneNeedsRows(peers: unknown, board: unknown): PhoneNeedsRow[] 
     if (!peer.online || !Array.isArray(peer.report?.needs_you)) continue;
     const device = { fingerprint: peer.fingerprint, name: peer.name };
     for (const row of peer.report.needs_you) {
-      if (!row?.id || seen.has(row.id) || !["workspace", "symptom", "digest"].includes(row.kind)) continue;
+      if (!row?.id || seen.has(row.id) || !["workspace", "copy", "symptom", "digest"].includes(row.kind)) continue;
       seen.add(row.id);
-      rows.push({ ...row, workspace: "default", remote: true, device });
+      // As with an agent's prompt: where that device does not let this one answer, the row says how to allow it.
+      const refused = row.copy && !peer.answer_workspaces?.includes(row.workspace);
+      rows.push({ ...row, workspace: "default", remote: true, device,
+        ...(refused && { copy: undefined, reason: `${row.reason} ${allowHere(peer)}` }) });
     }
   }
   return rows;
@@ -87,12 +92,31 @@ const answerAgentPrompt: Api["answerAgentPrompt"] = async (id, answer) => {
     const agent = peer.online ? peer.report?.agents.find(a => a.prompts?.some(p => p.id === id)) : undefined;
     if (!agent) continue;
     if (!peer.answer_workspaces?.includes(agent.workspace ?? "")) {
-      throw Error(`On ${peer.name}, allow this device to answer agents in Devices and sync.`);
+      throw Error(allowHere(peer));
     }
     return confirmed(peer, agent, "answer", { prompt: id, answer });
   }
   throw Error("It no longer waits: it was answered elsewhere, or its device is not reachable.");
 };
+
+/** Decide on a copy to another workspace that an agent of a laptop prepared
+ * (ADR 0678), through Android's confirmation and only where that laptop lets
+ * this phone answer its agents. */
+async function decideCopy(id: string, decision: { approve: boolean; seal?: string; leave_out?: number[] }): Promise<WorkspaceCopy> {
+  const peers = await readView<Peer[]>("live");
+  for (const peer of Array.isArray(peers) ? peers : []) {
+    const row = peer.online ? peer.report?.needs_you?.find(r => r.copy?.id === id) : undefined;
+    if (!row?.copy) continue;
+    if (!peer.answer_workspaces?.includes(row.workspace)) {
+      throw Error(allowHere(peer));
+    }
+    const { state } = await nativeAction(peer.fingerprint, "copy", { copy: id, ...decision }) as Pick<WorkspaceCopy, "state">;
+    return { ...row.copy, state };
+  }
+  throw Error("It no longer waits: it was decided elsewhere, or its device is not reachable.");
+}
+const approveWorkspaceCopy: Api["approveWorkspaceCopy"] = (id, seal, leaveOut) => decideCopy(id, { approve: true, seal, leave_out: leaveOut });
+const declineWorkspaceCopy: Api["declineWorkspaceCopy"] = id => decideCopy(id, { approve: false });
 
 /** The list: the agents of read/live, then the Board's requests of read/needs. */
 const getNeedsYou: Api["getNeedsYou"] = async () => {
@@ -130,6 +154,7 @@ export function NeedsSource({ activity, children }: { activity: Activity; childr
     return {
       getNeedsYou, answerQuestion: counted(NEEDS_WRITES.answerQuestion), dismissNeedsYou: counted(dismissNeedsYou),
       dismissNeedsYouRows: counted(dismissNeedsYouRows), answerAgentPrompt: counted(answerAgentPrompt),
+      approveWorkspaceCopy: counted(approveWorkspaceCopy), declineWorkspaceCopy: counted(declineWorkspaceCopy),
     };
   }, [reload]);
   const waits = activity.rows.map(row => `${row.id}:${row.prompt?.id ?? ""}`).join("|");

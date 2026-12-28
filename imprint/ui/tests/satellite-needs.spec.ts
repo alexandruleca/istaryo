@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { answerNative, phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
+import { answerNative, native, phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
 
 // Ranyar's Needs you (T-qh2jr): the desktop's Needs-you list on its own page
 // and on Home, read from the phone's views through the data seam (ADR 0556).
@@ -299,6 +299,36 @@ test('paired devices add read-only rows once to Home, the shell count and Needs 
   await expect(item(list(page), 'Use team for /work')).toContainText('Approve on Workstation');
   await expect(item(list(page), 'Use team for /work').getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Dismiss all 2', exact: true })).toBeVisible();
+  expect(phone.writes).toEqual([]);
+  expect(phone.laptop).toEqual([]);
+});
+
+test('a copy an agent prepared on a laptop is trimmed and approved through the native confirmation', async ({ page }) => {
+  const item = (n: number, title: string) => ({ n, kind: 'source', title, project: 'shop', memories: 4, fits: 2, whole: false });
+  const copy = { id: 'W-0123456789ab', seal: 's'.repeat(32), state: 'waiting', subject: 'payment gateway', from: 'team', to: 'gateway',
+    target_exists: false, reaches: [], items: [item(1, 'shop/pay.py'), item(2, 'shop/stock.py')], counts: { memories: 8, sources: 2 } };
+  const waits = { kind: 'copy', id: `copy:${copy.id}`, task: null, title: 'Copy “payment gateway” to a new workspace gateway',
+    reason: 'Claude Code asks to copy 8 memories from team to a new workspace gateway.', workspace: 'team', since: now - 60, copy };
+  const [peer, other] = phoneWaitingAgents();
+  const laptop = (allowed: string[]) => [{ ...peer, answer_workspaces: allowed, report: { agents: [], needs_you: [waits] } },
+    { ...other, report: { agents: [], needs_you: [] } }];
+  const phone = await open(page, 'phone', { live: laptop([]) });
+  const payloads = native(page, () => ({ state: 'copying' }));
+  await reachNeeds(page);
+  const entry = page.locator(`[data-entry="copy:${copy.id}"]`);
+  await expect(entry).toContainText(`On ${peer.name}, allow this device to answer agents in Devices and sync.`);
+  await expect(entry).toContainText(`Decide on ${peer.name}`);
+  await expect(entry.getByRole('button', { name: /^(Copy|Decline)/ })).toHaveCount(0);
+
+  phone.views.live = laptop(['team']);
+  await goHome(page);
+  await reachNeeds(page);
+  await entry.getByRole('checkbox', { name: 'shop/stock.py' }).uncheck();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+  await entry.getByRole('button', { name: 'Copy 1 of 2' }).click();
+  await expect(entry).toContainText('Copying to gateway…');
+  expect(payloads).toEqual([{ op: 'copy', fingerprint: peer.fingerprint,
+    body: { copy: copy.id, approve: true, seal: copy.seal, leave_out: [2] } }]);
   expect(phone.writes).toEqual([]);
   expect(phone.laptop).toEqual([]);
 });
