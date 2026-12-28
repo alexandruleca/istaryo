@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import config, tasks
+from imprint import agent_activity, config, tasks
 from imprint.page_reading import page_reading
 from imprint.tasks import store
 from imprint.tasks.generations import generations
@@ -31,6 +31,8 @@ class KeptBoardTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         os.environ.pop('IMPRINT_DISPATCH_RUN', None)
+        agent_activity.close()  # the dashboard's routes open it here, and Windows deletes no open file
+        self.addCleanup(agent_activity.close)
         store._kept.clear()
         self.addCleanup(store._kept.clear)
         self.addCleanup(store.keep_boards, False)
