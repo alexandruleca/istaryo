@@ -434,6 +434,25 @@ class ConversationSourceTests(unittest.TestCase):
         self.assertIn('"role":"context"', doc['text'])
         self.assertEqual(sm.reconstruct(sm.records(doc), len(doc['text'])), doc['text'])
 
+    def test_codex_reasoning_with_null_fields_is_read(self):
+        # Codex writes the reasoning text it does not have as null, not as an empty list.
+        from imprint.conversation_source import prepare
+        rows = [
+            {'type': 'response_item', 'payload': {'type': 'reasoning', 'summary': [], 'content': None, 'encrypted_content': 'opaque-data'}},
+            {'type': 'response_item', 'payload': {'type': 'reasoning', 'summary': None, 'content': None}},
+            {'type': 'response_item', 'payload': {'type': 'reasoning', 'content': None, 'summary': [
+                {'type': 'summary_text', 'text': 'Visible rationale'}]}},
+            {'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [
+                {'type': 'input_text', 'text': 'Where do rollouts get written?'}]}},
+        ]
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp}):
+            path = Path(temp) / 'rollout.jsonl'; path.write_text('\n'.join(json.dumps(r) for r in rows))
+            doc = prepare(str(path))
+        self.assertIn('Visible rationale', doc['text'])
+        self.assertIn('Where do rollouts get written?', doc['text'])
+        self.assertNotIn('opaque-data', doc['text'])
+        self.assertEqual(doc['metadata']['omissions']['opaque_reasoning'], 2)
+
     def test_bytes_a_crash_never_wrote_are_counted_not_failed(self):
         # As a crash leaves them: a NUL-only line, then a record appended after
         # a NUL run on the same line (ADR 0088).
