@@ -261,6 +261,7 @@ class StartedProgramsTests(OfflineFixture):
                 policy = origin.policy(own, ())
                 flags = ' '.join(thumbnails.confined(own, 9))
                 self.assertIn(f"script-src {own} 'unsafe-inline' 'unsafe-eval'", policy)
+                self.assertIn('--webrtc-ip-handling-policy=disable_non_proxied_udp', flags)
                 for cdn in files.CDNS:
                     self.assertEqual((cdn in policy, cdn in flags), (not active, not active))
                 self.assertNotIn(' ;', policy)

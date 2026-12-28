@@ -230,6 +230,8 @@ The dashboard server also listens on a second loopback port, `artifacts.port` (8
 An Artifact's page runs there in a sandbox at an opaque origin: it cannot read the dashboard, its API, cookies or storage, nor another Artifact's files, and it cannot submit forms.
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
 While [Istaryo is offline](installation.md#keep-istaryo-offline) they load from its own files only.
+A content security policy cannot name WebRTC, which could send what a page holds to any address, so each file also carries a `Connection-Allowlist` header that leaves WebRTC out.
+Recent Chromium browsers follow it, checked with Chrome 159 and Electron 45; a browser that does not know the header, such as Firefox or Safari, still lets a page you open there use WebRTC.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
 The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins.
@@ -247,6 +249,7 @@ The phone loads nothing from the CDNs, so a page that needs a library from one r
 
 Each Version gets a 640×400 PNG thumbnail for its card in the library.
 A device that holds a Version without one renders it in the background, one at a time, with an installed Chrome or Edge, or in a hidden window of the desktop app, loading it from the Artifact origin under the same sandbox.
+That browser sends nothing over WebRTC either.
 A canvas's thumbnail is the first page of its board, drawn without running the screens' scripts.
 A picture is scaled without a browser, and an agent may send its own thumbnail, such as a screenshot it already took.
 Thumbnails sync with their Version, and while a Version has none its card shows its Kind and description.

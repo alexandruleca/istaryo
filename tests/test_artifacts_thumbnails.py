@@ -498,6 +498,42 @@ class RealBrowserTests(ThumbnailTestCase):
             shot = opened(store.get_file('default', found['thumbnail'])).convert('RGB')
             self.assertNotIn((0, 0, 255), {colour for _, colour in shot.getcolors(1 << 20)})
 
+    def test_a_page_cannot_reach_out_over_webrtc(self):
+        # A TURN server's user name carries whatever the page holds, and neither the policy nor the proxy sees it.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect(('192.0.2.1', 9))  # sends nothing: only picks this computer's own address
+            except OSError:
+                self.skipTest('No network address besides loopback')
+            address = probe.getsockname()[0]
+        datagrams, streams, hits = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), socket.socket(), []
+        self.addCleanup(datagrams.close)
+        self.addCleanup(streams.close)
+        datagrams.bind((address, 0))
+        port = datagrams.getsockname()[1]
+        streams.bind((address, port))
+        streams.listen()
+
+        def listen(take):
+            with contextlib.suppress(OSError):
+                hits.append(take())
+        for take in (lambda: datagrams.recvfrom(2048), streams.accept):
+            threading.Thread(target=listen, args=(take,), daemon=True).start()
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            free = probe.getsockname()[1]
+        with patch.object(origin, 'port', return_value=free):
+            self.assertIsNone(origin.start(8420)['error'])
+        self.addCleanup(origin.stop)
+        turn = f'turn:{address}:{port}?transport='
+        self.make(title='Reaches out', files={'index.html': (
+            '<!DOCTYPE html><body><script>const peer = new RTCPeerConnection({iceServers: [{urls: '
+            f'["{turn}udp", "{turn}tcp"], username: "what the page holds", credential: "x"}}]}});'
+            'peer.createDataChannel("x"); peer.createOffer().then(offer => peer.setLocalDescription(offer));</script></body>')})
+        with patch.dict(os.environ, {'IMPRINT_ARTIFACTS_THUMBNAIL_BROWSER': test_browser()}):
+            thumbnails.Renderer().step()
+        self.assertEqual(hits, [])
+
 
 class DesktopTests(ThumbnailTestCase):
     """Without a browser here, the desktop app claims each Version, captures

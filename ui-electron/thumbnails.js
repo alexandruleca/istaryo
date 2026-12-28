@@ -85,6 +85,8 @@ async function captureVersion(job, { BrowserWindow, session, timers = { setTimeo
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', event => event.preventDefault());
     contents.setAudioMuted?.(true);
+    // The page's policy cannot name WebRTC, which could send what the page holds anywhere.
+    contents.setWebRTCIPHandlingPolicy?.('disable_non_proxied_udp');
     const deadline = Date.now() + job.timeLimit * 1000;
     await within(window.loadURL(job.url), job.timeLimit * 1000, `The page did not load within ${job.timeLimit} s`, timers);
     // Hidden, as headless Chrome's --hide-scrollbars hides them: the page's own policy does not apply to this.
