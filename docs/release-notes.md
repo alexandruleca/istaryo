@@ -23,6 +23,12 @@ description: Changes to expect when upgrading Istaryo.
 
 - **Agents make an Artifact only when you ask for one.** Until now they published every page, report, diagram or mockup as an Artifact by themselves. To have that back, run `istaryo config set artifacts.first_pick true`. New agent sessions follow the setting at once; the rules in a client's instructions file follow the next time setup or `istaryo connect` runs ([settings](artifacts.md#settings)).
 
+### Learning from Codex
+
+- **Fixed: some Codex conversations were never learned.** `istaryo learn` failed on a whole conversation when Codex had written its reasoning as null.
+- **Fixed: a Codex thread that you took back to an earlier point lost everything before that point.** It is now learned whole, without the part you took back ([what is learned](workspaces.md#learning-needs-no-root)).
+- After the update each device reads all its conversations again, once. What did not change keeps its embeddings and tags.
+
 ## v1.11.0
 
 ### Ranyar
