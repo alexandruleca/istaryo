@@ -65,6 +65,7 @@ function doubles({ load = async () => {}, image = { isEmpty: () => false, toPNG:
       this.webContents = new EventEmitter();
       this.webContents.setWindowOpenHandler = handler => { this.openHandler = handler; };
       this.webContents.setAudioMuted = muted => { this.muted = muted; };
+      this.webContents.setWebRTCIPHandlingPolicy = policy => { this.webrtc = [policy, this.url]; };
       this.webContents.insertCSS = async (css, options) => { this.css = [css, options]; };
       this.webContents.capturePage = async () => image;
       windows.push(this);
@@ -98,6 +99,7 @@ test('a Version is captured in a hidden offscreen window of its own session, whi
     [true, PARTITION, true, true, false, undefined]);
   assert.equal(window.destroyed, true);
   assert.equal(window.muted, true);
+  assert.deepEqual(window.webrtc, ['disable_non_proxied_udp', undefined]);  // set before the page loads
   assert.match(window.css[0], /scrollbar/);
   assert.deepEqual(window.openHandler({ url: 'https://example.com' }), { action: 'deny' });
   const away = { prevented: false, preventDefault() { this.prevented = true; } };

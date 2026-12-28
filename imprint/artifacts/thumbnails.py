@@ -248,10 +248,13 @@ def confined(url: str, proxy_port: int) -> list[str]:
     not where it navigates: without these, a page could send the browser to
     another local service, the dashboard or the network around it and have
     that rendered as its thumbnail. Every other request goes to a proxy that
-    refuses it, loopback included (``<-loopback>``)."""
+    refuses it, loopback included (``<-loopback>``). WebRTC follows neither the
+    policy nor the proxy unless it is told to: a page could send what it holds
+    to any address in a TURN server's name or user name."""
     parts = urlsplit(url)
     allowed = [f'{parts.hostname}:{parts.port}', *F.cdns()]
-    return [f'--proxy-server=http://127.0.0.1:{proxy_port}', '--proxy-bypass-list=' + ';'.join(['<-loopback>', *allowed])]
+    return [f'--proxy-server=http://127.0.0.1:{proxy_port}', '--proxy-bypass-list=' + ';'.join(['<-loopback>', *allowed]),
+            '--webrtc-ip-handling-policy=disable_non_proxied_udp']
 
 
 def capture(browser: str, url: str, *, time_limit: float = TIME_LIMIT, settle_ms: int = SETTLE_MS,
