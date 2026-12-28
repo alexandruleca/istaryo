@@ -721,6 +721,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Memories synced between the default MLX and llama.cpp runtimes are searchable as soon as they arrive. During upkeep this device embeds them again with its own runtime. Turn this off to keep using the received vectors. Search rankings may differ until this device replaces them.",
         "example": "Turn this off on a busy laptop and back on later to let upkeep catch up.",
     },
+    "artifacts.first_pick": {
+        "help": "Whether agents publish what they make to be looked at, such as a page, report, document, diagram, mockup or deck, as an Istaryo Artifact without being asked. Off by default: Istaryo tells them to publish an Artifact only when you ask for one, and to put everything else where you or your other instructions say. On, they publish it as an Artifact unless you ask for another place. Either way the Artifacts tools, the Artifacts page and the Artifacts you have stay as they are. New agent sessions get the change from Istaryo's MCP server; the rules block in a client's global instructions file changes the next time setup or istaryo connect runs for that client.",
+        "example": "true: when you want every report, diagram and mockup your agents make on the Artifacts page.",
+    },
     "artifacts.sync": {
         "help": "Whether this device exchanges Artifacts, the pages, documents, diagrams and mockups agents make, with paired devices, end-to-end encrypted like the rest of sync. On by default: every kept Version of every Artifact in a paired workspace reaches the other device by itself, with its files in 1 MiB pieces that resume where an interrupted transfer stopped. Deleting an Artifact deletes it on the other device too, but one sync never deletes more than half of a workspace's Artifacts when that is 200 or more. Off, the device keeps the Artifacts it has and neither sends nor receives any; the other device must also have it on. What memory search holds of each Artifact, its latest Version's text, syncs either way, like any memories.",
         "example": "false on a device short of disk space, to keep only the Artifacts made on it.",

@@ -3,9 +3,10 @@ title: ADR 0411 — Imprint Artifacts are agents' first pick for work meant to b
 description: Imprint's handshake, its rules blocks and a built-in imprint-artifacts skill tell agents to publish anything made to be looked at as an Imprint Artifact and give its link, unless the person asks for another place.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-12
 - Amends: [ADR 0214](0214-the-rules-block-shrinks-to-a-stub-once-agents-keep-searching-first.md) — the short block gains one line, the rule below, so a search-first comparison spanning its release compares blocks that differ by it
+- Amended by: [ADR 0676](0676-agents-publish-artifacts-only-when-the-person-asks.md) — the rule holds only while the person has `artifacts.first_pick` on, no longer by default for every agent
 - Related: [ADR 0410](0410-agents-publish-artifacts-through-two-core-mcp-tools.md), [ADR 0170](0170-skills-and-personas-reach-every-mcp-client-through-imprints-server.md), [ADR 0213](0213-built-in-skills-ship-with-each-release-and-a-fork-replaces-them.md), [ADR 0214](0214-the-rules-block-shrinks-to-a-stub-once-agents-keep-searching-first.md)
 
 ## Context

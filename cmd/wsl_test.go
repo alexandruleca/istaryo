@@ -1023,6 +1023,20 @@ func TestWSLClineRegistrationWritesItsSettingsAndRule(t *testing.T) {
 		t.Fatal("removal touched the user's rule")
 	}
 
+	// Written while artifacts.first_pick is on, or by a release before it, removed after it is off (ADR 0676).
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "true")
+	apply()
+	if content := readFile(t, rule); content != instructions.WithArtifactRule(instructions.ClineRule, true) {
+		t.Fatalf("rule with artifacts.first_pick on = %q", content)
+	}
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "false")
+	if err := removeWSLProfile(p, "cline", local); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(rule); !os.IsNotExist(err) {
+		t.Fatal("the rule written with artifacts.first_pick on remains")
+	}
+
 	// An entry that now points elsewhere belongs to another runtime.
 	apply()
 	writeCleanupFixture(t, settings, `{"mcpServers":{"imprint":{"command":"/other/runtime"}}}`)
