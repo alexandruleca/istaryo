@@ -112,7 +112,7 @@ Comment on the Task the message is about: `task_edit(action="comment", task="T-�
 
 ## Reading the Board
 
-`tasks()` shows the Board by status. `tasks(action="list", …)` filters by `project`, `feature`, `tag`, `status`, `priority`, `assignee` and `text`. `tasks(action="history", task="T-…")` shows every change to one Task. `tasks(action="progress")` says how far each project and Feature is and, from the pace of the last 14 days, how long is left: use it when the user asks how much remains.
+`tasks()` shows the Board by status. `tasks(action="list", …)` filters by `project`, `feature`, `tag`, `status`, `priority`, `assignee` and `text`. `tasks(action="history", task="T-…")` shows every change to one Task. `tasks(action="progress")` says how far each project and Feature is and, from the pace of the last 14 days, how long is left: use it when the user asks how much remains. `tasks(action="agents")` lists who runs in this workspace now, here and on linked devices, and on which Task. `tasks(action="usage")` gives the tokens used on this device by day (`days=`), or by one Task (`task=`).
 
 ## When the repository's issue tracker is the Board
 

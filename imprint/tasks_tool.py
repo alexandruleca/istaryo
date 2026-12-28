@@ -950,8 +950,14 @@ def handoff_text(handoff: dict, workspace: str | None = None, decisions: str = '
 
 
 def read(action: str, *, task: str = '', archived: bool = False, workspace: str = '', session_project: str | None = None,
-         client: str | None = None, **given) -> str:
+         client: str | None = None, days: int = 7, **given) -> str:
     workspace = workspace or None
+    if action in ('agents', 'usage'):
+        from . import agents_tool
+        where = tasks.store._workspace(workspace)
+        if action == 'agents':
+            return agents_tool.agents(where, session())
+        return agents_tool.task_usage(task, where) if task else agents_tool.usage(where, days)
     if action == 'progress':
         return progress_text(tasks.progress(project=given.get('project') or None, feature=given.get('feature') or None,
                                             workspace=workspace))

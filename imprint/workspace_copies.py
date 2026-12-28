@@ -672,7 +672,7 @@ def _copy_note(source: str, note: dict, shown: str, target: str) -> int:
         raise ValueError('it was changed after the list was made; ask for it again')
     try:
         person_notes.create(note['body'], note['title'], project=note['project'] if note['picked'] else None,
-                            made_by=note['made_by'], workspace=target, note_id=twin)
+                            made_by=note['made_by'], agent=note['agent'], workspace=target, note_id=twin)
     except person_notes.NotFound:  # deleted there for good
         return 0
     return 1

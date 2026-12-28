@@ -3,6 +3,14 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## Next release
+
+### Agents
+
+- **Ask an agent to write a Note or to remind you.** "Put that in a Note" and "remind me at six to call the bank" now work in Claude Code, Codex and every other connected agent. The Note and the alert say which agent it was. Agents cannot change or delete a Note, and can only take back reminders that agents set ([what they can do](mcp.md#notes-and-reminders)).
+- **Agents see who works beside them.** An agent can list the agents in its workspace, here and on your linked devices, and read what tokens were used there ([on the Board](tasks.md#who-works-and-what-it-used)).
+- **Fixed: a reminder could ring up to a minute late** when something other than the dashboard had set it.
+
 ## v1.13.0
 
 ### Workspaces

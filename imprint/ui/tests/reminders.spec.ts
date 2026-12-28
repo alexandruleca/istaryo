@@ -56,6 +56,7 @@ test('upcoming entries are grouped by day, a timer counts down, and more load by
     entry({ id: ID('1'), kind: 'timer', title: 'tea', message: '', due_at: now + 125, payload: { seconds: 300 } }),
     entry({ id: ID('2'), title: 'standup', repeat: 'Every weekday at 09:00', due_at: now + 8 * 86400, recurrence: { every: 'weekdays', time: '09:00' },
       created_on: 'phone', creator_name: 'Kitchen phone' }),
+    entry({ id: ID('5'), title: 'water the wall', due_at: now + 8 * 86400 + 60, created_by: 'agent', agent: 'Brokk (codex)' }),
     entry({ id: ID('3'), kind: 'job', title: 'Re-index /code', payload: { command: 'refresh', dir: '/code' }, due_at: now + 9 * 86400 }),
   ], past: [
     entry({ id: ID('4'), status: 'done', due_at: now - 60, ended_at: now - 30, created_by: 'dashboard', created_on: 'phone', creator_name: 'Kitchen phone' }),
@@ -68,6 +69,7 @@ test('upcoming entries are grouped by day, a timer counts down, and more load by
   await expect(timer).not.toHaveText(first!);
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(page.getByRole('listitem', { name: 'standup' })).toContainText('Every weekday at 09:00 · from chat on Kitchen phone');
+  await expect(page.getByRole('listitem', { name: 'water the wall' })).toContainText('· set by Brokk (codex)');
   await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Past' }).getByRole('listitem', { name: 'call Dan' })).toContainText('from dashboard on Kitchen phone');
 });
@@ -151,6 +153,13 @@ test('a job or question another device runs names that device', async ({ page })
   await expect(question).toContainText('Answered in chat on northgate.');
   await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
   await expect(page.getByRole('listitem', { name: 'Refresh' })).toContainText('Runs on northgate.');
+});
+
+test('what an agent set says so when it rings', async ({ page }) => {
+  await mockSchedule(page, { alerts: [alert({ agent: 'Brokk (codex)' })] });
+  await page.goto('/reminders/');
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Reminder: stand up' })).toContainText('Set by Brokk (codex).');
+  await expect(page.getByRole('listitem', { name: 'stand up' })).toContainText('Set by Brokk (codex).');
 });
 
 test('a reminder that rings shows a toast on any page with snooze choices and Done', async ({ page }) => {

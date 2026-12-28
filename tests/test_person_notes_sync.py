@@ -349,6 +349,44 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.same(key)[0]['project'], 'kitchen')
         self.assertEqual(self.same(earlier)[0]['project'], 'notes')
 
+    def test_an_agents_note_syncs_with_its_agent(self):
+        key = self.on(A, notes.create, TEXT, 'Sink', made_by='agent', agent='Brokk (codex)')['id']
+        self.meet()
+        for workspace in (A, B):
+            note = notes.get(key, workspace)
+            self.assertEqual((note['made_by'], note['agent']), ('agent', 'Brokk (codex)'))
+        self.edit(B, key, body=TEXT + ' Ask about the tap.')
+        self.meet()
+        self.assertIn('tap', self.same(key)[0]['body'])
+        for workspace in (A, B):
+            self.assertEqual(notes.get(key, workspace)['agent'], 'Brokk (codex)')
+
+    def test_an_agents_note_passes_a_device_that_knows_no_agents(self):
+        # v1.13.0 took a Note of these makers alone, and left out of its answer what it did not know.
+        key = self.on(A, notes.create, TEXT, 'Sink', made_by='agent', agent='Brokk (codex)')['id']
+        [[record]] = sync.export(A, [key])
+        self.assertIn(record['made_by'], ('person', 'echo'))
+        del record['agent']
+        sync.import_records([record], B)
+        self.assertEqual(notes.get(key, B)['made_by'], 'echo')
+        self.edit(B, key, body=TEXT + ' Ask about the tap.')
+        [[answer]] = sync.export(B, [key])
+        del answer['agent']
+        sync.import_records([answer], A)
+        note = notes.get(key, A)
+        self.assertEqual((note['made_by'], note['agent']), ('agent', 'Brokk (codex)'))
+        self.assertIn('tap', note['body'])
+        # What it already says is no change to send back.
+        self.assertEqual(sync.manifest(A), sync.manifest(B))
+
+    def test_a_name_from_another_device_is_one_short_line(self):
+        key = self.on(A, notes.create, TEXT, made_by='agent', agent='Brokk')['id']
+        [[record]] = sync.export(A, [key])
+        sync.import_records([{**record, 'agent': 'Brokk\n\x1b[31m' + 'k' * 500}], B)
+        self.assertEqual(notes.get(key, B)['agent'], ('Brokk [31m' + 'k' * 500)[:80])
+        self.assertEqual(sync.import_records([{**record, 'id': 'f' * 32, 'agent': ['Brokk']}], B)['inserted'], 1)
+        self.assertEqual(notes.get('f' * 32, B)['made_by'], 'echo')
+
     def test_deleted_for_good_is_gone_everywhere_and_stays_gone(self):
         note = self.on(A, notes.create, TEXT)
         self.meet()
@@ -834,6 +872,19 @@ class CopiesTests(Fixture):
         self.assertEqual(self.labels(B, note['id']), {('origin:note (taken by Echo)', 'T1')})
         self.assertEqual(notes.get(note['id'], B)['made_by'], 'echo')
 
+    def test_the_copy_of_an_agents_note_is_never_taken_for_the_persons_words(self):
+        config.register_workspace(B)
+        note = notes.create(TEXT, 'Sink', made_by='agent', agent='Brokk (codex)')
+        self.keep()
+        self.assertEqual(self.labels(A, note['id']), {('origin:note (taken by an agent)', 'T1')})
+        self.send()
+        self.keep()
+        self.assertEqual(self.labels(B, note['id']), {('origin:note (taken by an agent)', 'T1')})
+        # The copy can go alone, as a memory, to v1.13.0, which reads this one field and gives any other maker's T4.
+        client, coll = vs._ensure_collection(A)
+        [copy] = [p.payload for p in client.scroll(coll, limit=500)[0] if p.payload.get('source') == notes.source_of(note['id'])]
+        self.assertEqual(copy['doc_metadata']['made_by'], 'echo')
+
     def labels(self, workspace, note_id):
         from imprint import origin
         client, coll = vs._ensure_collection(workspace)
@@ -895,7 +946,7 @@ class CopiesTests(Fixture):
         hour = self.hours()
         self.deleted_elsewhere(note['id'])
         hour()
-        notes._store_copy(A, notes.source_of(note['id']), TEXT, 'person')
+        notes._store_copy(A, notes.source_of(note['id']), TEXT, {'made_by': 'person'})
         hour()
         self.deleted_elsewhere(note['id'])
         hour()
@@ -933,7 +984,7 @@ class CopiesTests(Fixture):
         self.deleted_elsewhere(note['id'])
         hour()
         self.assertEqual(self.found(A, note['id']), '')
-        notes._store_copy(A, notes.source_of(note['id']), 'Order the new tiles for the bathroom floor instead.', 'person')
+        notes._store_copy(A, notes.source_of(note['id']), 'Order the new tiles for the bathroom floor instead.', {'made_by': 'person'})
         for _ in range(3):
             hour()
         self.assertIn('tiles', self.found(A, note['id']))

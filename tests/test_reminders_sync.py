@@ -61,6 +61,27 @@ class Pair(unittest.TestCase):
         self.assertEqual(got["message"], "call Dan")
         self.assertEqual(got["created_on"], "device-a")
 
+    def test_a_reminder_an_agent_set_names_it_on_every_device(self):
+        entry = self.on("a", schedule.create, "reminder", message="tea", in_="1h", created_by="agent", agent="Brokk (codex)", now=NOW)
+        self.exchange()
+        got = self.on("b", schedule.get, entry["id"], NOW)
+        self.assertEqual((got["created_by"], got["agent"]), ("agent", "Brokk (codex)"))
+        self.on("b", schedule.run_due, Mock(return_value={}), NOW + 3600)
+        self.assertEqual([alert["agent"] for alert in self.on("b", schedule.alerts)], ["Brokk (codex)"])
+
+    def test_a_reminder_an_agent_set_passes_a_device_that_knows_no_agents(self):
+        # v1.13.0 took the fields it knew, and a maker it did not know as the dashboard.
+        entry = self.on("a", schedule.create, "reminder", message="tea", in_="1h", created_by="agent", agent="Brokk (codex)", now=NOW)
+        [record] = self.on("a", schedule.export, [schedule.entry_key(entry["id"])])
+        older = {**{key: value for key, value in record.items() if key != "agent"}, "created_by": "dashboard"}
+        self.on("b", schedule.import_records, [older])
+        self.on("b", schedule.update, entry["id"], {"message": "coffee"}, now=NOW + 10)
+        [answer] = self.on("b", schedule.export, [schedule.entry_key(entry["id"])])
+        del answer["agent"]
+        self.on("a", schedule.import_records, [answer])
+        got = self.on("a", schedule.get, entry["id"], NOW)
+        self.assertEqual((got["message"], got["created_by"], got["agent"]), ("coffee", "agent", "Brokk (codex)"))
+
     def test_an_edit_or_delete_reaches_the_other_device(self):
         entry = self.on("a", schedule.create, "reminder", message="tea", in_="1h", now=NOW)
         self.exchange()

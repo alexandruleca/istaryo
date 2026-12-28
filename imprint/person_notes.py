@@ -42,6 +42,7 @@ from contextlib import contextmanager
 from os.path import commonprefix
 
 from . import config, satellite
+from .origin import AGENT, agent_label
 
 log = logging.getLogger(__name__)
 
@@ -74,8 +75,12 @@ TIDY_PIECE = 2500
 TIDY_CHARS = 40_000
 MODEL_SECONDS = 120
 # Who can make a Note, and whose title it then has.
-_TITLERS = {'person': 'person', 'echo': 'model'}
+_TITLERS = {'person': 'person', 'echo': 'model', 'agent': 'model'}
 MAKERS = tuple(_TITLERS)
+# The makers a Note is stored and sent with. Releases before ADR 0680 drop a
+# Note whose maker they do not know, so an agent's goes as Echo's, which they
+# show and trust no more than an agent's, with the agent's name beside it.
+STORED_MAKERS = ('person', 'echo')
 VIEWS = ('active', 'trash')
 # Why a version was kept when the words came from another device.
 ELSEWHERE = 'elsewhere'
@@ -171,6 +176,8 @@ def _db(workspace: str):
             add_column(conn, 'notes', 'saved_here', 'REAL NOT NULL DEFAULT 0')
             # First look that missed the searchable copy on this device.
             add_column(conn, 'notes', 'gone_at', 'REAL')
+            # The agent that wrote it, as it names itself; '' for the person's and Echo's.
+            add_column(conn, 'notes', 'agent', "TEXT NOT NULL DEFAULT ''")
             conn.execute('CREATE TABLE IF NOT EXISTS removed (id TEXT PRIMARY KEY, stamp REAL NOT NULL, '
                          'edits TEXT NOT NULL, acted_at REAL NOT NULL, removed_at REAL NOT NULL)')
             if conn.execute('PRAGMA user_version').fetchone()[0] < 2:
@@ -365,10 +372,14 @@ def _move(workspace: str, row, project: str) -> dict | None:
     return None
 
 
+def _maker(row) -> str:
+    return 'agent' if row['agent'] else row['made_by']
+
+
 def _public(workspace: str, row, project: str, *, full: bool = True) -> dict:
     note = {'id': row['id'], 'title': row['title'], 'titled_by': row['titled_by'],
             'heading': heading(row['title'], row['body']), 'project': project, 'picked': bool(row['picked']),
-            'made_by': row['made_by'], 'created_at': row['created_at'], 'edited_at': row['edited_at'],
+            'made_by': _maker(row), 'agent': row['agent'], 'created_at': row['created_at'], 'edited_at': row['edited_at'],
             'trashed_at': row['trashed_at'], 'revision': row['revision'],
             'move': _move(workspace, row, project)}
     if row['trashed_at']:
@@ -407,7 +418,7 @@ def list_notes(workspace: str | None = None, *, view: str = 'active', query: str
     with _db(ws) as conn:
         # The desktop's Notes page and the phone's poll this list: one read of the fields its rows and search use (ADR 0445).
         order = 'IS NULL ORDER BY edited_at DESC, id' if view == 'active' else 'IS NOT NULL ORDER BY trashed_at DESC, id'
-        rows = fetch(conn, 'SELECT id, title, titled_by, body, picked, made_by, created_at, edited_at, '
+        rows = fetch(conn, 'SELECT id, title, titled_by, body, picked, made_by, agent, created_at, edited_at, '
                      'trashed_at, trashed_here, revision FROM notes WHERE trashed_at ' + order)
         trashed = conn.execute('SELECT COUNT(*) FROM notes WHERE trashed_at IS NOT NULL').fetchone()[0]
     projects = placed(PROJECT, [source_of(row['id']) for row in rows], ws)
@@ -470,10 +481,12 @@ def protect_picks(workspace: str, records: list):
 # ── Writing ─────────────────────────────────────────────────────
 
 def create(body: str = '', title: str = '', *, project: str | None = None, made_by: str = 'person',
-           workspace: str | None = None, note_id: str | None = None) -> dict:
-    """Write a new Note, or return the Note a first save with this id already made."""
+           agent: str = '', workspace: str | None = None, note_id: str | None = None) -> dict:
+    """Write a new Note, or return the Note a first save with this id already
+    made. ``agent`` names the agent that wrote it, with ``made_by='agent'``."""
     if made_by not in MAKERS:
         raise NoteError(f'made_by must be one of {", ".join(MAKERS)}')
+    agent = (agent_label(agent) or AGENT) if made_by == 'agent' else ''
     if note_id is None:
         note_id = uuid.uuid4().hex
     elif not isinstance(note_id, str) or not _ID.fullmatch(note_id):
@@ -491,11 +504,11 @@ def create(body: str = '', title: str = '', *, project: str | None = None, made_
             device, now = _device(), time.time()
             if project:
                 _choose(ws, source_of(note_id), project, now)
-            conn.execute('INSERT INTO notes (id, title, titled_by, body, picked, picked_at, made_by, device, edits, created_at, '
+            conn.execute('INSERT INTO notes (id, title, titled_by, body, picked, picked_at, made_by, agent, device, edits, created_at, '
                          'edited_at, changed_at, sitting_at, saved_here, index_at, settle_at) '
-                         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                          (note_id, title, _TITLERS[made_by] if title else '', body, int(picked), now if picked else 0,
-                          made_by, device, json.dumps({device: now}), now, now, now, now, now, now + INDEX_SECONDS, now + SETTLE_SECONDS))
+                          'echo' if agent else made_by, agent, device, json.dumps({device: now}), now, now, now, now, now, now + INDEX_SECONDS, now + SETTLE_SECONDS))
     poke()
     return get(note_id, ws)
 
@@ -792,10 +805,10 @@ def left(workspace: str, source: str) -> bool:
         return conn.execute('SELECT 1 FROM removed WHERE id=?', (source[len(PREFIX):],)).fetchone() is not None
 
 
-def _store_copy(workspace: str, source: str, text: str, made_by: str) -> tuple[int, str]:
+def _store_copy(workspace: str, source: str, text: str, maker: dict) -> tuple[int, str]:
     """Store ``text`` as the source's copy, in the project it is placed in,
     each chunk with the Note's maker beside it, so that whoever finds one is
-    told when Echo took the Note (``origin.taken_by``).
+    told when Echo or an agent took the Note (``origin.taken_by``).
     Storing takes as long as embedding does, and a move meanwhile puts the
     text in the project the Note just left, so it is stored again until the
     project held still; only then do copies elsewhere go."""
@@ -806,7 +819,7 @@ def _store_copy(workspace: str, source: str, text: str, made_by: str) -> tuple[i
         before = placed(PROJECT, [source], workspace)[source]
         stored, status = store_inline_content(text, source_key=source, project=PROJECT, chunk_mode='prose',
                                               source_type=SOURCE_TYPE, rel_path=f'{source}.md', workspace=workspace,
-                                              extra_fields={'doc_metadata': {'made_by': made_by}})
+                                              extra_fields={'doc_metadata': maker})
         if status != 'stored':
             return stored, status
         here = placed(PROJECT, [source], workspace)[source]
@@ -827,7 +840,8 @@ def index(note_id: str, workspace: str) -> int:
         row = _row(conn, note_id)
     stored, status = 0, 'skipped-empty'
     if not row['trashed_at']:
-        stored, status = _store_copy(workspace, source_of(note_id), _text(row), row['made_by'])
+        stored, status = _store_copy(workspace, source_of(note_id), _text(row),
+                                     {'made_by': row['made_by'], **({'agent': row['agent']} if row['agent'] else {})})
     if status == 'skipped-empty':
         _unindex(workspace, note_id)
     elif status != 'stored':

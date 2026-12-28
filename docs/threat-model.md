@@ -339,6 +339,27 @@ These risks stay:
 - Titles in the list are stored text. One written to mislead can make an item look like something else.
 - Programs running as the same user can copy without asking: [see below](#what-istaryo-does-not-protect-against).
 
+## What an agent may write among your own things
+
+Over MCP an agent can add a Note and set a reminder or a timer ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+Text it reads could tell it to do so.
+
+What could go wrong, and what stops it:
+
+- **An agent's text passes for yours.** The Note, its searchable copy, the reminder and its alert name the agent, and other agents are told that you did not write it.
+  An older paired device shows Echo or the dashboard instead of the agent's name; it does not rank such a Note's copy as your words either.
+- **It changes what you wrote or set.** No tool changes or deletes a Note, and `reminders` cancels only what agents set.
+- **It floods you with alerts.** At most twenty reminders and timers set by agents wait in a workspace.
+- **A session nobody watches does it.** A Dispatched session is refused.
+- **A secret ends up in a Note.** Secrets are hidden before it is saved.
+- **It learns about other workspaces.** The agents it can list, the tokens and the reminders are those of its own workspace.
+
+These risks stay:
+
+- An agent can write a Note or set a reminder that you did not ask for. You see whose it is, and delete it.
+- It reads the words of your own reminders in its workspace.
+- Programs running as the same user can do more: [see below](#what-istaryo-does-not-protect-against).
+
 ## Connectors
 
 A [connector](connectors.md) lets agents read a service the person signed in to, such as their mail.

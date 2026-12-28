@@ -360,7 +360,7 @@ def get_neighbors(node_id: str, k: int = 10, workspace: str | None = None) -> di
         query=vec,
         using=config.QDRANT_VECTOR_NAME,
         limit=k + 1,
-        with_payload=["_mid", "content", "project", "type", "source", "tags", "doc_metadata.made_by"],
+        with_payload=["_mid", "content", "project", "type", "source", "tags", "doc_metadata.made_by", "doc_metadata.agent"],
     ).points
 
     from . import origin as write_origin

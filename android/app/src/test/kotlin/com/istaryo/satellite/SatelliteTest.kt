@@ -108,7 +108,7 @@ class SatelliteTest {
         """{"next": ${next ?: "null"}, "alerts": [${alerts.joinToString(",")}]}""")
 
     private fun alert(id: String, new: Boolean, snooze: Boolean = true, ring: Int = 1) =
-        """{"id": "$id", "entry": "e-$id", "kind": "reminder", "title": "Call the bank", "text": "Due 10:00",
+        """{"id": "$id", "entry": "e-$id", "kind": "reminder", "title": "Call the bank", "text": "Due 10:00", "by": "Brokk",
            "snooze": $snooze, "ring": $ring, "new": $new}"""
 
     @Test fun theAlarmRingsAtTheNextWakeAndOnlyNewAlertsAreNotified() {
@@ -117,6 +117,7 @@ class SatelliteTest {
         assertEquals(listOf("a"), plan.post.map { it.id })
         assertEquals("e-a", plan.post[0].entry)
         assertTrue(plan.post[0].snooze)
+        assertEquals("Brokk", plan.post[0].by)
         assertEquals(emptySet<String>(), plan.cancel)
     }
 

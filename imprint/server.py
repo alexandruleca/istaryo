@@ -72,7 +72,7 @@ workspace=<name> on every Istaryo call in that conversation.
 
 _CORE_TOOLS = {'search', 'recall', 'get_memory', 'read_source', 'store', 'tasks', 'task_edit',
                'device_context', 'skills', 'skill_edit', 'artifacts', 'artifact_edit', 'connectors', 'remote_control',
-               'workspace_copy'}
+               'workspace_copy', 'take_note', 'reminders'}
 _core_tool_profile = False
 
 _CORE_INSTRUCTIONS = """Istaryo Imprint stores local project context and durable decisions.
@@ -204,7 +204,9 @@ _CORE_ARGUMENT_HINTS = {
     'recall': {'plan': 'Optional concurrent evidence reads (tool + args); omit for a default search'},
     'store': {'content': 'The note, specific, with its reasoning',
               'type': 'decision, pattern, finding, bug, architecture, milestone or preference'},
-    'tasks': {'action': 'board, list, get, history, next, handoff, inbox or progress'},
+    'tasks': {'action': 'board, list, get, history, next, handoff, inbox, progress, agents (who runs now, and where) '
+                        'or usage (tokens by day, or of one task)',
+              'days': 'For usage, 1 to 30'},
     'task_edit': {
         'add': 'Tags, assignees or blocker Task IDs, by action',
         'remove': 'Tags, assignees or blocker Task IDs, by action',
@@ -240,6 +242,12 @@ _CORE_ARGUMENT_HINTS = {
         'items': 'For ask: item numbers; none for all but the wider ones',
         'whole': 'For ask: conversations to take entirely',
         'workspace': 'Where to look; the session\'s own when left out',
+    },
+    'reminders': {
+        'text': 'What to remind them of; a timer\'s label',
+        'when': '10m, 2h, 18:30 or 2026-11-09T10:00, in their local time',
+        'repeat': 'daily, weekdays, weekly:mon,thu or every 2h',
+        'id': 'For cancel, from list',
     },
 }
 
@@ -962,6 +970,47 @@ def workspace_copy(action: Literal["find", "ask", "status"], subject: str = "", 
         raise ToolError(str(error)) from None
 
 
+def _writer(ctx: Context | None, ws: str) -> tuple[str, str]:
+    """The session a Note or reminder is from, and how the person's pages name its agent."""
+    from . import tasks_tool
+    me = tasks_tool.actor(_calling_client(ctx), ws)
+    return me['session'], tasks_tool._who(me)
+
+
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
+def take_note(title: str, text: str, workspace: str = "", ctx: Context | None = None) -> str:
+    """Write a new Note on the person's Notes page, when they ask for one. A
+    Note is their document, in Markdown; what agents should remember goes to
+    ``store``. You cannot change or delete a Note afterwards.
+    """
+    ws, error = _validate_ws(workspace)
+    if error:
+        raise ToolError(error)
+    from . import agent_personal_tools
+    session, agent = _writer(ctx, ws)
+    try:
+        return agent_personal_tools.take_note(title, text, workspace=ws, session=session, agent=agent)
+    except (ValueError, PermissionError) as error:
+        raise ToolError(str(error)) from None
+
+
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
+def reminders(action: Literal["set", "timer", "list", "cancel"], text: str = "", when: str = "", repeat: str = "",
+              id: str = "", workspace: str = "", ctx: Context | None = None) -> str:
+    """Reminders and timers that ring on the person's devices. Set one only
+    when they ask to be reminded. ``list`` shows those waiting in this
+    workspace; ``cancel`` ends one that an agent set.
+    """
+    ws, error = _validate_ws(workspace)
+    if error:
+        raise ToolError(error)
+    from . import agent_personal_tools
+    try:
+        return agent_personal_tools.reminders(action, text, when, repeat, id, workspace=ws, agent=_writer(ctx, ws)[1])
+    except (ValueError, PermissionError) as error:
+        raise ToolError(str(error)) from None
+
+
 @mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})
 def device_context(workspace: str = '') -> str:
     """Current device and its platform (OS and version, architecture, Apple
@@ -1505,7 +1554,7 @@ def _calling_client(ctx: Context | None) -> str | None:
 
 @mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})
 def tasks(
-    action: Literal["board", "list", "get", "history", "next", "handoff", "inbox", "progress"] = "board",
+    action: Literal["board", "list", "get", "history", "next", "handoff", "inbox", "progress", "agents", "usage"] = "board",
     task: str = "",
     project: str = "",
     feature: str = "",
@@ -1516,21 +1565,26 @@ def tasks(
     holder: str = "",
     text: str = "",
     archived: bool = False,
+    days: int = 7,
     workspace: str = "",
     ctx: Context | None = None,
 ) -> str:
     """The workspace's Board: Tasks that agents and the user track work with,
     shared by every client and paired device. Read it before starting work
-    that may already be tracked.
+    that may already be tracked. It also tells which agents run now and what
+    tokens were used.
 
     Args:
         action: "board" (Tasks by status), "list" (Tasks matching the filters), "get" (one Task),
                 "history" (one Task's changes), "next" (the standalone Task you may take unasked
                 in this session's project, whatever project is named; with feature, that Feature's
                 frontier, taken when the user asks), "handoff" (where a Task's work
-                stands, to take it over), "inbox" (unread comments addressed to you) or "progress"
-                (how far each project and Feature is, and how long is left)
-        task: The Task for get, history and handoff, e.g. "T-7f3kq"
+                stands, to take it over), "inbox" (unread comments addressed to you), "progress"
+                (how far each project and Feature is, and how long is left), "agents" (who runs in
+                this workspace now, here and on linked devices, on which Task, and who waits for the
+                person) or "usage" (tokens used on this device by day, client and model; with task,
+                what that Task used)
+        task: The Task for get, history, handoff and usage, e.g. "T-7f3kq"
         project: Only this project's Tasks
         feature: Only the Tasks of this Feature (a Task id)
         tag: Only Tasks with this tag
@@ -1540,10 +1594,11 @@ def tasks(
         holder: Only Tasks held by this agent (its name)
         text: Only Tasks whose id, title, description, criteria or tags contain this
         archived: For list, include Done and Cancelled Tasks that ended over 14 days ago
+        days: For usage, how many days, 1 to 30
         workspace: Target workspace (default: the session's)
     """
     from . import tasks_tool
-    return tasks_tool.read(action, task=task, archived=archived, workspace=workspace, project=project,
+    return tasks_tool.read(action, task=task, archived=archived, days=days, workspace=workspace, project=project,
                            feature=feature, tag=tag, status=status, priority=priority, assignee=assignee, holder=holder,
                            text=text, session_project=_board_project() if action == 'next' else None,
                            client=_calling_client(ctx))

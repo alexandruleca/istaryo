@@ -83,7 +83,31 @@ class TaskCase(UsageCase):
         self.assertEqual(report['assigned']['tokens'] + sum(part['tokens'] for part in report['unassigned']), total)
         self.assertEqual(sum(part['tokens'] for part in report['tasks']), report['assigned']['tokens'])
         self.assertEqual(sum(part['tokens'] for part in report['models']), total)
+        by_day = usage_report.by_day(workspace, days, self.now)
+        self.assertEqual((by_day['tokens'], by_day['estimate']), (total, report['estimate']))
+        self.assertEqual([day['date'] for day in by_day['dates']], sorted({day['date'] for day in by_day['dates']}, reverse=True))
+        self.assertEqual([sum(part['tokens'] for part in day['used']) for day in by_day['dates']], [day['tokens'] for day in by_day['dates']])
+        self.assertEqual(sum(day['tokens'] for day in by_day['dates']), total)
         return report
+
+
+class DayTests(TaskCase):
+    def test_use_is_told_by_local_date_client_and_model_and_never_of_another_workspace(self):
+        at = {day: time.mktime((*date(2026, 12, day).timetuple()[:3], 12, 0, 0, 0, 0, -1)) for day in (20, 21, 22)}
+        rows = [('claude-code', 'opus', at[22], 'default', 100), ('claude-code', 'opus', at[22] + 60, 'default', 50), ('codex', 'gpt', at[22], 'default', 400),
+                ('codex', 'gpt', at[21], 'default', 7), ('codex', 'gpt', at[20], 'default', 1000), ('codex', 'gpt', at[22], 'client', 9)]
+        columns = ('client', 'id', 'at', 'conversation', 'model', 'prompt', 'single', 'workspace', 'noted_at', *usage_store.COUNTS)
+        with usage_store.writing() as conn:
+            present = [row['name'] for row in fetch(conn, "SELECT name FROM pragma_table_info('increments')")]
+            columns = [name for name in columns if name in present]
+            for n, (client, model, when, workspace, tokens) in enumerate(rows):
+                given = {'client': client, 'id': f'u{n}', 'at': when, 'conversation': 'c', 'model': model, 'prompt': tokens, 'single': 1,
+                         'workspace': workspace, 'noted_at': when, **dict.fromkeys(usage_store.COUNTS, 0), 'output': tokens}
+                conn.execute(f"INSERT INTO increments ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", [given[name] for name in columns])
+        found = usage_report.by_day('default', 2, at[22] + 120)
+        self.assertEqual([(day['date'], [(part['client'], part['model'], part['tokens']) for part in day['used']]) for day in found['dates']],
+                         [('2026-12-22', [('codex', 'gpt', 400), ('claude-code', 'opus', 150)]), ('2026-12-21', [('codex', 'gpt', 7)])])
+        self.assertEqual(found['tokens'], 557)
 
 
 class AttributionTests(TaskCase):

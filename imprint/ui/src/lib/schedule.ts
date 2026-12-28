@@ -31,6 +31,8 @@ export type Alert = {
   owned?: boolean;
   owner_name?: string;
   created_on?: string;
+  /** The agent that set it; "" for the person's. */
+  agent?: string;
 };
 
 export type ScheduleEntry = {
@@ -48,7 +50,9 @@ export type ScheduleEntry = {
   workspace: string;
   payload: { command?: string; dir?: string; question?: string; seconds?: number; [key: string]: unknown };
   status: ScheduleStatus;
-  created_by: "chat" | "voice" | "dashboard";
+  created_by: "chat" | "voice" | "dashboard" | "agent";
+  /** The agent that set it, as it names itself; "" for the person's. */
+  agent?: string;
   /** Device that set a listed reminder, even when it rings here too. */
   creator_name?: string;
   created_at: number;
@@ -195,10 +199,11 @@ export function ownerLabel(entry: { kind: ScheduleKind; owned?: boolean; owner_n
 }
 
 /** The text an alert shows under its title. */
-export function alertDescription(alert: Pick<Alert, "kind" | "message" | "late" | "missed" | "when" | "outcome" | "owned" | "owner_name">): string {
+export function alertDescription(alert: Pick<Alert, "kind" | "message" | "late" | "missed" | "when" | "outcome" | "owned" | "owner_name" | "agent">): string {
   const parts: string[] = [];
   const owner = ownerLabel(alert);
   if (alert.message && alert.kind === "reminder") parts.push(alert.message);
+  if (alert.agent) parts.push(`Set by ${alert.agent}.`);
   if (alert.outcome.error) parts.push(`Failed: ${alert.outcome.error}`);
   else if (alert.missed) parts.push(`Missed (was due ${alert.when}) while Istaryo was not running; not run late.`);
   if (owner && alert.kind === "job") parts.push(`Runs on ${owner}.`);
