@@ -15,6 +15,7 @@ from . import person_notes, schedule
 from .redaction import kinds, redact, redact_all
 
 SHOWN = 40
+START = '`istaryo ui start`'
 BY_PERSON = 'the person'
 
 
@@ -28,6 +29,17 @@ def _hidden(before: str, after: str) -> str:
     """What to say when secrets were replaced; the person can add them by hand."""
     count = (kinds(after) - kinds(before)).total()
     return f' {count} secret{"s were" if count > 1 else " was"} replaced with [REDACTED:…]; tell the user.' if count else ''
+
+
+def _server_runs() -> bool:
+    """Whether the dashboard's server runs here: it rings reminders, and makes
+    a Note searchable. This process does neither."""
+    from .cli_rc import _ui_state
+    try:
+        _ui_state()
+    except LookupError:
+        return False
+    return True
 
 
 # ── Notes ───────────────────────────────────────────────────────
@@ -45,10 +57,14 @@ def take_note(title: str, text: str, *, workspace: str, session: str, agent: str
     try:
         note = person_notes.create(clean_text, clean_title, made_by='agent', agent=agent, workspace=workspace, note_id=note_id)
     except person_notes.NotFound:
-        raise ValueError('The person deleted this Note after you wrote it. Do not write it again unless they ask') from None
+        raise ValueError('The person deleted this Note after you wrote it. If they ask for it again, give it another title') from None
+    if note['trashed_at']:
+        raise ValueError('The person moved this Note to the Trash after you wrote it, and nothing new was saved. '
+                         'They can restore it on the Notes page')
+    found = 'within a minute' if _server_runs() else f"once the dashboard's server runs ({START})"
     return (f'Saved as a new Note titled "{note["heading"]}", marked as written by {note["agent"]}. The person finds it on the '
             f'Notes page; only they can change or delete it. Search and read_source(source="{note["source"]}", '
-            f'project="{note["project"]}") find it within a minute.{_hidden(title + text, clean_title + clean_text)}')
+            f'project="{note["project"]}") find it {found}.{_hidden(title + text, clean_title + clean_text)}')
 
 
 # ── Reminders and timers ────────────────────────────────────────
@@ -78,8 +94,11 @@ def reminders(action: str, text: str = '', when: str = '', repeat: str = '', id:
         said = f'Reminder "{entry["title"]}" set for'
     repeats = f' ({entry["repeat"].lower()})' if entry['repeat'] else ''
     note = f' {entry["note"]}' if entry.get('note') else ''
-    return (f'{said} {entry["when"]}{repeats}, id {entry["id"][:8]}.{note} It rings on the person\'s devices and says {entry["agent"]} '
-            f'set it. Tell them the time.{_hidden(text, clean)}')
+    rings = f'It rings on the person\'s devices and says {entry["agent"]} set it. Tell them the time.'
+    if not _server_runs():
+        rings = (f"The dashboard's server is not running on this computer, and nothing rings until it does. Tell the person, and that "
+                 f'{START} starts it.')
+    return f'{said} {entry["when"]}{repeats}, id {entry["id"][:8]}.{note} {rings}{_hidden(text, clean)}'
 
 
 def _due(when: str) -> dict:
@@ -104,7 +123,7 @@ def _listed(workspace: str) -> str:
     waiting = schedule.waiting_in(workspace)
     if not waiting:
         return f'No reminder or timer waits in workspace {workspace}.'
-    lines = [f'- {"ringing now, was due " if entry["alert"] and entry["status"] == "fired" else ""}{entry["when"]}: {redact(entry["title"])} '
+    lines = [f'- {"ringing now, was due " if entry["alert"] and entry["status"] == "fired" else ""}{entry["when"]}: {schedule.one_line(redact(entry["title"]))} '
              f'(id {entry["id"][:8]}, {entry["kind"]}{", " + entry["repeat"].lower() if entry["repeat"] else ""}, set by {_setter(entry)})'
              for entry in waiting[:SHOWN]]
     more = f'\n… and {len(waiting) - SHOWN} more on the Reminders page.' if len(waiting) > SHOWN else ''
@@ -125,6 +144,6 @@ def _cancelled(id: str, workspace: str) -> str:
                                      f'Several have an id that starts with {id}: give more of it')
     entry = found[0]
     if entry['created_by'] != 'agent':
-        raise PermissionError('The person set that one, so only they can cancel it, on the Reminders page')
+        raise PermissionError('That one is the person\'s, set or changed by them, so only they can cancel it, on the Reminders page')
     schedule.cancel(entry['id'])
     return f'Cancelled "{entry["title"]}" (it was for {entry["when"]}).'

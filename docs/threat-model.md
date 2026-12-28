@@ -348,7 +348,7 @@ What could go wrong, and what stops it:
 
 - **An agent's text passes for yours.** The Note, its searchable copy, the reminder and its alert name the agent, and other agents are told that you did not write it.
   An older paired device shows Echo or the dashboard instead of the agent's name; it does not rank such a Note's copy as your words either.
-- **It changes what you wrote or set.** No tool changes or deletes a Note, and `reminders` cancels only what agents set.
+- **It changes what you wrote or set.** No tool changes or deletes a Note, and `reminders` cancels only what agents set and you have not changed.
 - **It floods you with alerts.** At most twenty reminders and timers set by agents wait in a workspace.
 - **A session nobody watches does it.** A Dispatched session is refused.
 - **A secret ends up in a Note.** Secrets are hidden before it is saved.

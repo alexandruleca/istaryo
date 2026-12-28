@@ -69,18 +69,48 @@ class Pair(unittest.TestCase):
         self.on("b", schedule.run_due, Mock(return_value={}), NOW + 3600)
         self.assertEqual([alert["agent"] for alert in self.on("b", schedule.alerts)], ["Brokk (codex)"])
 
-    def test_a_reminder_an_agent_set_passes_a_device_that_knows_no_agents(self):
-        # v1.13.0 took the fields it knew, and a maker it did not know as the dashboard.
-        entry = self.on("a", schedule.create, "reminder", message="tea", in_="1h", created_by="agent", agent="Brokk (codex)", now=NOW)
-        [record] = self.on("a", schedule.export, [schedule.entry_key(entry["id"])])
-        older = {**{key: value for key, value in record.items() if key != "agent"}, "created_by": "dashboard"}
-        self.on("b", schedule.import_records, [older])
-        self.on("b", schedule.update, entry["id"], {"message": "coffee"}, now=NOW + 10)
-        [answer] = self.on("b", schedule.export, [schedule.entry_key(entry["id"])])
-        del answer["agent"]
-        self.on("a", schedule.import_records, [answer])
+    def agents(self, **more):
+        return self.on("a", schedule.create, "reminder", message="tea", in_="1h", created_by="agent", agent="Brokk (codex)", now=NOW, **more)
+
+    def by_a_release_without_agents(self, side, entry_id, stamp, **changes):
+        """The entry as such a device sends it: the dashboard's, and no word of an agent."""
+        [record] = self.on(side, schedule.export, [schedule.entry_key(entry_id)])
+        record.pop("agent", None)
+        return {**record, "created_by": "dashboard", "changed_at": stamp, **changes}
+
+    def test_what_only_rang_on_a_device_that_knows_no_agents_stays_the_agents(self):
+        for more, moved in (({}, {}), ({"recurrence": "daily"}, {"due_at": NOW + 90000})):
+            with self.subTest(**more):
+                entry = self.agents(**more)
+                self.on("a", schedule.import_records, [self.by_a_release_without_agents("a", entry["id"], NOW + 5, last_fired_at=NOW + 4, **moved)])
+                got = self.on("a", schedule.get, entry["id"], NOW)
+                self.assertEqual((got["last_fired_at"], got["created_by"], got["agent"]), (NOW + 4, "agent", "Brokk (codex)"))
+
+    def test_what_the_person_changed_there_is_theirs(self):
+        for change in ({"message": "coffee"}, {"title": "coffee"}, {"due_at": NOW + 7200}):
+            with self.subTest(**change):
+                entry = self.agents()
+                self.on("a", schedule.import_records, [self.by_a_release_without_agents("a", entry["id"], NOW + 5, **change)])
+                got = self.on("a", schedule.get, entry["id"], NOW)
+                self.assertEqual((got["created_by"], got["agent"]), ("dashboard", ""))
+
+    def test_what_the_person_changed_on_any_device_is_theirs_on_all(self):
+        entry = self.agents()
+        self.exchange()
+        self.on("b", schedule.update, entry["id"], {"message": "coffee"}, NOW + 5)
+        self.exchange()
+        for side in "ab":
+            got = self.on(side, schedule.get, entry["id"], NOW)
+            self.assertEqual((got["message"], got["created_by"], got["agent"], got["created_on"]), ("coffee", "dashboard", "", "device-b"))
+
+    def test_a_device_told_by_one_that_knows_no_agents_takes_no_name_away(self):
+        entry = self.agents()
+        self.on("b", schedule.import_records, [self.by_a_release_without_agents("a", entry["id"], entry["changed_at"])])
+        self.assertEqual(self.on("b", schedule.get, entry["id"], NOW)["agent"], "")
+        self.on("b", schedule.cancel, entry["id"], NOW + 5)
+        self.exchange()
         got = self.on("a", schedule.get, entry["id"], NOW)
-        self.assertEqual((got["message"], got["created_by"], got["agent"]), ("coffee", "agent", "Brokk (codex)"))
+        self.assertEqual((got["status"], got["agent"]), ("cancelled", "Brokk (codex)"))
 
     def test_an_edit_or_delete_reaches_the_other_device(self):
         entry = self.on("a", schedule.create, "reminder", message="tea", in_="1h", now=NOW)

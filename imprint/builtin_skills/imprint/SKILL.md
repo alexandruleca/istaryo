@@ -61,7 +61,7 @@ When the user asks for a workspace about one subject, prepare it with `workspace
 A Note is the user's document and a reminder rings on their devices, so add either only when they ask for it.
 
 - `take_note(title="…", text="…")` writes a new Note in Markdown on their Notes page, marked with your name. What agents should remember goes to `store` instead. Only the user changes or deletes a Note.
-- `reminders(action="set", text="Call the bank", when="18:00")` reminds them, and `reminders(action="timer", when="10m")` counts down. Tell them the time from the reply. `action="list"` shows what waits, and `action="cancel"` with an `id` takes back one that an agent set.
+- `reminders(action="set", text="Call the bank", when="18:00")` reminds them, and `reminders(action="timer", when="10m")` counts down. Tell them the time from the reply, and what it says when nothing can ring. `action="list"` shows what waits, and `action="cancel"` with an `id` takes back one that an agent set.
 
 ## More from Istaryo
 

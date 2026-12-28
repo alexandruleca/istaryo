@@ -152,7 +152,8 @@ An agent can add to the person's [Notes](notes.md) and [reminders](dashboard.md#
 | `take_note` | Writes a new Note from `title` and `text`, in Markdown. The Notes page says which agent wrote it, and search finds it within a minute. The same words from the same session are one Note. |
 | `reminders` | `action="set"` with `text` and `when`, or `"timer"` with `when` and an optional label in `text`; `when` is `10m`, `2h`, `18:30` or `2026-11-09T10:00` in local time, and `repeat` is `daily`, `weekdays`, `weekly:mon,thu` or `every 2h`. It rings on the person's devices and says which agent set it. `"list"` shows what waits in the workspace, with ids, and `"cancel"` with an `id` ends one that an agent set. |
 
-- Changing or deleting a Note, and cancelling a reminder the person set, are the person's.
+- Changing or deleting a Note, and cancelling a reminder the person set or changed, are the person's.
+- Reminders ring, and new Notes become searchable, only while the dashboard's server runs; the reply says when it does not.
 - Agents can have twenty reminders and timers waiting in a workspace.
 - Secrets are [hidden](redaction.md) before anything is stored, and the reply says how many.
 - A Dispatched session can only list reminders.

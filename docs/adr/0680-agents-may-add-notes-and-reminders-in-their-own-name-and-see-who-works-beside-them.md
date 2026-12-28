@@ -35,6 +35,8 @@ It holds no link to a paired device, and the scheduler, which waited up to a min
 
 - `take_note` writes a new Note, with a title and Markdown text. No tool changes, deletes or restores one. The same words from the same session are one Note, so a repeated call writes nothing twice, and a Note the person deleted is not written again.
 - `reminders` sets a reminder or a timer, lists the ones that wait in the workspace, and cancels one by its id if an agent set it. The person's own are refused.
+- A reminder the person changes is theirs from then on: it loses the agent's name, and no agent can cancel it.
+- The reply says when the dashboard's server does not run here, because then nothing rings and a new Note is not yet searchable.
 - At most twenty reminders and timers set by agents wait in a workspace.
 - Secrets in either are replaced before anything is stored, and the reply says how many, so that the agent tells the person.
 - A Dispatched session may list reminders, and is refused the rest: nobody asked it there.
@@ -47,7 +49,9 @@ The name is the one the agent goes by on the Board.
 A Note an agent wrote is stored and sent as Echo's, with the field `agent` beside it.
 An earlier release accepts it and shows Echo's mark, which is wrong in name but right in what matters: not the person's words.
 Its searchable copy says the same, so no device ranks it as the person's own.
-A reminder has the maker `agent` and the same field; an earlier release shows the dashboard as its maker, and what it sends back does not remove the agent's name.
+A reminder has the maker `agent` and the same field; an earlier release shows the dashboard as its maker.
+When it sends the entry back without the field, the agent's name stays if the words, the time and the repetition are the same, and goes if the person changed them there.
+A device that only an earlier release told of an entry leaves the field out too, so that it takes no name away.
 
 **Who runs and what was used are two more reads of `tasks`.**
 `agents` lists the agents in the workspace, here and on linked devices, with client, model, project, Task and whether one waits for the person.
@@ -83,6 +87,7 @@ Both cover one workspace, so a locked session learns of no other.
 - The core profile grows from fifteen tools to seventeen, and its schemas from about 15,600 characters to 17,050, which every session pays for.
 - An agent can fill the Notes page with text nobody asked for. The mark shows whose it is, and the person deletes it.
 - A device that received such a Note before its update shows Echo's mark until the Note changes.
+  A reminder it received then, or through a device on an earlier release, shows as set on the dashboard until it changes, and agents there cannot cancel it.
 - The list of reminders shows an agent the words of the person's own in that workspace.
 - With [Board work on this device](../tasks.md#board-work-on-this-device) off, `tasks` is gone, and with it `agents` and `usage`.
 - An agent that may run any command can still reach what other programs of the same user can, as before.
@@ -97,7 +102,8 @@ Both cover one workspace, so a locked session learns of no other.
 ## Validation
 
 - On Linux: `tests/test_agent_personal_tools.py` covers writing, repeating, the deleted Note, secrets, the refusals, the limit and cancelling; `tests/test_agents_tool.py` covers the two reads, linked devices, a server that does not run and another workspace's agents. `tests/test_schedule.py` writes an entry from outside the scheduler and waits for it. The sync tests exchange both kinds with their names.
-- With the previous release's code as the other device: it took the Note and both reminders, sent back an edit, and the agent's name stayed.
+- With the previous release's code as the other device: it took the Note, a reminder and a timer. After an edit there, the reminder was the person's, and the Note and the timer still named the agent.
+- An independent review of the first version found that an agent could cancel a reminder the person had rewritten, that a repeated Note in the Trash was reported as saved, that a reminder was promised to ring with no server to ring it, and that a text with line breaks could pass for another entry of the list. Each has a test now.
 - In Chromium: the marks on the Notes and Reminders pages and in the alert, on the desktop's pages and Ranyar's.
 - `SatelliteTest` checks the name in the phone's alert.
 - Not run: a real phone's notification, and clients other than the ones the tests imitate.

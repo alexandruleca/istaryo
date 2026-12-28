@@ -417,7 +417,7 @@ CREATE TABLE IF NOT EXISTS entries (
     ended_at REAL,
     changed_at REAL NOT NULL DEFAULT 0,
     created_on TEXT NOT NULL DEFAULT '',
-    agent TEXT NOT NULL DEFAULT ''
+    agent TEXT  -- '' when no agent set it, NULL when only a release that knows no agents told of it
 );
 CREATE INDEX IF NOT EXISTS entries_due ON entries(status, due_at);
 CREATE TABLE IF NOT EXISTS firings (
@@ -496,6 +496,7 @@ def _entry(row: sqlite3.Row | dict, alert: dict | None = None, now: float | None
     entry = dict(row)
     entry["recurrence"] = json.loads(entry["recurrence"]) if entry["recurrence"] else None
     entry["payload"] = json.loads(entry["payload"] or "{}")
+    entry["agent"] = entry["agent"] or ""
     entry["repeat"] = recurrence_text(entry["recurrence"])
     entry["when"] = describe(entry["due_at"], entry["timezone"], now)
     entry["alert"] = alert
@@ -599,7 +600,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 "outcome, COALESCE(alerted_at, fired_at) FROM firings")
         if held < _VERSION:
             if "agent" not in columns:
-                conn.execute("ALTER TABLE entries ADD COLUMN agent TEXT NOT NULL DEFAULT ''")
+                conn.execute("ALTER TABLE entries ADD COLUMN agent TEXT")
             conn.execute(f"PRAGMA user_version={_VERSION}")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -873,13 +874,15 @@ def alerts() -> list[dict]:
     for row in rows:
         alert = _firing(row)
         alert["repeats"] = bool(alert["repeats"])
+        alert["agent"] = alert["agent"] or ""
         alert["when"] = describe(alert["occurrence_at"], alert["timezone"])
         result.append(_with_owner(alert, names))
     return result
 
 
 def update(entry_id: str, changes: dict, now: float | None = None) -> dict:
-    """Change an upcoming entry's title, message, time, recurrence or payload."""
+    """Change an upcoming entry's title, message, time, recurrence or payload.
+    Only the person can, so one an agent set is theirs from then on (ADR 0680)."""
     now = _now() if now is None else now
     allowed = {"title", "message", "at", "in", "recurrence", "payload", "timezone"}
     unknown = set(changes) - allowed
@@ -914,12 +917,15 @@ def update(entry_id: str, changes: dict, now: float | None = None) -> dict:
     message = _text(changes["message"], "message") if "message" in changes else current["message"]
     if not title:
         raise ScheduleError("title is required.")
+    maker, device = current["created_by"], current["created_on"]
+    if maker == "agent":
+        maker, device = "dashboard", _device() or device
     with _lock, _db() as conn:
         updated = conn.execute(
             "UPDATE entries SET title=?, message=?, due_at=?, timezone=?, recurrence=?, payload=?, updated_at=?, "
-            "changed_at=? WHERE id=? AND status='scheduled'",
+            "changed_at=?, created_by=?, created_on=?, agent='' WHERE id=? AND status='scheduled'",
             (title, message, due, zone_name, json.dumps(rule) if rule else None, json.dumps(payload), now,
-             _stamp(now, current["changed_at"]), entry_id)).rowcount
+             _stamp(now, current["changed_at"]), maker, device, entry_id)).rowcount
     if not updated:
         raise ScheduleError("Only an upcoming entry can be changed.")
     changed()
@@ -1304,7 +1310,7 @@ def export(keys) -> list[dict]:
     with _lock, _db() as conn:
         for row in conn.execute("SELECT * FROM entries"):
             if entry_key(row["id"]) in wanted:
-                records.append({field: row[field] for field in _ENTRY_FIELDS})
+                records.append({field: row[field] for field in _ENTRY_FIELDS if field != "agent" or row[field] is not None})
         for row in conn.execute("SELECT * FROM alerts"):
             if alert_key(row["entry_id"], row["occurrence_at"]) in wanted:
                 records.append({field: row[field] for field in _ALERT_SYNC})
@@ -1367,6 +1373,15 @@ def delete(entry_id: str, now: float | None = None) -> None:
     changed()
 
 
+def _rewritten(held: sqlite3.Row, record: dict, recurrence: str | None) -> bool:
+    """Whether ``record`` says or asks something else than ``held``, and did not only ring."""
+    rules = [json.loads(rule) if rule else None for rule in (held["recurrence"], recurrence)]
+    if rules[0] != rules[1] or (held["title"], held["message"]) != (record.get("title"), record.get("message") or ""):
+        return True
+    # What repeats moves on by itself.
+    return rules[0] is None and float(held["due_at"]) != float(record["due_at"])
+
+
 def _import_entry(conn, record: dict, stats: dict) -> None:
     from . import peer_clock, sync_deletions
     entry_id = str(record["id"])
@@ -1380,7 +1395,7 @@ def _import_entry(conn, record: dict, stats: dict) -> None:
     if key in deleted and sync_deletions.covers(deleted[key], copies.get(key), changed_at):
         stats["skipped"] += 1
         return
-    held = conn.execute("SELECT changed_at, agent FROM entries WHERE id=?", (entry_id,)).fetchone()
+    held = conn.execute("SELECT * FROM entries WHERE id=?", (entry_id,)).fetchone()
     if held is not None and float(held["changed_at"] or 0) >= changed_at:
         stats["skipped"] += 1
         return
@@ -1410,9 +1425,14 @@ def _import_entry(conn, record: dict, stats: dict) -> None:
         payload = _payload(record["kind"], payload, workspace,
                            payload.get("seconds") if isinstance(payload, dict) else None)
     payload = json.dumps(payload)
-    # An earlier release knows no agent: it keeps the entry as the dashboard's
-    # and sends it back so. Who set an entry never changes (ADR 0680).
-    agent = agent_label(record.get("agent")) or (held["agent"] if held is not None else "")
+    if "agent" in record:
+        agent = agent_label(record["agent"])
+    else:
+        # An earlier release knows no agent and sends the entry as the
+        # dashboard's: still the agent's, unless the person changed it there (ADR 0680).
+        agent = held["agent"] if held is not None else None
+        if agent and _rewritten(held, record, recurrence):
+            agent = ""
     maker = "agent" if agent else record.get("created_by")
     values = (entry_id, record["kind"], _text(record.get("title"), "title", required=True, limit=200),
               _text(record.get("message"), "message"), float(record["due_at"]),
@@ -1571,16 +1591,26 @@ def tool_schedule_prompt(workspace: str = "", created_by: str = "chat", **args: 
         return _tool_error(error)
 
 
+def one_line(title: str) -> str:
+    """A title as part of a list, where a line of its own would pass for another entry."""
+    return " ".join(title.split())
+
+
+def _set_by(item: dict) -> str:
+    return f", set by the agent {item['agent']}, not by the user" if item["agent"] else ""
+
+
 def tool_list_reminders(workspace: str = "", created_by: str = "chat", **args: Any) -> str:
     limit = args.get("limit") if isinstance(args.get("limit"), int) else 10
     page = list_entries("upcoming", limit=max(1, min(limit, 25)))
     waiting = alerts()
     lines = []
     for alert in waiting:
-        lines.append(f"- due now: {alert['title']} (id {alert['entry_id'][:8]}, {alert['kind']}, was due {alert['when']})")
+        lines.append(f"- due now: {one_line(alert['title'])} (id {alert['entry_id'][:8]}, {alert['kind']}, "
+                     f"was due {alert['when']}{_set_by(alert)})")
     for entry in page["entries"]:
         repeat = f", {entry['repeat'].lower()}" if entry["repeat"] else ""
-        lines.append(f"- {entry['when']}: {entry['title']} (id {entry['id'][:8]}, {entry['kind']}{repeat})")
+        lines.append(f"- {entry['when']}: {one_line(entry['title'])} (id {entry['id'][:8]}, {entry['kind']}{repeat}{_set_by(entry)})")
     if not lines:
         return "Nothing is scheduled."
     more = page["total"] - len(page["entries"])

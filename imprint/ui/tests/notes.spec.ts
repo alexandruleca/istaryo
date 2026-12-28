@@ -631,6 +631,7 @@ test.describe('projects', () => {
     await row(page, /^Wall plan/).click();
     const written = page.locator('main p').getByText('Written by Brokk (claude-code)', { exact: true }).filter({ visible: true });
     await expect(written).toBeVisible();
+    await expect(page.getByText('Title by Istaryo')).toHaveCount(0);  // the agent wrote that too
     await title(page).fill('Garden wall');
     await settle(page);
     await expect(written).toBeVisible();

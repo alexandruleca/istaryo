@@ -147,7 +147,7 @@ export class NoteDraft {
     return {
       key, id, note, title, body, saving, error, clash, busy, stopping, tidied, gone, unsaved, blank,
       heading: headingOf(title, body), project: note?.project ?? (this.picked || NOTES_PROJECT), trashed: !!note?.trashed_at,
-      titledByModel: note?.titled_by === "model" && !!title && title === this.saved.title,
+      titledByModel: note?.titled_by === "model" && note.made_by !== "agent" && !!title && title === this.saved.title,
       maker: note,
     };
   }
