@@ -58,12 +58,14 @@ func (s *abortingSocket) Read(p []byte) (int, error) {
 func TestRelayKeepsAClientWhoseFirstReadsWereAborted(t *testing.T) {
 	const burst = 8
 	aborted := new(atomic.Int32)
+	joined := make(chan struct{})
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
 		}
 		defer conn.CloseNow()
+		close(joined)
 		kind, data, err := conn.Read(r.Context())
 		if err == nil {
 			_ = conn.Write(r.Context(), kind, data)
@@ -80,6 +82,13 @@ func TestRelayKeepsAClientWhoseFirstReadsWereAborted(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
+	// The client has the 101 before net/http ends its background read. A
+	// message sent in between ends that read instead, and no deadline does.
+	select {
+	case <-joined:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
 	if err := conn.Write(ctx, websocket.MessageText, []byte("hello")); err != nil {
 		t.Fatal(err)
 	}
