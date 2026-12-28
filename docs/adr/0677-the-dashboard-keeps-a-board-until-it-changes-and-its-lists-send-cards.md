@@ -20,7 +20,7 @@ Measured on a copy of that data:
 - Each answer read all states of the Board, 14 MB, from the disk and decoded them, also when nothing had changed.
 - FastAPI turns what a route returns into JSON on the event loop, also for a route that runs in a thread. The same loop answers the health check. All samples of a blocked loop were in that step.
 - Whether finished Tasks have landed is checked in the background every three minutes while a page is open. It asked for the Handoff of 154 Tasks, and each Handoff read the whole Board again: 2 GB a pass.
-- Needs you looked through all 2,014 recorded runs of the device for each finished Task it reported on.
+- Needs you looked through all 2,014 recorded runs of the device for each finished Task it reported on, and asked git what commit a commit id names, once for each Blocker of a Feature. For a repository in WSL each question starts a program on Windows, 0.15 seconds.
 
 ## Decision
 
@@ -29,7 +29,7 @@ Measured on a copy of that data:
 - **Lists send cards.** `/api/tasks/board` and `/api/tasks/features` leave out what neither shows: comments, Questions, checkpoints and who made a Task. A finished Task leaves out its description and criteria too. The drawer reads the Task by itself, as before.
 - **The server searches finished Tasks.** The Board's search filters cards in the browser and asks `/api/tasks/found` which finished Tasks have the text.
 - **Answers become JSON in the worker thread.** The API's routers use `WorkerJSONRoute`, which writes a dict or list in the thread that made it. What JSON does not know, a route with its own status, and a route that sets headers go through FastAPI as before.
-- **One Task's runs are found by an index** on `runs(task, started_at)`.
+- **One Task's runs are found by an index** on `runs(task, started_at)`, and a base named by its commit id is not looked up in git again.
 
 ## Rejected alternatives
 
@@ -48,6 +48,17 @@ Measured on a copy of that data:
 | Features | 5.43 → 0.76 MB | 14 → 1 MB | 0.13 → 0.01 s |
 | Needs you | 0.06 MB, unchanged | 149 → 5 MB | 0.45 → 0.10 s |
 
+- On the owner's PC, Windows 11, three simulated windows over the same copy, after the first answers, in seconds:
+
+| Request | Before: typical, slowest | After: typical, slowest |
+| --- | --- | --- |
+| Health check | 0.03, 1.51 | 0.00, 0.05 |
+| Board | 1.78, 4.11 | 0.13, 0.21 |
+| Features | 2.09, 4.15 | 0.14, 0.23 |
+| Needs you | 7.42, 8.22 | 0.83, 1.13 |
+
+- The event loop was late by more than 0.12 seconds 111 times in 45 seconds before, and never after.
+- The first Needs you after the server starts still takes about 18 seconds there: it asks git about every finished Task once.
 - The server holds one decoded copy of each Board that a page showed.
 - Kept states are shared by every reader. A reader that changed one in place would change it for all, so `_view` gives each its own copy of a state, and lists inside a state are never changed in place.
 - The API's list routes lost fields. The dashboard was their only reader in this repository; a script that read a comment or a finished Task's description from a list asks `/api/tasks/{id}` now.
@@ -66,4 +77,5 @@ Measured on a copy of that data:
 - `tests/test_tasks_kept.py` checks that an unchanged Board is read once, that a change by this process, inside a page and by another process is seen, that a change in progress neither reads nor fills what is kept, that the check of what landed reads the Board once, and that no page changes a kept state.
 - `tests/test_worker_json.py` checks that JSON is written in the worker thread, with the same bytes as before, and that every route of the dashboard that answers in a thread does so.
 - The Board, Dispatcher, sync, satellite and Presentation tests (111 files) also ran with every reader sharing kept Boards and a comparison at each reuse: about 27,000 reuses, no state changed in place.
-- The table's figures come from a copy of the owner's data on Linux.
+- The tables' figures come from a copy of the owner's data, the first on Linux and the second on native Windows with the installed Python, where the routes ran without the rest of the server. The 10.8-second health check itself was not reproduced.
+- Not verified yet: the owner's own dashboard, which runs the change only after an update, and macOS.

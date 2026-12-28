@@ -3,6 +3,21 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.12.1
+
+### Dashboard
+
+- **Fixed: slow Board and Features pages, and "Local service is unavailable" now and then.** On a large Board every open window read and sent all of it every five seconds, and a background check read it again for each finished Task. Now the Board is read again only when something on it changed, and the two pages get about a seventh of the data ([how pages stay quick](architecture.md#pages-that-answer-while-the-server-is-busy)). The first Needs you after a start still takes a while on a large Board.
+- The Board's search still finds finished Tasks by their description and acceptance criteria. They appear a moment after the open ones.
+
+### Security
+
+- **Updated the packages with a fix among those that the project's own security scan listed.** Three findings have no fix yet ([which ones, and why Istaryo does not reach them](security-scanning.md)).
+
+### For scripts
+
+- `GET /api/tasks/board` and `GET /api/tasks/features` no longer carry comments, Questions and checkpoint notes, nor the description and criteria of a finished Task. `GET /api/tasks/{id}` has all of it ([API](api.md#the-board)).
+
 ## v1.12.0
 
 ### Ranyar

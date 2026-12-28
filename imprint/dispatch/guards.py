@@ -935,7 +935,10 @@ def landing(path: str, task: str | dict, work: str, base: str, *,
     # Key by the tip OID, never a symbolic ref name: Deploy passes
     # refs/remotes/<remote>/<into>, and a later fetch that advances that tip
     # must recompute (ADR 0286). Caching None against the ref name stuck.
-    tip = git.tip_of(path, base)
+    # A caller that names the commit already asked; on Windows each question
+    # to a repository in WSL starts a program, 0.15 s. One that is not here
+    # answers None to the next question.
+    tip = base if is_oid(base) else git.tip_of(path, base)
     if not tip:
         return None  # not cached: a fetch may bring it, so asked again next read
     key = (path, work, tip, task_id)
