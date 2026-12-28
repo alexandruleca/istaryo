@@ -3,6 +3,12 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## Next release
+
+### Workspaces
+
+- **Ask for a workspace about one subject.** Tell an agent or Chat "make a new workspace with everything about the payment gateway". It finds what belongs there and shows you the list in **Needs you**, in Chat or in Ranyar. Untick what does not belong and approve the rest. Nothing is created or copied before that, and the originals stay ([how it works](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject)).
+
 ## v1.12.0
 
 ### Ranyar

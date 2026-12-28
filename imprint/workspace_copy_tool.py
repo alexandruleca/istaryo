@@ -87,14 +87,15 @@ def _item(item: dict, *, new: bool) -> str:
 
 def _status(held: dict) -> str:
     state, result = held['state'], held['result']
+    where = f' on {held["decided_on"]}' if held['decided_on'] else ''
     if state == copies.DRAFT:
         return f'{held["id"]} is a draft: nobody was asked. action="ask" asks the person.'
     if state == copies.WAITING:
         return f'{held["id"]} waits for the person on the dashboard. Nothing was copied yet.'
     if state == copies.COPYING:
-        return f'The person approved {held["id"]}; it is being copied to {held["target"]}.'
+        return f'The person approved {held["id"]}{where}; it is being copied to {held["target"]}.'
     if state == copies.DECLINED:
-        return f'The person declined {held["id"]}. Nothing was copied. Ask them what to change before you ask again.'
+        return f'The person declined {held["id"]}{where}. Nothing was copied. Ask them what to change before you ask again.'
     if state == copies.FAILED:
         return f'{held["id"]} stopped: {result.get("error")} What was copied stays; the person can try again on the dashboard.'
     left = f' Left out: {"; ".join(result["left"])}.' if result.get('left') else ''

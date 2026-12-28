@@ -376,6 +376,34 @@ A real run registers a new target workspace without switching to it; a dry run c
 
 Live sync works on one workspace, end-to-end encrypted, and never switches the active one. `istaryo sync serve --workspace team --send-only` shares only `team`, read-only, and prints a share code; the joining machine runs `istaryo sync <code>` and picks its own destination with `--workspace` (created when the data arrives). Joining only receives unless it adds `--two-way` or `--send-only`, and then it is shown the serving device and asked before anything is sent. See [sync](sync.md#share-part-of-your-memory) and [ADR 0016](adr/0016-sync-direction-and-workspace-sharing.md).
 
+### Ask an agent for a workspace about a subject
+
+Tell an agent, or Istaryo's **Chat**, what you want: "make a new workspace `gateway` with everything about the payment gateway".
+It searches the workspace it works in, and asks you to approve what it found ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
+Nothing is created or copied before you do.
+
+The request shows in **Needs you**, and in Chat under the reply that asked:
+
+- Each item says what it is and how much it holds: a project, a topic, a source, a conversation, a single memory, a Note or an Artifact.
+- Untick what does not belong. **Copy** takes the rest; **Decline** takes nothing.
+- If the workspace syncs with other devices, their names are shown, because what you copy goes there too.
+
+Read the list before you approve it.
+Search can take something that only mentions the subject, and can miss what goes by another name; ask the agent to look for those names too.
+
+- **Of a conversation** only the passages that fit are copied, because one conversation can cover several clients. Ask the agent to take one whole if you want it all.
+- **Facts** go with whole projects and sources.
+- **Notes and Artifacts** become their own in the new workspace. An Artifact brings its latest Version, without its history, Comments and Public links.
+- **Tasks** stay on their Board, and a recording's audio stays where it is.
+
+The originals stay.
+To add what is new later, ask again: what is there already is not copied twice.
+What you remove from the original stays in the copy until you remove it there.
+
+You can approve in [Ranyar](android.md#page-by-page) too, if the workspace is shared with it and the laptop [lets it answer agents](sync.md#live-link-between-paired-devices).
+A yes in the conversation with the agent does not count.
+The lists stay on this device, in `data/workspace-copies.sqlite3`.
+
 ## Approved roots and sharing
 
 The first ingest binds a directory (a single file binds its parent): in a terminal, or from the dashboard. A queued or scheduled job the person did not start there gives no workspace its first root ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)). Later ingest/refresh targets must stay inside approved roots. Additional roots require explicit approval:

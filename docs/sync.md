@@ -501,13 +501,15 @@ It carries another device's agents, token use and what waits for you there, clai
   A frame carries at most 4 MiB except for a request with attachments: a satellite's `chat` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)), and a `prompt` or `message` to an agent from any linked device ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   Such a request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
-- **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+- **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests, requests for folder approval and copies to another workspace that agents prepared ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
   A folder request shares the workspace, folder, client and time it was asked.
   Only the device with the folder can approve or decline it.
+  A copy shares its list of items and its target, unless the target exists and is not shared with the other device: then neither.
+  Its own dashboard decides on it, or Ranyar with a `copy` request where **Let `<device>` answer my agents** is on ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
   The desktop adds waiting agents from the same report and offers answers where the agent's device allows them.
   A Symptom or digest keeps its id so it appears once and a dismissal reaches the other devices through the Board's read marks.
-  Ranyar shows these extra rows read-only.
+  Ranyar shows the other extra rows read-only.
   An older report without `needs_you` still shows waiting agents.
   When a device goes offline its live entries leave the list until it reports again.
 - **Token use.** The report's `tokens` adds usage only from the shared workspaces named in `token_workspaces` ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).

@@ -339,6 +339,7 @@ class CopyTests(unittest.TestCase):
             self.decide(link, held, seal='0' * 32)
         first = shown['items'][0]['n']
         self.assertEqual(self.decide(link, held, leave_out=[first]), {'state': 'copying'})
+        self.assertIn('approved ' + held['id'] + ' on host-b;', tool.answer('status', copy=held['id'], workspace='default'))
         self.assertNotIn(first, [item['n'] for item in copies.public(copies.get(held['id']))['items']])
         self.assertEqual(self.rows('default'), [])
         with self.assertRaises(LookupError):

@@ -40,7 +40,8 @@ _ID = re.compile(r'W-[0-9a-f]{12}')
 _TABLE = """CREATE TABLE IF NOT EXISTS copies (
     id TEXT PRIMARY KEY, origin TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL,
     items TEXT NOT NULL, counts TEXT NOT NULL DEFAULT '{}', state TEXT NOT NULL, session TEXT NOT NULL DEFAULT '',
-    client TEXT NOT NULL DEFAULT '', changed_at REAL NOT NULL, job TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '{}')"""
+    client TEXT NOT NULL DEFAULT '', changed_at REAL NOT NULL, job TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '{}',
+    decided_on TEXT NOT NULL DEFAULT '')"""
 
 
 class CopyError(ValueError):
@@ -458,10 +459,11 @@ def waiting() -> list[dict]:
 
 # ── The person decides ──
 
-def approve(copy: str, shown: str, leave_out: list[int] | None = None) -> dict:
+def approve(copy: str, shown: str, leave_out: list[int] | None = None, *, device: str = '') -> dict:
     """The person approves the list ``shown`` names (its ``seal``), less the
     items in ``leave_out``; the copy then runs as a job. Also what tries a
-    copy that stopped again, which takes only what is still missing."""
+    copy that stopped again, which takes only what is still missing.
+    ``device`` names the paired device they did it on, if not this one."""
     from . import queue
     if leave_out is not None and (not isinstance(leave_out, list) or any(type(n) is not int for n in leave_out)):
         raise CopyError('leave_out is a list of item numbers')
@@ -475,7 +477,7 @@ def approve(copy: str, shown: str, leave_out: list[int] | None = None) -> dict:
         items = [{**item, 'asked': bool(item.get('asked')) and item['n'] not in (leave_out or [])} for item in held['items']]
         if not any(item['asked'] for item in items):
             raise CopyError('Nothing is left to copy. Decline it instead.')
-        _set(conn, copy, state=COPYING, items=items, job='')
+        _set(conn, copy, state=COPYING, items=items, job='', decided_on=device)
     try:
         job = queue.submit(COMMAND, {'id': copy}, held['origin'])['job_id']
     except Exception:
@@ -488,13 +490,13 @@ def approve(copy: str, shown: str, leave_out: list[int] | None = None) -> dict:
     return _read(copy)
 
 
-def decline(copy: str) -> dict:
+def decline(copy: str, *, device: str = '') -> dict:
     """The person declines, or puts a copy that stopped away. Nothing is created or copied from then on."""
     with _db() as conn:
         row = conn.execute('SELECT state FROM copies WHERE id=?', (copy,)).fetchone()
         if row is None or row['state'] not in (WAITING, FAILED):
             raise LookupError('This copy no longer waits: it was approved, declined or changed already.')
-        _set(conn, copy, state=DECLINED)
+        _set(conn, copy, state=DECLINED, decided_on=device)
     return _read(copy)
 
 

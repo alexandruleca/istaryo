@@ -337,6 +337,9 @@ A reminder rings on every device that holds it, so its `owner_name` stays empty.
 | POST | `/api/workspace/create` | Register a workspace without switching to it. Body: `{"name": "..."}`. Invalid names return 400. |
 | POST | `/api/workspace/requests/{id}/approve` | The person approves an agent's `use_workspace` request from Needs you: what `istaryo workspace use` does in its folder. JSON: `allow_overlap` (boolean) confirms sharing with other workspaces' roots. 404 once it is gone; 400 when sharing is unconfirmed. Requires the dashboard secret ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)). |
 | POST | `/api/workspace/requests/{id}/decline` | The person declines an agent's `use_workspace` request: it is forgotten and nothing changes. 404 once it is gone. Requires the dashboard secret. |
+| GET | `/api/workspace/copies/{id}` | A copy to another workspace that an agent prepared: its items, counts, target, state and the `seal` that names this list ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)). 404 once it is gone. |
+| POST | `/api/workspace/copies/{id}/approve` | The person approves the list with that `seal`, less the item numbers in `leave_out`; a job then creates the workspace and copies. 409 when the list changed since; 404 once it was decided. Requires the dashboard secret. |
+| POST | `/api/workspace/copies/{id}/decline` | The person declines the copy, or puts one that stopped away. 404 once it was decided. Requires the dashboard secret. |
 
 ### CLI commands (async jobs)
 

@@ -743,8 +743,9 @@ def _decide_copy(link: 'Link', channel, body: dict) -> dict:
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
     if held['target'] not in shared and held['target'] in config.get_known_workspaces():
         raise LinkError(f'Decide on this copy on {device_name()}: it goes to a workspace that is not shared with {link.plan.hostname}')
-    now = (workspace_copies.approve(held['id'], body.get('seal'), body.get('leave_out')) if body['approve']
-           else workspace_copies.decline(held['id']))
+    device = link.plan.hostname
+    now = (workspace_copies.approve(held['id'], body.get('seal'), body.get('leave_out'), device=device) if body['approve']
+           else workspace_copies.decline(held['id'], device=device))
     return {'state': now['state']}
 
 
