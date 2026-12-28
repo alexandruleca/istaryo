@@ -14,8 +14,8 @@ Every change is a new **Version**, so you can open, compare, keep, restore or li
 [ADR 0408](adr/0408-artifacts-sync-to-paired-devices-as-an-eager-dataset.md) how they sync,
 [ADR 0409](adr/0409-each-artifact-version-gets-a-thumbnail-one-device-renders.md) their thumbnails,
 [ADR 0410](adr/0410-agents-publish-artifacts-through-two-core-mcp-tools.md) the MCP tools,
-[ADR 0411](adr/0411-imprint-artifacts-are-agents-first-pick-for-work-meant-to-be-looked-at.md) why agents use Istaryo Artifacts first,
-[ADR 0672](adr/0672-the-person-can-have-agents-publish-artifacts-only-when-asked.md) how you turn that off,
+[ADR 0411](adr/0411-imprint-artifacts-are-agents-first-pick-for-work-meant-to-be-looked-at.md) the rule that makes them agents' first pick,
+[ADR 0672](adr/0672-agents-publish-artifacts-only-when-the-person-asks.md) why that rule is off until you turn it on,
 [ADR 0412](adr/0412-public-links-pass-through-a-relay-that-keeps-nothing.md) Public links,
 [ADR 0417](adr/0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) Comments,
 [ADR 0418](adr/0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) Presentations,
@@ -542,7 +542,8 @@ When Istaryo runs on Windows and the project is in WSL, the files are read insid
 When Istaryo is installed in WSL and the project is on a Windows drive such as `/mnt/c`, agents copy a file to `/tmp` and publish that.
 A file may hold 25 MB, a Version 50 MB and up to 200 files.
 A publish whose text holds what Istaryo's redaction takes for a credential is refused, naming the file; nothing is stored.
-The rules block and the MCP handshake tell agents to publish work meant to be looked at as an Istaryo Artifact and to give its link, unless you ask for another place, and the built-in `imprint-artifacts` skill says how to write one.
+The rules block and the MCP handshake tell agents to publish an Istaryo Artifact only when you ask for one, and the built-in `imprint-artifacts` skill says how to write one.
+With `artifacts.first_pick` on, they publish all work meant to be looked at as an Artifact, unless you ask for another place.
 A Version shared through a [Public link](#public-links) is marked as shared until its link ends; agents cannot share one.
 
 ## Command line
@@ -566,7 +567,7 @@ Every command takes `--workspace` and `--json`; `delete` is refused inside a Dis
 | `artifacts.port` | `8421` | Loopback port of the Artifact origin |
 | `artifacts.thumbnail_browser` | `auto` | Browser that renders thumbnails: `auto` (Chrome or Edge), `off` (the desktop app while it runs), or a Chromium browser's path |
 | `artifacts.sync` | `true` | Exchange Artifacts with paired devices that offer them |
-| `artifacts.first_pick` | `true` | Tell agents to publish what they make to be looked at as an Artifact; off, only when you ask for one |
+| `artifacts.first_pick` | `false` | Tell agents to publish what they make to be looked at as an Artifact without being asked; off, only when you ask for one |
 
 ## Decks
 

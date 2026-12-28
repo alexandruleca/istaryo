@@ -194,7 +194,7 @@ func retireFormerCursorRule(file string) error {
 	if err != nil {
 		return err
 	}
-	if text := string(content); text == instructions.CursorRule || text == instructions.Rule("cursor", false) {
+	if text := instructions.WithArtifactRule(string(content), false); text == instructions.CursorRule || text == instructions.Rule("cursor", false) {
 		if err := os.Remove(file); err != nil {
 			return err
 		}

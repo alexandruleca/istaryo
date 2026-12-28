@@ -21,7 +21,7 @@ SKILL = ROOT / 'imprint/builtin_skills/imprint-artifacts/SKILL.md'
 class FirstPickRuleTests(unittest.TestCase):
     def test_both_handshake_profiles_carry_the_rule_and_name_the_skill(self):
         for profile in (server._MCP_INSTRUCTIONS, server._CORE_INSTRUCTIONS):
-            self.assertIn(server.ARTIFACT_RULE, profile)
+            self.assertIn(server.ARTIFACT_ON_REQUEST_RULE, profile)
             self.assertIn('imprint-artifacts', profile)
 
     def test_the_rules_blocks_carry_the_same_sentences(self):
@@ -32,15 +32,15 @@ class FirstPickRuleTests(unittest.TestCase):
             self.assertEqual(rule, said)
 
     def test_the_setting_chooses_the_rule_a_new_session_gets(self):
-        # ADR 0672: on unless the person turns it off, in both profiles, read at each handshake.
+        # ADR 0672: off unless the person turns it on, in both profiles, read at each handshake.
         with tempfile.TemporaryDirectory() as data, patch.dict(os.environ), \
                 patch.object(config, 'get_data_dir', return_value=Path(data)):
             os.environ.pop('IMPRINT_ARTIFACTS_FIRST_PICK', None)
-            for first_pick in (None, False, True):
+            for first_pick in (None, True, False):
                 if first_pick is not None:
                     config_schema.set_value('artifacts.first_pick', str(first_pick).lower())
-                said, unsaid = server.ARTIFACT_RULE, server.ARTIFACT_ON_REQUEST_RULE
-                if first_pick is False:
+                said, unsaid = server.ARTIFACT_ON_REQUEST_RULE, server.ARTIFACT_RULE
+                if first_pick:
                     said, unsaid = unsaid, said
                 for core in (False, True):
                     with self.subTest(first_pick=first_pick, core=core), \

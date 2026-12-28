@@ -946,8 +946,8 @@ SETTINGS: list[Setting] = [
             "Comma-separated clients that get the full Istaryo rules block instead of the short one (claude-code, codex, cursor, copilot, opencode, grok)"),
 
     # The handshake and the rules blocks tell agents when to publish an Artifact.
-    Setting("artifacts.first_pick", "IMPRINT_ARTIFACTS_FIRST_PICK", True, bool,
-            "Tell agents to publish what they make to be looked at as an Istaryo Artifact; off, only when you ask for one"),
+    Setting("artifacts.first_pick", "IMPRINT_ARTIFACTS_FIRST_PICK", False, bool,
+            "Tell agents to publish what they make to be looked at as an Istaryo Artifact without being asked; off, only when you ask for one"),
 
     # ── Upkeep (ADR 0201) ─────────────────────────────────────
     # The idle slot's last step: what is stored, brought up to the current

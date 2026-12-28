@@ -28,18 +28,16 @@ func rulesFor(client, dataDir string) string {
 }
 
 // artifactsFirstPick reads artifacts.first_pick as the Python runtime does:
-// IMPRINT_ARTIFACTS_FIRST_PICK, else data/config.json, else on.
+// IMPRINT_ARTIFACTS_FIRST_PICK, else data/config.json, else off. Whatever it
+// cannot read is off too, as the default is.
 func artifactsFirstPick(dataDir string) bool {
-	if raw, set := os.LookupEnv("IMPRINT_ARTIFACTS_FIRST_PICK"); set {
-		return slices.Contains([]string{"1", "true", "on", "yes"}, strings.ToLower(raw))
+	value, set := os.LookupEnv("IMPRINT_ARTIFACTS_FIRST_PICK")
+	if !set && filepath.IsAbs(dataDir) {
+		config, _ := readInstallConfig(dataDir)
+		artifacts, _ := config["artifacts"].(map[string]any)
+		value = strings.TrimSpace(fmt.Sprint(artifacts["first_pick"]))
 	}
-	if !filepath.IsAbs(dataDir) {
-		return true
-	}
-	config, _ := readInstallConfig(dataDir) // One it cannot read leaves the default.
-	artifacts, _ := config["artifacts"].(map[string]any)
-	firstPick, set := artifacts["first_pick"]
-	return !set || !isFalse(fmt.Sprint(firstPick))
+	return slices.Contains([]string{"1", "true", "on", "yes"}, strings.ToLower(value))
 }
 
 // fullRulesListed reads instructions.full_rules as the Python runtime does:

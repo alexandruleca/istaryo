@@ -991,7 +991,7 @@ func removeWSLProfile(p wslProfile, target string, local func(string) string) er
 				return err
 			}
 			// The full rule, or the short one setup writes for a client that loads skills (ADR 0214), with either Artifact rule (ADR 0672).
-			text := instructions.WithArtifactRule(string(content), true)
+			text := instructions.WithArtifactRule(string(content), false)
 			if err == nil && (text == layout.rule || text == instructions.Rule(target, false)) {
 				if err := os.Remove(local(rules)); err != nil {
 					return err

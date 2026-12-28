@@ -49,8 +49,8 @@ func TestEachClientGetsTheRulesBlockItLoads(t *testing.T) {
 	}
 }
 
-// artifacts.first_pick off puts the other Artifact rule in every client's
-// block, read as the Python runtime reads it (ADR 0672).
+// artifacts.first_pick on puts the first-pick rule in every client's
+// block, off by default, read as the Python runtime reads it (ADR 0672).
 func TestArtifactsFirstPickChoosesTheRuleInEveryBlock(t *testing.T) {
 	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "")
 	os.Unsetenv("IMPRINT_ARTIFACTS_FIRST_PICK")
@@ -67,30 +67,32 @@ func TestArtifactsFirstPickChoosesTheRuleInEveryBlock(t *testing.T) {
 			}
 		}
 	}
-	expect("no config.json", true)
+	expect("no config.json", false)
 	for content, firstPick := range map[string]bool{
 		`{"artifacts":{"first_pick":false}}`:   false,
 		`{"artifacts":{"first_pick":"off"}}`:   false,
 		`{"artifacts":{"first_pick":0}}`:       false,
 		`{"artifacts":{"first_pick":true}}`:    true,
-		`{"artifacts":{"first_pick":"maybe"}}`: true, // Python reports it and keeps the default.
-		`{"artifacts":{"first_pick":null}}`:    true,
-		`{"artifacts":{"sync":false}}`:         true,
-		`{"artifacts.first_pick":false}`:       true, // No setting is read from a name with a dot.
-		`not JSON`:                             true,
+		`{"artifacts":{"first_pick":" On "}}`:  true,
+		`{"artifacts":{"first_pick":1}}`:       true,
+		`{"artifacts":{"first_pick":"maybe"}}`: false, // Python reports it and keeps the default.
+		`{"artifacts":{"first_pick":null}}`:    false,
+		`{"artifacts":{"sync":true}}`:          false,
+		`{"artifacts.first_pick":true}`:        false, // No setting is read from a name with a dot.
+		`not JSON`:                             false,
 	} {
 		if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
 		expect(content, firstPick)
 	}
-	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "false")
-	expect("the environment off", false)
-	if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(`{"artifacts":{"first_pick":false}}`), 0600); err != nil {
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "true")
+	expect("the environment on", true)
+	if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(`{"artifacts":{"first_pick":true}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "true")
-	expect("the environment over config.json", true)
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "false")
+	expect("the environment over config.json", false)
 }
 
 func TestTheFirstSwitchToTheShortBlockIsRecordedOncePerClient(t *testing.T) {
@@ -164,7 +166,7 @@ func TestCleanupRemovesOwnedRulesWithEitherArtifactRule(t *testing.T) {
 		c := registrations[0]
 		c.registry, c.hooks, c.owned, c.instruction = "", "", "", ""
 		for _, full := range []bool{true, false} {
-			rule := instructions.WithArtifactRule(instructions.Rule(client, full), false)
+			rule := instructions.WithArtifactRule(instructions.Rule(client, full), true)
 			writeCleanupFixture(t, c.rules, rule)
 			if err := cleanupClient(c, t.TempDir()); err != nil {
 				t.Fatal(err)

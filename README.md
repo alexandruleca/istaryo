@@ -62,8 +62,8 @@ Five umbrellas group its features; they are not separate products.
 | **Istaryo Mesh** · sync and share | Pairing and sync, the live link, the relay, Artifacts, Public links, Presentations and Comments |
 | **Istaryo Core** · runtime | Local models and the GPU, the vector store, workspaces, redaction and the privacy filter, connections to Claude Code, Codex, Cursor and other clients, the queue and upkeep, and install, updates and the CLI |
 
-Reports, documents, diagrams and mockups your agents make become versioned [Artifacts](docs/artifacts.md).
-They open in a sandbox in the dashboard and stay on your paired devices.
+Ask an agent to publish a report, document, diagram or mockup, and it becomes a versioned [Artifact](docs/artifacts.md).
+Artifacts open in a sandbox in the dashboard and stay on your paired devices.
 A Public link shows one Version to anyone for a time you choose, through a relay that keeps nothing.
 
 <table>
