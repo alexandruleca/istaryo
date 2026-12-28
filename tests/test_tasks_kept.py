@@ -33,6 +33,7 @@ class KeptBoardTests(unittest.TestCase):
         os.environ.pop('IMPRINT_DISPATCH_RUN', None)
         store._kept.clear()
         self.addCleanup(store._kept.clear)
+        self.addCleanup(store.keep_boards, False)
         self.reads = []
         real = store._states
 
@@ -101,6 +102,40 @@ class KeptBoardTests(unittest.TestCase):
         tasks.listing()
         self.assertEqual(len(self.reads), 2)
         self.assertEqual(dict(store._kept), {})
+
+    def test_the_dashboard_server_keeps_it_for_its_background_threads_too(self):
+        """Whether 154 finished Tasks have landed was asked of the whole Board, read from the disk for each."""
+        from imprint import landing
+        ended = []
+        for number in range(5):
+            made = self.create(f'Task {number}', status='ready', acceptance=['It holds'])
+            tasks.claim(made['id'], actor=AGENT)
+            tasks.checkpoint(made['id'], 'Built', branch=f'task/{number}', commit=f'{number}' * 40, actor=AGENT)
+            tasks.move(made['id'], 'review', actor=AGENT)
+            tasks.move(made['id'], 'done')
+            ended.append(made['id'])
+        store.keep_boards()
+        self.reads.clear()
+        with patch.object(landing.folders, 'resolve', return_value={'ok': False}):
+            found = landing._refresh('default', memo=None, fresh_ok=False, reuse=True, budget=None)
+        self.assertEqual(set(found), set(ended))
+        self.assertEqual(len(self.reads), 1)
+        tasks.edit(ended[0], title='Renamed', actor=tasks.USER)
+        self.assertIn('Renamed', [t['title'] for t in tasks.listing()])
+
+    def test_a_change_in_progress_never_reads_or_fills_what_is_kept(self):
+        made = self.create()
+        store.keep_boards()
+        tasks.listing()
+        [(mark, _)] = store._kept.values()
+        with self.assertRaises(RuntimeError), store._writing(None) as conn:
+            uid = store._uid(conn, made['id'])
+            store._append(conn, uid, 'edited', {'title': 'Never saved'}, tasks.actors._actor(AGENT))
+            store._project(conn, uid)
+            self.assertIn('Never saved', [state['title'] for state in tasks.view._view(conn).by_uid.values()])
+            raise RuntimeError('given up')
+        self.assertEqual([t['title'] for t in tasks.listing()], ['Fix the total'])
+        self.assertEqual([kept[0] for kept in store._kept.values()], [mark])
 
     def test_a_reading_that_fails_is_tried_again(self):
         self.create()

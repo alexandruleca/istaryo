@@ -3049,7 +3049,9 @@ class DashboardServer(uvicorn.Server):
     async def startup(self, sockets=None):
         await super().startup(sockets)  # Exits when the port cannot be bound.
         from . import thread_switching
+        from .tasks import store as tasks_store
         thread_switching.answer_sooner()
+        tasks_store.keep_boards()
         # The Artifact origin (ADR 0407): a port another program holds is
         # reported, and the dashboard serves on without Artifacts' views.
         from .artifacts import origin as artifact_origin

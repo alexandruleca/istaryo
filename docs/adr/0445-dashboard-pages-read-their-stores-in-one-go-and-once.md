@@ -3,8 +3,9 @@ title: ADR 0445 — Dashboard pages read their stores in one go and once
 description: A report the dashboard shows fetches each result from SQLite in one step, reads each store and setting once, and is computed once for everyone asking, so a page answers while the server is busy.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
+- Amended by: [ADR 0676](0676-the-dashboard-keeps-a-board-until-it-changes-and-its-lists-send-cards.md) — a Board read once is kept until an event is added
 - Related: [ADR 0152](0152-dashboard-summaries-are-served-stale-while-they-refresh.md) (summaries served stale), [ADR 0337](0337-a-dispatcher-switch-answers-with-the-switch-alone-off-the-event-loop.md) (a switch answers at once), [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) (Live), [ADR 0248](0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md) (Needs you), [architecture](../architecture.md#pages-that-answer-while-the-server-is-busy)
 
 ## Context

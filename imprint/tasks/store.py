@@ -304,20 +304,31 @@ def _project(conn: sqlite3.Connection, task: str) -> dict:
 _KEPT_BOARDS = 32
 _kept: OrderedDict[str, tuple[tuple, dict]] = OrderedDict()
 _keeping = threading.Lock()
+_serving = False
+
+
+def keep_boards(serving: bool = True) -> None:
+    """Every reader in this process shares the kept Boards, not only a page.
+    The dashboard server asks for it: its background threads read the whole
+    Board for each Task they look at, 14 MB a time, all day (ADR 0676)."""
+    global _serving
+    _serving = serving
 
 
 def _until_changed(conn: sqlite3.Connection, name: str, read: Callable[[], object]):
     """``read()``, or what it answered an earlier page while the store held
     the same events (ADR 0676). Every open window asks for the Board every
     few seconds, and an idle one was read from the disk and decoded each
-    time. Only a page's reading keeps it, so a client's own MCP server holds
-    no copy. Threads share the answer: nobody changes it in place.
+    time. Only a page and the dashboard server (``keep_boards``) keep it, so
+    a client's own MCP server holds no copy. Threads share the answer: nobody
+    changes it in place. A change in progress reads its own connection, which
+    names no ``board``.
 
     Events are only added, each change to a Task adds one, and the fold's
     version is part of the mark. The mark is read first, so an event that
     arrives in between is at worst read twice, never missed."""
     path = getattr(conn, 'board', None)
-    if path is None or current() is None:
+    if path is None or not (_serving or current()):
         return read()
     last = conn.execute('SELECT rowid, id FROM events ORDER BY rowid DESC LIMIT 1').fetchone()
     mark = (*_versions(conn), *(last or ()))
