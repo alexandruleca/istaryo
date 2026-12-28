@@ -414,7 +414,8 @@ func cleanupClient(c clientCleanup, project string) error {
 			return err
 		}
 		if c.rule != "" {
-			if string(content) == c.rule || (c.short != "" && string(content) == c.short) {
+			// With either Artifact rule (ADR 0676).
+			if text := instructions.WithArtifactRule(string(content), false); text == c.rule || (c.short != "" && text == c.short) {
 				if err := os.Remove(c.rules); err != nil {
 					return err
 				}

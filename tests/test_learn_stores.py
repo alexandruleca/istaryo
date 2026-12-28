@@ -16,6 +16,7 @@ CLAUDE_SESSION = '7c1e2d3a-9b8f-4e6d-a1b2-c3d4e5f60718'
 # Codex ids are time-ordered: sessions started in the same minute share a prefix.
 CODEX_FIRST = '01a16711-fc04-77f0-a8b1-8d347fb54da9'
 CODEX_SECOND = '01a16711-0b3e-7c2d-9e8f-102938475610'
+CODEX_THIRD = '01a16712-4d5e-7a6b-8c7d-5647382910af'
 CURSOR_SESSION = '5df5e6b6-b3fb-41f0-ade6-257fea91e2b9'
 MOUNTS = 'C:\\134\t/mnt/c'
 # Cline ids are <epoch ms>_<5 base36>: sessions started in the same millisecond share a prefix.
@@ -51,6 +52,27 @@ def codex_rollout(session, cwd, question, turn_cwd=None):
         item(type='custom_tool_call', name='exec', input='ls'),
         item(type='message', role='assistant', content=[{'type': 'output_text', 'text': ANSWER}]),
     ]
+
+
+def codex_message(role, text):
+    kind = 'input_text' if role == 'user' else 'output_text'
+    return {'type': 'response_item', 'payload': {'type': 'message', 'role': role, 'content': [{'type': kind, 'text': text}]}}
+
+
+def codex_goes_on(store, earlier, rollout, cwd, question, *, thread=CODEX_FIRST, base=CODEX_FIRST, taken_back='Taken back question'):
+    """The rollout Codex starts when a thread is taken back to an earlier point
+    (or forked, for another ``thread``): it goes on from the bytes ``earlier``
+    has now, after which that file gets a message that no longer counts."""
+    end = earlier.stat().st_size
+    with open(earlier, 'a', encoding='utf-8', newline='\n') as file:
+        file.write(json.dumps(codex_message('user', taken_back)) + '\n')
+    records = codex_rollout(thread, cwd, question)
+    records[0]['payload'].update(history_mode='paginated', history_base={
+        'thread_id': base, 'end_ordinal_exclusive': 9, 'end_byte_offset': end})
+    name = rollout if thread == rollout else f'{thread}_{rollout}'
+    path = write(store / 'sessions' / '2026' / '10' / '24' / f'rollout-2026-10-24T09-00-00-{name}.jsonl', records)
+    os.utime(path, (earlier.stat().st_mtime + 60,) * 2)
+    return path
 
 
 def cursor_conversation(question):
@@ -448,6 +470,65 @@ class LearnStoresTests(unittest.TestCase):
         write(rollout, codex_rollout(CODEX_FIRST, str(project), 'Where do rollouts get written?', turn_cwd=str(claimed)))
         self.assertFalse(policy.transcript_allowed(str(rollout), 'alpha'))
         self.assertTrue(policy.transcript_allowed(str(rollout), 'beta'))
+
+    def codex_thread(self, cwd, question='Where do rollouts get written?'):
+        store = self.root / 'codex'
+        return store, write(store / 'sessions' / '2026' / '10' / '23' / f'rollout-2026-10-23T07-43-14-{CODEX_FIRST}.jsonl',
+                            codex_rollout(CODEX_FIRST, str(cwd), question))
+
+    def test_a_codex_thread_taken_back_is_learned_from_all_its_files(self):
+        project = self.root / 'app'
+        project.mkdir()
+        store, first = self.codex_thread(project)
+        second = codex_goes_on(store, first, CODEX_SECOND, str(project), 'And who reads them?')
+        third = codex_goes_on(store, second, CODEX_THIRD, str(project), 'How long are they kept?', base=CODEX_SECOND,
+                              taken_back='Taken back as well')
+        self.assertEqual([file for file, _ in transcripts.files(third)], [first, second, third])
+
+        result, output = self.learn(('codex', str(store)))
+
+        self.assertEqual(result, 0, output)
+        self.assertIn('Found 1 conversations', output)
+        self.assertEqual({record['source'] for record in self.stored()}, {f'conversation/{CODEX_FIRST}'})
+        content = '\n'.join(record['content'] for record in self.stored())
+        asked = [content.index(question) for question in
+                 ('Where do rollouts get written?', 'And who reads them?', 'How long are they kept?')]
+        self.assertEqual(asked, sorted(asked))
+        self.assertNotIn('Taken back', content)
+
+    def test_a_codex_fork_does_not_repeat_the_thread_it_came_from(self):
+        project = self.root / 'app'
+        project.mkdir()
+        store, first = self.codex_thread(project)
+        fork = codex_goes_on(store, first, CODEX_SECOND, str(project), 'What if they moved?', thread=CODEX_SECOND)
+        self.assertEqual(transcripts.files(fork), [(fork, None)])
+        self.assertNotIn('Where do rollouts get written?', json.dumps(list(transcripts.records(fork))))
+
+    def test_a_codex_thread_whose_earlier_file_is_gone_keeps_the_rest(self):
+        project = self.root / 'app'
+        project.mkdir()
+        store, first = self.codex_thread(project)
+        second = codex_goes_on(store, first, CODEX_SECOND, str(project), 'And who reads them?')
+        archived = store / 'archived_sessions' / first.name
+        archived.parent.mkdir()
+        first.rename(archived)
+        self.assertEqual([file for file, _ in transcripts.files(second)], [archived, second])
+        archived.unlink()
+        self.assertEqual(transcripts.files(second), [(second, None)])
+        self.assertEqual(self.learn(('codex', str(store)))[0], 0)
+        self.assertIn('And who reads them?', '\n'.join(record['content'] for record in self.stored()))
+
+    def test_a_codex_threads_earlier_file_counts_for_ownership_and_purge(self):
+        project, claimed = self.root / 'app', self.root / 'claimed'
+        project.mkdir()
+        claimed.mkdir()
+        policy.add_root(str(claimed), 'beta')
+        store, first = self.codex_thread(claimed)
+        second = codex_goes_on(store, first, CODEX_SECOND, str(project), 'And who reads them?')
+        self.assertFalse(policy.transcript_allowed(str(second), 'alpha'))
+        self.assertFalse(learner.purged(str(second)))
+        policy.exclude(str(first), 'path', False, 'alpha')
+        self.assertTrue(learner.purged(str(second)))
 
     def test_each_recorded_cwd_is_resolved_once(self):
         # Resolving a path through \\wsl.localhost is a filesystem round trip;

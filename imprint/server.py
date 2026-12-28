@@ -35,12 +35,16 @@ from .read_api import (
 # fallback for clients that ignore handshake instructions or for per-project
 # overrides.
 # Imprint's Artifacts are agents' first pick for work made to be looked at
-# (ADR 0411). The rules blocks carry the same sentence
-# (internal/instructions/instructions.go ArtifactRule).
+# (ADR 0411), while the person has artifacts.first_pick on (ADR 0676). The rules
+# blocks carry the same sentence (internal/instructions/instructions.go ArtifactRule).
 ARTIFACT_RULE = ('Anything made to be looked at rather than kept in the codebase (a page, report, document, '
                  'diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use '
                  'another artifact service or a plain file only when the person asks for it.')
-_ARTIFACT_GUIDANCE = ARTIFACT_RULE + ' The imprint-artifacts skill says how to write one.\n'
+# By default agents publish one only when asked (ADR 0676); Go's is ArtifactOnRequestRule.
+ARTIFACT_ON_REQUEST_RULE = ('Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes '
+                            'where the person or your other instructions say. Publish it as an Istaryo Artifact only '
+                            'when the person asks for one.')
+_ARTIFACT_GUIDANCE = ARTIFACT_ON_REQUEST_RULE + ' The imprint-artifacts skill says how to write one.\n'
 
 _MCP_INSTRUCTIONS = """Istaryo Imprint stores local project context and durable decisions.
 Search relevant prior work, use project/workspace/source filters to narrow scope,
@@ -129,7 +133,11 @@ def _instructions(client: str | None = None) -> str:
     runs on, the user's guidelines, and the skills and personas the client
     does not load from its own folders (ADR 0170). Without a client name
     every one is listed."""
-    instructions = _with_core_memories(_with_device(_CORE_INSTRUCTIONS if _core_tool_profile else _MCP_INSTRUCTIONS))
+    from .config_schema import resolve
+    instructions = _CORE_INSTRUCTIONS if _core_tool_profile else _MCP_INSTRUCTIONS
+    if resolve('artifacts.first_pick')[0]:
+        instructions = instructions.replace(ARTIFACT_ON_REQUEST_RULE, ARTIFACT_RULE)
+    instructions = _with_core_memories(_with_device(instructions))
     if client_scope.workspace_locked():
         instructions = instructions.rstrip('\n') + _LOCKED
         # A shared Cursor host has no workspace of its own; a refusal names them there.

@@ -99,7 +99,7 @@ class DashboardTests(unittest.TestCase):
     def test_stopped_for_a_picker_denies_requests_even_with_the_pages_token(self):
         self.server.locked = True
         self.assertEqual(self.request('/satellite/')[0], 403)
-        self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 403)
+        self.assertEqual(self.request('/api/satellite/ask/home', b'')[0], 403)
         self.server.locked = False
         self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 200)
 
@@ -148,10 +148,11 @@ class DashboardTests(unittest.TestCase):
         for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/models/licence.txt', '/api/satellite/note/list'):
             self.assertEqual(self.request(path)[0], 404)
         for headers in ({'Origin': 'http://example.org'}, {'Host': 'example.org'}, {'X-Imprint-Dashboard': ''}):
-            self.assertEqual(self.request('/api/satellite/read/board', {}, **headers)[0], 403)
-            self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
-            self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
-            self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
+            # Refused by its headers, before a byte of a body is read. None is sent: Windows resets a connection
+            # that closes with something unread, which can take the answer with it. An empty body alone is a 413.
+            for route in ('read/board', 'note/list', 'note/create', 'change/create'):
+                self.assertEqual(self.request('/api/satellite/' + route, b'', **headers)[0], 403)
+        self.assertEqual(self.request('/api/satellite/read/board', b'')[0], 413)
         empty = self.api('read/board')
         self.assertEqual((empty['total'], empty['features'], empty['columns']['backlog']), (0, [], []))
         other = app.open_dashboard(Assets())
