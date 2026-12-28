@@ -99,7 +99,7 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
     ("atlassian-token", rf"AT[A-Z]TT3[A-Za-z0-9_-]{{24,}}(?:=[A-F0-9]{{8}})?{_END}", False),
     ("grafana-token", rf"glsa_[A-Za-z0-9]{{32}}_[A-Fa-f0-9]{{8}}{_END_ALNUM}", False),
     ("vault-token", rf"(?<![A-Za-z0-9])hv[sbr]\.[A-Za-z0-9_-]{{24,}}{_END}", False),
-    ("vault-token", rf"(?<![A-Za-z0-9_.-])s\.(?=[A-Za-z]*[0-9])(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{{24}}{_END}", False),
+    ("vault-token", rf"(?<![A-Za-z0-9_.-])s\.(?=[A-Za-z]*[0-9])(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{{24}}{_END}(?!\()", False),
     ("newrelic-key", rf"NRAK-[A-Z0-9]{{27}}{_END_ALNUM}", False),
     ("sendgrid-key", rf"SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}", False),
 )
@@ -187,6 +187,7 @@ _NAMED = tuple((hint, re.compile(pattern)) for hint, pattern in (
     ("--", r"(?<![A-Za-z0-9_-])--" + _KEY + r"[ \t]+[\"']?(?P<s>[^\s\"'`\\-][^\s\"'`]{0,511})"),  # --password …
 ))
 _PASSWORD_KEY = re.compile(_PASSWORD_WORDS + "|^pass$", re.I)
+_CODE_PASS = re.compile(r"[a-z0-9]Pass$")
 # Command lines, SQL and connection strings that hold a password by position.
 # Between the program and its option: the rest of the same command.
 _ARGS = r"(?:[^\n|;&]{0,300}?[ \t])?"
@@ -201,9 +202,11 @@ _COMMAND_PASSWORDS = tuple((hint, re.compile(pattern)) for hint, pattern in (
     ("'", r"(?i:\b(?:password|identified(?:[ \t]+with[ \t]+[\w\"'`]+)?[ \t]+by))[ \t]+'(?P<s>[^\s']{4,256})'"),
     ("jdbc:oracle", r"\bjdbc:oracle:thin:[^\s/@:]{1,128}/(?P<s>[^\s/@\"']{4,256})@"),
 ))
-# "the password for root is …": a sentence, so only what no word looks like.
-_SPOKEN = re.compile(r"(?i:\b(?:password|passphrase|parola)\b(?:[ \t]+[^\s:.,;]{1,32}){0,4}?[ \t]*(?:[ \t](?:is|este|e|=)|:)?)[ \t]+"
+# "the password for root is …": a sentence, so only right after "is", "=" or ":", and only what no word looks like.
+_SPOKEN = re.compile(r"(?i:\b(?:password|passphrase|parola)\b(?:[ \t]+[^\s:.,;]{1,32}){0,4}?[ \t]*(?:[ \t](?:is|este|e|=)|:))[ \t]+"
                      r"[\"'`]?(?P<s>[^\s\"'`]{8,128})")
+# What a sentence about passwords names with capitals and digits: "password hashing: Argon2id".
+_NAMED_METHOD = re.compile(r"(?i:argon2|bcrypt|scrypt|pbkdf2|sha-?[0-9]|hmac|oauth|openid|webauthn|fido|totp|nist|iso|rfc)")
 _AUTHORIZATION = re.compile(r"(?i:\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?!basic\b|bearer\b)[a-z]{3,20}[ \t]+)"
                             r"(?P<s>[A-Za-z0-9._~+/-]{20,}=*)")
 _COOKIES = re.compile(r"(?i:\b(?:set-)?cookie[\"']?[ \t]*[:=][ \t]*)(?P<pairs>[^\r\n]{1,8192})")
@@ -247,6 +250,9 @@ def _assignment_spans(text: str):
         if _PLACEHOLDER_VALUE.search(value) or (not quoted and _EXPRESSION.search(value)):
             continue
         password = bool(_PASSWORD_KEY.search(match.group("key")))
+        if (group == "s" and _CODE_PASS.search(match.group("key")) and text[match.start(group) - 2:match.start(group)] == "= "
+                and value.isidentifier() and not any(c.isdigit() for c in value)):
+            continue  # shadowPass = mainRenderPass
         if password and _password_like(value) or not password and _token_like(value):
             yield match.start(group), match.end(group), "password" if password else "secret"
 
@@ -255,7 +261,7 @@ def _spoken_like(value: str) -> bool:
     """A password in a sentence: letters, digits, and capitals or signs among
     them, unlike a word, a version, a date, a path or an address."""
     core = value.rstrip(".,;:!?)")
-    return (len(core) >= 8 and any(c.isdigit() for c in core) and any(c.islower() for c in core)
+    return (len(core) >= 8 and not _NAMED_METHOD.match(core) and any(c.isdigit() for c in core) and any(c.islower() for c in core)
             and (any(c.isupper() for c in core) or any(c in "!#$%^&*+=?@~" for c in core))
             and not re.search(r"[\\/()\[\]{}<>]|^[A-Za-z]+[-_.]|^[A-Za-z]*[0-9]+[A-Za-z]*$(?<=[a-z]{6})", core))
 
@@ -293,7 +299,7 @@ def _placed_spans(text: str):
             yield match.start("s"), match.start("s") + len(match.group("s").rstrip(".,;:!?)")), "password"
     for header in _COOKIES.finditer(text) if "cookie" in low else ():
         for match in _COOKIE.finditer(header.group("pairs")):
-            if _token_like(match.group("s")):
+            if _token_like(match.group("s")) and not re.search(r"[()\[\]{}<>]", match.group("s")):  # code about cookies
                 yield header.start("pairs") + match.start("s"), header.start("pairs") + match.end("s"), "cookie"
     for hint, pattern, kind, check in (("authorization", _AUTHORIZATION, "secret", _token_like),
                                        ("sig", _SIGNATURE, "secret", _token_like),

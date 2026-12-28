@@ -128,6 +128,8 @@ PLACED = [
     ("password", "ALTER ROLE app WITH PASSWORD '@';", P), ("password", "jdbc:oracle:thin:app/@@db:1521/x", P),
     # Sentences.
     ("password", "the password for root is @.", P), ("password", "parola pentru root este @", P), ("password", "Password: @", P),
+    ("password", "DB_PASS=@", "correcthorse" + "battery"), ("password", "dbPass: @", "correcthorse" + "battery"),
+    ("password", "the password is @", "Welcome" + "2026"), ("password", "password for root: @", "Welcome" + "2026"),
     # Headers, cookies, signed links and registries.
     ("secret", "Authorization: token @", K * 2), ("cookie", "Cookie: theme=dark; sid=@; lang=ro", K),
     ("cookie", "Set-Cookie: sid=@; Path=/; HttpOnly", K), ("secret", "https://x.example.com/b?se=2026&sig=@", K * 2 + "%3D"),
@@ -152,6 +154,11 @@ FALSE_POSITIVES += [
     "price $1$ and $2 each; $5$; echo $6 $PATH",
     "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t" + "TUlJRXZRSUJBREFO",  # a certificate is public
     "s.connect(address); s.replaceAllTheThingsInHere(); hvs. and hvb.example",
+    "The password is hashed with Argon2id. password hashing: Argon2id. The password hash is PBKDF2WithHmacSha256.",
+    "password reset via OAuth2Client, a password field in LoginV2Form, password login uses WebAuthn2",
+    "s.convertToBase64StringNow(value)",
+    "didRenderDuringThisPass = didScheduleRenderPhaseUpdate; shadowPass = mainRenderPass",
+    "if(cookie=e.cookie){key+=String.fromCharCode(97+(j-1)%26),j=Math.floor((j-1)/26)}",
 ]
 
 # A prefixed token glued to the word before it is still found (T-3em17).
