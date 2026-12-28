@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, processes, session_env, tasks, workspace_policy
+from imprint import agent_activity, processes, server, session_env, tasks, workspace_policy
 from imprint.dispatch import git, guards, mending, repairs, store
 from imprint.tasks.actors import SYSTEM
 
@@ -599,7 +600,7 @@ class SkillDocsTests(unittest.TestCase):
     def test_claude_md_lists_mend_repair(self):
         text = (Path(__file__).resolve().parent.parent / 'CLAUDE.md').read_text(encoding='utf-8')
         self.assertIn('mend_repair', text)
-        self.assertIn('expose all 30', text)
+        self.assertIn(f'expose all {len(asyncio.run(server.mcp.list_tools()))}', text)
 
 
 if __name__ == '__main__':
