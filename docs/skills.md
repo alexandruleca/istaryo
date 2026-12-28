@@ -104,6 +104,12 @@ Load the `imprint` skill for how to use it, and `imprint-tasks` to track work.
 Anything made to be looked at rather than kept in the codebase (a page, report, document, diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use another artifact service or a plain file only when the person asks for it. Load `imprint-artifacts` to write one.
 ```
 
+With `artifacts.first_pick` off, the last line says instead to publish an Artifact only when you ask for one, in the full block too ([ADR 0672](adr/0672-the-person-can-have-agents-publish-artifacts-only-when-asked.md)):
+
+```markdown
+Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes where the person or your other instructions say. Publish it as an Istaryo Artifact only when the person asks for one. Load `imprint-artifacts` to write one.
+```
+
 Cline and the desktop apps load no skills, so they keep the full block. A client named in `instructions.full_rules` (comma-separated: `claude-code`, `codex`, `cursor`, `copilot`, `opencode`, `grok`) gets the full block too, from the next time setup or `istaryo connect` runs for it. The time each client first got the short block is kept in `data/instructions.json`.
 
 **Kept only while agents still search first.** For each client, Istaryo compares the share of its agent sessions whose first Istaryo call is `search` over the 14 days before and the 14 days after it first got the short block, from the calls the Agents page records on this device; a session that never called Istaryo does not count. Upkeep decides once per client, 14 days after the switch:

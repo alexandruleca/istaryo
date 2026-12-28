@@ -4,13 +4,14 @@ the same rule, and the built-in imprint-artifacts skill says how to write one
 with the tools, Kinds and sandbox this release has."""
 import asyncio
 import json
+import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, artifacts_tool, config, registry, server
+from imprint import artifacts, artifacts_tool, config, config_schema, registry, server
 import test_artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,10 +24,30 @@ class FirstPickRuleTests(unittest.TestCase):
             self.assertIn(server.ARTIFACT_RULE, profile)
             self.assertIn('imprint-artifacts', profile)
 
-    def test_the_rules_blocks_carry_the_same_sentence(self):
+    def test_the_rules_blocks_carry_the_same_sentences(self):
         go = (ROOT / 'internal/instructions/instructions.go').read_text()
-        [rule] = re.findall(r'^const ArtifactRule = "(.*)"$', go, re.M)
-        self.assertEqual(rule, server.ARTIFACT_RULE)
+        for name, said in (('ArtifactRule', server.ARTIFACT_RULE),
+                           ('ArtifactOnRequestRule', server.ARTIFACT_ON_REQUEST_RULE)):
+            [rule] = re.findall(rf'^const {name} = "(.*)"$', go, re.M)
+            self.assertEqual(rule, said)
+
+    def test_the_setting_chooses_the_rule_a_new_session_gets(self):
+        # ADR 0672: on unless the person turns it off, in both profiles, read at each handshake.
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ), \
+                patch.object(config, 'get_data_dir', return_value=Path(data)):
+            os.environ.pop('IMPRINT_ARTIFACTS_FIRST_PICK', None)
+            for first_pick in (None, False, True):
+                if first_pick is not None:
+                    config_schema.set_value('artifacts.first_pick', str(first_pick).lower())
+                said, unsaid = server.ARTIFACT_RULE, server.ARTIFACT_ON_REQUEST_RULE
+                if first_pick is False:
+                    said, unsaid = unsaid, said
+                for core in (False, True):
+                    with self.subTest(first_pick=first_pick, core=core), \
+                            patch.object(server, '_core_tool_profile', core):
+                        text = server._instructions('claude-code')
+                        self.assertEqual((text.count(said), text.count(unsaid)), (1, 0))
+                        self.assertIn('The imprint-artifacts skill says how to write one.', text)
 
 
 class SkillTests(unittest.TestCase):

@@ -19,3 +19,21 @@ func TestEveryRulesBlockCarriesTheArtifactRule(t *testing.T) {
 		}
 	}
 }
+
+// With artifacts.first_pick off, every block asks for an Artifact only on
+// request, still names the skill, and is recognised as the block it stands in
+// for (ADR 0672).
+func TestEveryRulesBlockCanLeaveArtifactsToThePerson(t *testing.T) {
+	for client := range rules {
+		for _, full := range []bool{true, false} {
+			block := Rule(client, full)
+			off := WithArtifactRule(block, false)
+			if strings.Contains(off, ArtifactRule) || !strings.Contains(off, ArtifactOnRequestRule) || !strings.Contains(off, "`imprint-artifacts`") {
+				t.Errorf("%s (full=%v): %s", client, full, off)
+			}
+			if WithArtifactRule(off, true) != block || WithArtifactRule(off, false) != off || WithArtifactRule(block, true) != block {
+				t.Errorf("%s (full=%v) does not turn back into its block", client, full)
+			}
+		}
+	}
+}

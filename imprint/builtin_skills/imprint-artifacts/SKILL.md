@@ -5,7 +5,7 @@ description: Publish or revise an Istaryo Artifact (A-xxxxx), find earlier work 
 
 # Artifacts
 
-Use the place or file format the person requests. Otherwise publish work meant to be viewed in Istaryo. Keep source, tests and repository docs in the project and short answers in your reply.
+Use the place or file format the person requests. Otherwise follow Istaryo's instructions, which say whether to publish work made to be looked at here or only when the person asks. Keep source, tests and repository docs in the project and short answers in your reply.
 
 One piece of work has one Artifact and a history of immutable Versions. If you have no id, look for it first with `artifacts(action="list", text="…")`.
 

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 
 	"github.com/hunter/imprint/internal/configfile"
-	"github.com/hunter/imprint/internal/instructions"
 	"github.com/hunter/imprint/internal/jsonutil"
 	"github.com/hunter/imprint/internal/output"
 	"github.com/hunter/imprint/internal/platform"
@@ -41,9 +40,10 @@ func SetupCline(backend func() backendPaths) {
 	}
 
 	output.Info("Checking Cline rule...")
-	if existing, err := os.ReadFile(rule); err == nil && string(existing) == instructions.ClineRule {
+	text := rulesFor("cline", bp.DataDir)
+	if existing, err := os.ReadFile(rule); err == nil && string(existing) == text {
 		output.Skip("Cline rule already up to date at " + rule)
-	} else if err := configfile.Write(rule, []byte(instructions.ClineRule)); err != nil {
+	} else if err := configfile.Write(rule, []byte(text)); err != nil {
 		output.Fail("Could not write " + rule + ": " + err.Error())
 	} else {
 		output.Success("Wrote Cline rule to " + rule)

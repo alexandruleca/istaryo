@@ -49,6 +49,50 @@ func TestEachClientGetsTheRulesBlockItLoads(t *testing.T) {
 	}
 }
 
+// artifacts.first_pick off puts the other Artifact rule in every client's
+// block, read as the Python runtime reads it (ADR 0672).
+func TestArtifactsFirstPickChoosesTheRuleInEveryBlock(t *testing.T) {
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "")
+	os.Unsetenv("IMPRINT_ARTIFACTS_FIRST_PICK")
+	data := t.TempDir()
+	expect := func(why string, firstPick bool) {
+		t.Helper()
+		want, other := instructions.ArtifactRule, instructions.ArtifactOnRequestRule
+		if !firstPick {
+			want, other = other, want
+		}
+		for _, client := range []string{"claude-code", "codex", "cursor", "copilot", "opencode", "grok", "cline"} {
+			if rule := rulesFor(client, data); !strings.Contains(rule, want) || strings.Contains(rule, other) {
+				t.Errorf("%s: %s got %s", why, client, rule)
+			}
+		}
+	}
+	expect("no config.json", true)
+	for content, firstPick := range map[string]bool{
+		`{"artifacts":{"first_pick":false}}`:   false,
+		`{"artifacts":{"first_pick":"off"}}`:   false,
+		`{"artifacts":{"first_pick":0}}`:       false,
+		`{"artifacts":{"first_pick":true}}`:    true,
+		`{"artifacts":{"first_pick":"maybe"}}`: true, // Python reports it and keeps the default.
+		`{"artifacts":{"first_pick":null}}`:    true,
+		`{"artifacts":{"sync":false}}`:         true,
+		`{"artifacts.first_pick":false}`:       true, // No setting is read from a name with a dot.
+		`not JSON`:                             true,
+	} {
+		if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		expect(content, firstPick)
+	}
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "false")
+	expect("the environment off", false)
+	if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(`{"artifacts":{"first_pick":false}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "true")
+	expect("the environment over config.json", true)
+}
+
 func TestTheFirstSwitchToTheShortBlockIsRecordedOncePerClient(t *testing.T) {
 	t.Setenv("IMPRINT_INSTRUCTIONS_FULL_RULES", "codex")
 	data := t.TempDir()
@@ -105,6 +149,36 @@ func TestCleanupRemovesOwnedRulesInTheShortForm(t *testing.T) {
 		}
 		if _, err := os.Stat(c.rules); !os.IsNotExist(err) {
 			t.Fatalf("%s: the short rule file remains", client)
+		}
+	}
+}
+
+// The setting may have changed since setup wrote them, so disconnect removes
+// the rule files Imprint owns whole with either Artifact rule (ADR 0672), and
+// still keeps one the person edited.
+func TestCleanupRemovesOwnedRulesWithEitherArtifactRule(t *testing.T) {
+	home := clineHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	for client, registrations := range map[string][]clientCleanup{"cursor": cursorRegistrations(), "opencode": openCodeRegistrations(), "cline": clineRegistrations()} {
+		c := registrations[0]
+		c.registry, c.hooks, c.owned, c.instruction = "", "", "", ""
+		for _, full := range []bool{true, false} {
+			rule := instructions.WithArtifactRule(instructions.Rule(client, full), false)
+			writeCleanupFixture(t, c.rules, rule)
+			if err := cleanupClient(c, t.TempDir()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(c.rules); !os.IsNotExist(err) {
+				t.Fatalf("%s (full=%v): the rule file remains", client, full)
+			}
+			writeCleanupFixture(t, c.rules, rule+"My addition.\n")
+			if err := cleanupClient(c, t.TempDir()); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, c.rules) != rule+"My addition.\n" {
+				t.Fatalf("%s (full=%v): an edited rule file was changed", client, full)
+			}
 		}
 	}
 }

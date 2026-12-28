@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,7 +14,8 @@ import (
 )
 
 // rulesFor is the rules block client gets (ADR 0214): the short one when it
-// loads skills, unless instructions.full_rules lists it, else the full one.
+// loads skills, unless instructions.full_rules lists it, else the full one,
+// with the Artifact rule artifacts.first_pick chooses (ADR 0672).
 // The first time a client gets the short block is recorded in
 // data/instructions.json, where upkeep measures whether its agents still
 // search first.
@@ -21,7 +24,22 @@ func rulesFor(client, dataDir string) string {
 	if !full {
 		recordShortRules(client, dataDir)
 	}
-	return instructions.Rule(client, full)
+	return instructions.WithArtifactRule(instructions.Rule(client, full), artifactsFirstPick(dataDir))
+}
+
+// artifactsFirstPick reads artifacts.first_pick as the Python runtime does:
+// IMPRINT_ARTIFACTS_FIRST_PICK, else data/config.json, else on.
+func artifactsFirstPick(dataDir string) bool {
+	if raw, set := os.LookupEnv("IMPRINT_ARTIFACTS_FIRST_PICK"); set {
+		return slices.Contains([]string{"1", "true", "on", "yes"}, strings.ToLower(raw))
+	}
+	if !filepath.IsAbs(dataDir) {
+		return true
+	}
+	config, _ := readInstallConfig(dataDir) // One it cannot read leaves the default.
+	artifacts, _ := config["artifacts"].(map[string]any)
+	firstPick, set := artifacts["first_pick"]
+	return !set || !isFalse(fmt.Sprint(firstPick))
 }
 
 // fullRulesListed reads instructions.full_rules as the Python runtime does:

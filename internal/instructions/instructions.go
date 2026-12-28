@@ -34,6 +34,20 @@ An Istaryo MCP server is registered globally. It contains indexed code chunks, d
 // MCP handshake carries the same sentence (imprint/server.py ARTIFACT_RULE).
 const ArtifactRule = "Anything made to be looked at rather than kept in the codebase (a page, report, document, diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use another artifact service or a plain file only when the person asks for it."
 
+// ArtifactOnRequestRule takes ArtifactRule's place while the person has
+// artifacts.first_pick off (ADR 0672). The MCP handshake carries the same
+// text (imprint/server.py ARTIFACT_ON_REQUEST_RULE).
+const ArtifactOnRequestRule = "Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes where the person or your other instructions say. Publish it as an Istaryo Artifact only when the person asks for one."
+
+// WithArtifactRule is a rules block with ArtifactRule when firstPick is true,
+// else with ArtifactOnRequestRule, whichever of the two it holds.
+func WithArtifactRule(block string, firstPick bool) string {
+	if firstPick {
+		return strings.Replace(block, ArtifactOnRequestRule, ArtifactRule, 1)
+	}
+	return strings.Replace(block, ArtifactRule, ArtifactOnRequestRule, 1)
+}
+
 // ClaudeCodeCLAUDE wraps the shared block with the Claude Code global header.
 const ClaudeCodeCLAUDE = "# Global Instructions\n\n" + ImprintBase
 
