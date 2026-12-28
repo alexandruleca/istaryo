@@ -36,6 +36,23 @@ A recheck the same day cleared the two low `DS-0026` findings (no `HEALTHCHECK`)
 
 On 2026-12-02 the scan failed on the critical cross-spawn CVE-2026-137199 (7.0.6) in the dashboard and Electron locks, and on sixteen high node-tar advisories (tar 7.5.22) in the Electron lock. Every copy belongs to build tooling. cross-spawn 7.1.2 is inside every range that asks for it, so both locks take it. tar's fixes exist only in tar 8, which electron-builder and node-gyp do not require yet, so `ui-electron/package.json` overrides only the copies below the fix (`tar@>=7.0.0 <8.0.2`). The toolsets electron-builder extracts and the Linux app it builds are identical with tar 7 and tar 8 ([ADR 0338](adr/0338-electron-builder-extracts-its-toolsets-with-tar-8.md)).
 
+On 2026-12-28 the Security tab listed 78 open findings, none high or critical. All were in third-party packages, and filelock alone made up 60 of them: 30 advisories, counted in two Python locks. The updates below leave three:
+
+| Package | Update | Did it reach Istaryo? |
+|---------|--------|-----------------------|
+| filelock | 4.2.4 to 4.3.0 | 28 of the 30 advisories concern read-write, soft, strict or async locks, which Istaryo's code does not use. The model downloader falls back to a soft lock only where the disk has no native one. The other two, CVE-2026-144405 and CVE-2026-144339, concern the plain `FileLock` around model downloads and voice setup. They need another account on the same computer with access to the folder of the lock. |
+| lxml-html-clean | 0.4.5 to 0.4.7 | The flaws let a script stay in cleaned HTML that a browser then shows. Istaryo takes only the text of a web page and never shows the cleaned HTML. |
+| semver | 5.7.3, 6.3.2 and 7.8.6 | Only in build and lint tools, which read version ranges from our own manifests. |
+| minimatch | 11.0.10 (dashboard), 11.0.28 (desktop build) | Only in build and lint tools. |
+| css-what, postcss-selector-parser | 8.1.0 and 7.2.1 | Only while the website is built, from our own styles. |
+
+Two of these need an override. `ui-electron/package.json` lifts only the vulnerable semver 7 copies (`semver@>=7.0.0 <7.8.6`), because electron-builder still asks for `~7.7.3`. `site/package.json` gives svgo css-what 8, because svgo still asks for version 7. Remove each once its package asks for a fixed version itself.
+
+The three that remain have no fix upstream, and Istaryo does not reach either flaw:
+
+- **Pillow 13.0.0, CVE-2026-137940:** a crafted image can crash a program that divides pixels with `ImageMath`. Neither Istaryo nor a package it installs calls `ImageMath`.
+- **diskcache 5.6.3, CVE-2025-69872, in both llama.cpp locks:** as above, the disk cache is off. diskcache 5.6.4 came out on 2026-12-15 and differs from 5.6.3 only in its version number, so taking it would close the finding without fixing the flaw. The locks stay on 5.6.3 until a release changes how the cache is read.
+
 ## Reproduction and maintenance
 
 Use the workflow's pinned Trivy version (initially 0.76.1), with a separate output directory:
