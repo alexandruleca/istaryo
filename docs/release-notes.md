@@ -3,7 +3,7 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
-## Next release
+## v1.14.0
 
 ### Agents
 
