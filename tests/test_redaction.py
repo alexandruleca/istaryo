@@ -1,5 +1,6 @@
 """Secrets are redacted before memories and facts are stored (ADR 0060)."""
 
+import base64
 import contextlib
 import io
 import json
@@ -40,6 +41,9 @@ SECRETS = {
     "npm-token": "npm_" + A[:36],
     "pypi-token": "pypi-AgEIcHlwaS5vcmc" + (A * 2)[:60],
     "sendgrid-key": "SG." + A[:22] + "." + (A * 2)[:43],
+    "atlassian-token": "ATA" + "TT3xFfGF0" + A + "=1A2B3C4D",
+    "grafana-token": "glsa_" + A[:32] + "_1a2b3c4d",
+    "newrelic-key": "NRAK-" + (A * 2).upper()[:27],
     "jwt": "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0" + ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
 }
 PEM_BODY = "MIIEowIBAAKCAQEA" + A + "\n" + A + A[:20] + "==\n"
@@ -100,6 +104,54 @@ FALSE_POSITIVES = [
     "arn:aws:iam::123456789012:role/Admin and sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "pk_live_" + A[:24] + " is a publishable key; scikit-learn uses sk-learn style names",
     "password VARCHAR(255) NOT NULL, secret BOOLEAN DEFAULT false, token TEXT",
+]
+
+# Credentials a key, an option, a header, a command or a sentence names, and the text around each (ADR 0679).
+P, K, B64 = "Tr0ub4dor" + "&3", "q8Zr2vLx7KpN4wTb" + "9sYd", "dXNlcjpwYXNz" + "d29yZDEyMw=="
+HASH = "$2b$12$" + (A * 2)[:53]
+ENCODED = base64.b64encode(PEM.encode()).decode()
+PLACED = [
+    # More names, colours and JSON inside a JSON string.
+    ("password", "DB_PASS=@", P), ("password", "dbPass: '@'", P), ('password', '{"pass": "@"}', P), ("password", "parola=@", P),
+    ("password", '{\\"password\\":\\"@\\"}', P), ("password", "\x1b[32mpassword\x1b[0m: \x1b[33m@\x1b[0m", P),
+    ("secret", "LICENSE_KEY=@", K), ("secret", "app_key: @", K), ("secret", "authKey = '@'", K),
+    ("secret", "token=@", K * 60),
+    # XML, a container's environment, PHP and options.
+    ("password", "<password>@</password>", P), ("password", '<ns:dbPassword type="x">@</ns:dbPassword>', P),
+    ("password", '<add key="DbPassword" value="@"/>', P), ("password", "- name: DB_PASSWORD\n  value: '@'\n", P),
+    ("password", "define('DB_PASSWORD', '@');", P), ("password", "tool --password @ --verbose", P), ("secret", "tool --api-key @", K),
+    # Command lines, SQL and a connection string.
+    ("password", "curl -s -u admin:@ https://example.com", P), ("password", "curl --user admin:@ https://example.com", P),
+    ("password", "mysql -h db -u root -p@ app", P), ("password", "sshpass -p '@' ssh host", P),
+    ("password", "redis-cli -h cache -a @ ping", P), ("password", "htpasswd -bB users bob @", P),
+    ("password", "openssl enc -aes-256-cbc -k x -pass pass:@", P), ("password", "CREATE USER app IDENTIFIED BY '@';", P),
+    ("password", "ALTER ROLE app WITH PASSWORD '@';", P), ("password", "jdbc:oracle:thin:app/@@db:1521/x", P),
+    # Sentences.
+    ("password", "the password for root is @.", P), ("password", "parola pentru root este @", P), ("password", "Password: @", P),
+    # Headers, cookies, signed links and registries.
+    ("secret", "Authorization: token @", K * 2), ("cookie", "Cookie: theme=dark; sid=@; lang=ro", K),
+    ("cookie", "Set-Cookie: sid=@; Path=/; HttpOnly", K), ("secret", "https://x.example.com/b?se=2026&sig=@", K * 2 + "%3D"),
+    ("basic-auth", '{"auths": {"r.example.com": {"auth": "@"}}}', B64),
+    # Hashes of passwords, and a private key in base64 once more.
+    ("password-hash", "admin:@", HASH), ("password-hash", "root:@:19000:0:99999:7:::", "$6$" + "saltsalt$" + (A * 3)[:86]),
+    ("password-hash", "hash @", "$argon2id$v=19$m=65536,t=3,p=4$" + A[:22] + "$" + (A * 2)[:43]),
+    ("password-hash", "'@'", "pbkdf2_sha256$600000$" + A[:22] + "$" + (A * 2)[:43] + "="),
+    ("private-key", "client-key-data: @", ENCODED),
+]
+FALSE_POSITIVES += [
+    "PASS: test_login\npass: 12 failed: 0\nbypass=true\nGIT_ASKPASS=/usr/bin/askpass\nSSH_ASKPASS=helper2.sh",
+    "--password-file /run/secrets/db --password $DB_PASSWORD --token ${TOKEN} --ks-pass file:key.txt --ks-pass env:KS_PASS",
+    "<password>${db.password}</password> <password></password> <token>string</token>",
+    "- name: DB_PASSWORD\n  value: $(DB_PASSWORD)\n- name: TOKEN_TTL\n  value: 3600",
+    "define('DB_PASSWORD', getenv('DB_PASSWORD'));",
+    "curl -u $USER:$PASS https://x.example.com; docker run --user 1000:1000 app; mysql -u root -p app; mysql -P 3306",
+    "The password must have 8 characters. Parola este obligatorie. The password is required. password for user@example.com",
+    "The password is stored in config/settings-2026.json since version v1.10.0 on 2026-12-28.",
+    "Cookie: theme=dark; lang=ro; consent=accepted\nSet-Cookie: visited=true; Max-Age=31536000",
+    "https://x.example.com/?sig=short&page=2 and \"auth\": \"required\", \"auth\": \"bm9jb2xvbg==\"",
+    "price $1$ and $2 each; $5$; echo $6 $PATH",
+    "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t" + "TUlJRXZRSUJBREFO",  # a certificate is public
+    "s.connect(address); s.replaceAllTheThingsInHere(); hvs. and hvb.example",
 ]
 
 # A prefixed token glued to the word before it is still found (T-3em17).
@@ -275,6 +327,48 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(redaction.supersedes(rules, f"use {token} with SECRETS"))
         self.assertFalse(redaction.supersedes(strict, f"use {token} with {R('password', 'SECRET')}"))
 
+    def test_a_credential_is_found_where_its_place_names_it(self):
+        for kind, around, secret in PLACED:
+            with self.subTest(text=around):
+                before, after = around.split("@", 1)
+                once = redaction.redact(before + secret + after)
+                self.assertEqual(once, before + R(kind, secret) + after)
+                self.assertEqual(redaction.redact(once), once)
+
+    def test_a_vault_token_is_redacted_but_not_an_attribute(self):
+        for token in ("hvs." + "CAESI" + A, "hvb." + A * 3, "s." + A[:24]):
+            for text in ("X-Vault-Token: %s", "vault login %s", "(%s)"):
+                self.assertEqual(redaction.redact(text % token), text % R("vault-token", token))
+        for text in (f"this.{A[:24]}", f"news.{A[:24]}", f"s.{A[:24]}()"[:20], "s." + "a" * 24):
+            self.assertEqual(redaction.redact(text), text)
+
+    def test_payment_cards_and_accounts_are_redacted(self):
+        # The networks' public test numbers and the IBAN registry's examples.
+        visa, mastercard, amex = "4111" + "1111" * 3, "5555" + "5555" * 2 + "4444", "3782" + "822463" + "10005"
+        spaced = " ".join(visa[i:i + 4] for i in range(0, 16, 4))
+        for card in (visa, mastercard, "2223" + "0031" + "2200" + "3222", amex, spaced, spaced.replace(" ", "-"), "3782 " + "822463 " + "10005"):
+            for text in ("%s", "paid with %s.", "x,%s,12/30", '{"n": "%s"}', "card_number=%s", "PAN: %s"):
+                with self.subTest(card=text):
+                    self.assertEqual(redaction.redact(text % card), text % R("card-number", card))
+        self.assertEqual(redaction.redact(f"7 {visa} 12 30"), f"7 {R('card-number', visa)} 12 30")
+        # Another network's number needs the name before it; a wrong check digit is never one.
+        other = "6011" + "1111" * 2 + "1117"
+        self.assertEqual(redaction.redact(f"card number: {other}"), f"card number: {R('card-number', other)}")
+        for text in (f"order {other}", f"id {visa[:-1]}2", f"card: {visa[:-1]}2", f"1{visa}", f"{visa}1", f"0.{visa}", f"{visa}.5", f"a{visa}",
+                     f"{visa}f", f"1234 {spaced}", f"{spaced} 1234", "4" + "0" * 15, "card 4 of 12", "1766771248000123", '{"timestamp": %s}' % visa):
+            with self.subTest(kept=text[:12]):
+                self.assertEqual(redaction.redact(text), text)
+        for text in ("cvv: %s", '"cvc": "%s"', "card_security_code=%s", "CVV2=%s"):
+            self.assertEqual(redaction.redact(text % "123"), text % R("card-code", "123"))
+        for text in ("cvv: 12345", "cvv: string", "the CVV is 3 digits", "cvc = card.cvc"):
+            self.assertEqual(redaction.redact(text), text)
+        for iban in ("RO49" + "AAAA1B31007593840000", "DE89" + "370400440532013000", "GB82 " + "WEST 1234 5698 7654 32", "NO93" + "86011117947"):
+            for text in ("%s", "IBAN: %s, Bank", '{"iban":"%s"}'):
+                with self.subTest(iban=text):
+                    self.assertEqual(redaction.redact(text % iban), text % R("iban", iban))
+            wrong = iban[:2] + str((int(iban[2]) + 1) % 10) + iban[3:]
+            self.assertEqual(redaction.redact(f"IBAN {wrong}"), f"IBAN {wrong}")
+
     def test_large_encoded_blobs_stay_fast(self):
         # Quadratic matching would take minutes on these; linear takes well under a second,
         # and a few seconds on a busy CI host or under the arm64 runner's emulation.
@@ -287,7 +381,11 @@ class RuleTests(unittest.TestCase):
                      # A prefix repeated through one run of its alphabet: each start must not read the run again.
                      *(prefix * (600000 // len(prefix)) for prefix in (
                          "eyJ", "eyJa", "eyJaaaaaaaaa.", "glpat-", "AKIA", "AIza", "GOCSPX-", "SG.", "github_pat_",
-                         "whsec_", "pypi-AgEIcHlwaS5vcmc", "sk-ant-api03-", "ghp_", "hf_", "npm_", "sk_live_"))):
+                         "whsec_", "pypi-AgEIcHlwaS5vcmc", "sk-ant-api03-", "ghp_", "hf_", "npm_", "sk_live_",
+                         "ATATT3", "glsa_", "hvs.", "s.", "NRAK-", "password", "password=", 'password="', "password-", "<password ", "--password-",
+                         'name="password" ', "name: password\n", "define('password',", "curl -u ", "mysql -h ", "openssl a ", "htpasswd -b a ",
+                         "password for ", "parola ", "cookie: ", "cookie: a=b;", "&sig=", "'auth':'", "$1$", "$6$a$", "LS0tLS1CRUdJTi", "4111 ", "4111",
+                         "card ", "card 4", "RO49 ", "RO49AAAA", "\\", "password\\", "\x1b[0m", "password\x1b[0m"))):
             started = time.perf_counter()
             redaction.rule_spans(text)
             self.assertLess(time.perf_counter() - started, limit)
