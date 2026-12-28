@@ -162,7 +162,7 @@ export function GoogleHome({ state, act }: Setting<LightsState, "connect" | "off
     </>}
     {state.problem && <p role="alert">{state.problem}</p>}
     <p className={hint}>
-      Ranyar never asks Google for locks, doors, alarm systems or cameras. Your words are
+      Ranyar never asks Google for cameras, and never unlocks, opens or turns off a lock, a door or an alarm system. Your words are
       matched to a device here, on this phone or tablet, and Google Home gets only the change, or what to play. {state.on
         ? "Disconnect stops Ranyar at once. To take back Google's permission as well, remove Ranyar from your Google Account's connections."
         : "Until Google has approved Ranyar, only the accounts on its test list can connect."}

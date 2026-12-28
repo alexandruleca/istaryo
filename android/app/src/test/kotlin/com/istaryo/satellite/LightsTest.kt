@@ -104,6 +104,10 @@ class LightsTest {
         val levels = mutableListOf<Pair<Speaker, Int>>()
         var gadgets = emptyList<Gadget>()
         val jobs = mutableListOf<Job>()
+        var guards = emptyList<Guard>()
+        val secured = mutableListOf<Safeguard>()
+        /** How each is after its command. */
+        var after: (Safeguard) -> Guard? = { null }
         var taken = true
         override fun ask(activity: ComponentActivity, then: (Result<Boolean>) -> Unit) = then(consent)
         override fun list(then: (Result<List<Light>>) -> Unit) {
@@ -133,6 +137,11 @@ class LightsTest {
         override fun work(jobs: List<Job>, then: (List<Gadget>) -> Unit) {
             this.jobs += jobs
             then(emptyList())
+        }
+        override fun guards(then: (Result<List<Guard>>) -> Unit) = then(lights.map { guards })
+        override fun secure(jobs: List<Safeguard>, then: (List<Guard?>) -> Unit) {
+            secured += jobs
+            then(jobs.map(after))
         }
     }
 
@@ -300,6 +309,52 @@ class LightsTest {
         assertEquals("Desk lamp is off.", heard(lights, "turn off the desk lamp", unlocked = true))
         assertEquals(listOf(fan to Gadget.Act.OFF, plug to Gadget.Act.ON, office to Gadget.Act.ON), home.jobs.map { it.gadget to it.act })
         assertNull(heard(lights, "is anyone working on the release", unlocked = true))
+    }
+
+    @Test fun locksDoorsAndAlarmSystemsNeedTheUnlockedApp() {
+        val front = Guard("l", "Front door", "Hall", Guard.Kind.LOCK, setOf(Guard.Act.LOCK), bolt = Guard.Bolt.UNLOCKED)
+        val back = front.copy(id = "b", name = "Back door", room = "Kitchen", bolt = Guard.Bolt.LOCKED)
+        val garage = Guard("g", "Garage door", "Garage", Guard.Kind.GARAGE, setOf(Guard.Act.CLOSE), leaf = Guard.Leaf.OPEN)
+        val alarm = Guard("a", "Alarm system", null, Guard.Kind.ALARM, setOf(Guard.Act.ARM), alarm = Guard.Alarm.OFF,
+            levels = listOf(Guard.Level("1", listOf("home")), Guard.Level("2", listOf("away"))))
+        val window = Gadget("w", "Cellar door", "Cellar", Gadget.Kind.CONTACT, on = true)
+        val home = Home(Result.success(all)).apply { guards = listOf(front, back, garage, alarm); gadgets = listOf(window) }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        // Without the PIN nobody learns how a door is, that there is one, or that Echo would refuse.
+        for (text in listOf("is the front door locked", "is the garage open", "are all the doors locked", "is the alarm on", "check the front door", "lock the front door", "close the garage",
+            "arm the alarm", "unlock the front door", "open the garage", "turn off the alarm", "is the cellar door open")) assertNull("$text waits for the PIN", heard(lights, text))
+        assertTrue(home.secured.isEmpty())
+        assertEquals("Front door is not locked.", heard(lights, "is the front door locked", unlocked = true))
+        assertEquals("a contact sensor knows better", "Cellar door is open.", heard(lights, "is the cellar door open", unlocked = true))
+        home.after = { it.guard.copy(bolt = Guard.Bolt.LOCKED) }
+        assertEquals("Front door is locked.", heard(lights, "lock the front door", unlocked = true))
+        assertEquals("I found Front door and Back door. Say which one, or say all of them.", heard(lights, "lock the door", unlocked = true))
+        assertNull("the answer waits for the PIN too", heard(lights, "the front one"))
+        heard(lights, "lock the door", unlocked = true)
+        assertEquals("Front door is locked.", heard(lights, "the front one", unlocked = true))
+        heard(lights, "lock the door", unlocked = true)
+        assertEquals("I never unlock anything. Use the key or the Google Home app.", heard(lights, "unlock the front one".replace("one", "door"), unlocked = true))
+        heard(lights, "lock the door", unlocked = true)
+        assertNull("no answer to it", heard(lights, "open the front one", unlocked = true))
+        home.after = { it.guard }
+        assertEquals("I told Garage door to close. Ask me in a moment whether it is closed.", heard(lights, "close the garage", unlocked = true))
+        assertEquals("Alarm system: home or away?", heard(lights, "arm the alarm", unlocked = true))
+        home.after = { it.guard.copy(alarm = Guard.Alarm.ARMING) }
+        assertEquals("Alarm system is turning on.", heard(lights, "away", unlocked = true))
+        assertEquals(listOf("l LOCK", "l LOCK", "g CLOSE", "a ARM 2"), home.secured.map { listOfNotNull(it.guard.id, it.act, it.level?.id).joinToString(" ") })
+        // A command that something else overtook sends nothing.
+        lights.hear("lock the front door", unlocked = true, begins = { false }) { throw AssertionError("nothing is said about it") }
+        assertEquals(4, home.secured.size)
+        // An alarm at seven is the clock's.
+        for (text in listOf("set an alarm for 7", "set the alarm for seven", "turn off my morning alarm")) assertNull(text, heard(lights, text, unlocked = true))
+        home.lights = Result.failure(java.io.IOException("no network"))
+        assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "is the front door locked", unlocked = true))
+    }
+
+    @Test fun theCardNamesALockAndSaysNothingAboutItsState() {
+        val lights = Lights(Home(Result.success(emptyList())).apply { guards = listOf(Guard("l", "Front door", "Hall", Guard.Kind.LOCK, bolt = Guard.Bolt.UNLOCKED)) }, Kept(on = true))
+        lights.card("read")
+        assertEquals("""[{"name":"Front door","room":"Hall"}]""", JSONObject(lights.card(null)).getJSONArray("lights").toString())
     }
 
     @Test fun theCardShowsTheLightsUntilTheyAreTurnedOff() {

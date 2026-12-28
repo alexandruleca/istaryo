@@ -413,7 +413,7 @@ Anything that is not such a command, such as a question about your lights, goes 
 
 The answer shows in Ask, and no chat keeps it.
 
-Ranyar never asks Google for locks, doors, garage doors, gates, alarm systems or cameras, so it never sees yours.
+Ranyar never asks Google for cameras or doorbells, so it never sees yours, and it never [opens a door or turns off an alarm system](#locks-doors-and-alarm-systems).
 **Change what Ranyar may use** opens Google's screen again, and **Disconnect** stops Ranyar from using the home at once.
 To take back Google's permission as well, remove Ranyar from your Google Account's connections.
 
@@ -482,7 +482,34 @@ These need the unlocked app, as [music](#music) does.
 If you connected your home before Ranyar knew these devices, tap **Change what Ranyar may use** in **Settings → Google Home** to share them.
 
 Echo leaves a plug or a blind alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, because it may open a way in.
+That goes for closing a blind there too.
 Ranyar does not ask Google for kettles, cooktops, water valves and sprinklers either.
+
+### Locks, doors and alarm systems
+
+With your Google Home [connected](#lights), Echo tells how your locks, doors, garage doors, gates and alarm system are, and can lock, close and turn them on ([ADR 0673](adr/0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md)).
+It never unlocks or opens one, and never turns an alarm system off: use the key, the keypad or the Google Home app.
+
+| You say | What happens |
+| --- | --- |
+| "Is the front door locked?", "Is the garage open?", "Are all the doors locked?" | Echo says what each of them reports, also when a lock is jammed or not fully locked. |
+| "Is the alarm on?" | Echo says whether your alarm system is on, and in which mode. |
+| "Lock the front door", "Lock the house" | It is locked, and Echo says so once the lock does. A door that is open is not locked. |
+| "Close the garage", "Close the gate" | It is told to close, if it reports that it is open. Ask again in a moment whether it is closed. |
+| "Arm the alarm", "Turn on the alarm in night mode" | It goes on. With several modes, Echo asks which. One that is on keeps its mode. |
+| "Unlock the front door", "Open the garage", "Turn off the alarm" | Echo refuses, and nothing changes. |
+
+All of it needs the unlocked app, or the [half hour after your PIN](#echo-over-other-apps); before that, Echo says nothing about your doors.
+If you connected your home earlier, tap **Change what Ranyar may use** in **Settings → Google Home**.
+Google asks for each lock separately, so you can share only some.
+
+Say one door at a time, or all of them, and for now: Echo does nothing with "lock the door at ten".
+"Set an alarm for seven" is about a clock, not your alarm system.
+
+What Echo can tell and do depends on what the maker gives Google.
+A garage door or a gate that does not report whether it is open is left alone, because an opener with one button could open it.
+A lock that asks for its own PIN has to be locked at the door or in its app.
+When a device does not confirm a command, Echo says so: check it yourself.
 
 ### Ask Echo
 
