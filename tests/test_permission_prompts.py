@@ -1223,6 +1223,20 @@ class CodexRecordTests(CodexCase):
         self.assertEqual(result['out']['hookSpecificOutput']['decision'], {'behavior': 'allow'})
         self.assertEqual([p.suffixes for p in pp.folder(self.data).iterdir()], [['.answered', '.json']])
 
+    def test_a_record_the_dashboard_is_reading_as_its_hook_ends_is_deleted_all_the_same(self):
+        # Windows refuses the delete until the reader has closed the file; Linux deletes an open one.
+        remove, refused = Path.unlink, []
+
+        def unlink(path, *args, **kwargs):
+            if path.parent == pp.folder(self.data) and path.suffixes == ['.json'] and len(refused) < 3:
+                refused.append(path)
+                raise PermissionError(13, 'being used by another process', str(path))
+            return remove(path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', unlink), patch.object(pp, 'READ_SECONDS', slack(3)):
+            self.assertIsNone(pp.codex_wait(codex_payload(self.rollout), self.data, wait_seconds=0.05, poll=0.01))
+        self.assertEqual((len(refused), self.records()), (3, []))
+
     def test_the_dashboards_deny_reaches_codex_with_the_persons_reason(self):
         waiter, result, record = self.wait_in_thread(codex_payload(self.rollout))
         self.assertEqual(pp.answer(self.data, record['id'], {'decision': 'deny', 'message': 'not today'}, settle=5), {'state': 'delivered'})

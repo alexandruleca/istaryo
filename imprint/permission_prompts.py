@@ -335,13 +335,21 @@ def _answer_paths(path: Path) -> tuple[Path, Path]:
     return path.with_name(f'{path.stem}.answer.json'), path.with_name(f'{path.stem}.taken.json')
 
 
-def _unlink(path: Path) -> bool:
-    """Remove a file; whether this call removed it."""
-    try:
-        path.unlink()
-    except OSError:  # gone already, or held open on Windows
-        return False
-    return True
+def _unlink(path: Path, *, patient: bool = False) -> bool:
+    """Remove a file; whether this call removed it. Windows refuses while
+    another process reads it: ``patient`` tries again for :data:`READ_SECONDS`."""
+    deadline = time.monotonic() + READ_SECONDS
+    while True:
+        try:
+            path.unlink()
+        except PermissionError:
+            if not patient or time.monotonic() >= deadline:
+                return False
+            time.sleep(0.005)
+        except OSError:  # gone already
+            return False
+        else:
+            return True
 
 
 # The hosted records whose delete release() was refused (a listing held one
@@ -795,7 +803,7 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
         # The record first: once it is gone, an answer still beside it was not
         # taken, and the API removes it if it comes after this one.
         for stale in (path, answer_path):
-            _unlink(stale)
+            _unlink(stale, patient=True)
         for number, previous in handlers.items():
             try:
                 signal.signal(number, previous)
@@ -1054,7 +1062,7 @@ def _hold(record: dict, data_dir, wait_seconds: float, poll: float, mark_all: bo
         return None
     finally:
         for stale in (path, answer_path):
-            _unlink(stale)
+            _unlink(stale, patient=True)
         for number, previous in handlers.items():
             try:
                 signal.signal(number, previous)
