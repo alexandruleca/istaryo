@@ -492,7 +492,8 @@ It never unlocks or opens one, and never turns an alarm system off: use the key,
 
 | You say | What happens |
 | --- | --- |
-| "Is the front door locked?", "Is the garage open?", "Are all the doors locked?" | Echo says what each of them reports, also when a lock is jammed or not fully locked. |
+| "Is the front door locked?", "Is the garage open?", "Are all the doors locked?" | Echo says what each of them reports, also when a lock is jammed or not fully locked, and when one is offline. |
+| "Is any door open?", "Are all the doors closed?" | Echo also names the doors that only have a contact sensor. |
 | "Is the alarm on?" | Echo says whether your alarm system is on, and in which mode. |
 | "Lock the front door", "Lock the house" | It is locked, and Echo says so once the lock does. A door that is open is not locked. |
 | "Close the garage", "Close the gate" | It is told to close, if it reports that it is open. Ask again in a moment whether it is closed. |
@@ -503,13 +504,18 @@ All of it needs the unlocked app, or the [half hour after your PIN](#echo-over-o
 If you connected your home earlier, tap **Change what Ranyar may use** in **Settings → Google Home**.
 Google asks for each lock separately, so you can share only some.
 
+Echo knows only the doors that you share with it, and names each one it speaks of.
 Say one door at a time, or all of them, and for now: Echo does nothing with "lock the door at ten".
 "Set an alarm for seven" is about a clock, not your alarm system.
 
 What Echo can tell and do depends on what the maker gives Google.
 A garage door or a gate that does not report whether it is open is left alone, because an opener with one button could open it.
 A lock that asks for its own PIN has to be locked at the door or in its app.
-When a device does not confirm a command, Echo says so: check it yourself.
+When a device is offline or does not confirm a command, Echo says so: check it yourself.
+
+Some garage openers show up in Google Home as a light or a switch.
+Echo leaves a switch alone when its name has "garage door", "gate", "opener" or "lock" in it, unless you call it a light: "turn on the gate light".
+It cannot tell an opener with another name from a lamp, and lights need no PIN, so do not share such a switch with Ranyar.
 
 ### Ask Echo
 

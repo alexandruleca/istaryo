@@ -50,7 +50,7 @@ The lights ([ADR 0645](../docs/adr/0645-echo-on-ranyar-turns-google-home-lights-
 
 The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating, no music and no other device of a home.
 For locks, doors and alarm systems it may only lock, close and turn on ([ADR 0673](../docs/adr/0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md)): never add a call that opens, unlocks or turns one off.
-`GuardsTest` fails when one appears.
+`GuardsTest` lists every call that the sending code may make, and fails when another appears.
 The release job takes the library from a Docker volume on its host ([building](../docs/building.md#google-home-library)).
 
 ## Pair with a laptop

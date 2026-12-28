@@ -185,6 +185,70 @@ class GuardsTest {
         assertNull("a refusal asks nothing", GuardOrder.of("unlock the door")!!.with("the front one"))
     }
 
+    @Test fun aNamedDoorIsNeverTheGateOfThatName() {
+        val shut = front.copy(leaf = Leaf.OPEN)
+        val gates = gate.copy(name = "Front gate", room = "Front")
+        says("close the front door", "Front door cannot be closed from here.", shut, gates)
+        for (text in listOf("close the front door", "is the front door open")) {
+            lost(text, "I found no door called front.", back, garage, gates)
+            lost(text, "Google Home shared no door with Ranyar.", gates)
+        }
+        tells("lock the front door", Safeguard(front, Act.LOCK), guards = listOf(front, gates.copy(leaf = Leaf.CLOSED)))
+        tells("close the front gate", Safeguard(gates, Act.CLOSE), guards = listOf(shut, gates))
+        // A garage door is one, where no other door has the name.
+        val left = garage.copy(id = "8", name = "Left garage door")
+        tells("close the left door", Safeguard(left, Act.CLOSE), guards = listOf(front, garage, left))
+        says("close the left door", "Left door cannot be closed from here.", shut.copy(name = "Left door"), left)
+    }
+
+    @Test fun allOfThemAreThoseThatEchoNamed() {
+        val doors = listOf(front.copy(leaf = Leaf.OPEN, takes = setOf(Act.CLOSE)), back.copy(leaf = Leaf.OPEN, takes = setOf(Act.CLOSE)))
+        for (answer in listOf("all of them", "both", "everything", "all the doors", "both doors please")) {
+            val order = GuardOrder.of("close the door")!!
+            assertEquals(LightPlan.Ask("I found Front door and Back door. Say which one, or say all of them."), order.plan(doors + garage + gate))
+            val plan = (order.with(answer) as GuardOrder).plan(doors + garage + gate)
+            assertEquals(answer, doors.map { Safeguard(it, Act.CLOSE) }, (plan as LightPlan.Secure).jobs)
+        }
+        // Nor one that only came to the home, or got its name, after the question.
+        val order = GuardOrder.of("close the door")!!
+        order.plan(doors)
+        for (answer in listOf("the garage", "all the garage doors")) assertFalse(answer, (order.with(answer) as GuardOrder).plan(doors + garage).let { it is LightPlan.Secure && garage in it.jobs.map(Safeguard::guard) })
+        assertNull((order.with("the shed") as GuardOrder).plan(doors + front.copy(id = "7", name = "Shed door", leaf = Leaf.OPEN)))
+        // The alarm system it asked about, not another one.
+        val arm = GuardOrder.of("arm the alarm")!!
+        arm.plan(listOf(alarm))
+        assertEquals(LightPlan.Secure(listOf(Safeguard(alarm, Act.ARM, levels[1]))), (arm.with("away") as GuardOrder).plan(listOf(alarm.copy(id = "9"), alarm)))
+    }
+
+    @Test fun whatIsOfflineIsNeverSaidToBeSafe() {
+        val gone = front.copy(bolt = Bolt.LOCKED, away = true)
+        val told = "Front door is offline, so I cannot tell how it is now."
+        for (text in listOf("is the front door locked", "is the front door open", "how is the front door")) lost(text, told, gone, back)
+        says("are all the doors locked", "Back door is locked. $told", gone, back)
+        says("lock the front door", "Front door is offline, so I have not locked it. Check it yourself.", gone.copy(bolt = Bolt.UNLOCKED))
+        says("close the garage", "Garage door is offline, so I have not closed it. Check it yourself.", garage.copy(away = true))
+        for (state in listOf(Alarm.ON, Alarm.OFF)) {
+            lost("is the alarm armed", "House alarm is offline, so I cannot tell how it is now.", alarm.copy(alarm = state, away = true))
+            says("arm the house", "House alarm is offline, so I have not turned it on. Check it yourself.", alarm.copy(alarm = state, away = true))
+        }
+        // One that goes away after the command has not confirmed it.
+        assertFalse(Safeguard(front, Act.LOCK).settled(gone))
+        assertEquals("Front door did not confirm it. Check it yourself.", Safeguard(front, Act.LOCK).said(gone))
+    }
+
+    @Test fun partsThatDisagreeAreNotSaidToBeClosedOrLocked() {
+        for (leaf in Leaf.entries) assertEquals(leaf, Leaf.of(listOf(null, leaf, leaf)))
+        for (bolt in Bolt.entries) assertEquals(bolt, Bolt.of(listOf(null, bolt, bolt)))
+        assertNull(Leaf.of(listOf(null)))
+        assertNull(Bolt.of(emptyList()))
+        for (leaf in Leaf.entries - Leaf.CLOSED) for (both in listOf(listOf(Leaf.CLOSED, leaf), listOf(leaf, Leaf.CLOSED)))
+            assertEquals(when (leaf) { Leaf.OPEN, Leaf.PARTLY -> null; Leaf.FORCED -> Leaf.JAMMED; else -> leaf }, Leaf.of(both))
+        for (bolt in Bolt.entries - Bolt.LOCKED) assertEquals(bolt.takeIf { it == Bolt.JAMMED || it == Bolt.HALF }, Bolt.of(listOf(Bolt.LOCKED, bolt)))
+        assertEquals(Leaf.PARTLY, Leaf.of(listOf(Leaf.OPEN, Leaf.PARTLY)))
+        assertEquals(Leaf.JAMMED, Leaf.of(listOf(Leaf.MOVING, Leaf.JAMMED)))
+        assertEquals(Bolt.UNLATCHED, Bolt.of(listOf(Bolt.UNLOCKED, Bolt.UNLATCHED)))
+    }
+
     /** Every verb and every ending beside every name: nothing but a plain lock, close or arm ever comes of it, and never from a word that opens. */
     @Test fun noSentenceOpensUnlocksOrDisarms() {
         val harmless = listOf("lock", "close", "shut", "lower", "arm")
@@ -222,10 +286,38 @@ class GuardsTest {
         assertTrue(calls("armDisarm").single().startsWith("armDisarm(true)"))
         assertEquals(listOf("moveTo { position = ClosureControlTrait.TargetPositionEnum.MoveToFullyClosed }"), calls("moveTo"))
         for (command in listOf("lockDoor", "\\.lock", "\\.close")) assertEquals(command, 1, Regex("$command\\(").findAll(source).count())
+        assertEquals("nothing else is called or set where commands are sent", emptySet<String>(), strange(source))
+        // What the list above cannot know of, a switch or a blind on the same device, is found as well.
+        val send = "private suspend fun HomeDevice.send(job: Safeguard) {"
+        for ((line, found) in mapOf("type.trait(OnOff)?.toggle()" to "toggle", "power.on()" to "on", "cover.upOrOpen()" to "upOrOpen", "cover.goToLiftPercentage(0u)" to "goToLiftPercentage", "turn(null)" to "turn", "latch = true" to "latch ="))
+            assertTrue(line, found in strange(source.replace(send, "$send\n        $line")))
         assertEquals("only to close", setOf("Close"), Regex("OpenClose\\.Command\\.(\\w+)").findAll(source).map { it.groupValues[1] }.toSet())
     }
 
     private companion object {
+        /** The body of the function that begins with [head]. */
+        private fun body(source: String, head: String): String {
+            val start = source.indexOf('{', source.indexOf(head).also { check(it >= 0) { "$head is gone" } })
+            var depth = 0
+            for (i in start until source.length) {
+                if (source[i] == '{') depth++ else if (source[i] == '}' && --depth == 0) return source.substring(start + 1, i)
+            }
+            error("$head never ends")
+        }
+
+        /** What the two functions that command a lock, a door or an alarm system call and set beyond what they need. */
+        fun strange(source: String): Set<String> {
+            val known = mapOf(
+                "private suspend fun HomeDevice.send(job: Safeguard)" to setOf("when", "guardTypes", "firstNotNullOfOrNull", "trait", "checkNotNull", "takeIf", "supports", "let", "lockDoor", "lock", "close", "moveTo", "armDisarm",
+                    "parts =", "position =", "armLevel ="),
+                "override fun secure(" to setOf("mutableMapOf<String, Guard>", "tell", "then", "map", "send", "copy", "withTimeoutOrNull", "filter", "has", "type", "merge", "first", "guard", "settled",
+                    "after =", "room =", "after[id.id] =", "bolt =", "leaf =", "alarm =", "level =", "now ="))
+            return known.flatMap { (head, allowed) ->
+                val code = body(source, head).replace(Regex("//[^\n]*"), "")
+                (Regex("([\\w]+(?:<[^>()]*>)?) ?[({]").findAll(code).map { it.groupValues[1] } + Regex("([\\w.\\[\\]]+ =)(?!=)").findAll(code).map { it.groupValues[1] }) - allowed
+            }.toSet()
+        }
+
         const val ONE = "I take one door or alarm system at a time, and only for now. I have changed nothing."
     }
 }

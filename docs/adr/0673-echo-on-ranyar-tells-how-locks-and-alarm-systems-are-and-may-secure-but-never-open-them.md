@@ -28,7 +28,7 @@ Three things make this harder than a fan:
 - **Securing is all that the code can say.**
   The commands for these devices are an enum of three: lock, close and arm.
   Only one function sends them to Google, and it has no call that unlocks, opens, stops, moves to a percentage or turns an alarm system off.
-  A test reads that file and fails when one appears.
+  A test reads that file, knows every call this function needs, and fails when any other appears.
 - **Telling and securing both need the PIN to count,** in the unlocked app or in Echo's half hour.
   Without it Echo asks for the PIN, and says neither how a door is, nor that there is one, nor that it would refuse.
 - **An order to open gets a refusal** that names the key, the keypad or the Google Home app.
@@ -40,6 +40,16 @@ Three things make this harder than a fan:
   A door that is open is not locked.
 - **An alarm system that is on keeps its mode,** as another mode may guard less.
   With several modes and none named, Echo asks which.
+- **A name that fits badly changes nothing.**
+  "The front door" is a lock or a door of that name, never the front gate, and a garage door only where its own name has the word door.
+  When Echo asks which one, "all of them" are those it named.
+- **An offline device is said to be offline.**
+  Google keeps what it told last, which may be long past, so Echo neither repeats that nor sends it a command.
+- **A device whose parts disagree is not said to be closed or locked.**
+  One may name itself both a lock and a door, and tell something as each.
+  Trouble and movement are told whichever part reports them.
+- **A question about the doors includes those with only a contact sensor,** unless its name says that it is on a window.
+  Asked whether the house is locked, Echo also names a door that such a sensor finds open.
 - **"The alarm" may be the clock's.**
   It means the alarm system only when the home has one and no other word is left over, so "set the alarm for seven" goes where it went before.
 - **What Echo says comes from the device.**
@@ -47,7 +57,9 @@ Three things make this harder than a fan:
   Otherwise it says that the device took the command but does not confirm it.
   A closing door takes longer, so Echo says to ask again.
 - **A device that calls itself both a garage door and a plug or a blind is a garage door.**
+  The same goes for one that calls itself a light, whose switch would press the opener's button without a PIN.
   A blind or a plug that only has such a name or stands in a garage is still left alone, for closing too: nobody knows which way its maker wired it.
+  A light that is only a switch and has a garage door, a gate, an opener or a lock in its name is left alone too, unless the person names it and calls it a light.
 - **States are not kept.**
   The card in Settings shows names and rooms, and the app's log only counts of each kind.
 
@@ -82,6 +94,9 @@ Ranyar asks each of them for all of these and tells what it gets.
 - A garage door whose maker tells Google nothing about its position can neither be told nor closed; Echo says so.
 - A lock that wants its own PIN from afar cannot be locked by Echo, as Ranyar never asks for that PIN.
 - Echo's window shows its last answer while the PIN counts, also one about a door.
+- Echo speaks only of the doors that the person shared, and names each, so what it leaves out can be heard.
+- The names that hold a switch back are English words.
+  An opener shared as a light called "Front door", or named in another language, is a light to Echo and needs no PIN.
 - Until Google approves Ranyar for these kinds as well, this works for accounts on the test list only.
 
 ## Invalidation conditions
@@ -93,7 +108,8 @@ Ranyar asks each of them for all of these and tells what it gets.
 
 - `GuardsTest` holds what each kind tells and takes, the refusals, the clock's alarm and the honest endings.
   It joins 43 opening and 11 harmless verbs with 17 names and 22 endings, in homes where every device takes everything: only a plain order to lock, close or arm sends anything, and never to a door that is closed.
-- `GuardsTest` also reads the code that touches Google for any other command.
-- `LightsTest` covers that nothing is told, done or refused without the PIN, and that the card shows no state.
+- `GuardsTest` also covers a gate named like a door, the answer "all of them", offline devices and parts that disagree.
+- `GuardsTest` reads the code that touches Google for any other command, and checks that it would find a switch or a blind there.
+- `LightsTest` covers that nothing is told, done or refused without the PIN, that contact sensors are counted among the doors, that a switch named like an opener is no light, and that the card shows no state.
 - The app compiles, and these tests pass, with the library and without it.
 - Not run yet: any of these devices for real.

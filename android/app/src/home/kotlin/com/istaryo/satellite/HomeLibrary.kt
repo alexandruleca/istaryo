@@ -3,6 +3,7 @@ package com.istaryo.satellite
 import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
+import com.google.home.ConnectivityState
 import com.google.home.DeviceType
 import com.google.home.DeviceTypeFactory
 import com.google.home.FactoryRegistry
@@ -175,7 +176,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     override fun list(then: (Result<List<Light>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
-            val type = light() ?: return@inRooms null
+            // An opener or a lock that calls itself a light as well is none: its switch may open a way in.
+            val type = light().takeIf { guardTypes().isEmpty() } ?: return@inRooms null
             if (type.trait(OnOff) == null) null else Light(id.id, name, room, type.trait(LevelControl) != null)
         }
     }
@@ -281,6 +283,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
     private suspend fun HomeDevice.gadget(type: DeviceType, kind: Kind, room: String?): Gadget {
         val takes = mutableSetOf<Act>()
         val none = Gadget(id.id, name, room, kind, takes)
+        // What a sensor told before it went away is no news.
+        if (kind.senses && away(listOf(type))) return none
         val power = type.trait(OnOff)
         return when (kind) {
             Kind.PLUG, Kind.OTHER, Kind.TV, Kind.CONDITIONER, Kind.FAN, Kind.PURIFIER, Kind.HOOD -> {
@@ -391,9 +395,10 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     private suspend fun HomeDevice.guard(kind: Guard.Kind, room: String?): Guard {
         val parts = guardTypes()
+        val away = away(parts)
         val takes = mutableSetOf<Guard.Act>()
         if (kind == Guard.Kind.ALARM) {
-            val alarm = parts.firstNotNullOfOrNull { it.trait(ArmDisarm) } ?: return Guard(id.id, name, room, kind)
+            val alarm = parts.firstNotNullOfOrNull { it.trait(ArmDisarm) } ?: return Guard(id.id, name, room, kind, away = away)
             if (alarm.supports(ArmDisarm.Command.ArmDisarm)) takes += Guard.Act.ARM
             val levels = alarm.availableArmLevels?.levels.orEmpty().map { level ->
                 val category = when (level.levelCategory) {
@@ -415,7 +420,7 @@ private class GoogleLights(private val context: Context) : HomeLights {
                 else -> alarm.isArmed?.let { if (it) Guard.Alarm.ON else Guard.Alarm.OFF }
             // One that says both is not said to be on, nor off.
             }.takeUnless { (it == Guard.Alarm.ON && alarm.isArmed == false) || (it == Guard.Alarm.OFF && alarm.isArmed == true) }
-            return Guard(id.id, name, room, kind, takes, alarm = on, level = levels.firstOrNull { it.id == alarm.currentArmLevel }, levels = levels)
+            return Guard(id.id, name, room, kind, takes, alarm = on, level = levels.firstOrNull { it.id == alarm.currentArmLevel }, levels = levels, away = away)
         }
         val lock = parts.firstNotNullOfOrNull { it.trait(DoorLock) }
         val bolt = parts.firstNotNullOfOrNull { it.trait(LockUnlock) }
@@ -426,21 +431,30 @@ private class GoogleLights(private val context: Context) : HomeLights {
                 it.operatingMode != DoorLockTrait.OperatingModeEnum.NoRemoteLockUnlock } ?: (bolt?.supports(LockUnlock.Command.Lock) == true)) takes += Guard.Act.LOCK
         if (door?.supports(OpenClose.Command.Close) == true || closure?.supports(ClosureControl.Command.MoveTo) == true) takes += Guard.Act.CLOSE
         return Guard(id.id, name, room, kind, takes,
-            bolt = when (lock?.lockState) {
-                DoorLockTrait.DlLockState.Locked -> Guard.Bolt.LOCKED
-                DoorLockTrait.DlLockState.Unlocked -> Guard.Bolt.UNLOCKED
-                DoorLockTrait.DlLockState.NotFullyLocked -> Guard.Bolt.HALF
-                DoorLockTrait.DlLockState.Unlatched -> Guard.Bolt.UNLATCHED
-                else -> if (lock != null) null else when (bolt?.lockState) {
-                    LockUnlockTrait.LockState.Locked -> Guard.Bolt.LOCKED
-                    LockUnlockTrait.LockState.Unlocked -> Guard.Bolt.UNLOCKED
-                    LockUnlockTrait.LockState.Jammed -> Guard.Bolt.JAMMED
-                    else -> null
-                }
-            },
-            leaf = lock?.leaf() ?: door?.leaf() ?: closure?.leaf()
-                // A door may bring its own contact, which touches while it is closed.
-                ?: if (has(ContactSensorDevice)) type(ContactSensorDevice).first().trait(BooleanState)?.stateValue?.let { if (it) Guard.Leaf.CLOSED else Guard.Leaf.OPEN } else null)
+            // A lock that does not say how it is stays unknown, whatever its maker passes on beside it.
+            bolt = if (lock != null && lock.bolt() == null) null else Guard.Bolt.of(parts.flatMap { listOf(it.trait(DoorLock)?.bolt(), it.trait(LockUnlock)?.bolt()) }),
+            // A door may bring its own contact, which touches while it is closed.
+            leaf = Guard.Leaf.of(parts.flatMap { listOf(it.trait(DoorLock)?.leaf(), it.trait(OpenClose)?.leaf(), it.trait(ClosureControl)?.leaf()) } +
+                if (has(ContactSensorDevice)) type(ContactSensorDevice).first().takeUnless { away(listOf(it)) }?.trait(BooleanState)?.stateValue?.let { if (it) Guard.Leaf.CLOSED else Guard.Leaf.OPEN } else null),
+            away = away)
+    }
+
+    /** Whether Google says that it does not reach the device or one of its [parts]. */
+    private fun HomeDevice.away(parts: List<DeviceType>) = (parts.map { it.metadata.sourceConnectivity } + sourceConnectivity).any { it?.connectivityState == ConnectivityState.OFFLINE }
+
+    private fun DoorLock.bolt() = when (lockState) {
+        DoorLockTrait.DlLockState.Locked -> Guard.Bolt.LOCKED
+        DoorLockTrait.DlLockState.Unlocked -> Guard.Bolt.UNLOCKED
+        DoorLockTrait.DlLockState.NotFullyLocked -> Guard.Bolt.HALF
+        DoorLockTrait.DlLockState.Unlatched -> Guard.Bolt.UNLATCHED
+        else -> null
+    }
+
+    private fun LockUnlock.bolt() = when (lockState) {
+        LockUnlockTrait.LockState.Locked -> Guard.Bolt.LOCKED
+        LockUnlockTrait.LockState.Unlocked -> Guard.Bolt.UNLOCKED
+        LockUnlockTrait.LockState.Jammed -> Guard.Bolt.JAMMED
+        else -> null
     }
 
     private fun DoorLock.leaf() = when (doorState) {

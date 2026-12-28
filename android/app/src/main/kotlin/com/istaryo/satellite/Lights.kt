@@ -29,7 +29,19 @@ internal fun <T : Placed> named(things: List<T>, words: List<String>, kind: Set<
 }
 
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
-internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
+internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed {
+    /** A switch that may open a way in, by its name: "Garage door", "Gate opener". A "Gate lamp" is a lamp, what dims is one
+     * too, and "Front door" is where many a lamp hangs. */
+    val guards: Boolean get() {
+        val words = Spoken.words(name)
+        return !dims && words.none { it in LAMPS } && (words.any { it in OPENERS } || "garage" in words && ("door" in words || "doors" in words))
+    }
+
+    private companion object {
+        val LAMPS = setOf("light", "lights", "lighting", "lamp", "lamps", "bulb", "bulbs", "spot", "spots", "lantern", "lanterns", "led", "leds")
+        val OPENERS = setOf("opener", "openers", "gate", "gates", "lock", "locks", "deadbolt", "latch", "strike")
+    }
+}
 
 /** The Google home the person connected (ADR 0645, ADR 0654, ADR 0655, ADR 0671, ADR 0673). The one implementation,
  * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
@@ -309,7 +321,14 @@ internal class LightOrder private constructor(
     override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = home.list { then(it.map(::plan)) }
 
     /** What to do with these [lights]; null when the words name none and do not speak of lights. */
-    fun plan(lights: List<Light>): LightPlan? = choose(lights).takeUnless { guess && (it is LightPlan.Say || it is LightPlan.Lost) }
+    fun plan(lights: List<Light>): LightPlan? {
+        // What may open a way in is a light only to someone who names it and says so: "the gate light".
+        val (doubtful, sound) = lights.partition { it.guards && !(aboutLights && bare(it.name) == key(target) - GENERIC) }
+        val plan = choose(sound)
+        if (guess) return plan.takeUnless { it is LightPlan.Say || it is LightPlan.Lost }
+        val meant = if (plan == null || plan is LightPlan.Lost) doubtful.firstOrNull { key(it.name) == key(target) } else null
+        return if (meant == null) plan else LightPlan.Say("${meant.name} may open a way in, so I leave it alone. If it is a light, say: the ${meant.name.lowercase()} light.")
+    }
 
     private fun choose(lights: List<Light>): LightPlan? {
         val words = key(target)

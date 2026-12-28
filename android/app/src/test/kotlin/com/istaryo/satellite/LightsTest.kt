@@ -351,6 +351,47 @@ class LightsTest {
         assertEquals("Google Home did not answer. Check the network, then try again.", heard(lights, "is the front door locked", unlocked = true))
     }
 
+    @Test fun theDoorsOfTheHomeIncludeThoseWithOnlyAContactSensor() {
+        val front = Guard("l", "Front door", "Hall", Guard.Kind.LOCK, setOf(Guard.Act.LOCK), bolt = Guard.Bolt.LOCKED, leaf = Guard.Leaf.CLOSED)
+        fun contact(name: String, on: Boolean?, id: String = name) = Gadget(id, name, null, Gadget.Kind.CONTACT, on = on)
+        val home = Home(Result.success(all)).apply {
+            guards = listOf(front)
+            gadgets = listOf(contact("Cellar door", true), contact("Patio", false), contact("Kitchen window", true), contact("Front contact", true, id = "l"))
+        }
+        val lights = Lights(home, Kept(on = true)) { 0 }
+        for (text in listOf("is any door open", "are all the doors closed", "did I leave a door open", "is there a door open", "which doors are open"))
+            assertEquals(text, "Front door is closed and locked. Cellar door is open. Patio is closed.", heard(lights, text, unlocked = true))
+        // Asked what is locked, one that stands open matters too.
+        assertEquals("Front door is closed and locked. Cellar door is open. Cellar door does not tell whether it is locked.", heard(lights, "is the house locked", unlocked = true))
+        assertEquals("Front door is closed and locked.", heard(lights, "is the front door closed", unlocked = true))
+        home.guards = emptyList()
+        home.gadgets = listOf(contact("Cellar door", null))
+        assertEquals("Cellar door does not tell whether it is open.", heard(lights, "are all the doors closed", unlocked = true))
+        assertNull("it waits for the PIN", heard(lights, "are all the doors closed"))
+        // A sensor is only ever told of.
+        for (text in listOf("close all the doors", "lock the cellar door")) heard(lights, text, unlocked = true)
+        assertTrue(home.secured.isEmpty())
+    }
+
+    @Test fun aSwitchThatMayOpenAWayInIsNoLightByItself() {
+        val opener = Light("8", "Garage door", "Garage", dims = false)
+        val gate = Light("9", "Gate", "Garden", dims = false)
+        val tube = Light("10", "Garage tube", "Garage", dims = false)
+        val home = all + listOf(opener, gate, tube)
+        for (text in listOf("turn on the garage door", "turn off the garage door", "set the garage door"))
+            assertEquals(text, LightPlan.Say("Garage door may open a way in, so I leave it alone. If it is a light, say: the garage door light."), (LightOrder.of(text) ?: LightOrder.begun(text))!!.plan(home))
+        says("turn on the gate", "Gate may open a way in, so I leave it alone. If it is a light, say: the gate light.", home)
+        fun changed(text: String) = (plan(text, home) as? LightPlan.Change)?.lights
+        for (text in listOf("turn on the garage", "turn off the garage lights")) assertEquals(text, listOf(tube), changed(text))
+        assertEquals(all + tube, changed("turn off all the lights"))
+        assertNull(changed("turn on the garden"))
+        // By the name and as a light it is one.
+        assertEquals(listOf(gate), changed("turn on the gate light"))
+        for (name in listOf("Front door", "Gate lamp", "Garage", "Garage door light", "Hall")) assertFalse(name, Light("11", name, null, dims = false).guards)
+        assertFalse("an opener takes no brightness", gate.copy(dims = true).guards)
+        for (name in listOf("Garage door opener", "Driveway gate", "Door lock", "Garage doors")) assertTrue(name, Light("11", name, null, dims = false).guards)
+    }
+
     @Test fun theCardNamesALockAndSaysNothingAboutItsState() {
         val lights = Lights(Home(Result.success(emptyList())).apply { guards = listOf(Guard("l", "Front door", "Hall", Guard.Kind.LOCK, bolt = Guard.Bolt.UNLOCKED)) }, Kept(on = true))
         lights.card("read")

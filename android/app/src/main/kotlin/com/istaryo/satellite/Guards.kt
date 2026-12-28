@@ -20,6 +20,8 @@ internal data class Guard(
     /** What the alarm system is set to while it is on. */
     val level: Level? = null,
     val levels: List<Level> = emptyList(),
+    /** Google does not reach it, so what it told last may be long past. */
+    val away: Boolean = false,
 ) : Placed {
     enum class Kind(val noun: String) { LOCK("lock"), DOOR("door"), GARAGE("garage door"), GATE("gate"), ALARM("alarm system") }
 
@@ -29,12 +31,27 @@ internal data class Guard(
 
     enum class Bolt(val said: String) {
         LOCKED("locked"), UNLOCKED("not locked"), HALF("not fully locked"), UNLATCHED("not locked, and its latch is open"),
-        JAMMED("jammed and may not be locked"),
+        JAMMED("jammed and may not be locked");
+
+        companion object {
+            /** What the parts of one device tell together. Where one says that it is locked and another that it is not, nobody knows. */
+            fun of(told: List<Bolt?>): Bolt? = told.filterNotNull().toSet().let { all ->
+                listOf(JAMMED, HALF).firstOrNull(all::contains) ?: if (LOCKED in all && all.size > 1) null else listOf(UNLATCHED, UNLOCKED, LOCKED).firstOrNull(all::contains)
+            }
+        }
     }
 
     enum class Leaf(val said: String) {
         CLOSED("closed"), OPEN("open"), PARTLY("partly open"), FORCED("open and reports that it was forced"),
-        MOVING("moving"), JAMMED("jammed or reporting a problem"),
+        MOVING("moving"), JAMMED("jammed or reporting a problem");
+
+        companion object {
+            /** What the parts of one device tell together: trouble before movement, and closed only when none of them says otherwise. */
+            fun of(told: List<Leaf?>): Leaf? = told.filterNotNull().toSet().let { all ->
+                listOf(JAMMED, MOVING).firstOrNull(all::contains) ?: if (CLOSED in all && all.size > 1) JAMMED.takeIf { FORCED in all }
+                    else listOf(FORCED, PARTLY, OPEN, CLOSED).firstOrNull(all::contains)
+            }
+        }
     }
 
     enum class Alarm(val said: String) { ON("on"), OFF("off"), ARMING("turning on"), WARNING("on and about to sound"), SOUNDING("sounding") }
@@ -66,7 +83,7 @@ internal data class Guard(
 /** What one of them is told, and for an alarm system to which [level]. */
 internal data class Safeguard(val guard: Guard, val act: Act, val level: Guard.Level? = null) {
     /** Whether waiting longer tells no more. A door takes a while to close, so nobody waits for that. */
-    fun settled(now: Guard) = when (act) {
+    fun settled(now: Guard) = !now.away && when (act) {
         Act.LOCK -> now.bolt == Bolt.LOCKED || now.bolt == Bolt.JAMMED
         Act.CLOSE -> true
         Act.ARM -> now.alarm != null && now.alarm != Alarm.OFF
@@ -76,7 +93,7 @@ internal data class Safeguard(val guard: Guard, val act: Act, val level: Guard.L
     fun said(now: Guard?): String {
         val name = guard.called
         return when {
-            now == null -> "$name did not confirm it. Check it yourself."
+            now == null || now.away -> "$name did not confirm it. Check it yourself."
             act == Act.LOCK -> if (now.bolt == Bolt.LOCKED) "$name is ${now.state}."
                 else if (now.bolt == Bolt.JAMMED || now.bolt == Bolt.HALF) "$name is ${now.bolt.said}. Check it yourself."
                 else "$name took the command, but does not say that it is locked. Check it yourself."
@@ -102,6 +119,8 @@ internal class GuardOrder private constructor(
     private val certain: Boolean = true,
     val byName: Boolean = false,
     private val guess: Boolean = false,
+    /** Those Echo asked about, and nothing else, may be meant by the answer: "all of them". */
+    private val among: Set<String>? = null,
 ) : HomeOrder {
     private enum class Asked(val gap: String) { BOLT("locked"), LEAF("open"), ALARM("on"), ALL("open or locked") }
 
@@ -112,8 +131,11 @@ internal class GuardOrder private constructor(
         data class Refuse(val text: String) : Wish
     }
 
-    private val many = about == null && !byName || target.any { it in EVERY || it in NOUNS && it.endsWith("s") }
     private val asked = LightOrder.key(target) - (if (about == Kind.ALARM) ALARMS else NOUNS) - PLACE
+    // "Is there a door open" is about each of them.
+    private val many = about == null && !byName || target.any { it in EVERY || it in NOUNS && it.endsWith("s") } || wish is Wish.Tell && asked.isEmpty() && "a" in target
+    // Set with the question that offers them.
+    private var offered: Set<String>? = null
 
     override val sure get() = certain && !byName && !guess
 
@@ -122,21 +144,33 @@ internal class GuardOrder private constructor(
         if (wish !is Wish.Do || words.isEmpty() || words.any { it in NEVER || it in CUTS }) return null
         // "Night", "the night mode".
         if (about == Kind.ALARM && mode == null) mode(words, true).let { (rest, mode) ->
-            if (mode != null && LightOrder.key(rest).isEmpty()) return GuardOrder(wish, about, target, mode, certain, byName, guess = true)
+            if (mode != null && LightOrder.key(rest).isEmpty()) return GuardOrder(wish, about, target, mode, certain, byName, guess = true, among = offered)
         }
         // "The back one".
         val name = if (words.size > 1 && words.last() in setOf("one", "ones")) words.dropLast(1) else words
-        return GuardOrder(wish, about, target + name, mode, certain, byName, guess = true)
+        return GuardOrder(wish, about, target + name, mode, certain, byName, guess = true, among = offered)
     }
 
-    override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) =
+    override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = when {
         // A refusal that needs no look at the home tells nothing about it either.
-        if (wish is Wish.Refuse && sure) then(Result.success(plan(emptyList()))) else home.guards { then(it.map(::plan)) }
+        wish is Wish.Refuse && sure -> then(Result.success(plan(emptyList())))
+        // A door with nothing but a contact sensor counts too when somebody asks about the doors.
+        wish is Wish.Tell && about != Kind.ALARM && (many || asked.isEmpty()) -> home.guards { guards -> home.gadgets { gadgets ->
+            then(guards.mapCatching { plan(it + sensed(gadgets.getOrThrow(), it, wish.asked)) })
+        } }
+        else -> home.guards { then(it.map(::plan)) }
+    }
+
+    /** The contact sensors that may sit on a door, as doors that can only be told of. Asked what is locked, only an open one matters. */
+    private fun sensed(gadgets: List<Gadget>, guards: List<Guard>, asked: Asked) = gadgets
+        .filter { sensor -> sensor.kind == Gadget.Kind.CONTACT && guards.none { it.id == sensor.id } && Spoken.words(sensor.name).none { it in WINDOWS } }
+        .map { Guard(it.id, it.called, it.room, Kind.DOOR, leaf = it.on?.let { open -> if (open) Leaf.OPEN else Leaf.CLOSED }) }
+        .filter { asked != Asked.BOLT || it.leaf == Leaf.OPEN }
 
     /** What to do with these [guards]; null when the words name none of them and may be about something else. */
     fun plan(guards: List<Guard>): LightPlan? {
         if (wish is Wish.Refuse && sure) return LightPlan.Say(wish.text)
-        val pool = pool(guards)
+        val pool = pool(guards).filter { among == null || it.id in among }
         if (pool.isEmpty()) return lost("Google Home shared no ${about?.noun ?: "lock"} with Ranyar.")
         val meant = if (asked.isEmpty()) named(pool, target, NOUNS + PLACE).first.takeUnless { many }.orEmpty().ifEmpty { pool }
             else named(pool, target, (if (about == Kind.ALARM) ALARMS else NOUNS) + PLACE).first
@@ -160,12 +194,17 @@ internal class GuardOrder private constructor(
             Kind.GARAGE -> of(Kind.GARAGE, GARAGES)
             Kind.GATE -> of(Kind.GATE, GATES)
             Kind.LOCK -> ways.filter { it.kind == Kind.LOCK || it.bolt != null || Act.LOCK in it.takes }
-            // "The door" is not the garage door where there is another.
-            Kind.DOOR -> if (many || asked.isNotEmpty()) ways else ways.filter { it.kind == Kind.LOCK || it.kind == Kind.DOOR }.ifEmpty { ways.filter { it.kind == Kind.GARAGE } }
+            Kind.DOOR -> if (many) ways else {
+                val doors = ways.filter { it.kind == Kind.LOCK || it.kind == Kind.DOOR }
+                // "The door" is not the garage door where there is another, and "the front door" never the front gate.
+                if (asked.isEmpty()) doors.ifEmpty { ways.filter { it.kind == Kind.GARAGE } }
+                else doors.takeIf { named(it, target, NOUNS + PLACE).first.isNotEmpty() } ?: ways.filter { it in doors || Spoken.words(it.name).any(DOORS::contains) }
+            }
         }
     }
 
-    private fun tell(meant: List<Guard>, about: Asked): LightPlan {
+    private fun tell(chosen: List<Guard>, about: Asked): LightPlan {
+        val (away, meant) = chosen.partition { it.away }
         fun Guard.lacks() = when (about) {
             Asked.BOLT -> bolt == null
             Asked.LEAF -> leaf == null
@@ -176,16 +215,23 @@ internal class GuardOrder private constructor(
             "${LightPlan.names(same)} ${if (same.size == 1) "is" else "are"} $state.${if (same.any { it.alarm == Alarm.SOUNDING }) " Check it now." else ""}" }
         val lacking = meant.filter { it.lacks() }
         val gap = if (lacking.isEmpty()) null else "${LightPlan.names(lacking)} ${if (lacking.size == 1) "does not tell whether it is" else "do not tell whether they are"} ${about.gap}."
-        val text = (known + listOfNotNull(gap)).joinToString(" ")
+        val silent = if (away.isEmpty()) null else "${LightPlan.names(away)} ${if (away.size == 1) "is" else "are"} offline, so I cannot tell how ${if (away.size == 1) "it is" else "they are"} now."
+        val text = (known + listOfNotNull(gap, silent)).joinToString(" ")
         // A contact sensor of that name may know better whether a door is open.
         return if (lacking.size == meant.size) LightPlan.Lost(text) else LightPlan.Say(text)
     }
 
     private fun act(meant: List<Guard>, act: Act): LightPlan {
         val chosen = if (many) meant else meant.filter { act in it.takes }.ifEmpty { meant }
-        if (chosen.size > 1 && !many) return LightPlan.Ask("I found ${LightPlan.names(chosen)}. Say which one, or say all of them.")
+        if (chosen.size > 1 && !many) {
+            offered = chosen.map { it.id }.toSet()
+            return LightPlan.Ask("I found ${LightPlan.names(chosen)}. Say which one, or say all of them.")
+        }
         val told = chosen.map { if (act == Act.ARM) arm(it) else shut(it, act) }
-        told.filterIsInstance<LightPlan.Ask>().firstOrNull()?.let { return it }
+        told.filterIsInstance<LightPlan.Ask>().firstOrNull()?.let {
+            offered = chosen.map { guard -> guard.id }.toSet()
+            return it
+        }
         val jobs = told.filterIsInstance<Safeguard>()
         val left = told.filterIsInstance<String>().joinToString(" ")
         return if (jobs.isEmpty()) LightPlan.Say(left) else LightPlan.Secure(jobs, left)
@@ -194,6 +240,7 @@ internal class GuardOrder private constructor(
     /** Lock or close [guard], or why it stays as it is. */
     private fun shut(guard: Guard, act: Act): Any {
         val name = guard.called
+        if (guard.away) return "$name is offline, so I have not ${if (act == Act.LOCK) "locked" else "closed"} it. Check it yourself."
         return if (act == Act.LOCK) when {
             guard.leaf != null && guard.leaf != Leaf.CLOSED -> "$name is ${guard.leaf.said}, so I have not locked it."
             guard.bolt == Bolt.LOCKED -> "$name is already locked."
@@ -219,6 +266,7 @@ internal class GuardOrder private constructor(
         } }
         fun which(levels: List<Guard.Level>, last: String) = LightPlan.names(levels.map { Named(it.names.first()) }, last)
         return when {
+            guard.away -> "$name is offline, so I have not turned it on. Check it yourself."
             guard.alarm != null && guard.alarm != Alarm.OFF -> "$name is already ${guard.state}.${if (mode != null) " I change that only while it is off." else ""}"
             Act.ARM !in guard.takes -> "$name cannot be turned on from here."
             guard.alarm == null && guard.levels.isNotEmpty() -> "$name does not tell whether it is on, so I leave it alone."
@@ -245,6 +293,7 @@ internal class GuardOrder private constructor(
         private val LOCKS = setOf("lock", "locks", "deadbolt", "deadbolts")
         private val NOUNS = GARAGES + GATES + DOORS + LOCKS
         private val ALARMS = setOf("alarm", "system", "security", "burglar", "intruder", "house", "home")
+        private val WINDOWS = setOf("window", "windows")
         private val EVERY = setOf("all", "every", "both", "any", "everything", "anything", "each")
         private val HOUSE = setOf("house", "home", "flat", "apartment")
         private val PLACE = HOUSE + setOf("it", "them", "everything", "anything", "any", "some", "each", "whole", "here", "there", "up", "entire")
