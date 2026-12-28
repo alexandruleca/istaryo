@@ -59,7 +59,8 @@ MIN_EXCHANGE_LEN = 1
 # once, by `imprint learn` or its session's Stop hook (ADR 0080).
 # 2: Claude Code messages the client wrote itself are not questions (ADR 0079).
 # 3: Complete readable event evidence with source spans (ADRs 0081 and 0082).
-LEARNER_VERSION = 3
+# 4: A Codex thread taken back to an earlier point is read from every file it is kept in.
+LEARNER_VERSION = 4
 
 CLIENTS = {"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "copilot": "GitHub Copilot", "cline": "Cline",
            "opencode": "OpenCode", "grok": "Grok"}
@@ -204,11 +205,14 @@ def owned(transcript_path: str) -> bool:
 
 
 def purged(transcript_path: str) -> bool:
-    """Whether this workspace excludes a transcript since its purge, by the
-    file's path or by its source key (ADR 0015)."""
+    """Whether this workspace excludes a transcript since its purge, by the path
+    of a file the conversation is kept in or by its source key (ADR 0015)."""
     from .workspace_policy import exclusions, is_excluded
     rules = exclusions()  # Most workspaces have none, and the key takes reading the transcript.
-    return bool(rules) and is_excluded(path=transcript_path, source=_transcript_source(transcript_path), rules=rules)
+    if not rules:
+        return False
+    source = _transcript_source(transcript_path)
+    return any(is_excluded(path=str(file), source=source, rules=rules) for file, _ in transcripts.files(transcript_path))
 
 
 _ROLLOUT_ID = re.compile(r'^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$', re.I)
