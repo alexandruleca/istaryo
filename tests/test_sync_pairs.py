@@ -973,13 +973,14 @@ class PairedSyncTests(unittest.TestCase):
         async def scenario(endpoint, relay):
             await self.initial(endpoint)
             self.manifests['a']['memories']['c' * 16] = 0.0
-            limit = slack(1)
+            limit = slack(2)
             sent, frames = self.frames()
             # The sender waits for the first storing frame, a heartbeat after
-            # the store starts; the whole limit leaves room for a stalled VM.
-            with self.short_waits(limit, wait=limit), self.slow_store(limit * 2.5), frames, \
-                    patch.object(sync_ws, 'STORE_HEARTBEAT', limit / 5):
-                await self.repeat()  # slack(10), ten limits: each device stores for 2.5
+            # the store starts; the whole limit leaves room for a stalled VM
+            # (a macOS runner once stood still for the 3 s that slack(1) gave).
+            with self.short_waits(limit, wait=limit), self.slow_store(limit * 1.5), frames, \
+                    patch.object(sync_ws, 'STORE_HEARTBEAT', limit / 10):
+                await self.repeat(timeout=20)  # ten limits: each device stores for 1.5
             self.assertIn(('a', 'storing'), sent)
             self.assertIn(('b', 'storing'), sent)
             for side in 'ab':
