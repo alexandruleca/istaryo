@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hunter/imprint/internal/output"
 	"github.com/hunter/imprint/internal/platform"
@@ -27,14 +30,36 @@ type workspaceConfig struct {
 }
 
 func readWorkspaceConfig(dataDir string) workspaceConfig {
-	path := filepath.Join(dataDir, "workspace.json")
-	raw, err := os.ReadFile(path)
+	cfg, err := loadWorkspaceConfig(dataDir)
 	if err != nil {
 		return workspaceConfig{Active: "default", Known: []string{"default"}}
 	}
+	return cfg
+}
+
+// workspacesForChange reads the workspaces for a change, which must not
+// overwrite a list Istaryo cannot read: that would drop every other
+// workspace from it.
+func workspacesForChange(dataDir string) workspaceConfig {
+	cfg, err := loadWorkspaceConfig(dataDir)
+	if err != nil {
+		output.Fail(err.Error() + ". Istaryo will not overwrite it, since that would drop your other workspaces from the list. Fix the file, or delete it and switch to each workspace by name again: their memories stay on disk")
+	}
+	return cfg
+}
+
+func loadWorkspaceConfig(dataDir string) (workspaceConfig, error) {
+	path := filepath.Join(dataDir, "workspace.json")
+	raw, err := readShared(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return workspaceConfig{Active: "default", Known: []string{"default"}}, nil
+	}
+	if err != nil {
+		return workspaceConfig{}, fmt.Errorf("cannot read %s: %w", path, err)
+	}
 	var cfg workspaceConfig
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return workspaceConfig{Active: "default", Known: []string{"default"}}
+		return workspaceConfig{}, fmt.Errorf("cannot read %s: %w", path, err)
 	}
 	if cfg.Active == "" {
 		cfg.Active = "default"
@@ -42,7 +67,53 @@ func readWorkspaceConfig(dataDir string) workspaceConfig {
 	if len(cfg.Known) == 0 {
 		cfg.Known = []string{"default"}
 	}
-	return cfg
+	return cfg, nil
+}
+
+// readShared reads a file that another process may be replacing. Windows
+// meanwhile refuses to open it, or finds no file by that name: neither says
+// anything about what it holds, so look again.
+func readShared(path string) ([]byte, error) {
+	until, missing := time.Now().Add(500*time.Millisecond), 0
+	for {
+		raw, err := os.ReadFile(path)
+		if err == nil || runtime.GOOS != "windows" {
+			return raw, err
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			if missing++; missing > 5 {
+				return nil, err
+			}
+			continue
+		}
+		if time.Now().After(until) {
+			return nil, err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// replaceShared puts content in the place of a file that others read, whole:
+// a reader sees the old list or the new one. Windows refuses while one of
+// them has it open, which lasts a moment.
+func replaceShared(path string, content []byte) error {
+	made, err := os.CreateTemp(filepath.Dir(path), "*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(made.Name())
+	_, err = made.Write(content)
+	if closed := made.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		return err
+	}
+	for until := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if err = os.Rename(made.Name(), path); err == nil || runtime.GOOS != "windows" || time.Now().After(until) {
+			return err
+		}
+	}
 }
 
 func writeWorkspaceConfig(dataDir string, cfg workspaceConfig) error {
@@ -51,7 +122,7 @@ func writeWorkspaceConfig(dataDir string, cfg workspaceConfig) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(raw, '\n'), 0644)
+	return replaceShared(path, append(raw, '\n'))
 }
 
 func validateWorkspaceName(name string) error {
@@ -164,7 +235,7 @@ func workspaceSwitch(dataDir string, name string) {
 		output.Fail("invalid workspace name: " + err.Error())
 	}
 
-	cfg := readWorkspaceConfig(dataDir)
+	cfg := workspacesForChange(dataDir)
 	cfg.Active = name
 
 	// Add to known if new
@@ -223,7 +294,7 @@ func workspaceDelete(projectDir, dataDir, name string) {
 		output.Fail("cannot delete the default workspace — use 'istaryo wipe' instead")
 	}
 
-	cfg := readWorkspaceConfig(dataDir)
+	cfg := workspacesForChange(dataDir)
 	if name == cfg.Active {
 		output.Fail("cannot delete the active workspace — switch to a different workspace first")
 	}
@@ -310,7 +381,8 @@ except Exception as e:
 			output.Fail("Could not remove workspace policy: " + err.Error())
 		}
 	}
-	// Remove from known list
+	// Remove from the known list as it is now: another process may have added one meanwhile
+	cfg = workspacesForChange(dataDir)
 	var newKnown []string
 	for _, ws := range cfg.Known {
 		if ws != name {

@@ -31,7 +31,7 @@ from . import page_reading, public_link
 from . import tool_formats
 from . import model_profiles
 from .model_profiles import EMBEDDING_DIM, EMBEDDING_REPO, HELPER_REPO, HELPER_FILE
-from .text_files import read_text
+from .text_files import read_shared, replace_shared
 
 
 @dataclass(frozen=True)
@@ -1100,7 +1100,7 @@ class ConfigFileError(ValueError):
 def _load_config() -> dict:
     p = _config_path()
     try:
-        text = read_text(p)
+        text = read_shared(p)
     except FileNotFoundError:
         return {}
     except OSError as e:
@@ -1152,7 +1152,7 @@ def write_config(cfg: dict) -> None:
     try:
         os.write(fd, (json.dumps(pruned, indent=2) + "\n").encode())
         os.close(fd)
-        os.replace(tmp, str(p))
+        replace_shared(tmp, p)
     except Exception:
         try:
             os.close(fd)

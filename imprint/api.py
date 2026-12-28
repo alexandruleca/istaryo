@@ -658,7 +658,10 @@ async def api_workspace_switch(request: Request):
     err = config.validate_workspace_name(name)
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    config.switch_workspace(name)
+    try:
+        config.switch_workspace(name)
+    except config.WorkspaceFileError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
     vs._client = None
     _reset_after_wipe()
     return {"ok": True, "active": config.get_active_workspace()}
@@ -673,7 +676,10 @@ async def api_workspace_create(request: Request):
     err = config.validate_workspace_name(name)
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    created = config.register_workspace(name)
+    try:
+        created = config.register_workspace(name)
+    except config.WorkspaceFileError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
     return {
         "ok": True,
         "created": created,

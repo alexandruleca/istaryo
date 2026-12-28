@@ -3,6 +3,12 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## Next release
+
+### Workspaces
+
+- **Fixed: on Windows, switching or adding a workspace could fail with "Access is denied"** while an agent's session read the list of workspaces. Rarely, the list could also be read as empty and saved without your other workspaces, or a setting saved without the others. Istaryo now waits for the file, and never overwrites a list it cannot read.
+
 ## v1.14.0
 
 ### Agents
