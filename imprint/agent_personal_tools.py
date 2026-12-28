@@ -75,10 +75,10 @@ def reminders(action: str, text: str = '', when: str = '', repeat: str = '', id:
         said = f'Timer "{entry["title"]}" set; it ends'
     else:
         entry = schedule.create('reminder', message=clean, workspace=workspace, created_by='agent', agent=agent, recurrence=repeat or None, **due)
-        said = f'Reminder "{entry["title"]}" set'
+        said = f'Reminder "{entry["title"]}" set for'
     repeats = f' ({entry["repeat"].lower()})' if entry['repeat'] else ''
     note = f' {entry["note"]}' if entry.get('note') else ''
-    return (f'{said} for {entry["when"]}{repeats}, id {entry["id"][:8]}.{note} It rings on the person\'s devices and says {entry["agent"]} '
+    return (f'{said} {entry["when"]}{repeats}, id {entry["id"][:8]}.{note} It rings on the person\'s devices and says {entry["agent"]} '
             f'set it. Tell them the time.{_hidden(text, clean)}')
 
 
