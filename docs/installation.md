@@ -191,6 +191,10 @@ Sync, public links, remote control, connectors, web pages by address, online AI 
 In a source checkout, `istaryo ui open` opens the dashboard in the browser, because the desktop window would download Electron.
 The dashboard shows no pictures from the web, and an [Artifact](artifacts.md#the-sandbox) loads nothing from a CDN, so a Mermaid diagram shows its source.
 
+On Windows, a path can name a folder of another computer, such as `\\server\share`.
+Istaryo opens none, except on a share that holds the installation, its data or the project it runs in.
+A drive letter that stands for such a folder still works.
+
 Programs Istaryo starts keep their own connections: the agents' clients, git, `gh`, and `uv` during setup.
 What an agent finds in memory still reaches that agent's provider, as part of its conversation.
 Qdrant runs beside Istaryo and is not covered; Istaryo starts it with its usage statistics off.

@@ -20,6 +20,7 @@ import sys
 import time
 from pathlib import PurePosixPath
 
+from . import offline
 from .processes import is_alive
 from .sqlite_rows import fetch
 
@@ -75,6 +76,10 @@ def located(file: str, folder: str | None) -> tuple[str, str] | None:
         if not folder:
             raise ValueError(f'Give the absolute path of {file!r}: this session has no folder of its own')
         given = os.path.join(native_path(folder), given)
+    try:
+        offline.check_path(given)
+    except offline.Offline:
+        return None  # looking for a checkout there would connect to another computer
     real = os.path.realpath(given)
     at = real
     while True:

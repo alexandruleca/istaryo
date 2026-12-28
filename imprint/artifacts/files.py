@@ -158,6 +158,7 @@ def read_locals(named: list[str], roots: list[str]) -> list[bytes]:
     if not roots:
         raise ValueError('This session has no project folder, so files can only be sent inline')
     places: dict[str | None, list[tuple[int, str, str]]] = {}
+    shares = {offline.network_share(root) for root in roots}
     for index, local in enumerate(named):
         raw = str(local or '').strip()
         if not raw:
@@ -166,6 +167,9 @@ def read_locals(named: list[str], roots: list[str]) -> list[bytes]:
             path = native_path(raw)
         except ValueError as error:
             raise ValueError(f'{raw}: no such file ({error})') from None
+        # Told from its text: resolving it would already connect to that computer and sign in there.
+        if sys.platform == 'win32' and offline.network_share(path) not in {None, *shares}:
+            raise ValueError(f"{raw} is on another computer, outside this session's project folder and the temp folder")
         distribution, path = _located(path)
         places.setdefault(distribution, []).append((index, raw, path))
     rooted: dict[str | None, list[str]] = {}

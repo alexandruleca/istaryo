@@ -15,7 +15,7 @@ from pathlib import Path
 import sqlite3
 import stat
 
-from . import config
+from . import config, offline
 from .git_marker import is_repository_marker
 from .sqlite_rows import fetch
 from .wsl_paths import client_path, native_path
@@ -63,7 +63,9 @@ def _db(*, immediate: bool = True):
 def canonical(path):
     if not isinstance(path, str) or not path.strip() or '\x00' in path:
         raise ValueError('A nonempty filesystem path is required')
-    return Path(native_path(path)).expanduser().resolve()
+    path = native_path(path)
+    offline.check_path(path)
+    return Path(path).expanduser().resolve()
 
 
 def contains(root, path):
