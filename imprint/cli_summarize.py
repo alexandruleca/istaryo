@@ -179,11 +179,11 @@ def _call_summarizer_llm(full_input: str) -> str:
     }
     url = base_url or default_urls.get(provider)
 
-    import openai
+    from . import loopback
     kwargs: dict = {"api_key": api_key}
     if url:
         kwargs["base_url"] = url
-    client = openai.OpenAI(**kwargs)
+    client = loopback.openai_client(**kwargs)
     resp = client.chat.completions.create(
         model=model,
         max_tokens=1500,

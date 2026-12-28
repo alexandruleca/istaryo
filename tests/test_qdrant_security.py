@@ -79,7 +79,7 @@ class QdrantBoundaryTests(unittest.TestCase):
 
     def test_ipv6_health_probe_uses_bracketed_address(self):
         with patch.object(runner, 'QDRANT_HOST', '::1'), \
-                patch.object(runner.urllib.request, 'urlopen') as open_url:
+                patch.object(runner.loopback, 'urlopen') as open_url:
             open_url.return_value.__enter__.return_value.status = 200
             self.assertTrue(runner.is_running())
             open_url.assert_called_once_with(f'http://[::1]:{runner.QDRANT_PORT}/readyz', timeout=1.0)
@@ -177,7 +177,7 @@ class QdrantKeyTests(unittest.TestCase):
             response = unittest.mock.MagicMock()
             response.__enter__.return_value.status = code
             return response
-        return patch.object(runner.urllib.request, 'urlopen', side_effect=urlopen), seen
+        return patch.object(runner.loopback, 'urlopen', side_effect=urlopen), seen
 
     def test_access_tells_a_keyed_daemon_from_an_open_one_and_a_refusal(self):
         key = runner.api_key()

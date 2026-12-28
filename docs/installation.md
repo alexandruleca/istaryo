@@ -190,6 +190,7 @@ Memory, search, learning, documents from your folders, the dashboard and the Boa
 Sync, public links, remote control, connectors, web pages by address, online AI providers, update checks and other downloads stop.
 In a source checkout, `istaryo ui open` opens the dashboard in the browser, because the desktop window would download Electron.
 The dashboard shows no pictures from the web, and an [Artifact](artifacts.md#the-sandbox) loads nothing from a CDN, so a Mermaid diagram shows its source.
+A proxy your system or a variable names changes nothing here: Istaryo asks its database, its dashboard and a model on this computer directly, online or offline.
 
 Programs Istaryo starts keep their own connections: the agents' clients, git, `gh`, and `uv` during setup.
 What an agent finds in memory still reaches that agent's provider, as part of its conversation.

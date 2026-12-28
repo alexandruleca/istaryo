@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import config, config_schema
+from . import config, config_schema, loopback
 from .credential_store import CredentialStore, KEYCHAIN, KeychainRefused, read_json, system_keychain, write_json
 
 log = logging.getLogger("imprint.connections")
@@ -404,7 +404,8 @@ def models(kind: str, url: str, key: str, timeout: float) -> list[dict]:
     """The models a server lists: ``id``, its ``context`` when it says, and
     ``asleep`` when it says it must load the model first."""
     import httpx
-    with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(timeout, CONNECT_TIMEOUT))) as client:
+    with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(timeout, CONNECT_TIMEOUT)),
+                      trust_env=not loopback.on_this_computer(url)) as client:
         response = client.get(f"{url}/models", headers=_headers(kind, key))
     response.raise_for_status()
     rows = response.json()
@@ -485,7 +486,8 @@ def client(found: Connection):
     timeout = patience(600)
     # Never retried unseen: the SDK would wait out a "limit reached" answer, which looks like a silent server.
     return openai.OpenAI(api_key=key_of(found) or "no-key-needed", base_url=found.url, max_retries=0, timeout=timeout,
-                         http_client=openai.DefaultHttpxClient(follow_redirects=False, timeout=timeout))
+                         http_client=openai.DefaultHttpxClient(follow_redirects=False, timeout=timeout,
+                                                                 trust_env=not loopback.on_this_computer(found.url)))
 
 
 # What a server refused, by (address, model): sent the way it wants from then on.
