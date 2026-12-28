@@ -474,6 +474,21 @@ for (const width of [360, 900]) {
   });
 }
 
+test('the open page sees Google Home connect a moment after it is back', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  let on = false;
+  await fakePhone(page, { ...NONE, status: PAIRED });
+  page.on('dialog', dialog => dialog.message() === 'lights'
+    ? dialog.accept(JSON.stringify({ available: true, on, reading: false, problem: '', lights: on ? [{ name: 'Ceiling', room: 'Kitchen' }] : [] })) : dialog.dismiss());
+  await page.goto('/satellite/#dashboard=unlock');
+  await settings(page, 'Google Home');
+  const card = part(page, 'Google Home');
+  await expect(card.getByRole('button', { name: 'Connect Google Home' })).toBeVisible();
+  on = true;
+  await expect(card).toContainText('Kitchen · Ceiling');
+  await expect(row(page, 'Google Home')).not.toContainText('Not connected');
+});
+
 test('a build without lights leaves Google Home out', async ({ page }) => {
   await fakePhone(page, { ...NONE, status: PAIRED });
   page.on('dialog', dialog => dialog.message() === 'lights'

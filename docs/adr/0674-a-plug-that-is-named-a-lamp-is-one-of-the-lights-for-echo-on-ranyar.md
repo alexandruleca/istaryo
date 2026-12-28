@@ -20,7 +20,7 @@ Two things came together:
 
 - Google hands Ranyar such a lamp not as a light but as what it is plugged into.
   In the Google Home app a person can set a plug's type to **Light**, and [Google's assistant then counts it among the lights](https://support.google.com/googlenest/answer/9921419).
-  The library does not tell Ranyar about that choice.
+  The library does not tell Ranyar about that choice: in a real home such a plug came with the same type, traits and tags as every other plug.
 - When no light was called "bedroom lamp", the rules took the words for the room, and the only light known there followed.
 
 ## Decision
@@ -44,7 +44,7 @@ Two things came together:
 
 ## Consequences
 
-- A lamp on a plug with a name like "Corner" is a plug to Echo: it takes its own name and the unlocked app.
+- A lamp on a plug with a name like "Corner" is a plug to Echo: it takes its own name and the unlocked app, until the person renames it.
 - Whoever holds the locked device can switch what a person named a lamp, whatever hangs on that plug.
 
 ## Invalidation conditions
@@ -54,5 +54,6 @@ Two things came together:
 ## Validation
 
 - `LightsTest` covers a room with two lights, one of them called like the room, the same room without its lamp, and which names of plugs count.
-- The Google Home app of the home in question lists both as lights of one room.
-  Not checked there: that the lamp is on a plug, which is what the rules and the symptoms point to.
+- Read in that home, with 33 devices: 14 plugs, two of them named a lamp or a light, and four other lights.
+  With this rule Ranyar finds six lights, as many as the Google Home app lists, and both of the bedroom.
+- Not run yet: switching them by voice there.

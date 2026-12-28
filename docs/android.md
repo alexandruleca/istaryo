@@ -406,7 +406,7 @@ Then tap **Talk** and name a light or a room:
 | "Set the desk lamp" | Echo asks what to: say "off", "on" or "40 percent". |
 
 A lamp on a smart plug counts when the plug's name in Google Home has "lamp" or "light" in it ([ADR 0674](adr/0674-a-plug-that-is-named-a-lamp-is-one-of-the-lights-for-echo-on-ranyar.md)).
-Any other name makes it one of the [other devices](#other-devices), also when you chose the type **Light** for it, which Google does not tell Ranyar.
+Any other name makes it one of the [other devices](#other-devices), also when you chose the type **Light** for it, which Google does not tell Ranyar: rename it in Google Home.
 
 Echo says what it did, and which lights did not answer.
 When your words match no light and no [other device](#other-devices), it says so and changes nothing.
@@ -447,7 +447,7 @@ With your Google Home [connected](#lights), Echo also asks its speakers for musi
 | --- | --- |
 | "Play Christmas songs on the kitchen speaker" | That speaker is asked to play them, from the music service you linked to it. |
 | "Play some jazz" | Your only speaker is asked. With several, Echo asks which. |
-| "Play some jazz on the home speakers" | A speaker group plays, by its name in Google Home. One of your speakers is asked to start it ([ADR 0675](adr/0675-echo-on-ranyar-asks-one-speaker-to-play-on-a-group-of-speakers.md)). |
+| "Play some jazz on the home speakers" | A speaker group plays, if its name in Google Home ends in "speakers". One of your speakers is asked to start it ([ADR 0675](adr/0675-echo-on-ranyar-asks-one-speaker-to-play-on-a-group-of-speakers.md)). |
 | "Pause the music", "Resume the music", "Next song", "Stop the music" | The speaker is asked for that. Name a room, or say "on all speakers", for more than one. |
 | "Set the volume to 40 percent", "Turn the music down in the kitchen" | The speaker's volume changes, by 10% when you give no number. |
 

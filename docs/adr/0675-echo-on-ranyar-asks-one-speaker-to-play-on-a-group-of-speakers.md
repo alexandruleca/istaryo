@@ -16,6 +16,7 @@ Google Home has groups of speakers for that, and a person asked whether Echo can
 
 Google's library has a type of its own for such a group.
 By its description a group tells its volume and what plays, but takes no words for an assistant.
+In a real home with seven speakers the library listed no group at all.
 The assistant on any speaker of the home, though, knows the groups by name.
 
 ## Decision
@@ -41,6 +42,7 @@ The assistant on any speaker of the home, though, knows the groups by name.
 
 - The sentence for a speaker now holds words that name a place, from the person or from their Google home.
 - When the assistant knows no group of that name, it says so aloud on the speaker that was asked.
+- As long as Google lists no groups, one whose name does not end in "speakers" is not found.
 
 ## Invalidation conditions
 

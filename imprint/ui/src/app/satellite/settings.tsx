@@ -63,7 +63,9 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
   // The charger, Android's own questions and its notification change it from outside.
   const listen = useHost<ListenEchoState, "on" | "off" | "microphone" | "assistant">("listen-echo", { first: "status", again: "status", wait: state => state.on ? 2000 : 0 });
   const floating = useHost<FloatingState, "on" | "off" | "allow">("floating-button", { first: "status", again: "status" });
-  const lights = useHost<LightsState, "connect" | "off">("lights", { first: "read", again: "status", wait: state => state.reading ? 500 : 0 });
+  // Google's answer comes after its consent screen closed, and so after this page is back.
+  const lights = useHost<LightsState, "connect" | "off">("lights", { first: "read", again: "status",
+    wait: state => state.reading ? 500 : state.available && !state.on ? 2000 : 0 });
   const updates = useHost<UpdateState, "install" | "check">("update", { first: "status", again: "status", wait: () => 3000 });
   const [pin] = useState(() => askHost<PinState>("pin"));
   // The floating button's notification turns it off too, over the open page.
