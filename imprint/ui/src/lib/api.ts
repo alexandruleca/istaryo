@@ -1959,7 +1959,7 @@ export type BoardTask = {
    * follow-up, which waits for the person (ADR 0259); the Board's lists and an older API omit it. */
   generation?: number;
 };
-/** A Task as the Board and the Features tab list it (`tasks.card`, ADR 0676). Its details have the rest. */
+/** A Task as the Board and the Features tab list it (`tasks.card`, ADR 0677). Its details have the rest. */
 export type BoardCard = Omit<BoardTask, "description" | "acceptance" | "comments" | "asks" | "checkpoints" | "created_by" | "worked_by"
   | "last_checkpoint" | "landing_commit" | "feature_branch"> & {
   /** Left out on a Done or Cancelled Task: the search asks the server about them. */

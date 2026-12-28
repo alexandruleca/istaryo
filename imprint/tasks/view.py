@@ -385,7 +385,7 @@ _NOT_ON_A_CARD = frozenset(('comments', 'asks', 'questions', 'checkpoints', 'cre
 
 
 def card(state: dict, *, commits: bool = False) -> dict:
-    """A Task as the Board and the Features tab show it (ADR 0676): without
+    """A Task as the Board and the Features tab show it (ADR 0677): without
     its comments, Questions and checkpoint, which a page asked for every five
     seconds and which made the Board 5 MB, most of it of finished Tasks. One
     of those leaves out its description and criteria too: the Board's search

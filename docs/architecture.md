@@ -228,7 +228,7 @@ A report that a page asks for again and again therefore follows three rules ([AD
 - Read inside `page_reading()`, where a store keeps its connection and the Board, a Task's history and the settings are read once.
 - Answer through `shared_reads.shared`, so requests for the same report that arrive together are computed once.
 
-The server keeps each Board it read until an event is added to it, for its pages and its background threads alike ([ADR 0676](adr/0676-the-dashboard-keeps-a-board-until-it-changes-and-its-lists-send-cards.md)).
+The server keeps each Board it read until an event is added to it, for its pages and its background threads alike ([ADR 0677](adr/0677-the-dashboard-keeps-a-board-until-it-changes-and-its-lists-send-cards.md)).
 Every reader shares those states, so none changes a list inside one in place.
 A list that a page asks for every few seconds sends `tasks.card`, not whole Tasks.
 The API's routers use `WorkerJSONRoute`, which writes an answer as JSON in the thread that made it: the event loop also answers the health check.

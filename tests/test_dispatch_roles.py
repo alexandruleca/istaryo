@@ -143,7 +143,7 @@ class StoreTests(LoopCase):
                 self.assertEqual(store.roles('default'), set())
 
     def test_the_runs_of_one_task_are_found_without_reading_every_run(self):
-        # A device's runs only grow in number, and Needs you asks for those of one Task after the other (ADR 0676).
+        # A device's runs only grow in number, and Needs you asks for those of one Task after the other (ADR 0677).
         with closing(store._connect()) as conn:
             conn.execute('DROP INDEX idx_runs_task')  # a store an earlier release made
             conn.commit()

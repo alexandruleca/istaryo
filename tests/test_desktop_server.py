@@ -224,7 +224,7 @@ class RestartEndpointTests(unittest.TestCase):
         self.assertEqual(server.config.timeout_graceful_shutdown, api.GRACEFUL_SHUTDOWN_SECONDS)
 
     def test_the_server_keeps_the_boards_it_reads(self):
-        """Its background threads otherwise read a whole Board for each Task they look at (ADR 0676)."""
+        """Its background threads otherwise read a whole Board for each Task they look at (ADR 0677)."""
         import asyncio
         from imprint import api
         from imprint.artifacts import origin, thumbnails

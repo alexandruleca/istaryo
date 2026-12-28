@@ -160,7 +160,7 @@ def _bring_up_to_date(conn: sqlite3.Connection) -> None:
         ' branch TEXT, base TEXT, started_at REAL NOT NULL, ended_at REAL, exit_code INTEGER, outcome TEXT,'
         ' detail TEXT)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at DESC)')
-    # Needs you asks for the runs of one Task after the other, and a dashboard asks for that every few seconds (ADR 0676).
+    # Needs you asks for the runs of one Task after the other, and a dashboard asks for that every few seconds (ADR 0677).
     conn.execute('CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(task, started_at DESC)')
     if _missing_columns(conn):
         with _write_locked(conn):

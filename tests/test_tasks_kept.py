@@ -1,5 +1,5 @@
 """The Board a page read stays in memory until an event changes it, and the
-dashboard's lists send cards instead of whole Tasks (ADR 0676)."""
+dashboard's lists send cards instead of whole Tasks (ADR 0677)."""
 import copy
 import os
 import shutil

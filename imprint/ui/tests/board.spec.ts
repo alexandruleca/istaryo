@@ -26,7 +26,7 @@ function task(over: Partial<Task> & { id: string; title: string }): Task {
 
 const holder = { session: 'conversation:c1', name: 'grimforge', client: 'claude-code', device: 'laptop', since: now - 1800, progress_at: now - 300 };
 
-/** What the Board's list sends of a Task (`tasks.card`, ADR 0676): a page that reads more than this must ask for the Task. */
+/** What the Board's list sends of a Task (`tasks.card`, ADR 0677): a page that reads more than this must ask for the Task. */
 const NOT_ON_A_CARD = ['comments', 'asks', 'checkpoints', 'created_by', 'worked_by', 'last_checkpoint', 'landing_commit', 'feature_branch'];
 function card(t: Task, commits = false) {
   const finished = t.kind !== 'feature' && ['done', 'cancelled'].includes(t.status);
@@ -84,7 +84,7 @@ async function mockBoard(page: Page, tasks: Task[], inbox: { comments?: unknown[
       tasks.push(made);
       return route.fulfill({ json: { task: made } });
     }
-    if (parts[0] === 'found') {  // finished Tasks a text is in, which their cards cannot tell (ADR 0676)
+    if (parts[0] === 'found') {  // finished Tasks a text is in, which their cards cannot tell (ADR 0677)
       const text = (new URL(request.url()).searchParams.get('text') ?? '').toLowerCase();
       return route.fulfill({ json: { ids: tasks.filter(t => ['done', 'cancelled'].includes(t.status)
         && [t.title, t.description, ...t.acceptance].join(' ').toLowerCase().includes(text)).map(t => t.id) } });

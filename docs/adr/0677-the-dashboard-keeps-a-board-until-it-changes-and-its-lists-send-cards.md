@@ -1,5 +1,5 @@
 ---
-title: ADR 0676 — The dashboard keeps a Board until it changes, and its lists send cards
+title: ADR 0677 — The dashboard keeps a Board until it changes, and its lists send cards
 description: The dashboard server reads a Board from the disk only after an event was added to it, the lists that a page asks for every few seconds leave out what they do not show, and answers become JSON in the thread that made them.
 ---
 

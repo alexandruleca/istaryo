@@ -73,7 +73,7 @@ from .cli_viz import (
 )
 
 app = FastAPI(title="Istaryo API", version="1.0.0")
-app.router.route_class = WorkerJSONRoute  # an answer is written as JSON in its worker thread (ADR 0676)
+app.router.route_class = WorkerJSONRoute  # an answer is written as JSON in its worker thread (ADR 0677)
 app.state.container_bind = False
 # Exact loopback origins of a dashboard development server, from `--dev-origin` (ADR 0355).
 app.state.dev_origins = frozenset()

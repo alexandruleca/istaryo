@@ -5,7 +5,7 @@ route that runs in the thread pool: ``jsonable_encoder`` copies every value
 in Python, then ``json.dumps`` writes it. That loop also answers
 ``/api/ping``, so a Board of 5 MB, asked for by three open windows, kept the
 health check waiting and the dashboard said that the service is gone
-(ADR 0676).
+(ADR 0677).
 """
 
 from __future__ import annotations

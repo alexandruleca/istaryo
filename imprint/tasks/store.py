@@ -310,14 +310,14 @@ _serving = False
 def keep_boards(serving: bool = True) -> None:
     """Every reader in this process shares the kept Boards, not only a page.
     The dashboard server asks for it: its background threads read the whole
-    Board for each Task they look at, 14 MB a time, all day (ADR 0676)."""
+    Board for each Task they look at, 14 MB a time, all day (ADR 0677)."""
     global _serving
     _serving = serving
 
 
 def _until_changed(conn: sqlite3.Connection, name: str, read: Callable[[], object]):
     """``read()``, or what it answered an earlier page while the store held
-    the same events (ADR 0676). Every open window asks for the Board every
+    the same events (ADR 0677). Every open window asks for the Board every
     few seconds, and an idle one was read from the disk and decoded each
     time. Only a page and the dashboard server (``keep_boards``) keep it, so
     a client's own MCP server holds no copy. Threads share the answer: nobody

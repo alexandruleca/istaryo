@@ -1,5 +1,5 @@
 """Answers become JSON in the worker thread that made them, not on the loop
-that also answers the health check (ADR 0676)."""
+that also answers the health check (ADR 0677)."""
 import datetime
 import json
 import threading

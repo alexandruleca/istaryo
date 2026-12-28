@@ -143,7 +143,7 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
   // The search filters the Tasks on screen as the viewer types; only the other filters ask the API again.
   const query = useMemo(() => ({ ...view.filters, text: undefined }), [view.filters]);
   const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => api.getBoard(query), { refreshInterval: 5000 });
-  // A finished Task's card has no description or criteria, so the server looks through those (ADR 0676). A device
+  // A finished Task's card has no description or criteria, so the server looks through those (ADR 0677). A device
   // that keeps the Board itself has whole Tasks.
   const asked = desktop ? (view.filters.text ?? "").trim().toLowerCase() : "";
   const search = useCached<{ text: string; ids: string[] }>(`tasks-found:${!!view.filters.archived}:${asked}`,
