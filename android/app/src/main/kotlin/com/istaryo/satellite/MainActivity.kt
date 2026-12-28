@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
     }
     // From a notification or the floating button: what to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
+    // Where the visit after one to Android's own settings opens.
+    private var returnTo: QuickAction? = null
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
@@ -159,6 +161,8 @@ class MainActivity : ComponentActivity() {
         gate.cancel()
         recordAsked = null
         if (QuickAction.ends(target)) target = null
+        returnTo?.let { target = it.target }
+        returnTo = null
         microphone.cancel()
         door.stop()
         back.isEnabled = false
@@ -562,11 +566,8 @@ class MainActivity : ComponentActivity() {
         if (action == "on" || action == "off") Orb.turn(this, action == "on")
         if (!Orb.allowed(this) && (action == "on" || action == "allow")) {
             Orb.start(this, asked = true)
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
-            } catch (_: ActivityNotFoundException) {
-                notice("Android offers no setting for it on this device.")
-            }
+            openFromEcho(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)),
+                "Android offers no setting for it on this device.")
         }
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
@@ -575,12 +576,16 @@ class MainActivity : ComponentActivity() {
     private fun listenEcho(action: String?): String {
         if (action == "on" || action == "off") ListenEcho.turn(this, action == "on")
         if (action == "on" || action == "microphone") microphone.use { ListenEchoService.follow() }
-        if (action == "assistant") try {
-            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            notice("Android offers no choice of assistant on this device.")
-        }
+        if (action == "assistant") openFromEcho(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS), "Android offers no choice of assistant on this device.")
         return ListenEcho.card(this)
+    }
+
+    /** One of Android's own settings, asked for in Echo's part of Ranyar's, which the way back opens again. */
+    private fun openFromEcho(setting: Intent, missing: String) = try {
+        startActivity(setting)
+        returnTo = QuickAction.ECHO
+    } catch (_: ActivityNotFoundException) {
+        notice(missing)
     }
 
     private fun update(action: String?, result: JsPromptResult) {

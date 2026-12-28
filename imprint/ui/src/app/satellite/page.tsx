@@ -219,6 +219,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     if (action === "agents") return go("Agents");
     if (action === "needs") return seeNeeds();
     if (action === "google-home") return openSettings("home");
+    if (action === "echo") return openSettings("echo");
     go("Ask", action === "ask" ? "composer" : undefined);
     setAsking({ chat: null, open: true });
     setTalking(action === "talk");

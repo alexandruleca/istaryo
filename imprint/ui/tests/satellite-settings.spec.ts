@@ -106,6 +106,9 @@ for (const [width, height] of [[360, 800], [800, 1200], [1280, 800]]) {
       await settings(page);
       await row(page, 'Devices').click();
       await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+      // Android's own settings, opened from Echo's part, lead back to it.
+      await page.evaluate(() => { window.location.hash = 'open=page:echo'; });
+      await expect(part(page, 'Echo')).toBeVisible();
       expect(phone.laptop).toEqual([]);
     });
 
@@ -189,10 +192,14 @@ test.describe('who answers', () => {
     await first.click();
     await expect(page.getByText('10.0.0.7 is outside your own network. Turn this on only if your memories may go there.')).toBeVisible();
     // The model on this device stands before a server that no longer leads.
-    await expect(steps(page)).toHaveText([/Studio PC.*With your memory.*Away/, /This device/]);
+    await expect(steps(page)).toHaveText([/Studio PC.*With your memory.*Away/, /This device/, /^Your server.*only for pictures/]);
     await first.click();
     await expect(first).toBeChecked();
     expect(asked).toEqual([{ on: false }, { on: true }]);
+    // No laptop finds memories for it now, and the page notices by itself when one comes back.
+    await expect(steps(page)).toHaveText([/Your server.*without your memory until a laptop is online/, /Studio PC.*Away/, /This device/]);
+    device = 'Studio PC';
+    await expect(steps(page)).toHaveText([/with what a laptop finds in your memory/, /Studio PC.*Online/, /This device/]);
     await back(page);
     await expect(row(page, 'Who answers')).toContainText('Your server, then Studio PC, then this device');
   });
@@ -206,7 +213,7 @@ test.describe('who answers', () => {
     await settings(page);
     await expect(row(page, 'Who answers')).toContainText('Nobody yet');
     await row(page, 'Who answers').click();
-    await expect(page.getByText('Nobody answers yet.')).toBeVisible();
+    await expect(page.getByText('Nobody answers yet. Pair a laptop on Devices, or connect a server or provider of your own.')).toBeVisible();
     // A device that cannot run the model does not offer it.
     await expect(page.getByRole('heading', { name: 'The model on this device' })).toHaveCount(0);
     await page.getByLabel('Provider').selectOption('openai');
@@ -248,11 +255,12 @@ test.describe('who answers', () => {
       await expect(card.getByRole('progressbar')).toBeVisible();
       state = { ...state, downloading: null, kept: 0, installed: true };  // the host has finished and checked the file
       await expect(card.getByText('It can hold about 49,000 words at once with the memory free now.')).toBeVisible();
-      await expect(steps(page)).toHaveText([/This device/]);
+      // It reads no pictures, so those go to the provider still.
+      await expect(steps(page)).toHaveText([/^1This device/, /^OpenAI.*only for pictures/]);
       await card.getByLabel('Who answers without a laptop').selectOption('OpenAI');
-      await expect(steps(page)).toHaveText([/OpenAI/]);
+      await expect(steps(page)).toHaveText([/^1OpenAI.*gpt-x, when no laptop is reachable/]);
       await card.getByLabel('Who answers without a laptop').selectOption('This device');
-      await expect(steps(page)).toHaveText([/This device/]);
+      await expect(steps(page)).toHaveText([/^1This device/, /^OpenAI/]);
       await expectTouchTargets(card);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await card.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -263,6 +271,37 @@ test.describe('who answers', () => {
       expect(sent).toEqual(['download', 'cancel', 'download', 'last', 'first', 'remove'].map(action => 'model ' + action));
     });
   }
+
+  test('a download that ends while another part is open shows in the list', async ({ page }) => {
+    let model = { ...MODEL, downloading: 1 as number | null };
+    await host(page, { model: () => model });
+    await fakePhone(page, { ...NONE, status: { pairs: [], pairing: {}, push: null }, home: () => ({ device: null, cloud: null, model, keeps: false }) });
+    await page.goto('/satellite/#dashboard=unlock');
+    await settings(page, 'Who answers');
+    await expect(page.getByText('Nobody answers yet. Pair a laptop on Devices, download the model for this device, or')).toBeVisible();
+    await back(page);
+    await expect(row(page, 'Who answers')).toContainText('Nobody yet');
+    await row(page, 'Appearance').click();
+    model = { ...MODEL, installed: true };
+    await back(page);
+    await expect(row(page, 'Who answers')).toContainText('This device');
+  });
+
+  test('turning the device keeps the open part and what is typed in it', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    await fakePhone(page, { ...NONE, status: { ...PAIRED, laptops: LAPTOPS }, home: { device: 'Studio PC', cloud: null, model: null, keeps: true } });
+    await page.goto('/satellite/#dashboard=unlock');
+    await settings(page);
+    // The tablet shows this part by itself.
+    await page.getByLabel('Provider').selectOption('server');
+    await page.getByLabel('Address').fill('https://models.example.org/v1');
+    await page.setViewportSize({ width: 600, height: 900 });
+    await expect(page.getByRole('heading', { name: 'Who answers', level: 1 })).toBeVisible();
+    await expect(page.getByLabel('Address')).toHaveValue('https://models.example.org/v1');
+    await page.setViewportSize({ width: 900, height: 600 });
+    await expect(row(page, 'Who answers')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByLabel('Address')).toHaveValue('https://models.example.org/v1');
+  });
 
   test('the model says when too little memory is free and why a download failed', async ({ page }) => {
     const error = 'Not enough space: the model needs 1.3 GB, and some to spare.';

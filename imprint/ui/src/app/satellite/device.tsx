@@ -20,7 +20,7 @@ export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string;
   version?: string; behind?: Opened | null };
 
 /** What the floating button over other apps opens, and where Google's consent returns to (Orb.kt's QuickAction). */
-const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "google-home"] as const;
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "google-home", "echo"] as const;
 export type QuickAction = (typeof QUICK_ACTIONS)[number];
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the

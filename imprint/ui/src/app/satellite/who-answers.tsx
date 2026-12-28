@@ -1,6 +1,6 @@
 // Who answers Chat and Echo, and in which order: a server of the person's own (ADR 0670), a paired laptop (ADR 0512),
 // the model on this device (ADR 0646) or a cloud provider (ADR 0525). Settings shows and changes it; Ask names it.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Cloud as CloudIcon, Laptop as LaptopIcon, Server, Smartphone, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,12 +24,33 @@ export type Model = OptionalPart & { title: string; first: boolean; window: numb
 export type Home = { device: string | null; cloud: Cloud | null; model?: Model | null; keeps?: boolean };
 export type Laptop = { fingerprint: string; name: string };
 
-/** ask/home: the laptop that would answer now, the person's own provider and this device's model. */
-export function useHome() {
+/** ask/home: the laptop that would answer now, the person's own provider and this device's model. It is asked once,
+ * and again every `every` ms: a laptop's link opens and closes, and a download ends, while the page stands. */
+export function useHome(every = 0) {
   const [home, setHome] = useState<Home>();
-  const refresh = useCallback(() => { ask<Home>("home").then(setHome).catch(() => setHome(undefined)); }, []);
+  // An answer to an earlier question never replaces a later one's.
+  const asked = useRef(0), shown = useRef(0);
+  const put = useCallback((next: Home | undefined, at: number) => {
+    if (at < shown.current) return;
+    shown.current = at;
+    setHome(next);
+  }, []);
+  const refresh = useCallback(() => {
+    const at = ++asked.current;
+    ask<Home>("home").then(next => put(next, at)).catch(() => put(undefined, at));
+  }, [put]);
   useEffect(() => { refresh(); }, [refresh]);
-  return { home, refresh };
+  useEffect(() => {
+    if (!every) return;
+    // One failed look keeps what is shown, and with it what the person is typing beside it.
+    const timer = setInterval(() => { const at = ++asked.current; ask<Home>("home").then(next => put(next, at)).catch(() => {}); }, every);
+    return () => clearInterval(timer);
+  }, [every, put]);
+  const setModel = useCallback((model: Model) => {
+    shown.current = ++asked.current;
+    setHome(now => now && { ...now, model });
+  }, []);
+  return { home, refresh, setModel };
 }
 
 const onDevice = ({ cloud, model }: Home) => !!model?.installed && (!cloud || !!cloud.first || model.first);
@@ -40,32 +61,36 @@ export function answerer(home: Home) {
   return onDevice(home) ? home.model!.title + " on this device" : home.cloud?.title;
 }
 
-type Step = { icon: LucideIcon; name: string; says: string; state?: string; ready?: boolean };
+/** `aside`: it takes only what the one before it cannot. */
+type Step = { icon: LucideIcon; name: string; says: string; state?: string; ready?: boolean; aside?: boolean };
 
 /** Who answers, the first one there first, as satellite_home picks it. */
 export function order(home: Home, laptops: Laptop[], kept: string): Step[] {
   const { cloud, model, device } = home;
   const steps: Step[] = [];
-  if (cloud?.first) steps.push({ icon: Server, name: cloud.title, says: `${cloud.model}, with what a laptop finds in your memory` });
+  if (cloud?.first) steps.push({ icon: Server, name: cloud.title, says: cloud.model + (device ? ", with what a laptop finds in your memory"
+    : laptops.length ? ", without your memory until a laptop is online" : ", without your memory") });
   if (device || laptops.length) steps.push({ icon: LaptopIcon,
     name: device ?? laptops.find(laptop => laptop.fingerprint === kept)?.name ?? (laptops.length > 1 ? "Your laptops" : laptops[0].name),
     says: cloud?.first ? "When the server is away, and for reminders and documents" : "With your memory",
     state: device ? "Online" : "Away", ready: !!device });
   if (onDevice(home)) steps.push({ icon: Smartphone, name: "This device", says: `${model!.title}, without a laptop, a network or your memory`,
     state: model!.window ? "Ready" : "Too little memory free", ready: !!model!.window });
-  else if (cloud && !cloud.first) steps.push({ icon: cloud.kind === "server" ? Server : CloudIcon, name: cloud.title,
-    says: `${cloud.model}, when no laptop is reachable, without your memory` });
+  // The model on this device reads no pictures (satellite_local.answers): they go to the provider either way.
+  if (cloud && !cloud.first) steps.push({ icon: cloud.kind === "server" ? Server : CloudIcon, name: cloud.title, aside: onDevice(home),
+    says: `${cloud.model}, ${onDevice(home) ? "only for pictures, " : ""}when no laptop is reachable, without your memory` });
   return steps;
 }
 
-export function Order({ steps }: { steps: Step[] }) {
+/** `able`: this device can run a model of its own. */
+export function Order({ steps, able }: { steps: Step[]; able: boolean }) {
   if (!steps.length) return <PageCard><p>
-    Nobody answers yet. Pair a laptop on Devices, download the model for this device, or connect a server or provider of your own.
+    Nobody answers yet. Pair a laptop on Devices{able && ", download the model for this device"}, or connect a server or provider of your own.
   </p></PageCard>;
   return <PageCard className="gap-0 py-2">
     <ol aria-label="Who answers, in this order">
-      {steps.map(({ icon: Icon, name, says, state, ready }, i) => <li key={name} className={cn("flex min-h-14 items-center gap-3 py-2", i && "border-t border-border/70")}>
-        <span aria-hidden className="w-4 shrink-0 text-center text-xs text-muted-foreground tabular-nums">{i + 1}</span>
+      {steps.map(({ icon: Icon, name, says, state, ready, aside }, i) => <li key={name} className={cn("flex min-h-14 items-center gap-3 py-2", i && "border-t border-border/70")}>
+        <span aria-hidden className="w-4 shrink-0 text-center text-xs text-muted-foreground tabular-nums">{aside ? "" : i + 1}</span>
         <Icon className="size-5 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1"><b className="block text-sm font-medium">{name}</b><span className={hint}>{says}</span></span>
         {state && <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -110,18 +135,17 @@ export function DefaultDevice({ laptops, kept, changed }: { laptops: Laptop[]; k
 }
 
 /** The model on this device (ADR 0646): nothing until the person downloads it, and gone again with Remove. */
-export function LocalModel({ model, cloud, changed }: { model: Model; cloud: Cloud | null; changed: () => void }) {
-  const [state, setState] = useState(model);
+export function LocalModel({ state, cloud, changed }: { state: Model; cloud: Cloud | null; changed: (model: Model) => void }) {
   const act = useCallback((action = "") => {
     const answer = askHost<Model>("model", action);
-    if (answer) setState(answer);
-  }, []);
+    if (answer) changed(answer);
+  }, [changed]);
   const loading = state.downloading !== null;
   useEffect(() => {
     if (!loading) return;
     const timer = setInterval(() => act(), 1000);
-    return () => { clearInterval(timer); changed(); };
-  }, [loading, act, changed]);
+    return () => clearInterval(timer);
+  }, [loading, act]);
   return <PageCard role="article">
     <h3 className="font-semibold">The model on this device</h3>
     <p className={hint}>
@@ -134,12 +158,12 @@ export function LocalModel({ model, cloud, changed }: { model: Model; cloud: Clo
       <p className="text-sm">{state.window ? `It can hold about ${Math.round(state.window * .75 / 1000)},000 words at once with the memory free now.`
         : "Too little memory is free for it now. Close other apps to use it."}</p>
       {cloud && !cloud.first && <label className="flex min-h-10 flex-wrap items-center gap-2 text-sm">Who answers without a laptop
-        <select className="h-11 rounded-lg border bg-card px-2" value={state.first ? "first" : "last"} onChange={e => { act(e.target.value); changed(); }}>
+        <select className="h-11 rounded-lg border bg-card px-2" value={state.first ? "first" : "last"} onChange={e => act(e.target.value)}>
           <option value="first">This device</option>
           <option value="last">{cloud.title}</option>
         </select>
       </label>}
-      <RemovePart what="model" part={state} remove={() => { act("remove"); changed(); }} />
+      <RemovePart what="model" part={state} remove={() => act("remove")} />
     </> : <DownloadPart part={state} act={act} />}
   </PageCard>;
 }

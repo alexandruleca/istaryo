@@ -29,7 +29,8 @@ The owner asked for one place for all settings (T-cv1hd) and chose from three la
 - **Who answers shows the order in which Ranyar asks,** the first one first: the person's own server, a laptop, the model on the device or a provider.
   `satellite_home.py` decides that order; the page only shows it.
 - **Listen Echo and the floating button have a switch in the list.**
-  A switch that Android does not allow yet opens Echo's part, which says what is missing and has the button for it.
+  A switch that Android does not allow yet asks Android and opens Echo's part, which says what is missing and has the button for it.
+  Android's own settings lead back to that part too, behind the PIN.
 - **A setting that a device cannot have is left out,** as before: no Google Home without Google's library, no model where the processor cannot run it.
 - **Ask keeps one way in,** "Change who answers", where it matters that nobody can.
 - Earlier records that name Devices as a setting's place now mean Settings.
@@ -43,7 +44,7 @@ The owner asked for one place for all settings (T-cv1hd) and chose from three la
 ## Consequences
 
 - A new setting needs a part, or a card in one, and a short line for the list.
-- The parts of the page keep reading what Android says while Settings is open: every two seconds for Listen Echo when it is on, every three for an update.
+- The page keeps asking while it is open: every two seconds for Listen Echo when it is on, every three for an update and for who answers, since a laptop comes and goes.
 - People who knew the old places find Devices without them; the gear and More have the new page.
 - Google's consent screen returns to Google Home in Settings.
 
@@ -54,6 +55,6 @@ The owner asked for one place for all settings (T-cv1hd) and chose from three la
 
 ## Validation
 
-- `satellite-settings.spec.ts` covers the list at 360, 800 and 1280 px, the search, both switches, each part and what the host is told, and that a phone returns to the row it came from.
+- `satellite-settings.spec.ts` covers the list at 360, 800 and 1280 px, the search, both switches, each part and what the host is told, and that a phone returns to the row it came from. It also covers a laptop that comes online while the page is open, a download that ends while another part is, and turning the device with a half-typed key.
 - `satellite-devices.spec.ts` covers what is left on Devices; `satellite-shell.spec.ts` the ways to Settings; `satellite-ask.spec.ts` the way from Ask.
 - `test_android_satellite_home.py` covers the order in which Ranyar asks, which Who answers shows.

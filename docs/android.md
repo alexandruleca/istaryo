@@ -148,7 +148,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   From 768 px the part you tap opens beside the list, on a phone in its place, with **Back** at the top.
   **Search settings** finds a part by its name, by how it stands or by what it is about, such as "font" or "key".
   **Listen Echo** and **Floating button** have their switches in the list itself.
-  When Android still has to allow one, turning it on opens **Echo**, where you allow it.
+  When Android still has to allow one, turning it on asks Android and opens **Echo**, which says what is still missing.
   What only a laptop does is set on that laptop.
   **Who answers** shows who answers [Chat and Echo](#ask-a-laptop-search-chat-and-echo), the first one first, and whether a laptop is online.
   With two or more laptops, its **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).

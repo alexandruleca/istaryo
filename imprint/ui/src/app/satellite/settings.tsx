@@ -56,7 +56,7 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
   refresh: () => void; homeChanged: () => void;
 }) {
   const wide = useWidth(768) === true;
-  const { home, refresh: askHome } = useHome();
+  const { home, refresh: askHome, setModel } = useHome(3000);
   const changed = () => { askHome(); homeChanged(); };
   const voices = useHost<VoicesState, string>("voices", { wait: state => state.downloading === null ? 0 : 1000 });
   const place = useHost<EchoPlaceState, Place>("echo-place");
@@ -79,13 +79,13 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
   const echo = [speaks, place.state?.available && PLACE[place.state.place]].filter(Boolean).join(" · ");
   const parts: Part[] = [{
     id: "answers", icon: MessageCircle, words: "chat ask default device laptop server cloud provider key model memory anthropic openai gemini",
-    now: !steps ? "" : steps.length ? sentence(steps.map((step, i) => i ? step.name.replace(/^(This|Your)\b/, word => word.toLowerCase()) : step.name).join(", then "))
+    now: !steps ? "" : steps.length ? sentence(steps.filter(step => !step.aside).map((step, i) => i ? step.name.replace(/^(This|Your)\b/, word => word.toLowerCase()) : step.name).join(", then "))
       : "Nobody yet",
     body: <>
-      {steps && <Order steps={steps} />}
+      {steps && <Order steps={steps} able={!!home.model} />}
       {/* With one laptop there is nothing to choose. */}
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={changed} />}
-      {home?.model && <LocalModel model={home.model} cloud={home.cloud} changed={askHome} />}
+      {home?.model && <LocalModel state={home.model} cloud={home.cloud} changed={setModel} />}
       {home && <Provider cloud={home.cloud} changed={askHome} />}
     </>,
   }];
@@ -141,16 +141,20 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
     document.getElementById(open ? "settings-part" : "settings-" + from)?.focus({ preventScroll: true });
   }, [open, wide]);
 
-  const part = shown && <section id="settings-part" tabIndex={-1} aria-label={SETTINGS[shown.id]} className="grid min-w-0 max-w-2xl content-start gap-3 outline-none md:gap-4">
+  // What a tablet shows by itself stays open once it is used, also when the device is turned and the list has no room.
+  const part = shown && <section id="settings-part" tabIndex={-1} aria-label={SETTINGS[shown.id]} onFocus={() => { if (!open) setOpen(shown.id); }}
+    className="grid min-w-0 max-w-2xl content-start gap-3 outline-none md:gap-4">
     {wide && <h2 className="pt-1 text-xl font-semibold tracking-tight">{SETTINGS[shown.id]}</h2>}
     {/* Each part's fields start anew. */}
     <div key={shown.id} className="contents">{shown.body}</div>
   </section>;
   const list = <PartList parts={parts} quick={quick} shown={wide ? shown?.id : undefined} open={setOpen} devices={() => go("Devices")} />;
   return <SatellitePage title="Settings" description={HEAD} width="wide">
-    {wide ? <div className="grid grid-cols-[280px_minmax(0,1fr)] items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
-      <div className="sticky top-0 max-h-[calc(100dvh-5rem)] overflow-y-auto">{list}</div>{part}
-    </div> : part ?? list}
+    {/* One shape at every width, so turning the device keeps what the person is typing in a part. */}
+    <div className={cn("grid items-start", wide && "grid-cols-[280px_minmax(0,1fr)] gap-6 lg:grid-cols-[340px_minmax(0,1fr)]")}>
+      {(wide || !part) && <div className={cn("min-w-0", wide && "sticky top-0 max-h-[calc(100dvh-5rem)] overflow-y-auto")}>{list}</div>}
+      {part}
+    </div>
   </SatellitePage>;
 }
 
