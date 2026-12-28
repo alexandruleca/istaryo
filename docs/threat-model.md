@@ -147,12 +147,13 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   An offline lock is said to be offline, and one whose parts disagree is never said to be locked or closed.
   Google's permission itself reaches further than that code: a changed app, or a flaw in Google's library, could use it to open what you shared, so share only the locks you want Echo to know.
   What Echo hears is matched to a device by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  A plug that the person named a lamp or a light is one of the lights, so whatever hangs on it can be switched without the PIN.
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
   Plugs, fans, air conditioners, televisions, blinds, vacuums and every sensor but those for temperature need the unlocked app, and never follow "Listen Echo" on a locked one.
   A plug or a blind may still open something that Google does not know of: Echo leaves it alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, in English only, also for closing it, so do not share one with Ranyar under another name.
   An opener that Google lists as a light is the same risk without the PIN: Echo leaves alone what also calls itself a door, a lock or an alarm system, and a switch whose English name has a garage door, a gate, an opener or a lock in it, but takes any other for a lamp.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
-  Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
+  Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, may end it in the name of a speaker group of at most five words, and refuses words that name something else in a home, call an assistant or start a second order.
   That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
   Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
   For everything but music Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.

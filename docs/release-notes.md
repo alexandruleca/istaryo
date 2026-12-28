@@ -14,6 +14,8 @@ description: Changes to expect when upgrading Istaryo.
 - **Echo over other apps goes on where you left off,** instead of starting over each time its window closes. Say "start over" for a new conversation ([over other apps](android.md#echo-over-other-apps)).
 - **Ask how warm a room is in your own words:** "how warm is it in the bedroom", "bedroom temperature" or "is it cold in the kitchen". Temperature sensors answer too, once you share them with **Settings → Google Home → Change what Ranyar may use** ([heating](android.md#heating)).
 - **More of your Google Home:** plugs, fans, air conditioners, televisions, blinds and robot vacuums do what you say, and Echo tells you how washing machines, ovens and sensors are. It needs the unlocked app, and **Change what Ranyar may use** once ([other devices](android.md#other-devices)).
+- **Fixed: "turn off the bedroom lights" left out a lamp on a smart plug,** and naming that lamp switched another light in the room. A plug with "lamp" or "light" in its name now counts as a light, and a lamp that Ranyar does not know changes nothing ([lights](android.md#lights)).
+- **Play music on a speaker group** by its name: "play some jazz on the home speakers" ([music](android.md#music)).
 - **Ask whether the front door is locked, the garage closed or the alarm on,** and have Echo lock, close or arm them. It never unlocks or opens anything and never turns an alarm off, and it says so when a device does not confirm. It needs the unlocked app, and **Change what Ranyar may use** once. Ranyar still never sees your cameras ([locks, doors and alarm systems](android.md#locks-doors-and-alarm-systems)).
 - **Fixed: Ranyar closed, and a recording ended, when Android took the memory of its page.** Now only the page opens again.
 

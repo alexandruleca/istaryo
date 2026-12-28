@@ -33,6 +33,8 @@ import com.google.home.google.GoogleGateDevice
 import com.google.home.google.GoogleSecuritySystemDevice
 import com.google.home.google.GoogleSetTopBoxDevice
 import com.google.home.google.GoogleSoundbarDevice
+import com.google.home.google.GoogleSpeakerGroupDevice
+import com.google.home.google.GoogleSpeakerPairDevice
 import com.google.home.google.GoogleStreamingBoxDevice
 import com.google.home.google.GoogleStreamingSoundbarDevice
 import com.google.home.google.GoogleStreamingStickDevice
@@ -145,6 +147,9 @@ private class GoogleLights(private val context: Context) : HomeLights {
         GoogleSetTopBoxDevice to Kind.OTHER, GoogleSoundbarDevice to Kind.OTHER, GoogleStreamingSoundbarDevice to Kind.OTHER, GoogleStreamingBoxDevice to Kind.OTHER, GoogleStreamingStickDevice to Kind.OTHER,
         OnOffPluginUnitDevice to Kind.PLUG, DimmablePlugInUnitDevice to Kind.PLUG, MountedOnOffControlDevice to Kind.PLUG, MountedDimmableLoadControlDevice to Kind.PLUG,
     )
+    private val plugs = others.filter { (_, kind) -> kind == Kind.PLUG }.map { it.first }
+    /** A speaker, and several that play as one, which Google keeps as a device of its own (ADR 0675). */
+    private val sounding: List<DeviceTypeFactory<out DeviceType>> = listOf(GoogleSpeakerGroupDevice, SpeakerDevice, GoogleSpeakerPairDevice)
     /** What guards a way into the home, by what Ranyar takes it for: the first that fits. */
     private val guarding: List<Pair<DeviceTypeFactory<out DeviceType>, Guard.Kind>> = listOf(
         GoogleSecuritySystemDevice to Guard.Kind.ALARM, GoogleGarageDevice to Guard.Kind.GARAGE, GoogleGateDevice to Guard.Kind.GATE,
@@ -152,10 +157,11 @@ private class GoogleLights(private val context: Context) : HomeLights {
     private val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, TemperatureMeasurement, AssistantFulfillment,
         FanControl, WindowCovering, RvcRunMode, RvcOperationalState, OperationalState, MediaPlayback, BooleanState, OccupancySensing, RelativeHumidityMeasurement, AirQuality, SmokeCoAlarm,
         DoorLock, LockUnlock, OpenClose, ClosureControl, ArmDisarm)
+    private val known = types + ThermostatDevice + TemperatureSensorDevice + sounding + others.map { it.first } + guarding.map { it.first }
     // Made when the person first asks for it: nothing of Google's runs before.
     private val client by lazy {
         Home.getClient(context, HomeConfig(coroutineContext = Dispatchers.IO,
-            factoryRegistry = FactoryRegistry(traits = traits, types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice + others.map { it.first } + guarding.map { it.first })))
+            factoryRegistry = FactoryRegistry(traits = traits, types = known)))
     }
     // The automations of this run of the app, each of which it deletes itself.
     private val made = mutableSetOf<Id>()
@@ -177,12 +183,16 @@ private class GoogleLights(private val context: Context) : HomeLights {
     override fun list(then: (Result<List<Light>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
             // An opener or a lock that calls itself a light as well is none: its switch may open a way in.
-            val type = light().takeIf { guardTypes().isEmpty() } ?: return@inRooms null
+            val type = light(room).takeIf { guardTypes().isEmpty() } ?: return@inRooms null
             if (type.trait(OnOff) == null) null else Light(id.id, name, room, type.trait(LevelControl) != null)
+        }.also { found ->
+            val devices = client.devices().list()
+            Log.i("Istaryo", "Google Home shares ${found.size} lights, ${devices.count { device -> plugs.any { device.has(it) } && found.any { it.id == device.id.id } }} of them on a plug; " +
+                "${devices.count { device -> known.none { device.has(it) } }} of ${devices.size} devices are of no kind that Ranyar knows")
         }
     }
 
-    override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) = tell(lights, Light::id, then) { turn(percent) }
+    override fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit) = tell(lights, Light::id, then) { turn(it.room, percent) }
 
     override fun rooms(then: (Result<List<String>>) -> Unit) = answer(LIST_MS, then) { client.rooms().list().map { it.name } }
 
@@ -221,10 +231,10 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     override fun speakers(then: (Result<List<Speaker>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
-            if (!has(SpeakerDevice)) return@inRooms null
-            val level = type(SpeakerDevice).first().trait(LevelControl)
-            Speaker(id.id, name, room, level?.currentLevel?.let { (it.toInt() * 100.0 / BRIGHTEST).roundToInt().coerceAtMost(100) })
-        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} speakers") }
+            val type = sounds() ?: return@inRooms null
+            Speaker(id.id, name, room, type.trait(LevelControl)?.currentLevel?.let { (it.toInt() * 100.0 / BRIGHTEST).roundToInt().coerceAtMost(100) },
+                group = type !is SpeakerDevice, away = away(listOf(type)))
+        }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} speakers, ${found.count { it.group }} of them groups") }
     }
 
     /** Google lets no app speak to a speaker's assistant, but an automation may. So one is made, run once by hand and
@@ -266,14 +276,14 @@ private class GoogleLights(private val context: Context) : HomeLights {
 
     override fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit) =
         tell(levels, { it.first.id }, { left -> then(left.map { it.first }) }) { (_, percent) ->
-            checkNotNull(type(SpeakerDevice).first().trait(LevelControl)).moveToLevel((percent * BRIGHTEST / 100.0).roundToInt().toUByte(),
+            checkNotNull(sounds()?.trait(LevelControl)).moveToLevel((percent * BRIGHTEST / 100.0).roundToInt().toUByte(),
                 null, LevelControlTrait.OptionsBitmap(), LevelControlTrait.OptionsBitmap())
         }
 
     override fun gadgets(then: (Result<List<Gadget>>) -> Unit) = answer(LIST_MS, then) {
         inRooms { room ->
             // The first kind it has: a purifier that measures the air is no sensor. A lamp or a speaker is no plug, but a television may be a speaker too.
-            others.firstOrNull { (type, _) -> has(type) }?.takeUnless { (_, kind) -> kind in setOf(Kind.PLUG, Kind.OTHER) && (light() != null || has(SpeakerDevice)) }
+            others.firstOrNull { (type, _) -> has(type) }?.takeUnless { (_, kind) -> kind in setOf(Kind.PLUG, Kind.OTHER) && (light(room) != null || sounding.any { has(it) }) }
                 // A garage door that also calls itself a plug or a blind is one all the same, and only locked or closed.
                 ?.takeUnless { (_, kind) -> !kind.senses && guarding.any { (type, _) -> has(type) } }
                 ?.let { (type, kind) -> gadget(type(type).first(), kind, room) }
@@ -550,10 +560,13 @@ private class GoogleLights(private val context: Context) : HomeLights {
         }
     }
 
-    private suspend fun HomeDevice.light(): DeviceType? = types.firstOrNull { has(it) }?.let { type(it).first() }
+    /** A light, or a plug that feeds one. */
+    private suspend fun HomeDevice.light(room: String?): DeviceType? = (types + if (Light.feeds(name, room)) plugs else emptyList()).firstOrNull { has(it) }?.let { type(it).first() }
 
-    private suspend fun HomeDevice.turn(percent: Int?) {
-        val type = checkNotNull(light())
+    private suspend fun HomeDevice.sounds(): DeviceType? = sounding.firstOrNull { has(it) }?.let { type(it).first() }
+
+    private suspend fun HomeDevice.turn(room: String?, percent: Int?) {
+        val type = checkNotNull(light(room))
         val power = checkNotNull(type.trait(OnOff))
         when (percent) {
             null -> power.on()

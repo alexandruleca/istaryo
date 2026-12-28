@@ -55,6 +55,33 @@ class LightsTest {
         change("dim the bedroom spots to 20%", 20, spots)
     }
 
+    @Test fun aRoomsLightsAreAllOfThemWhateverOneIsCalled() {
+        val lamp = Light("a", "Bedroom Lamp", "Bedroom", dims = false)
+        val night = Light("b", "Bedroom Night Light", "Bedroom", dims = true)
+        val home = listOf(lamp, night, ceiling)
+        fun changed(text: String, lights: List<Light> = home) = (plan(text, lights) as? LightPlan.Change)?.lights
+        for (text in listOf("turn off the bedroom lights", "turn off the bedroom light", "turn off the lights in the bedroom", "turn off the bedroom", "turn off all the bedroom lights", "bedroom lights off"))
+            assertEquals(text, listOf(lamp, night), changed(text))
+        assertEquals(listOf(lamp), changed("turn off the bedroom lamp"))
+        assertEquals(listOf(lamp), changed("turn off the lamp in the bedroom"))
+        assertEquals(listOf(night), changed("turn off the bedroom night light"))
+        // A lamp that Google did not share is not the night light beside it.
+        for (text in listOf("turn off the bedroom lamp", "turn off the lamp in the bedroom", "turn on the bedroom lamp", "set the bedroom lamp to 40 percent"))
+            assertEquals(text, LightPlan.Lost("I found no light called bedroom lamp.".takeIf { "in the" !in text } ?: "I found no light called lamp bedroom."), plan(text, listOf(night, ceiling)))
+        assertEquals("one of two is asked for", LightPlan.Ask("I found Left lamp and Right lamp. Say which one."),
+            plan("turn off the bedroom lamp", listOf(lamp.copy(name = "Left lamp"), lamp.copy(id = "c", name = "Right lamp"), night)))
+        // One light of the room's name is still meant by it.
+        assertEquals(listOf(night.copy(name = "Bedroom light")), changed("turn off the bedroom light", listOf(lamp, night.copy(name = "Bedroom light"))))
+        assertEquals(listOf(night.copy(name = "Bedroom light")), changed("turn off the bedroom lamp", listOf(night.copy(name = "Bedroom light"), ceiling)))
+    }
+
+    @Test fun aPlugThatIsNamedALampIsOneOfTheLights() {
+        for (name in listOf("Bedroom Lamp", "Night light", "Christmas lights", "LED strip")) assertTrue(name, Light.feeds(name, "Bedroom"))
+        for (name in listOf("Coffee machine", "Bedroom plug", "Heater", "Lighthouse")) assertFalse(name, Light.feeds(name, "Bedroom"))
+        // What may open a way in stays left alone.
+        for ((name, room) in listOf("Garage lamp" to null, "Lamp" to "Garage", "Door light" to "Hall", "Gate lamp" to "Garden", "Alarm light" to null)) assertFalse(name, Light.feeds(name, room))
+    }
+
     @Test fun aBrightnessIsAPercentageInDigitsOrWords() {
         for (text in listOf("dim the desk lamp to 40%", "set the desk lamp to 40 percent", "set desk lamp to 40", "turn the desk lamp down to forty per cent",
             "turn on the desk lamp at 40 percent", "Desk lamp 40%".let { "make the $it" })) change(text, 40, desk)
@@ -295,13 +322,13 @@ class LightsTest {
         val lights = Lights(home, Kept(on = true)) { 0 }
         for (text in listOf("turn off the bedroom fan", "is there any movement in the hall", "turn on the TV", "start the vacuum"))
             assertNull("$text waits for the PIN", heard(lights, text))
-        assertEquals("I found no light or room called hall.", heard(lights, "turn on the hall lamp"))
+        assertEquals("I found no light called hall lamp.", heard(lights, "turn on the hall lamp"))
         assertEquals("Bedroom fan is off.", heard(lights, "turn off the bedroom fan", unlocked = true))
         assertEquals("Hall motion sensor notices movement.", heard(lights, "is there any movement in the hall", unlocked = true))
         assertEquals("Google Home shared no TV with Ranyar.", heard(lights, "turn on the TV", unlocked = true))
         // A lamp on a plug, which Google does not count among the lights.
         assertEquals("Hall lamp is on.", heard(lights, "turn on the hall lamp", unlocked = true))
-        assertEquals("I found no light or room called attic.", heard(lights, "turn on the attic lamp", unlocked = true))
+        assertEquals("I found no light called attic lamp.", heard(lights, "turn on the attic lamp", unlocked = true))
         assertEquals("I found Bedroom fan and Office fan. Say which one, or say all of them.", heard(lights, "turn on the fan", unlocked = true))
         assertNull("the answer waits for the PIN too", heard(lights, "the office"))
         heard(lights, "turn on the fan", unlocked = true)

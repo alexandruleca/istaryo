@@ -37,9 +37,12 @@ internal data class Light(val id: String, override val name: String, override va
         return !dims && words.none { it in LAMPS } && (words.any { it in OPENERS } || "garage" in words && ("door" in words || "doors" in words))
     }
 
-    private companion object {
-        val LAMPS = setOf("light", "lights", "lighting", "lamp", "lamps", "bulb", "bulbs", "spot", "spots", "lantern", "lanterns", "led", "leds")
-        val OPENERS = setOf("opener", "openers", "gate", "gates", "lock", "locks", "deadbolt", "latch", "strike")
+    companion object {
+        private val LAMPS = setOf("light", "lights", "lighting", "lamp", "lamps", "bulb", "bulbs", "spot", "spots", "lantern", "lanterns", "led", "leds")
+        private val OPENERS = setOf("opener", "openers", "gate", "gates", "lock", "locks", "deadbolt", "latch", "strike")
+
+        /** Whether a plug of this [name] feeds a lamp, and so is one of the lights (ADR 0674). Not where it may open a way in. */
+        fun feeds(name: String, room: String?) = Spoken.words(name).any { it in LAMPS } && !Gadget("", name, room, Gadget.Kind.PLUG).guards
     }
 }
 
@@ -333,12 +336,15 @@ internal class LightOrder private constructor(
     private fun choose(lights: List<Light>): LightPlan? {
         val words = key(target)
         val core = words.filter { it !in GENERIC }.toSet()
-        // The name as it stands, then without the word light, then a room, then the words of one light in any order.
-        val named = lights.filter { key(it.name) == words }.ifEmpty { lights.filter { core.isNotEmpty() && bare(it.name) == core } }
+        // "The bedroom lamp" is one lamp. Where no light fits it, another one in the bedroom is not meant.
+        val single = !plural && words.any { it in LAMP }
         val room = lights.filter { core.isNotEmpty() && it.room != null && (key(it.room) == words || bare(it.room) == core) }
+        // The name as it stands, then a room, then the name without the word light, then the words of one light in any order.
+        // So "the bedroom light" is every light there, though one of them is called "Bedroom lamp".
+        val named = lights.filter { key(it.name) == words }.ifEmpty { lights.filter { core.isNotEmpty() && (single || room.isEmpty()) && bare(it.name) == core } }
         // "the lamp in the bedroom" is that lamp, not the bedroom.
         val lamps = if (words.none { it in LAMP }) emptyList() else lights.filter { (key(it.name) + key(it.room.orEmpty())).containsAll(words) }
-        val part = listOf(words, core).firstNotNullOfOrNull { asked ->
+        val part = (if (single) listOf(words) else listOf(words, core)).firstNotNullOfOrNull { asked ->
             lights.filter { light -> asked.isNotEmpty() && (key(light.name) + key(light.room.orEmpty())).containsAll(asked) }.ifEmpty { null }
         }.orEmpty()
         if (!aboutLights && named.isEmpty() && room.isEmpty()) return null
@@ -351,7 +357,8 @@ internal class LightOrder private constructor(
                 else -> LightPlan.Ask("Which lights? Say a room or a light, or say all the lights.")
             }
             lamps.size == 1 || (plural && lamps.isNotEmpty()) -> change(lamps, LightPlan.names(lamps))
-            room.isNotEmpty() && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
+            single && core.isNotEmpty() && (named + part).isEmpty() -> LightPlan.Lost("I found no light called ${words.joinToString(" ")}.")
+            room.isNotEmpty() && !single && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
                 if (key(it).any(GENERIC::contains)) it else "$it lights"
             })
             named.size == 1 -> change(named, "")
