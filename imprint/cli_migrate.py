@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+from collections.abc import Callable, Iterable
 
 from qdrant_client import models as qm
 
@@ -50,14 +51,14 @@ def _migrate_kg_facts(
     from_workspace: str,
     to_workspace: str,
     sources: set[str],
-    prefix: str,
+    projects: Iterable[str],
     dry_run: bool,
 ) -> int:
     """Copy the KG facts about the migrated memories from one DB to another.
 
     A fact goes along when its source is one of the migrated memories' source
-    keys or, for a project, starts with '<project>/' (facts recorded under the
-    project's name). Memories moved into a project keep the source key they
+    keys or starts with '<project>/' for one of ``projects`` (facts recorded
+    under the project's name). Memories moved into a project keep the source key they
     were indexed under (ADR 0036), so the name prefix alone misses theirs.
 
     Facts the target already holds — same (subject, predicate, object,
@@ -68,7 +69,8 @@ def _migrate_kg_facts(
     NOT deleted — facts are usually additive and safe to keep as historical.
     """
     src_db = _config.graph_db_path(from_workspace)
-    if not src_db.exists() or not (sources or prefix):
+    prefixes = tuple(f'{project}/' for project in projects if project)
+    if not src_db.exists() or not (sources or prefixes):
         return 0
 
     try:
@@ -79,7 +81,7 @@ def _migrate_kg_facts(
             f"FROM facts WHERE source != ''",
         )
         rows = [row for row in cur.fetchall()
-                if row[5] in sources or (prefix and row[5].startswith(prefix))]
+                if row[5] in sources or (prefixes and row[5].startswith(prefixes))]
         conn.close()
     except sqlite3.OperationalError:
         return 0
@@ -145,6 +147,16 @@ def migrate(
     """
     if not project and not topic and not source:
         raise ValueError("migrate requires --project, --topic, or --source")
+    _check_pair(from_workspace, to_workspace)
+    # KG facts go with a project or a source (topics aren't tracked in KG).
+    return transfer(from_workspace, to_workspace, _build_filter(project, topic, source, from_workspace),
+                    sources={source} if source else set(), projects=[project] if project else [],
+                    whole=(lambda payload: True) if project or source else None,
+                    batch_size=batch_size, dry_run=dry_run, copy=copy)
+
+
+def _check_pair(from_workspace: str, to_workspace: str) -> None:
+    """ValueError unless something can go from one of the two to the other."""
     if from_workspace == to_workspace:
         raise ValueError("from_workspace and to_workspace must differ")
     for name in (from_workspace, to_workspace):
@@ -154,6 +166,28 @@ def migrate(
     if from_workspace not in _config.get_known_workspaces():
         raise ValueError(f"source workspace {from_workspace!r} does not exist")
 
+
+def transfer(
+    from_workspace: str,
+    to_workspace: str,
+    flt: qm.Filter,
+    *,
+    sources: Iterable[str] = (),
+    projects: Iterable[str] = (),
+    whole: Callable[[dict], bool] | None = None,
+    batch_size: int = 200,
+    dry_run: bool = False,
+    copy: bool = False,
+) -> tuple[int, int, int]:
+    """Move or copy the memories ``flt`` matches, with their source snapshots
+    and the facts about them, as :func:`migrate` does for one project, topic
+    or source and an approved copy does for all it holds (ADR 0678).
+
+    ``whole`` says whether a memory went along with everything of its source,
+    so that the facts about that source go too; None copies no facts.
+    ``sources`` and ``projects`` name what facts go with beside those.
+    """
+    _check_pair(from_workspace, to_workspace)
     src_client, src_coll = vectorstore._ensure_collection(from_workspace)
     # A dry run changes nothing, not even the target. A real run makes the
     # target a listed workspace, so it can be served or switched to.
@@ -162,12 +196,11 @@ def migrate(
         if _config.register_workspace(to_workspace):
             print(f"  Created workspace: {to_workspace}", file=sys.stderr)
         tgt_client, tgt_coll = vectorstore._ensure_collection(to_workspace)
-    flt = _build_filter(project, topic, source, from_workspace)
     verb = "Copied" if copy else "Moved"
 
     moved = 0
 
-    def transfer(points, ids):
+    def send(points, ids):
         from . import note_journal
         from .workspace_policy import write_guard
 
@@ -185,7 +218,8 @@ def migrate(
     offset = None
     pending_points: list = []
     pending_ids: list = []
-    sources: set[str] = {source} if source else set()
+    seen: set[str] = set(sources)
+    factual: set[str] = set(sources)
     try:
         total = src_client.count(collection_name=src_coll, count_filter=flt, exact=False).count
     except Exception:
@@ -218,11 +252,13 @@ def migrate(
                 )
                 pending_ids.append(pt.id)
                 if (pt.payload or {}).get("source"):
-                    sources.add(pt.payload["source"])
+                    seen.add(pt.payload["source"])
+                    if whole is not None and whole(pt.payload):
+                        factual.add(pt.payload["source"])
 
                 if len(pending_points) >= batch_size:
                     if not dry_run:
-                        transfer(pending_points, pending_ids)
+                        send(pending_points, pending_ids)
                     moved += len(pending_points)
                     pending_points = []
                     pending_ids = []
@@ -234,14 +270,14 @@ def migrate(
         # Flush remaining
         if pending_points:
             if not dry_run:
-                transfer(pending_points, pending_ids)
+                send(pending_points, pending_ids)
             moved += len(pending_points)
         task.update(scanned, total=scanned, stored=moved)
 
         if not dry_run:
             from . import source_snapshots
             snapshots = [metadata for metadata in source_snapshots.list_metadata(from_workspace)
-                         if metadata['source'] in sources]
+                         if metadata['source'] in seen]
             task.update(0, total=len(snapshots), phase="source_snapshots", unit="sources")
             for metadata in snapshots:
                 task.update(detail=metadata['source'])
@@ -255,12 +291,11 @@ def migrate(
                     source_snapshots.remove(metadata['source'], metadata['project'], from_workspace)
                 task.advance()
 
-        # KG facts — for project or source migration (topics aren't tracked in KG)
         kg_copied = 0
-        if project or source:
+        if whole is not None:
             task.update(0, total=0, phase="knowledge_graph", unit="facts", detail="")
             kg_copied = _migrate_kg_facts(
-                from_workspace, to_workspace, sources, f"{project}/" if project else "", dry_run,
+                from_workspace, to_workspace, factual, projects, dry_run,
             )
             task.update(kg_copied)
 
@@ -297,15 +332,8 @@ def preview(from_workspace: str, to_workspace: str, mode: str, values: list[str]
         raise ValueError(f"at most {_PREVIEW_VALUES} values at once")
     if not isinstance(from_workspace, str) or not isinstance(to_workspace, str) or not from_workspace or not to_workspace:
         raise ValueError("from and to workspaces are required")
-    if from_workspace == to_workspace:
-        raise ValueError("from_workspace and to_workspace must differ")
-    for name in (from_workspace, to_workspace):
-        error = _config.validate_workspace_name(name)
-        if error:
-            raise ValueError(f"invalid workspace {name!r}: {error}")
+    _check_pair(from_workspace, to_workspace)
     known = _config.get_known_workspaces()
-    if from_workspace not in known:
-        raise ValueError(f"source workspace {from_workspace!r} does not exist")
 
     client, coll = vectorstore._ensure_collection(from_workspace)
     filters = [_build_filter(**{key: (value if key == mode else "") for key in PREVIEW_MODES}, workspace=from_workspace)
@@ -320,24 +348,26 @@ def preview(from_workspace: str, to_workspace: str, mode: str, values: list[str]
     projects = [(hit.value, hit.count) for hit in client.facet(coll, "project", facet_filter=union, limit=20).hits]
     sources = len(client.facet(coll, "source", facet_filter=union, limit=100_000).hits) if total else 0
 
-    existing = 0
     target_exists = to_workspace in known
-    if target_exists and total:
-        tgt_client, tgt_coll = vectorstore._ensure_collection(to_workspace)
-        offset = None
-        while True:
-            points, offset = client.scroll(coll, scroll_filter=union, limit=1024, offset=offset,
-                                           with_payload=False, with_vectors=False)
-            if points:
-                existing += len(tgt_client.retrieve(tgt_coll, ids=[p.id for p in points],
-                                                    with_payload=False, with_vectors=False))
-            if offset is None:
-                break
+    existing = held_by(to_workspace, client, coll, union) if target_exists and total else 0
     return {
         "from": from_workspace, "to": to_workspace, "mode": mode, "target_exists": target_exists,
         "total": total, "existing": existing, "sources": sources,
         "projects": projects, "items": items,
     }
+
+
+def held_by(workspace: str, client, coll: str, flt: qm.Filter) -> int:
+    """How many of the memories ``flt`` matches ``workspace`` already holds, by their point ids."""
+    there, collection = vectorstore._ensure_collection(workspace)
+    held, offset = 0, None
+    while True:
+        points, offset = client.scroll(coll, scroll_filter=flt, limit=1024, offset=offset,
+                                       with_payload=False, with_vectors=False)
+        if points:
+            held += len(there.retrieve(collection, ids=[p.id for p in points], with_payload=False, with_vectors=False))
+        if offset is None:
+            return held
 
 
 def main():

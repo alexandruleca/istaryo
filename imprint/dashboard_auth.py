@@ -75,6 +75,8 @@ _PERSON_ACTIONS = (
     # roots, which ADR 0344 had left open while agents approved them through MCP.
     (_WRITES, re.compile(r"^/api/workspace/requests(/.*)?$")),
     ("POST", re.compile(r"^/api/workspace/roots$")),
+    # ADR 0678: approving or declining a copy to another workspace that an agent prepared.
+    (_WRITES, re.compile(r"^/api/workspace/copies(/.*)?$")),
     # ADR 0407: what the person does to Artifacts (delete, Keep, restore,
     # rename, describe, tag, pin, move); agents change them through MCP.
     ("POST", re.compile(r"^/api/artifacts/.+$")),
