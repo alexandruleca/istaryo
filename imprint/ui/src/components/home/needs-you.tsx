@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Bot, ChevronDown, CircleAlert, CircleHelp, Clock, ExternalLink, Eye, FolderCheck, Forward, GitMerge, Hand, MessageSquare, MessagesSquare, RotateCw, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, CircleAlert, CircleHelp, Clock, Copy, ExternalLink, Eye, FolderCheck, Forward, GitMerge, Hand, MessageSquare, MessagesSquare, RotateCw, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import { useApi, useLocalData } from "@/lib/data-source";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
+import { WorkspaceCopyApproval } from "@/components/agents/workspace-copy";
 import { MendDigestLines, openMendLog } from "@/components/agents/mend";
 import { MendLine } from "@/components/agents/mend-line";
 import { ReviewEvidence } from "@/components/agents/board/review-evidence";
@@ -45,6 +46,7 @@ export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: stri
   answer: { icon: CircleHelp, label: "Waiting for your answer", plural: "Answers" },
   question: { icon: MessagesSquare, label: "Question for you", plural: "Questions" },
   workspace: { icon: FolderCheck, label: "Workspace to approve", plural: "Workspaces" },
+  copy: { icon: Copy, label: "Copy to approve", plural: "Copies" },
   comment: { icon: MessageSquare, label: "Comment for you", plural: "Comments" },
   assigned: { icon: UserRound, label: "Assigned to you", plural: "Assigned" },
   review: { icon: Eye, label: "To review", plural: "To review" },
@@ -139,7 +141,7 @@ export function useNeedsYou() {
   const [gone, setGone] = useState<Set<string>>(new Set());
   // An older API answers without the list: nothing to show.
   const ready = !!list.data && Array.isArray(list.data.rows);
-  const rows = ready ? list.data!.rows.filter((row) => !gone.has(row.id) && (board || row.kind === "answer" || row.kind === "workspace")) : [];
+  const rows = ready ? list.data!.rows.filter((row) => !gone.has(row.id) && (board || row.kind === "answer" || row.kind === "workspace" || row.kind === "copy")) : [];
 
   /** Dismiss rows in one call; true once every one is dismissed, false when the call failed and they are back. */
   async function dismiss(dropped: NeedsYouRow[]): Promise<boolean> {
@@ -240,7 +242,9 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const evidence = entry.rows.find((row) => row.evidence)?.evidence;
   const { simple } = useUiMode();
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
-  const plainTitle = approval || (first.device?.name && !entry.task);
+  // So is a copy to another workspace that an agent prepared (ADR 0678).
+  const copy = first.copy;
+  const plainTitle = approval || copy || (first.device?.name && !entry.task);
   // Ranyar's two-column Home can be narrower than a phone. In a narrow entry
   // the title wraps beside the time and Dismiss, and prompts get the full row below.
   const compactTitle = dense && "max-w-[60%] shrink-0 truncate @max-md/entry:max-w-full @max-md/entry:whitespace-normal";
@@ -311,6 +315,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
         {first.kind === "workspace" && first.device
           ? <p className="mt-1 text-xs text-muted-foreground">Approve on {first.device.name}</p>
           : approval && "id" in approval && <WorkspaceApproval key={approval.id} request={approval} onAnswered={onAnswered} className="mt-2" />}
+        {copy && !first.device && <WorkspaceCopyApproval key={copy.seal} copy={copy} onAnswered={() => onAnswered?.()} className="mt-2" />}
         {question?.question && question.task && !elsewhere && (
           <QuestionAnswer key={question.question.id} task={question.task} workspace={question.workspace} question={question.question}
             now={now} onAnswered={onAnswered} className="mt-2" />
