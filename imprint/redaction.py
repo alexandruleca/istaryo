@@ -10,10 +10,11 @@ lengths let any device recognise a further-redacted version of a memory it
 holds (:func:`supersedes`).
 
 Deterministic rules always run. They match only known credential formats,
-literal values assigned to credential-named keys and Romanian personal
-numbers (ADR 0635), so ordinary code, hashes, UUIDs and encoded data stay
-intact. Several token formats follow
-gitleaks' rule definitions (MIT, licenses/gitleaks/LICENSE).
+literal values given to a credential-named key, option or header, password
+hashes, payment card and bank account numbers with the right check digits
+(ADR 0679) and Romanian personal numbers (ADR 0635), so ordinary code, hashes, UUIDs and encoded
+data stay intact. Several token formats follow gitleaks' rule definitions
+(MIT, licenses/gitleaks/LICENSE).
 
 ``redact.privacy_filter`` adds OpenAI Privacy Filter's ``secret`` and
 ``account_number`` spans (:mod:`imprint.privacy_filter`). When it is on and
@@ -26,6 +27,8 @@ kind changes the IDs of memories redacted under it.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import math
 import re
 from collections import Counter
@@ -93,6 +96,11 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
     ("google-oauth-secret", rf"GOCSPX-[A-Za-z0-9_-]{{28}}{_END}", False),
     ("npm-token", rf"npm_(?P<body>[A-Za-z0-9]{{36}}){_END_ALNUM}", True),
     ("pypi-token", rf"pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}", False),
+    ("atlassian-token", rf"AT[A-Z]TT3[A-Za-z0-9_-]{{24,}}(?:=[A-F0-9]{{8}})?{_END}", False),
+    ("grafana-token", rf"glsa_[A-Za-z0-9]{{32}}_[A-Fa-f0-9]{{8}}{_END_ALNUM}", False),
+    ("vault-token", rf"(?<![A-Za-z0-9])hv[sbr]\.[A-Za-z0-9_-]{{24,}}{_END}", False),
+    ("vault-token", rf"(?<![A-Za-z0-9_.-])s\.(?=[A-Za-z]*[0-9])(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{{24}}{_END}", False),
+    ("newrelic-key", rf"NRAK-[A-Z0-9]{{27}}{_END_ALNUM}", False),
     ("sendgrid-key", rf"SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}", False),
 )
 # A JWT, also glued to the word before it, is the rest of a run of its
@@ -152,17 +160,67 @@ _BASIC = re.compile(r"(?i:\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?basic[ \t]+
 # A credential-named key (the keyword ends the name) and the literal assigned
 # to it. Quoted literals may hold any non-space characters; unquoted ones end
 # at the first quote, comma, semicolon or space.
-_PASSWORD_WORDS = r"password|passwd|passphrase|pwd"
+# "pass" counts at the end of a longer name (DB_PASS, dbPass) or as a quoted
+# one, but not in "bypass", in "askPass", which names a program, or alone, as
+# test output prints it.
+_PASSWORD_WORDS = (r"password|passwd|passphrase|pwd|parola|(?<=[A-Za-z0-9][_-])pass|(?<=[\"'])pass(?=\\*[\"'])"
+                   r"|(?<=[a-z0-9])(?<!ask)(?-i:Pass)")
+_KEY_WORDS = (_PASSWORD_WORDS + r"|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key"
+              r"|signing[_-]?key|encryption[_-]?key|master[_-]?key|account[_-]?key|sharedaccesskey|client[_-]?secret"
+              r"|licen[cs]e[_-]?key|app(?:lication)?[_-]?key|auth[_-]?key|cli_auth|credentials?")
+_KEY = r"(?P<key>(?i:[A-Za-z0-9_.-]*?(?:" + _KEY_WORDS + r")))"
+# Colours a terminal put between the name and the value.
+_COLOUR = r"(?:\x1b\[[0-9;]{0,32}m){0,4}+"
+# The lookahead only makes it fast: most words have no "=" or ":" after them.
 _ASSIGNMENT = re.compile(
-    r"(?<![A-Za-z0-9_.-])(?P<key>(?i:[A-Za-z0-9_.-]*?(?:" + _PASSWORD_WORDS +
-    r"|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|signing[_-]?key"
-    r"|encryption[_-]?key|master[_-]?key|account[_-]?key|sharedaccesskey|client[_-]?secret|credentials?)))"
-    r"[\"']?[ \t]*(?:=>|:=|=|:)[ \t]*"
-    r"(?:(?P<q>[\"'`])(?P<qs>[^\s\"'`]{1,512})(?P=q)|(?P<s>[^\s\"'`,;]{1,512}))")
-_PASSWORD_KEY = re.compile(_PASSWORD_WORDS, re.I)
+    r"(?<![A-Za-z0-9_.-])(?=[A-Za-z0-9_.-]++" + _COLOUR + r"(?:\\*[\"'])?" + _COLOUR + r"[ \t]*[:=])" + _KEY + _COLOUR + r"(?:\\*[\"'])?" + _COLOUR + r"[ \t]*(?:=>|:=|=|:)" + _COLOUR + r"[ \t]*" + _COLOUR +
+    r"(?:(?P<q>[\"'`])(?P<qs>[^\s\"'`]{1,8192})(?P=q)"
+    r"|(?P<e>\\+)(?P<eq>[\"'])(?P<es>[^\s\"'`\\]{1,8192})(?P=e)(?P=eq)"  # JSON inside a JSON string
+    r"|(?P<s>[^\s\"'`,;\x1b\\][^\s\"'`,;\x1b]{0,8191}))")
+# The same names where the value stands elsewhere than after "=" or ":". Each
+# pattern comes with a text without which it cannot match, looked for first.
+_NAMED = tuple((hint, re.compile(pattern)) for hint, pattern in (
+    ("</", r"<(?:[A-Za-z0-9_-]+:)?" + _KEY + r"(?:[ \t][^<>]{0,200})?>[ \t]*(?P<s>[^\s<>]{1,512})[ \t]*</"),  # <password>…</password>
+    ("value", r"(?i:\b(?:name|key))[ \t]*=[ \t]*[\"']" + _KEY + r"[\"'][ \t]+(?i:value)[ \t]*=[ \t]*[\"'](?P<s>[^\s\"'<>]{1,512})[\"']"),
+    ("value:", r"\bname:[ \t]*[\"']?" + _KEY + r"[\"']?[ \t]*\r?\n[ \t]*value:[ \t]*[\"']?(?P<s>[^\s\"']{1,512})"),  # a container's env
+    ("define", r"(?i:\bdefine)[ \t]*\([ \t]*[\"']" + _KEY + r"[\"'][ \t]*,[ \t]*[\"'](?P<s>[^\s\"']{1,512})[\"']"),  # PHP
+    ("--", r"(?<![A-Za-z0-9_-])--" + _KEY + r"[ \t]+[\"']?(?P<s>[^\s\"'`\\-][^\s\"'`]{0,511})"),  # --password …
+))
+_PASSWORD_KEY = re.compile(_PASSWORD_WORDS + "|^pass$", re.I)
+# Command lines, SQL and connection strings that hold a password by position.
+# Between the program and its option: the rest of the same command.
+_ARGS = r"(?:[^\n|;&]{0,300}?[ \t])?"
+_COMMAND_PASSWORDS = tuple((hint, re.compile(pattern)) for hint, pattern in (
+    ("curl", r"\bcurl[ \t]" + _ARGS + r"(?:-[uU]|--user|--proxy-user)[ \t=]*[\"']?[^\s:\"'/]{1,128}:(?P<s>[^\s\"']{4,256})"),
+    ("--user", r"(?<![A-Za-z0-9_-])--user[ \t=][\"']?[^\s:\"'/]{1,128}:(?P<s>[A-Za-z0-9]{24,256})(?![A-Za-z0-9])"),
+    ("-p", r"\b(?:mysql|mariadb)[a-z-]*[ \t]" + _ARGS + r"-p[\"']?(?P<s>[^\s\"']{4,256})"),
+    ("sshpass", r"\bsshpass[ \t]+-p[ \t]*[\"']?(?P<s>[^\s\"']{4,256})"),
+    ("redis-cli", r"\bredis-cli[ \t]" + _ARGS + r"-a[ \t]+[\"']?(?P<s>[^\s\"']{4,256})"),
+    ("htpasswd", r"\bhtpasswd[ \t]+-[A-Za-z]*b[A-Za-z]*[ \t]+(?:[^\s\"']+[ \t]+){1,2}[\"']?(?P<s>[^\s\"']{4,256})[\"']?[ \t]*(?=$|[\n|;&])"),
+    ("pass:", r"\bopenssl[ \t][^\n|;&]{0,300}?[ \t\"']pass:(?P<s>[^\s\"']{4,256})"),
+    ("'", r"(?i:\b(?:password|identified(?:[ \t]+with[ \t]+[\w\"'`]+)?[ \t]+by))[ \t]+'(?P<s>[^\s']{4,256})'"),
+    ("jdbc:oracle", r"\bjdbc:oracle:thin:[^\s/@:]{1,128}/(?P<s>[^\s/@\"']{4,256})@"),
+))
+# "the password for root is …": a sentence, so only what no word looks like.
+_SPOKEN = re.compile(r"(?i:\b(?:password|passphrase|parola)\b(?:[ \t]+[^\s:.,;]{1,32}){0,4}?[ \t]*(?:[ \t](?:is|este|e|=)|:)?)[ \t]+"
+                     r"[\"'`]?(?P<s>[^\s\"'`]{8,128})")
+_AUTHORIZATION = re.compile(r"(?i:\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?!basic\b|bearer\b)[a-z]{3,20}[ \t]+)"
+                            r"(?P<s>[A-Za-z0-9._~+/-]{20,}=*)")
+_COOKIES = re.compile(r"(?i:\b(?:set-)?cookie[\"']?[ \t]*[:=][ \t]*)(?P<pairs>[^\r\n]{1,8192})")
+_COOKIE = re.compile(r"(?:^|;)[ \t\"']*[^\s=;,\"']{1,128}=(?P<s>[^\s;,\"'\\]{16,4096})")
+_SIGNATURE = re.compile(r"[?&](?:sig|[Xx]-[Aa]mz-[Ss]ignature)=(?P<s>[A-Za-z0-9%+/_-]{40,}=*)")
+_REGISTRY_AUTH = re.compile(r"\\?[\"']auth\\?[\"'][ \t]*:[ \t]*\\?[\"'](?P<s>[A-Za-z0-9+/]{8,1024}={0,2})\\?[\"']")
+# A PEM private key in base64 once more, as kubeconfig and Kubernetes Secrets hold it.
+_ENCODED_KEY = re.compile(r"(?<![A-Za-z0-9+/])LS0tLS1CRUdJTi[A-Za-z0-9+/]{20,}+={0,2}")
+_PASSWORD_HASH = re.compile(
+    r"\$2[abxy]\$[0-9]{2}\$[./A-Za-z0-9]{53}(?![./A-Za-z0-9])"
+    r"|\$argon2(?:id|i|d)\$(?:v=[0-9]+\$)?m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]{8,}\$[A-Za-z0-9+/]{16,}"
+    r"|\$(?:1|5|6|7|y|apr1)\$(?:rounds=[0-9]+\$)?[./A-Za-z0-9$]{1,64}\$[./A-Za-z0-9]{22,86}(?![./A-Za-z0-9])"
+    r"|\$[PH]\$[./A-Za-z0-9]{31}(?![./A-Za-z0-9])"
+    r"|\bpbkdf2_sha(?:1|256|512)\$[0-9]+\$[A-Za-z0-9]{4,}\$[A-Za-z0-9+/]{20,}={0,2}")
 _PLACEHOLDER_VALUE = re.compile(
     r"^(?:[$%{<*]|\[REDACTED:)|\$\{|\{\{|^(?:x+|\*+|\.+|-+|_+|#+|0+|password|passwd|pass|pwd|secret|token)$|://"
-    r"|^(?:[~.]{0,2}/|[A-Za-z]:[\\/])", re.I)
+    r"|^(?:[~.]{0,2}/|[A-Za-z]:[\\/]|(?:file|env|fd):)", re.I)
 _EXPRESSION = re.compile(r"[()\[\]{}<>]|^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
 
 
@@ -184,14 +242,70 @@ def _token_like(value: str) -> bool:
 
 def _assignment_spans(text: str):
     for match in _ASSIGNMENT.finditer(text):
-        quoted = match.group("qs") is not None
-        value = match.group("qs") if quoted else match.group("s")
+        group = next(name for name in ("qs", "es", "s") if match.group(name) is not None)
+        quoted, value = group != "s", match.group(group)
         if _PLACEHOLDER_VALUE.search(value) or (not quoted and _EXPRESSION.search(value)):
             continue
         password = bool(_PASSWORD_KEY.search(match.group("key")))
         if password and _password_like(value) or not password and _token_like(value):
-            group = "qs" if quoted else "s"
             yield match.start(group), match.end(group), "password" if password else "secret"
+
+
+def _spoken_like(value: str) -> bool:
+    """A password in a sentence: letters, digits, and capitals or signs among
+    them, unlike a word, a version, a date, a path or an address."""
+    core = value.rstrip(".,;:!?)")
+    return (len(core) >= 8 and any(c.isdigit() for c in core) and any(c.islower() for c in core)
+            and (any(c.isupper() for c in core) or any(c in "!#$%^&*+=?@~" for c in core))
+            and not re.search(r"[\\/()\[\]{}<>]|^[A-Za-z]+[-_.]|^[A-Za-z]*[0-9]+[A-Za-z]*$(?<=[a-z]{6})", core))
+
+
+def _is_registry_auth(value: str) -> bool:
+    """``user:password`` in base64, as Docker's settings keep it."""
+    try:
+        user, mark, password = base64.b64decode(value, validate=True).decode("utf-8").partition(":")
+    except (binascii.Error, ValueError):
+        return False
+    return bool(mark and user and password) and (user + password).isprintable()
+
+
+def _is_encoded_key(value: str) -> bool:
+    head = value[:96]
+    return b"PRIVATE KEY" in base64.b64decode(head[:len(head) // 4 * 4])
+
+
+def _placed_spans(text: str):
+    """Credentials whose place in a command, a header or a document names them."""
+    low = text.lower()
+    for hint, pattern in _NAMED:
+        for match in pattern.finditer(text) if hint in low else ():
+            value, password = match.group("s"), bool(_PASSWORD_KEY.search(match.group("key")))
+            if (not _PLACEHOLDER_VALUE.search(value) and not _EXPRESSION.search(value)
+                    and (_password_like if password else _token_like)(value)):
+                yield match.start("s"), match.end("s"), "password" if password else "secret"
+    for hint, pattern in _COMMAND_PASSWORDS:
+        for match in pattern.finditer(text) if hint in low else ():
+            value = match.group("s")
+            if not _PLACEHOLDER_VALUE.search(value) and not _EXPRESSION.search(value) and not value.isalpha():
+                yield match.start("s"), match.end("s"), "password"
+    for match in _SPOKEN.finditer(text):
+        if not _PLACEHOLDER_VALUE.search(match.group("s")) and _spoken_like(match.group("s")):
+            yield match.start("s"), match.start("s") + len(match.group("s").rstrip(".,;:!?)")), "password"
+    for header in _COOKIES.finditer(text) if "cookie" in low else ():
+        for match in _COOKIE.finditer(header.group("pairs")):
+            if _token_like(match.group("s")):
+                yield header.start("pairs") + match.start("s"), header.start("pairs") + match.end("s"), "cookie"
+    for hint, pattern, kind, check in (("authorization", _AUTHORIZATION, "secret", _token_like),
+                                       ("sig", _SIGNATURE, "secret", _token_like),
+                                       ("auth", _REGISTRY_AUTH, "basic-auth", _is_registry_auth)):
+        for match in pattern.finditer(text) if hint in low else ():
+            if check(match.group("s")):
+                yield match.start("s"), match.end("s"), kind
+    for match in _ENCODED_KEY.finditer(text):
+        if _is_encoded_key(match.group()):
+            yield match.start(), match.end(), "private-key"
+    for match in _PASSWORD_HASH.finditer(text) if "$" in text else ():
+        yield match.start(), match.end(), "password-hash"
 
 
 def _positional_spans(text: str):
@@ -202,6 +316,7 @@ def _positional_spans(text: str):
             if not _PLACEHOLDER_VALUE.search(value) and (check is None or check(value)):
                 yield match.start("s"), match.end("s"), kind
     yield from _assignment_spans(text)
+    yield from _placed_spans(text)
 
 
 _TOKENS = tuple((kind, re.compile(pattern), checked) for kind, pattern, checked in TOKEN_RULES)
@@ -258,12 +373,62 @@ def _personal_number_spans(text: str):
         yield match.start("s"), match.end("s"), "cnp"
 
 
+# ── Payment cards and bank accounts (ADR 0679) ──────────────────
+# A card number is 13 to 19 digits whose last is a Luhn check digit, together
+# or in groups. Alone it needs the length and first digits of Visa, Mastercard
+# or American Express; after a name such as "card number", those of any network.
+# One in ten other numbers passes the check, so it is never enough by itself.
+_CARD_EDGE = r"(?<![A-Za-z0-9_])(?<![0-9][.:/-])"
+_CARD_END = r"(?![A-Za-z0-9_]|[.:/-][0-9])"
+_CARD = re.compile(_CARD_EDGE + r"(?:(?:4[0-9]{3}|5[1-5][0-9]{2}|2(?:22[1-9]|2[3-9][0-9]|[3-6][0-9]{2}|7[01][0-9]|720))"
+                   r"(?P<gap>[ -]?)[0-9]{4}(?P=gap)[0-9]{4}(?P=gap)[0-9]{4}|3[47][0-9]{2}(?P<gap2>[ -]?)[0-9]{6}(?P=gap2)[0-9]{5})"
+                   + _CARD_END)
+_NAMED_CARD = re.compile(r"(?i:(?<![A-Za-z])(?:pan|(?:credit|debit)?[_ -]?card[_ -]?(?:number|num|no|nr)?|cc[_ -]?(?:number|num|no)|numar[_ -]?card))"
+                         r"[^A-Za-z0-9\n]{1,8}(?P<s>[2-6](?:[ -]?[0-9]){12,18})(?![A-Za-z0-9]|[.,][0-9])")
+_CARD_CODE = re.compile(r"(?i:(?<![A-Za-z])(?:cvv2?|cvc2?|cav2|card[_ -]?(?:security|verification)[_ -]?(?:code|value)))"
+                        r"\\?[\"']?[ \t]*(?:=>|=|:)[ \t]*\\?[\"']?(?P<s>[0-9]{3,4})(?![A-Za-z0-9.])")
+_IBAN_LENGTHS = {"AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20, "ES": 24, "FI": 18,
+                 "FR": 27, "GB": 22, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26, "IT": 27, "LI": 21, "LT": 20, "LU": 20,
+                 "LV": 21, "MC": 27, "MD": 24, "MT": 31, "NL": 18, "NO": 15, "PL": 28, "PT": 25, "RO": 24, "RS": 22, "SE": 24,
+                 "SI": 19, "SK": 24, "TR": 26, "UA": 29}
+_IBAN = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(_IBAN_LENGTHS) + r")[0-9]{2}(?:[A-Z0-9]{11,27}|(?: [A-Z0-9]{4}){2,6}(?: [A-Z0-9]{1,4})?)"
+                   r"(?![A-Za-z0-9])")
+
+
+def _luhn(digits: str) -> bool:
+    total = sum(int(digit) for digit in digits[-1::-2]) + sum(sum(divmod(2 * int(digit), 10)) for digit in digits[-2::-2])
+    return total % 10 == 0 and len(set(digits)) > 1
+
+
+def _is_iban(value: str) -> bool:
+    return (len(value) == _IBAN_LENGTHS[value[:2]]
+            and int("".join(str(int(c, 36)) for c in value[4:] + value[:4])) % 97 == 1)
+
+
+def _payment_spans(text: str):
+    for match in _CARD.finditer(text):
+        start, end = match.span()
+        # Four groups out of a longer row of groups are no card; next to a whole number, a space is a column's edge.
+        spaced = " " in match.group() and (re.match(r"[0-9] ", text[max(0, start - 2):start]) or re.match(r" [0-9]", text[end:end + 2]))
+        if not spaced and _luhn(re.sub("[ -]", "", match.group())) and not _is_time(text, start, end):
+            yield start, end, "card-number"
+    for match in _NAMED_CARD.finditer(text):
+        if _luhn(re.sub("[ -]", "", match.group("s"))):
+            yield match.start("s"), match.end("s"), "card-number"
+    for match in _CARD_CODE.finditer(text):
+        yield match.start("s"), match.end("s"), "card-code"
+    for match in _IBAN.finditer(text):
+        if _is_iban(match.group().replace(" ", "")):
+            yield match.start(), match.end(), "iban"
+
+
 def rule_spans(text: str) -> list[tuple[int, int, str]]:
     """``(start, end, kind)`` of everything the rules find."""
     spans = list(_private_key_spans(text))
     spans.extend(_token_spans(text))
     spans.extend(_positional_spans(text))
     spans.extend(_personal_number_spans(text))
+    spans.extend(_payment_spans(text))
     return spans
 
 

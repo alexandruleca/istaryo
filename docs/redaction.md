@@ -3,7 +3,7 @@ title: Secret redaction
 description: How Istaryo replaces credentials with placeholders before memories and facts are stored or synced and before text is sent to background models, the opt-in Privacy Filter model, and istaryo scrub, whose result reaches every synced device.
 ---
 
-Istaryo replaces credentials and Romanian personal numbers with placeholders before text is stored, embedded or synced, and before it is sent to a model for tagging or session summaries. A secret becomes `[REDACTED:<kind>:<length>]`, for example `export OPENAI_API_KEY=[REDACTED:openai-key:164]`. The length is that of the text it replaced. Neither the value nor a hash of it is kept. [ADR 0060](adr/0060-redact-secrets-before-memories-are-stored.md) records the design and its trade-offs.
+Istaryo replaces credentials, payment card and bank account numbers and Romanian personal numbers with placeholders before text is stored, embedded or synced, and before it is sent to a model for tagging or session summaries. A secret becomes `[REDACTED:<kind>:<length>]`, for example `export OPENAI_API_KEY=[REDACTED:openai-key:164]`. The length is that of the text it replaced. Neither the value nor a hash of it is kept. [ADR 0060](adr/0060-redact-secrets-before-memories-are-stored.md) records the design and its trade-offs.
 
 ## Where it applies
 
@@ -63,7 +63,7 @@ Whole secret files (`.env*`, SSH keys, `.key`/`.p12`/`.pfx`) are still skipped b
 
 ## What the rules find
 
-Deterministic rules always run. They aim at credentials in known formats and Romanian personal numbers, and avoid ordinary code: git SHAs, UUIDs, lockfile hashes and base64 data are left alone.
+Deterministic rules always run. They aim at credentials in known formats or named by the text around them, account numbers and Romanian personal numbers, and avoid ordinary code: git SHAs, UUIDs, lockfile hashes and base64 data are left alone.
 
 | Kind | Matches |
 | --- | --- |
@@ -76,10 +76,15 @@ Deterministic rules always run. They aim at credentials in known formats and Rom
 | `stripe-key` | Stripe secret, restricted and webhook-signing keys (publishable keys are not secret) |
 | `google-api-key`, `google-oauth-secret` | Google API keys and OAuth client secrets |
 | `npm-token`, `pypi-token`, `sendgrid-key` | Package registry and SendGrid tokens |
+| `atlassian-token`, `grafana-token`, `vault-token`, `newrelic-key` | API tokens of those services |
 | `jwt` | Signed JSON Web Tokens |
-| `password` | The password in `scheme://user:password@host`, and a literal assigned to a password-named key that is not a single plain word |
-| `secret` | A long, random literal (letters and digits, 12+ characters) assigned to a key named like `secret`, `token`, `api_key`, `client_secret`, `access_key` |
-| `basic-auth`, `bearer-token` | `Authorization: Basic` credentials and long random bearer tokens |
+| `password` | The password in `scheme://user:password@host`, and a literal that is not a single plain word, assigned to a password-named key or named as a password by its place: an XML element, `--password`, `curl -u`, `mysql -p`, `sshpass`, SQL's `IDENTIFIED BY`, a sentence such as "the password for root is …" ([ADR 0679](adr/0679-more-kinds-of-secrets-are-redacted.md)) |
+| `password-hash` | bcrypt, Argon2, crypt and PBKDF2 hashes of passwords |
+| `secret` | A long, random literal (letters and digits, 12+ characters) assigned to a key named like `secret`, `token`, `api_key`, `client_secret`, `access_key`, `license_key`, or the signature in a signed link |
+| `cookie` | A long, random value in a `Cookie` or `Set-Cookie` header |
+| `basic-auth`, `bearer-token` | `Authorization: Basic` credentials, a container registry's `auth`, and long random bearer tokens |
+| `card-number`, `card-code` | A payment card number with the right check digit: of Visa, Mastercard or American Express anywhere, of any network after a name such as `card number`; and the card code after a name such as `CVV` |
+| `iban` | A bank account number (IBAN) with its country's length and the right check digits |
 | `cnp` | A Romanian personal number (CNP): 13 digits with a possible birth date and the right check digit, or any 13 digits right after the name `CNP`, also spaced ([ADR 0635](adr/0635-romanian-personal-numbers-are-redacted.md)). A number named or measured as a time, such as `"timestamp": …` or `… ms`, stays ([ADR 0643](adr/0643-a-number-named-as-a-time-is-no-personal-number.md)) |
 
 A credential-named key followed by a reference instead of a value, such as `password = os.environ["DB_PASSWORD"]`, `token: ${{ secrets.GITHUB_TOKEN }}` or `api_key: <your key>`, is not redacted. Several token formats follow [gitleaks](https://github.com/gitleaks/gitleaks)' rules (MIT).
@@ -89,7 +94,7 @@ Some prefixes also occur inside ordinary words, such as `sk-` in `task-` and `gh
 For these ambiguous prefixes after a letter or underscore, the rules leave ordinary identifiers alone when the rest reads as words in camel case, with dashes or underscores, or with short version numbers.
 For example, `flask-admin-dashboard-configuration` and `risk_test_processPaymentV2` stay as they are.
 Tokens can consist entirely of letters. A GitHub personal token starting with `ghp_` is still redacted even when its body has no digits.
-The `password`, `secret`, `basic-auth` and `bearer-token` rules look for a credential-named key or header rather than a prefix, and keep their boundaries.
+The `password`, `secret`, `cookie`, `basic-auth` and `bearer-token` rules look for the name or place of a credential rather than a prefix, and keep their boundaries.
 
 ## Privacy Filter (opt-in)
 
@@ -153,4 +158,4 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 - Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message or to a message to an agent session are redacted (see [Text sent to models](#text-sent-to-models)).
 - An embedded token with an ambiguous prefix can be mistaken for an identifier when its body also looks like ordinary words.
   Separate it from the preceding word with a space, dot or slash and the identifier check no longer applies.
-- A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.
+- A password that neither a name nor its place marks as one, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.
