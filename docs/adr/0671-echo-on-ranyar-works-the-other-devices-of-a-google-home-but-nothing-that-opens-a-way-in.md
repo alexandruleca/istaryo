@@ -3,10 +3,11 @@ title: ADR 0671 — Echo on Ranyar works the other devices of a Google home, but
 description: Plugs, fans, air conditioners, televisions, blinds and vacuums follow fixed rules in the unlocked app. Machines with laundry or food in them and sensors only tell. Locks, garage doors, gates, alarm systems and cameras stay unregistered.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar
 - Amends: [ADR 0645](0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md) — Ranyar registers most other devices too
+- Amended by: [ADR 0673](0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md) — locks, doors, garage doors, gates and alarm systems are told of, locked, closed and turned on
 - Related: [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what needs no PIN), [ADR 0651](0651-echo-itself-refuses-an-order-that-nothing-in-istaryo-can-carry-out.md) (what Echo refuses), [ADR 0654](0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md) (the heating), [ADR 0655](0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md) (music), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

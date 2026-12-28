@@ -18,12 +18,18 @@ import com.google.home.automation.Automation
 import com.google.home.automation.automation
 import com.google.home.Trait
 import com.google.home.TraitFactory
+import com.google.home.google.ArmDisarm
+import com.google.home.google.ArmDisarmTrait
 import com.google.home.google.AssistantFulfillment
 import com.google.home.google.GoogleAirCoolerDevice
 import com.google.home.google.GoogleAirFreshenerDevice
 import com.google.home.google.GoogleAudioVideoReceiverDevice
 import com.google.home.google.GoogleCoffeeMakerDevice
+import com.google.home.google.GoogleDoorDevice
 import com.google.home.google.GoogleGameConsoleDevice
+import com.google.home.google.GoogleGarageDevice
+import com.google.home.google.GoogleGateDevice
+import com.google.home.google.GoogleSecuritySystemDevice
 import com.google.home.google.GoogleSetTopBoxDevice
 import com.google.home.google.GoogleSoundbarDevice
 import com.google.home.google.GoogleStreamingBoxDevice
@@ -32,6 +38,9 @@ import com.google.home.google.GoogleStreamingStickDevice
 import com.google.home.google.GoogleTVDevice
 import com.google.home.google.GoogleVentilatorDevice
 import com.google.home.google.GoogleWaterLeakSensorDevice
+import com.google.home.google.LockUnlock
+import com.google.home.google.LockUnlockTrait
+import com.google.home.google.OpenClose
 import com.google.home.matter.standard.AirPurifierDevice
 import com.google.home.matter.standard.AirQuality
 import com.google.home.matter.standard.AirQualitySensorDevice
@@ -39,6 +48,9 @@ import com.google.home.matter.standard.AirQualityTrait.AirQualityEnum
 import com.google.home.matter.standard.BasicVideoPlayerDevice
 import com.google.home.matter.standard.BooleanState
 import com.google.home.matter.standard.CastingVideoPlayerDevice
+import com.google.home.matter.standard.ClosureControl
+import com.google.home.matter.standard.ClosureControlTrait
+import com.google.home.matter.standard.ClosureDevice
 import com.google.home.matter.standard.ColorDimmerSwitchDevice
 import com.google.home.matter.standard.ColorTemperatureLightDevice
 import com.google.home.matter.standard.ContactSensorDevice
@@ -46,6 +58,9 @@ import com.google.home.matter.standard.DimmableLightDevice
 import com.google.home.matter.standard.DimmablePlugInUnitDevice
 import com.google.home.matter.standard.DimmerSwitchDevice
 import com.google.home.matter.standard.DishwasherDevice
+import com.google.home.matter.standard.DoorLock
+import com.google.home.matter.standard.DoorLockDevice
+import com.google.home.matter.standard.DoorLockTrait
 import com.google.home.matter.standard.ExtendedColorLightDevice
 import com.google.home.matter.standard.ExtractorHoodDevice
 import com.google.home.matter.standard.FanControl
@@ -101,13 +116,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun homeLights(context: Context): HomeLights? = GoogleLights(context)
 
-/** Google's Home APIs. What is not registered here, such as a lock, a garage door, an alarm system or a camera, the library
- * never shows Ranyar (ADR 0645, ADR 0654, ADR 0655, ADR 0671). */
+/** Google's Home APIs. What is not registered here, such as a camera, a doorbell or a water valve, the library never shows
+ * Ranyar (ADR 0645, ADR 0654, ADR 0655, ADR 0671). Of what guards the home it only ever sends the four commands in
+ * [send], which lock, close or arm (ADR 0673); GuardsTest reads this file for any other. */
 private class GoogleLights(private val context: Context) : HomeLights {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val types: List<DeviceTypeFactory<out DeviceType>> = listOf(OnOffLightDevice, DimmableLightDevice,
@@ -126,12 +144,17 @@ private class GoogleLights(private val context: Context) : HomeLights {
         GoogleSetTopBoxDevice to Kind.OTHER, GoogleSoundbarDevice to Kind.OTHER, GoogleStreamingSoundbarDevice to Kind.OTHER, GoogleStreamingBoxDevice to Kind.OTHER, GoogleStreamingStickDevice to Kind.OTHER,
         OnOffPluginUnitDevice to Kind.PLUG, DimmablePlugInUnitDevice to Kind.PLUG, MountedOnOffControlDevice to Kind.PLUG, MountedDimmableLoadControlDevice to Kind.PLUG,
     )
+    /** What guards a way into the home, by what Ranyar takes it for: the first that fits. */
+    private val guarding: List<Pair<DeviceTypeFactory<out DeviceType>, Guard.Kind>> = listOf(
+        GoogleSecuritySystemDevice to Guard.Kind.ALARM, GoogleGarageDevice to Guard.Kind.GARAGE, GoogleGateDevice to Guard.Kind.GATE,
+        DoorLockDevice to Guard.Kind.LOCK, GoogleDoorDevice to Guard.Kind.DOOR, ClosureDevice to Guard.Kind.DOOR)
     private val traits: List<TraitFactory<out Trait>> = listOf(OnOff, LevelControl, Thermostat, ThermostatUserInterfaceConfiguration, TemperatureMeasurement, AssistantFulfillment,
-        FanControl, WindowCovering, RvcRunMode, RvcOperationalState, OperationalState, MediaPlayback, BooleanState, OccupancySensing, RelativeHumidityMeasurement, AirQuality, SmokeCoAlarm)
+        FanControl, WindowCovering, RvcRunMode, RvcOperationalState, OperationalState, MediaPlayback, BooleanState, OccupancySensing, RelativeHumidityMeasurement, AirQuality, SmokeCoAlarm,
+        DoorLock, LockUnlock, OpenClose, ClosureControl, ArmDisarm)
     // Made when the person first asks for it: nothing of Google's runs before.
     private val client by lazy {
         Home.getClient(context, HomeConfig(coroutineContext = Dispatchers.IO,
-            factoryRegistry = FactoryRegistry(traits = traits, types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice + others.map { it.first })))
+            factoryRegistry = FactoryRegistry(traits = traits, types = types + ThermostatDevice + TemperatureSensorDevice + SpeakerDevice + others.map { it.first } + guarding.map { it.first })))
     }
     // The automations of this run of the app, each of which it deletes itself.
     private val made = mutableSetOf<Id>()
@@ -249,6 +272,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
         inRooms { room ->
             // The first kind it has: a purifier that measures the air is no sensor. A lamp or a speaker is no plug, but a television may be a speaker too.
             others.firstOrNull { (type, _) -> has(type) }?.takeUnless { (_, kind) -> kind in setOf(Kind.PLUG, Kind.OTHER) && (light() != null || has(SpeakerDevice)) }
+                // A garage door that also calls itself a plug or a blind is one all the same, and only locked or closed.
+                ?.takeUnless { (_, kind) -> !kind.senses && guarding.any { (type, _) -> has(type) } }
                 ?.let { (type, kind) -> gadget(type(type).first(), kind, room) }
         }.also { found -> Log.i("Istaryo", "Google Home shares ${found.size} other devices: ${found.groupingBy { it.kind }.eachCount()}") }
     }
@@ -356,6 +381,121 @@ private class GoogleLights(private val context: Context) : HomeLights {
         }
     }
 
+    override fun guards(then: (Result<List<Guard>>) -> Unit) = answer(LIST_MS, then) {
+        inRooms { room -> guarding.firstOrNull { (type, _) -> has(type) }?.let { (_, kind) -> guard(kind, room) } }
+            .also { found -> Log.i("Istaryo", "Google Home shares ${found.size} locks, doors and alarm systems: ${found.groupingBy { it.kind }.eachCount()}") }
+    }
+
+    /** What guards the home may name itself several things, and tell and take something as each. */
+    private suspend fun HomeDevice.guardTypes(): List<DeviceType> = guarding.filter { (type, _) -> has(type) }.map { (type, _) -> type(type).first() }
+
+    private suspend fun HomeDevice.guard(kind: Guard.Kind, room: String?): Guard {
+        val parts = guardTypes()
+        val takes = mutableSetOf<Guard.Act>()
+        if (kind == Guard.Kind.ALARM) {
+            val alarm = parts.firstNotNullOfOrNull { it.trait(ArmDisarm) } ?: return Guard(id.id, name, room, kind)
+            if (alarm.supports(ArmDisarm.Command.ArmDisarm)) takes += Guard.Act.ARM
+            val levels = alarm.availableArmLevels?.levels.orEmpty().map { level ->
+                val category = when (level.levelCategory) {
+                    ArmDisarmTrait.LevelCategory.Stay -> "home"
+                    ArmDisarmTrait.LevelCategory.Away -> "away"
+                    ArmDisarmTrait.LevelCategory.Night -> "night"
+                    ArmDisarmTrait.LevelCategory.Instant -> "instant"
+                    else -> null
+                }
+                val named = level.levelValues.sortedBy { !it.languageCode.startsWith("en") }.flatMap { it.levelSynonym }.filter(String::isNotBlank)
+                Guard.Level(level.level, (listOfNotNull(category) + named).ifEmpty { listOf(level.level) })
+            }
+            val on = when (alarm.armState) {
+                ArmDisarmTrait.ArmState.Armed -> Guard.Alarm.ON
+                ArmDisarmTrait.ArmState.Disarmed -> Guard.Alarm.OFF
+                ArmDisarmTrait.ArmState.ExitCountdown -> Guard.Alarm.ARMING
+                ArmDisarmTrait.ArmState.PreAlarm -> Guard.Alarm.WARNING
+                ArmDisarmTrait.ArmState.Alarm -> Guard.Alarm.SOUNDING
+                else -> alarm.isArmed?.let { if (it) Guard.Alarm.ON else Guard.Alarm.OFF }
+            // One that says both is not said to be on, nor off.
+            }.takeUnless { (it == Guard.Alarm.ON && alarm.isArmed == false) || (it == Guard.Alarm.OFF && alarm.isArmed == true) }
+            return Guard(id.id, name, room, kind, takes, alarm = on, level = levels.firstOrNull { it.id == alarm.currentArmLevel }, levels = levels)
+        }
+        val lock = parts.firstNotNullOfOrNull { it.trait(DoorLock) }
+        val bolt = parts.firstNotNullOfOrNull { it.trait(LockUnlock) }
+        val door = parts.firstNotNullOfOrNull { it.trait(OpenClose) }
+        val closure = parts.firstNotNullOfOrNull { it.trait(ClosureControl) }
+        // One that wants its own PIN, or takes nothing from afar, is locked at the door.
+        if (lock?.let { it.supports(DoorLock.Command.LockDoor) && it.actuatorEnabled != false && it.requirePinforRemoteOperation != true &&
+                it.operatingMode != DoorLockTrait.OperatingModeEnum.NoRemoteLockUnlock } ?: (bolt?.supports(LockUnlock.Command.Lock) == true)) takes += Guard.Act.LOCK
+        if (door?.supports(OpenClose.Command.Close) == true || closure?.supports(ClosureControl.Command.MoveTo) == true) takes += Guard.Act.CLOSE
+        return Guard(id.id, name, room, kind, takes,
+            bolt = when (lock?.lockState) {
+                DoorLockTrait.DlLockState.Locked -> Guard.Bolt.LOCKED
+                DoorLockTrait.DlLockState.Unlocked -> Guard.Bolt.UNLOCKED
+                DoorLockTrait.DlLockState.NotFullyLocked -> Guard.Bolt.HALF
+                DoorLockTrait.DlLockState.Unlatched -> Guard.Bolt.UNLATCHED
+                else -> if (lock != null) null else when (bolt?.lockState) {
+                    LockUnlockTrait.LockState.Locked -> Guard.Bolt.LOCKED
+                    LockUnlockTrait.LockState.Unlocked -> Guard.Bolt.UNLOCKED
+                    LockUnlockTrait.LockState.Jammed -> Guard.Bolt.JAMMED
+                    else -> null
+                }
+            },
+            leaf = lock?.leaf() ?: door?.leaf() ?: closure?.leaf()
+                // A door may bring its own contact, which touches while it is closed.
+                ?: if (has(ContactSensorDevice)) type(ContactSensorDevice).first().trait(BooleanState)?.stateValue?.let { if (it) Guard.Leaf.CLOSED else Guard.Leaf.OPEN } else null)
+    }
+
+    private fun DoorLock.leaf() = when (doorState) {
+        DoorLockTrait.DoorStateEnum.DoorClosed -> Guard.Leaf.CLOSED
+        DoorLockTrait.DoorStateEnum.DoorOpen -> Guard.Leaf.OPEN
+        DoorLockTrait.DoorStateEnum.DoorAjar -> Guard.Leaf.PARTLY
+        DoorLockTrait.DoorStateEnum.DoorForcedOpen -> Guard.Leaf.FORCED
+        DoorLockTrait.DoorStateEnum.DoorJammed -> Guard.Leaf.JAMMED
+        else -> null
+    }
+
+    private fun OpenClose.leaf() = (openPercent ?: openState?.maxOfOrNull { it.openPercent })?.let {
+        if (it <= 0.0) Guard.Leaf.CLOSED else if (it >= 100.0) Guard.Leaf.OPEN else Guard.Leaf.PARTLY
+    }
+
+    private fun ClosureControl.leaf() = when (mainState) {
+        ClosureControlTrait.MainStateEnum.Moving, ClosureControlTrait.MainStateEnum.WaitingForMotion, ClosureControlTrait.MainStateEnum.Calibrating -> Guard.Leaf.MOVING
+        ClosureControlTrait.MainStateEnum.Error, ClosureControlTrait.MainStateEnum.Protected, ClosureControlTrait.MainStateEnum.Disengaged,
+        ClosureControlTrait.MainStateEnum.SetupRequired -> Guard.Leaf.JAMMED
+        else -> when (overallCurrentState?.position?.getOrNull()) {
+            null, ClosureControlTrait.CurrentPositionEnum.UnknownValue -> null
+            ClosureControlTrait.CurrentPositionEnum.FullyClosed -> Guard.Leaf.CLOSED
+            ClosureControlTrait.CurrentPositionEnum.FullyOpened -> Guard.Leaf.OPEN
+            else -> Guard.Leaf.PARTLY
+        }
+    }
+
+    override fun secure(jobs: List<Safeguard>, then: (List<Guard?>) -> Unit) {
+        val after = mutableMapOf<String, Guard>()
+        tell(jobs, { it.guard.id }, { then(jobs.map { after[it.guard.id] }) }) { job ->
+            send(job)
+            // It took the command. What it says of itself from here on is news.
+            val room = job.guard.room
+            after[id.id] = job.guard.copy(bolt = null, leaf = null, alarm = null, level = null)
+            withTimeoutOrNull(SURE_MS) {
+                guarding.filter { (type, _) -> has(type) }.map { (type, _) -> type(type) }.merge().first { _ ->
+                    val now = guard(job.guard.kind, room)
+                    after[id.id] = now
+                    job.settled(now)
+                }
+            }
+        }
+    }
+
+    /** The only commands for what guards the home. */
+    private suspend fun HomeDevice.send(job: Safeguard) {
+        val parts = guardTypes()
+        when (job.act) {
+            Guard.Act.LOCK -> parts.firstNotNullOfOrNull { it.trait(DoorLock) }?.lockDoor() ?: checkNotNull(parts.firstNotNullOfOrNull { it.trait(LockUnlock) }).lock("")
+            Guard.Act.CLOSE -> parts.firstNotNullOfOrNull { it.trait(OpenClose)?.takeIf { door -> door.supports(OpenClose.Command.Close) } }?.close()
+                ?: checkNotNull(parts.firstNotNullOfOrNull { it.trait(ClosureControl) }).moveTo { position = ClosureControlTrait.TargetPositionEnum.MoveToFullyClosed }
+            Guard.Act.ARM -> checkNotNull(parts.firstNotNullOfOrNull { it.trait(ArmDisarm) }).armDisarm(true) { job.level?.let { armLevel = it.id } }
+        }
+    }
+
     /** One that paused goes on where it was. */
     private suspend fun DeviceType.startVacuum() {
         val state = trait(RvcOperationalState)
@@ -423,6 +563,8 @@ private class GoogleLights(private val context: Context) : HomeLights {
     private companion object {
         const val LIST_MS = 10_000L
         const val SET_MS = 12_000L
+        /** How long a lock or an alarm system has to say that it is locked or on. */
+        const val SURE_MS = 6_000L
         const val ASK_MS = 20_000L
         const val RUN_MS = 10_000L
         /** The highest level, of a light and of a speaker. */

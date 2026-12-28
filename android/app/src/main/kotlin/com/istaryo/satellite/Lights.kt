@@ -31,7 +31,7 @@ internal fun <T : Placed> named(things: List<T>, words: List<String>, kind: Set<
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
 internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
 
-/** The Google home the person connected (ADR 0645, ADR 0654, ADR 0655, ADR 0671). The one implementation,
+/** The Google home the person connected (ADR 0645, ADR 0654, ADR 0655, ADR 0671, ADR 0673). The one implementation,
  * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {
@@ -68,6 +68,12 @@ internal interface HomeLights {
 
     /** Tell each device what is asked of it. Answers with those that did not follow. */
     fun work(jobs: List<Job>, then: (List<Gadget>) -> Unit)
+
+    /** The locks, doors, garage doors, gates and alarm systems Ranyar may use, and how they are now. */
+    fun guards(then: (Result<List<Guard>>) -> Unit)
+
+    /** Lock, close or arm each. Answers how each then is by its own account, or null for one that did not take it. */
+    fun secure(jobs: List<Safeguard>, then: (List<Guard?>) -> Unit)
 }
 
 /** One spoken command about the home. */
@@ -86,6 +92,9 @@ internal interface HomeOrder {
 internal class Lights(private val home: HomeLights?, private val kept: Kept, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** Whether the person connected a home; off until they do. */
     interface Kept { var on: Boolean }
+
+    /** What the card shows of a lock or an alarm system. How it is stays out of memory. */
+    private data class Shown(override val name: String, override val room: String?) : Placed
 
     private var known: List<Placed> = emptyList()
     private var problem = ""
@@ -125,30 +134,31 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
         val home = home ?: return
         if (reading) return
         reading = true
-        home.list { lights -> home.heaters { heaters -> home.speakers { speakers -> home.gadgets { gadgets ->
+        home.list { lights -> home.heaters { heaters -> home.speakers { speakers -> home.gadgets { gadgets -> home.guards { guards ->
             reading = false
             // Turned off meanwhile: what was read is not kept.
-            if (!kept.on) return@gadgets
-            lights.mapCatching { it + heaters.getOrThrow() + speakers.getOrThrow() + gadgets.getOrThrow() }.onSuccess {
+            if (!kept.on) return@guards
+            lights.mapCatching { it + heaters.getOrThrow() + speakers.getOrThrow() + gadgets.getOrThrow() + guards.getOrThrow().map { guard -> Shown(guard.name, guard.room) } }.onSuccess {
                 known = it.sortedWith(compareBy({ thing -> thing.room ?: "\uFFFF" }, Placed::name))
                 problem = ""
             }.onFailure { problem = SILENT }
-        } } } }
+        } } } } }
     }
 
     /** Do what [text] says to a device of the home, and tell [then] what to say. Null when it is about none,
      * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. Beyond the lights and
-     * the heating that takes the [unlocked] app (ADR 0655, ADR 0671). [begins] is asked right before something changes: false leaves
+     * the heating that takes the [unlocked] app (ADR 0655, ADR 0671, ADR 0673). [begins] is asked right before something changes: false leaves
      * the home as it is, and [then] is not called. */
     fun hear(text: String, unlocked: Boolean = false, begins: () -> Boolean = { true }, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
         val last = asked?.first.takeIf { asks }
         asked = null
         if (last != null && WakePhrase.nothing(text)) return then("All right.")
-        val reply = last?.with(text).takeIf { unlocked || (it !is MusicOrder && it !is GadgetOrder) }
+        val reply = last?.with(text).takeIf { unlocked || (it !is MusicOrder && it !is GadgetOrder && it !is GuardOrder) }
         val music = if (unlocked) MusicOrder.of(text) else null
         val gadget = if (unlocked) GadgetOrder.of(text) else null
-        val orders = listOfNotNull(gadget?.takeIf { it.kind != null }, HeatOrder.of(text), music, LightOrder.of(text), gadget?.takeIf { it.kind == null },
+        val guard = if (unlocked) GuardOrder.of(text) else null
+        val orders = listOfNotNull(guard?.takeIf { !it.byName }, gadget?.takeIf { it.kind != null }, HeatOrder.of(text), music, LightOrder.of(text), guard?.takeIf { it.byName }, gadget?.takeIf { it.kind == null },
             reply, LightOrder.begun(text), HeatOrder.begun(text))
         follow(home, orders, sure = reply != null || orders.any { it.sure }, begins, then)
     }
@@ -172,6 +182,7 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
                 is LightPlan.Play -> home.ask(plan.speakers, plan.request) { then(plan.said(it)) }
                 is LightPlan.Volume -> home.volume(plan.levels) { then(plan.said(it)) }
                 is LightPlan.Work -> home.work(plan.jobs) { then(plan.said(it)) }
+                is LightPlan.Secure -> home.secure(plan.jobs) { then(plan.said(it)) }
             }
         }
     }
@@ -246,6 +257,11 @@ internal sealed interface LightPlan {
                 .map { (said, same) -> "${names(same.map { it.gadget })} ${if (same.size == 1) "is" else "are"} $said." }
             return (done + listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.", left.ifEmpty { null })).joinToString(" ")
         }
+    }
+
+    /** What each lock, door or alarm system is told, and in [left] why others stay as they are. */
+    data class Secure(val jobs: List<Safeguard>, val left: String = "") : LightPlan {
+        fun said(after: List<Guard?>) = (jobs.mapIndexed { i, job -> job.said(after.getOrNull(i)) } + listOfNotNull(left.ifEmpty { null })).joinToString(" ")
     }
 
     companion object {
