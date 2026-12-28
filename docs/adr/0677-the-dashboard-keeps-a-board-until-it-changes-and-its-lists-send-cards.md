@@ -57,7 +57,7 @@ Measured on a copy of that data:
 | Features | 2.09, 4.15 | 0.14, 0.23 |
 | Needs you | 7.42, 8.22 | 0.83, 1.13 |
 
-- The event loop was late by more than 0.12 seconds 111 times in 45 seconds before, and never after.
+- Looked at every 0.03 seconds for 45 seconds, the event loop was late by more than 0.12 seconds 111 times before. In 20 seconds after, it never was.
 - The first Needs you after the server starts still takes about 18 seconds there: it asks git about every finished Task once.
 - The server holds one decoded copy of each Board that a page showed.
 - Kept states are shared by every reader. A reader that changed one in place would change it for all, so `_view` gives each its own copy of a state, and lists inside a state are never changed in place.
