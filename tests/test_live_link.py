@@ -2162,7 +2162,8 @@ class TwoDeviceTests(unittest.TestCase):
 
         # It opens in the phone's session view: its Live card, its conversation, and its actions.
         card = next(a for a in laptop(lambda found: any(a['id'] == session['id'] and a['prompts']
-                                                        for a in found['report']['agents']))['report']['agents']
+                                                        for a in (found['report'] or {'agents': ()})['agents'])  # none between watches
+                                              )['report']['agents']
                     if a['id'] == session['id'])
         self.assertTrue(card['hosted'])
         page = request('conversation', {'agent': session['id']})
