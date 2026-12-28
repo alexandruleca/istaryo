@@ -557,7 +557,7 @@ class MainActivity : ComponentActivity() {
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
     }
 
-    /** The Floating button card on Devices: turns it on or off, and says whether Android lets it show. */
+    /** The Floating button card in Settings: turns it on or off, and says whether Android lets it show. */
     private fun floatingButton(action: String?): String {
         if (action == "on" || action == "off") Orb.turn(this, action == "on")
         if (!Orb.allowed(this) && (action == "on" || action == "allow")) {
@@ -571,7 +571,7 @@ class MainActivity : ComponentActivity() {
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
 
-    /** The Listen Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
+    /** The Listen Echo card in Settings: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
     private fun listenEcho(action: String?): String {
         if (action == "on" || action == "off") ListenEcho.turn(this, action == "on")
         if (action == "on" || action == "microphone") microphone.use { ListenEchoService.follow() }

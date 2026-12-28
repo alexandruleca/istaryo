@@ -55,7 +55,7 @@ There is no iOS app yet, but an iPhone can answer from its browser, with nothing
   **Devices** on the phone shows when each one last synced.
 - **No notification comes.**
   Allow notifications for Ranyar in Android's settings.
-  **Devices** on the phone says how they reach it.
+  **Settings → Notifications** in Ranyar says how they reach it.
 
 ## More
 

@@ -786,7 +786,7 @@ class PhoneTests(PhoneCase):
             provider.status, provider.error = 400, json.dumps({'error': {'message': 'Bad key ' + KEY}}).encode()
             self.assertEqual(self.chat('Hello')[-1]['error'], 'The provider answered HTTP 400: Bad key …')
             provider.status = 401
-            self.assertEqual(self.chat('Hello')[-1]['error'], 'The provider refused the key. Check it in Chat without a laptop.')
+            self.assertEqual(self.chat('Hello')[-1]['error'], 'The provider refused the key. Check it in Settings, under Who answers.')
             provider.status, provider.redirect = 200, True
             self.assertIn('redirected', self.chat('Hello')[-1]['error'])
             requests = len(provider.requests)

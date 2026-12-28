@@ -155,22 +155,23 @@ test('a notification opens the prompt it names in its session, or its Task, afte
   await expect(page.getByText('New Task')).toBeVisible();
 });
 
-test('Devices names the push service and offers updates only through the Android host', async ({ page }) => {
+test('Settings names the push service and offers updates only through the Android host', async ({ page }) => {
   const { writes } = await phone(page);
   const asked: string[] = [];
   page.on('dialog', async dialog => {
-    // The PIN's card on the same page asks the host too (ADR 0622).
-    if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
-    // So do the cards of the floating button, the lights, "Listen Echo", Echo over other apps, Echo's voice and the model, which are not under test here.
-    if (['floating-button', 'lights', 'listen-echo', 'echo-place', 'voices', 'model'].includes(dialog.message())) return dialog.dismiss();
+    // The page asks the host for the other settings too, which are not under test here.
+    if (['pin', 'floating-button', 'lights', 'listen-echo', 'echo-place', 'voices', 'model'].includes(dialog.message())) return dialog.dismiss();
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
     await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo Ranyar 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
   });
-  await more(page, 'Devices');
+  await more(page, 'Settings');
+  await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(page.getByText('Through ntfy.example.org, end-to-end encrypted.')).toBeVisible();
   await expect(page.getByText('istaryo config set sync.push_hosts push.quentistaryo.com,ntfy.example.org')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: /^Updates/ }).click();
   await expect(page.getByText('Istaryo Ranyar 0.81.0')).toBeVisible();
   await page.getByLabel('Update channel').selectOption('dev');
   await page.getByText('Check for updates').click();
@@ -202,13 +203,13 @@ test('an unknown page in the address opens Home', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
 });
 
-test('without the Android host the Devices page leaves updates out', async ({ page }) => {
+test('without the Android host Settings leaves out what only Android keeps', async ({ page }) => {
   await phone(page);
   page.on('dialog', dialog => dialog.dismiss());
-  await more(page, 'Devices');
-  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Floating button' })).toHaveCount(0);
+  await more(page, 'Settings');
+  await expect(page.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('button'))
+    .toHaveText([/^Who answers/, /^Notifications/, /^Appearance/, /^Devices/]);
+  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
 const meeting = { id: 'r1', title: 'Standup', project: 'meetings', status: 'ready', started_at: 1900000000, duration: 754, error: '',

@@ -749,7 +749,7 @@ def _from_home(body: dict, fingerprint: str, name: str, kept=None):
 def _from_cloud(message: str, history: list[dict], keys, files):
     connection = satellite_cloud.public(keys)
     if not connection:
-        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
+        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key in Settings, under Who answers.'}
         return
     yield {'type': 'source', 'cloud': connection['title']}
     yield {'type': 'notice', 'text': f'No laptop is reachable: {connection["title"]} answers without your memory.'}
@@ -909,7 +909,7 @@ def _phone_turn(body: dict, kept: dict | None, keys, model, retry: bool, files: 
         state = satellite_local.public(model)
         yield {'type': 'error', 'error': satellite_local.TEXT_ONLY if state and state['installed'] else OFFLINE + (
             ' To chat without it, download the model or add a cloud key' if state else ' To chat without it, add a cloud key')
-            + ' under Chat without a laptop.'}
+            + ' in Settings, under Who answers.'}
         return
     if not talker and not here and any(f.info['kind'] == 'document' for f in files):
         yield {'type': 'error', 'error': satellite_cloud.DOCUMENT_NOTE}

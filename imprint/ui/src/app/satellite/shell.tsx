@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, ChartColumnStacked, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
-  PanelLeftOpen, RefreshCw, Search, Shapes, Share2, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
+  PanelLeftOpen, RefreshCw, Search, Settings as SettingsIcon, Shapes, Share2, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,11 @@ export const ICONS = {
   Home: House, Ask: MessageCircle, Search: Search, Agents: Bot, "Needs you": Inbox, Board: SquareKanban,
   Notes: NotebookPen, Recordings: Disc3, Reminders: AlarmClock, Artifacts: Shapes, "Core memories": Sparkles,
   "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis, Shared: Share2, Tokens: ChartColumnStacked,
+  Settings: SettingsIcon,
 } satisfies Record<string, LucideIcon>;
 export type Page = keyof typeof ICONS;
 
-// The sidebar's short page list; New chat, Search and Devices have rows of their own.
+// The sidebar's short page list; New chat, Search, Devices and Settings have places of their own.
 const LISTED: Page[] = ["Home", "Agents", "Needs you", "Board", "Tokens", "Notes", "Recordings", "Reminders", "Artifacts",
   "Core memories", "Skills and personas"];
 // The rail's pages; its menu opens the sidebar for the rest.
@@ -39,7 +40,7 @@ const MORE_AREAS: [Area, Page[]][] = [
   ["Forge", ["Needs you", "Board", "Tokens", "Skills and personas"]],
   ["Artifacts", ["Artifacts"]],
   ["Echo", ["Reminders", "Recordings"]],
-  ["Settings", ["Devices"]],
+  ["Settings", ["Settings", "Devices"]],
 ];
 export const MORE: Page[] = MORE_AREAS.flatMap(([, pages]) => pages);
 
@@ -85,7 +86,7 @@ function Item({ icon: Icon, children, active, count, warn, onClick }: {
 }
 
 /** Layout B's sidebar: New chat, New session on a device, Search, the pages
- * with counts, running sessions on every device, chats, the device row.
+ * with counts, running sessions on every device, chats, the device row and the gear.
  * `onCollapse` gives its header the control that folds it to icons
  * (CollapsedSidebar); `onClose` the one that closes it over the page. New
  * chat shows as current only while no kept chat is open (`chatOpen`). */
@@ -145,6 +146,8 @@ export function Sidebar({ page, go, counts, running, history, chatOpen, sync, ne
           <span className="block truncate text-xs text-muted-foreground">{sync.text}</span>
         </span>
       </button>
+      <Button variant="ghost" aria-label="Settings" title="Settings" aria-current={current(page === "Settings")} onClick={() => go("Settings")}
+        className="size-11 aria-[current=page]:bg-black/[0.06] dark:aria-[current=page]:bg-white/10"><SettingsIcon className="size-5" /></Button>
       <SyncButton sync={sync} />
     </div>
   </aside>;
@@ -173,7 +176,7 @@ function RailCell({ name, label = name, icon, count = 0, active, named = true, o
 
 /** The sidebar folded to icons from 1024 px (T-6yd9w): the rail's cells
  * without their names, for New chat, New session, Search and every page the sidebar
- * lists, with Devices at the bottom and Expand at the top. Running sessions
+ * lists, with Settings and Devices at the bottom and Expand at the top. Running sessions
  * and chats wait for the full sidebar; the top bar takes over the sync state
  * and Sync now. */
 export function CollapsedSidebar({ page, go, counts, newSession, expand, className }: {
@@ -195,7 +198,8 @@ export function CollapsedSidebar({ page, go, counts, newSession, expand, classNa
         {LISTED.map(name => <RailCell key={name} name={name} named={false} count={badge(counts, name)} active={page === name}
           onClick={() => go(name)} />)}
       </nav>
-      <div className="mt-auto w-full pt-1">
+      <div className="mt-auto w-full space-y-1 pt-1">
+        <RailCell name="Settings" named={false} active={page === "Settings"} onClick={() => go("Settings")} />
         <RailCell name="Devices" named={false} active={page === "Devices"} onClick={() => go("Devices")} />
       </div>
     </div>
@@ -217,10 +221,10 @@ export function Rail({ page, go, counts, openMenu, menuRef, inert, className }: 
       <Button ref={menuRef} variant="ghost" className="size-12 rounded-full" aria-label="Menu" onClick={openMenu}><Menu className="size-5" /></Button>
       <LogoMark className="size-6" />
     </div>
-    {/* Devices sits at the bottom while there is room, and scrolls with the pages when there is not. */}
+    {/* Settings and Devices sit at the bottom while there is room, and scroll with the pages when there is not. */}
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto pt-2 pb-3">
       <nav aria-label="Pages" className="flex w-full flex-col items-center gap-2">{RAILED.map(name => cell(name))}</nav>
-      <div className="mt-auto w-full">{cell("Devices")}</div>
+      <div className="mt-auto grid w-full gap-2">{cell("Settings")}{cell("Devices")}</div>
     </div>
   </aside>;
 }

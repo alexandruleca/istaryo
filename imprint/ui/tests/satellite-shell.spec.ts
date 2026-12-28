@@ -84,7 +84,7 @@ async function reopen(page: Page) {
 }
 
 const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Tokens', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
-  'Core memories', 'Skills and personas', 'Devices'];
+  'Core memories', 'Skills and personas', 'Settings', 'Devices'];
 const exact = (name: string) => new RegExp(`^${name}(,|$)`);
 
 /** One tap on what the size shows, or two through Menu (rail) or More (bottom bar). */
@@ -95,7 +95,7 @@ async function reach(page: Page, size: Size, name: string) {
     return page.getByRole('complementary').getByRole('button', { name: new RegExp(row.startsWith('^') ? row : `^${row}(,|$)`) }).first().click();
   }
   const bar = page.getByRole('navigation', { name: size === 'phone' ? 'Satellite' : 'Pages' });
-  const direct = size === 'portrait' && label === 'Devices' ? page.getByRole('button', { name: 'Devices', exact: true })
+  const direct = size === 'portrait' && ['Settings', 'Devices'].includes(label) ? page.getByRole('button', { name: label, exact: true })
     : bar.getByRole('button', { name: exact(label) });
   if (await direct.count()) return direct.click();
   if (size === 'portrait') {
@@ -442,12 +442,12 @@ test.describe('on a short wide screen', () => {
   // A phone in landscape, or split screen: wide enough for the rail, too short for all its cells.
   test.use({ viewport: { width: 900, height: 400 }, hasTouch: true });
 
-  test('the rail scrolls, so Board, Notes and Devices can be scrolled into view and tapped', async ({ page }) => {
+  test('the rail scrolls, so Board, Notes, Settings and Devices can be scrolled into view and tapped', async ({ page }) => {
     await open(page);
     const rail = page.getByRole('complementary');
     const devices = rail.getByRole('button', { name: 'Devices', exact: true });
     expect((await devices.boundingBox())!.y).toBeGreaterThan(400);  // below the screen until the rail scrolls
-    for (const name of ['Board', 'Notes', 'Devices']) {
+    for (const name of ['Board', 'Notes', 'Settings', 'Devices']) {
       const cell = rail.getByRole('button', { name, exact: true });
       await cell.scrollIntoViewIfNeeded();
       const box = (await cell.boundingBox())!;
@@ -608,7 +608,7 @@ test.describe('More on a phone', () => {
     const listed = await groups.evaluateAll(all => all.map(group => [group.getAttribute('aria-labelledby') && group.querySelector('h2')!.textContent,
       [...group.querySelectorAll('button')].map(button => button.textContent!.replace(/\d+$/, '').trim())]));
     expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Tokens', 'Skills and personas']],
-      ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Devices']]]);
+      ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Settings', 'Devices']]]);
     await expect(page.getByRole('group', { name: 'Forge' }).getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
   });
 });
@@ -617,7 +617,7 @@ test.describe('More on a phone', () => {
 test.describe('the theme', () => {
   test.use({ viewport: SIZES.landscape, hasTouch: true, colorScheme: 'light' });
 
-  test('Devices chooses Light, Dark or System, the phone keeps it from the first paint, and the app is told which theme shows', async ({ page }) => {
+  test('Settings chooses Light, Dark or System, the phone keeps it from the first paint, and the app is told which theme shows', async ({ page }) => {
     // Whether the shell's first paint was dark: the sidebar shows only once the phone's settings were read.
     await page.addInitScript(() => {
       new MutationObserver((_, watch) => {
@@ -630,7 +630,9 @@ test.describe('the theme', () => {
     const { writes } = await open(page);
     const html = page.locator('html');
     expect(await firstDark()).toBe(false);  // System, with Android light
-    await reach(page, 'landscape', 'Devices');
+    const appearance = page.getByRole('button', { name: /^Appearance/ });
+    await reach(page, 'landscape', 'Settings');
+    await appearance.click();
     const theme = page.getByRole('group', { name: 'Theme' });
     await expect(theme.getByRole('radio', { name: 'System' })).toBeChecked();
     await theme.getByText('Dark', { exact: true }).click();
@@ -641,7 +643,8 @@ test.describe('the theme', () => {
     await reopen(page);
     expect(await firstDark()).toBe(true);  // dark from the shell's first paint, though Android is light
 
-    await reach(page, 'landscape', 'Devices');
+    await reach(page, 'landscape', 'Settings');
+    await appearance.click();
     await theme.getByText('System', { exact: true }).click();
     await expect(html).not.toHaveClass(/(^| )dark( |$)/);
     await page.emulateMedia({ colorScheme: 'dark' });  // Android's Dark theme turned on
@@ -702,7 +705,8 @@ test.describe('the page size', () => {
     const widths = await page.evaluate(() => [...(window as unknown as { widths: Set<number> }).widths]);
     expect(widths.every(width => Math.abs(width - 753 / REAL.auto) <= 1), String(widths)).toBe(true);
 
-    await rail(page).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /^Appearance/ }).click();
     const size = page.getByRole('group', { name: 'Size' });
     await expect(size.getByRole('radio', { name: 'Automatic' })).toBeChecked();
     await size.getByText('Compact', { exact: true }).click();

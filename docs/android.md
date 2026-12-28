@@ -40,7 +40,7 @@ An action that asks says on the lock screen what it is about to send, with **Can
 The scanner for a share code is part of Ranyar, so coming back from it does not ask.
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
-**Change PIN**, under **Devices → Unlocking**, asks for the old one first.
+**Change PIN**, under **Settings → PIN**, asks for the old one first.
 A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps) for half an hour.
 Fingerprints and faces do not open Ranyar.
 While it is locked, Ranyar shows Istaryo's mark with its arches running outward, and the keypad.
@@ -103,11 +103,11 @@ The phone asks a paired laptop for everything that needs memories or a model ([b
 ### How it fits the screen
 
 The app fits the screen it is on ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
-On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, your chats by day, and the device row with the sync state and **Sync now**.
+On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, your chats by day, and the device row with the sync state, the gear that opens **Settings**, and **Sync now**.
 On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
-From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
+From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Settings** and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
-**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, Tokens, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
+**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, Tokens, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Settings, Devices).
 
 From 768 px every page has the desktop's page frame ([ADR 0559](adr/0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
 It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
@@ -144,15 +144,22 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its actions menu has **Sync now**, **Rename…** (a name for the laptop on this tablet alone), **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
-  With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
+- **Settings** has everything you can set in Ranyar, in one list that says how each part stands now ([ADR 0672](adr/0672-ranyars-settings-are-one-page-whose-list-says-how-each-stands.md)).
+  From 768 px the part you tap opens beside the list, on a phone in its place, with **Back** at the top.
+  **Search settings** finds a part by its name, by how it stands or by what it is about, such as "font" or "key".
+  **Listen Echo** and **Floating button** have their switches in the list itself.
+  When Android still has to allow one, turning it on opens **Echo**, where you allow it.
+  What only a laptop does is set on that laptop.
+  **Who answers** shows who answers [Chat and Echo](#ask-a-laptop-search-chat-and-echo), the first one first, and whether a laptop is online.
+  With two or more laptops, its **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
   **Automatic** uses the laptop seen last.
   **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
   Its **Size** is **Automatic**, which goes by the screen's real pixels per inch, **Compact**, a tenth smaller, or **Large**, Android's own size ([`ui.satellite_size`](configuration.md#all-settings), [ADR 0617](adr/0617-ranyar-draws-its-pages-by-the-screens-real-dpi-unless-the-person-picks-another-size.md)).
   Many phones and tablets draw apps larger than their screen's real dpi, and Automatic draws Ranyar smaller there, down to 80% of Android's size, so a small tablet can get the tablet's layout.
   Android's Display size and Font size settings apply on top of each.
-  **Echo's voice** chooses how Echo looks and sounds here, and downloads [its own voices](#echos-voices).
-  **Unlocking** changes [Ranyar's PIN](#unlock).
-  [Notifications](#push-notifications) and [Updates](#updates) are here too.
+  **Echo** has [its voices](#echos-voices), [where it shows](#echo-over-other-apps), [Listen Echo](#listen-echo) and the [floating button](#floating-button), and **Google Home** connects [your home](#lights).
+  **PIN** changes [Ranyar's PIN](#unlock).
+  [Notifications](#push-notifications) and [Updates](#updates) have a part each.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
   From 768 px the Board has the desktop's columns, cards, search, filters, grouping and **Progress** for the Tasks on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
@@ -327,7 +334,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ## Ask a laptop: search, Chat and Echo
 
-Each request goes to one **home device**: the [default device](#page-by-page) you picked on **Devices** (`sync.home_device`) when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+Each request goes to one **home device**: the [default device](#page-by-page) you picked in **Settings → Who answers** (`sync.home_device`) when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search** sends its query to the home device ([the Search page](#page-by-page)).
@@ -381,7 +388,7 @@ Told to do something that Istaryo cannot, such as "lock the front door" or "call
 Echo can turn the lights of your Google Home on and off and dim them, without a laptop ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md)).
 It is off until you connect your home.
 
-1. In **Devices → Lights**, tap **Connect Google Home**.
+1. In **Settings → Google Home**, tap **Connect Google Home**.
 2. In Google's own screen, choose your account and the home Ranyar may use.
    Ranyar then asks for its PIN and shows your lights and other devices by room.
 
@@ -426,7 +433,7 @@ Echo sets 5 to 30 °C, and less when a thermostat takes less; outside that it ch
 It counts in °C, or in Fahrenheit when you say it or the thermostat shows it.
 A thermostat that is off is turned on when you name a temperature, and Echo says so.
 In a room of your home where nothing measures the temperature, Echo says that; any other place, such as a city, is a question for Chat.
-If you connected your home before Ranyar read temperature sensors, tap **Change what Ranyar may use** in **Devices → Lights** to share them.
+If you connected your home before Ranyar read temperature sensors, tap **Change what Ranyar may use** in **Settings → Google Home** to share them.
 One that is set to cooling stays as it is: Echo tells you what it is set to.
 
 ### Music
@@ -472,7 +479,7 @@ Name the kind of device, or use its name in Google Home; a room alone means its 
 With several that fit, Echo asks which, or say "all the fans".
 
 These need the unlocked app, as [music](#music) does.
-If you connected your home before Ranyar knew these devices, tap **Change what Ranyar may use** in **Devices → Lights** to share them.
+If you connected your home before Ranyar knew these devices, tap **Change what Ranyar may use** in **Settings → Google Home** to share them.
 
 Echo leaves a plug or a blind alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, because it may open a way in.
 Ranyar does not ask Google for kettles, cooktops, water valves and sprinklers either.
@@ -504,7 +511,7 @@ Typed in Chat, the same questions are looked up only when the [model on this dev
 Echo, Iris and Kai speak on the phone or tablet with the voices they have on your computer, and no laptop or network is needed for it ([ADR 0653](adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)).
 They are off until you download them: 399 MB, over Wi-Fi only, checked before they are used, and the download goes on where it stopped after a break.
 
-1. In **Devices → Echo's voice**, choose Echo, Iris or Kai.
+1. In **Settings → Echo**, under **Echo's voice**, choose Echo, Iris or Kai.
    The device keeps that choice for itself.
 2. Tap **Download**.
    The voices are Supertonic 3 by Supertone, under the [OpenRAIL-M licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which forbids some uses.
@@ -524,7 +531,7 @@ They are off until you download them: 399 MB, over Wi-Fi only, checked before th
 Say "Listen Echo" from across the room instead of tapping **Talk** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md), [ADR 0656](adr/0656-echo-wakes-on-listen-echo-instead-of-hey-echo.md)).
 It is off until you turn it on, works on Android 13 and later, and listens only while the device charges.
 
-1. In **Devices → Listen Echo**, turn on **Listen for "Listen Echo" while this device charges** and allow the microphone.
+1. In **Settings → Echo**, turn on **Listen for "Listen Echo" while this device charges** and allow the microphone.
 2. Tap **Choose the assistant**, open **Default digital assistant app** and choose Ranyar.
    Android lets only its default assistant listen while you use other apps.
 3. Put the device on its charger.
@@ -562,7 +569,7 @@ To go back, choose the other assistant in the same list, or turn the switch off 
 Once Ranyar is Android's default assistant, Echo comes over the app you use when you make the assistant's gesture or say its phrase ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
 You talk with it as in [Talk](#talk-with-echo), and the app under it goes on.
 
-Choose how it shows in **Devices → Echo over other apps**:
+Choose how it shows in **Settings → Echo**, under **Echo over other apps**:
 
 | Layout | How Echo shows |
 | --- | --- |
@@ -583,7 +590,7 @@ On a locked screen the gesture opens Ranyar at its PIN.
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, **On this device** offers a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+**The model on this device**, in **Settings → Who answers**, is a model that runs on the phone or tablet itself, Qwen3.5 2B ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 It is off until you tap **Download**: 1.3 GB, over Wi-Fi only, checked before it is used, and it goes on where it stopped after a break.
 Once it is there, it answers Chat and Talk whenever no laptop is reachable, also without a network, and the reply says so.
 What you ask stays on the device.
@@ -605,7 +612,7 @@ What you ask stays on the device.
 
 The card shows only on a device whose processor can run it.
 
-You can also add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+Under **A server or provider of your own** you can also add one model connection: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
 A server of your own can [answer first, with your memory](#a-server-of-your-own).
 Your provider receives attached pictures unchanged and text files with secrets redacted.
@@ -619,7 +626,7 @@ Enter it again on a new phone, or when the app no longer shows it after a screen
 
 ### A server of your own
 
-Connect your own model server, such as Ollama or vLLM, under **Chat without a laptop** as **Your own server**, and it answers Chat and Echo also while a laptop is there ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
+Connect your own model server, such as Ollama or vLLM, in **Settings → Who answers** as **Your own server**, and it answers Chat and Echo also while a laptop is there ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
 The laptop then only searches your memory for each question, and what it finds goes to your server with it.
 The reply says where it came from: "From Your server, with your memory on Laptop".
 
@@ -698,7 +705,8 @@ The phone holds no memories of the transcript, and a laptop's own meetings are n
 A small Istaryo button can stay at the edge of the screen while you use other apps, like the desktop app's [floating orb](dashboard.md#desktop-app) ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 It is off until you turn it on.
 
-1. In **Devices → Floating button**, turn on **Show it over other apps**.
+1. In **Settings**, turn on **Floating button**.
+   **Settings → Echo** has the same switch, **Show it over other apps**.
 2. In Android's **Display over other apps** list, choose Ranyar and allow it.
    The button is there as soon as you leave the settings.
 
@@ -717,7 +725,7 @@ Drag the button to move it; it slides to the nearer edge and keeps its place, al
 It hides while Ranyar is on screen, on the lock screen, and where Android allows no other app on top, such as its own settings.
 
 While it is on, Android shows a silent notification, and Ranyar stays in memory.
-Turn it off with **Turn off** in that notification or in **Devices**.
+Turn it off with **Turn off** in that notification or in **Settings**.
 
 ## Reminders
 
@@ -745,12 +753,12 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 
 After the first unlock, the app asks for permission to show notifications.
 On the lock screen a notification reads only "Something needs you"; tapping it once the app is unlocked opens an agent's session at its request, or the Board at that Task.
-**Devices → Notifications** names the push host.
+**Settings → Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
 
 ## Updates
 
-**Devices → Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
+**Settings → Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
 The app also checks the channel's GitHub releases every six hours, when a network is there and the battery is not low ([ADR 0521](adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 
 It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
@@ -759,6 +767,6 @@ It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
 - its version code is its release's, and higher than the installed one;
 - it is signed with the installed app's certificate.
 
-Otherwise it deletes the file, and **Devices** shows "Refused *version*: *reason*".
+Otherwise it deletes the file, and **Settings → Updates** shows "Refused *version*: *reason*".
 Installing asks you in the app ("Update Istaryo Ranyar to *version*?") and then in Android's installer; the first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may show "App scan recommended" for an APK it has not seen; you choose there whether Google scans it first or it installs without scanning.

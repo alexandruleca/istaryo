@@ -258,7 +258,7 @@ def _request(found: dict, system: str, messages: list[dict]) -> urllib.request.R
 
 def _refusal(error: urllib.error.HTTPError, key: str) -> str:
     if error.code in (401, 403):
-        return 'The provider refused the key. Check it in Chat without a laptop.'
+        return 'The provider refused the key. Check it in Settings, under Who answers.'
     if error.code == 429:
         return 'The provider says its limit is reached. Try again later.'
     try:

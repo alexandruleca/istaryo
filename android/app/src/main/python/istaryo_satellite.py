@@ -56,7 +56,7 @@ def set_push(subscription):
 
 
 def push_host():
-    """Where push messages for this phone go, for the Devices page."""
+    """Where push messages for this phone go, for the Settings page."""
     from urllib.parse import urlsplit
     value = _push.get('value')
     return urlsplit(value['endpoint']).netloc if value else None
