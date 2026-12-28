@@ -22,7 +22,7 @@ A device shows **unknown here** rather than a reason when its copy of the reposi
 A device without a checkout can show **waiting for your merge** with the link from Land's latest open pull request note when the link matches the repository recorded on the Board ([ADR 0373](../adr/0373-land-pull-request-notes-travel-to-devices-without-the-checkout.md)).
 Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-second timeout.
 
-- Reason buttons (**All**, **Answers**, **Workspaces**, **Comments**, **Assigned**, **To review**, **Your move**, **Stale**, **To merge**, **Symptoms**, **Mend digests**, **Dispatcher**, each with its count) filter it; filtered to one reason, each entry holds only that reason.
+- Reason buttons (**All**, **Answers**, **Workspaces**, **Copies**, **Comments**, **Assigned**, **To review**, **Your move**, **Stale**, **To merge**, **Symptoms**, **Mend digests**, **Dispatcher**, each with its count) filter it; filtered to one reason, each entry holds only that reason.
   **Find** searches ids, titles, projects and reasons, and **Project** narrows to one project while the list spans several.
 - An entry's **×** dismisses all its reasons in one call; **Dismiss all N** dismisses everything the filters show after you confirm it.
   **Ready for pickup** hands an entry's task back to agents, as on Home.
@@ -33,6 +33,11 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Decline**, or **×**, forgets the request and changes nothing; running `istaryo workspace use` in the folder clears it too.
   This device's requests are listed whatever workspace is on show.
   While a paired device is linked, its requests appear too, with its name, and only that device can approve or decline them ([ADR 0566](../adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+- A **Copy to approve** entry is a [workspace about one subject](../workspaces.md#ask-an-agent-for-a-workspace-about-a-subject) that an agent or Chat prepared ([ADR 0678](../adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
+  Untick what does not belong, then **Copy** the rest.
+  **Decline**, or **×**, copies nothing.
+  One that stopped before the end says why, with **Try again** and **Put away**.
+  Copies of a paired laptop appear with its name; decide on them there or in Ranyar.
 - With Mend and **Decides for you** on, an entry that has waited 30 minutes is offered to Mend, which settles it or leaves it with you ([Deciding for you](../tasks.md#deciding-for-you)).
   The tab then has three lists: **For you**, **Mend looks first** and **Settled by Mend**, each with its count and its own address (`?show=looking`, `?show=settled`).
   Without Mend it is the one list.

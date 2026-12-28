@@ -786,6 +786,41 @@ async def api_projects_move(request: Request):
         return JSONResponse({'error': str(error)}, status_code=400)
 
 
+@app.get('/api/workspace/copies/{copy_id}')
+def api_workspace_copy(copy_id: str):
+    """A copy to another workspace that an agent prepared: the list the person decides on, and how it went (ADR 0678)."""
+    from . import workspace_copies as copies
+    try:
+        return copies.public(copies.get(copy_id))
+    except LookupError as error:
+        return JSONResponse({'error': str(error)}, status_code=404)
+
+
+@app.post('/api/workspace/copies/{copy_id}/{decision}')
+async def api_workspace_copy_answer(copy_id: str, decision: str, request: Request):
+    """The person's answer: ``approve`` copies the list ``seal`` names less the
+    item numbers in ``leave_out``, ``decline`` copies nothing. 404 once it no
+    longer waits, 409 when the list changed since it was shown."""
+    from . import workspace_copies as copies
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    body = body if isinstance(body, dict) else {}
+    try:
+        if decision == 'approve':
+            return await asyncio.to_thread(lambda: copies.public(copies.approve(copy_id, body.get('seal'), body.get('leave_out'))))
+        if decision == 'decline':
+            return await asyncio.to_thread(lambda: copies.public(copies.decline(copy_id)))
+        return JSONResponse({'error': 'decision must be approve or decline'}, status_code=404)
+    except LookupError as error:
+        return JSONResponse({'error': str(error)}, status_code=404)
+    except copies.Changed as error:
+        return JSONResponse({'error': str(error)}, status_code=409)
+    except ValueError as error:
+        return JSONResponse({'error': str(error)}, status_code=400)
+
+
 @app.post('/api/migrate/preview')
 async def api_migrate_preview(request: Request):
     """How many memories copying or moving projects, topics or sources to

@@ -3,6 +3,23 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.13.0
+
+### Workspaces
+
+- **Ask for a workspace about one subject.** Tell an agent or Chat "make a new workspace with everything about the payment gateway". It finds what belongs there and shows you the list in **Needs you**, in Chat or in Ranyar. Untick what does not belong and approve the rest. Nothing is created or copied before that, and the originals stay ([how it works](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject)).
+
+### Security
+
+- **More kinds of secrets are hidden before anything is stored.** Istaryo now also recognises a password in a command, a sentence, XML or a cookie, password hashes, tokens of Atlassian, Grafana, Vault and New Relic, payment card numbers and IBANs ([what the rules find](redaction.md#what-the-rules-find)). To clean what was stored before, look at `istaryo scrub` first, then run `istaryo scrub --apply`. What it hides cannot be brought back.
+- **An Artifact's page can no longer send what it holds over WebRTC** in Chrome, Edge and the desktop app. Firefox and Safari do not know the setting yet ([the sandbox](artifacts.md#the-sandbox)).
+
+### Network
+
+- **Fixed: with a proxy set, Istaryo's own database could look down.** Requests to the database, the dashboard and a model on this computer now go there directly, so a proxy no longer sees them either. Other addresses still use it.
+- **Offline now covers folders on other computers, on Windows.** With `network.offline` on, Istaryo no longer opens a path such as `\\server\share`, unless its installation, its data or your project is there ([offline](installation.md#keep-istaryo-offline)).
+- On Windows, an agent can publish a file from another computer only if its project is on that share.
+
 ## v1.12.0
 
 ### Ranyar

@@ -34,6 +34,9 @@ class AgentActionsTest {
         assertEquals("Allow its agents' requests without asking for 8 h more?",
             AgentActions.title("automode", body("""{"on":true,"hours":8,"extend":true}""")))
         assertEquals("Turn off automode?", AgentActions.title("automode", body("""{"on":false}""")))
+        assertEquals("Copy these to another workspace?", AgentActions.title("copy", body("""{"copy":"W-1","approve":true}""")))
+        for (other in listOf(body("""{"copy":"W-1","approve":false}"""), body("{}"), null))
+            assertEquals("Decline this copy?", AgentActions.title("copy", other))
         assertNull(AgentActions.title("claim", null))
         assertNull(AgentActions.title(null, null))
     }

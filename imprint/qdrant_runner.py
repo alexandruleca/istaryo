@@ -44,7 +44,7 @@ import warnings
 import zipfile
 from pathlib import Path
 
-from . import config, offline, processes
+from . import config, loopback, offline, processes
 from . import processes
 from .processes import is_alive
 from .downloads import expected_digest, verify_archive
@@ -271,7 +271,7 @@ def is_running() -> bool:
     """Cheap HTTP probe — returns True if /readyz responds 200."""
     url = f"{_server_url()}/readyz"
     try:
-        with urllib.request.urlopen(url, timeout=1.0) as resp:
+        with loopback.urlopen(url, timeout=1.0) as resp:
             return 200 <= resp.status < 300
     except Exception:
         return False
@@ -285,7 +285,7 @@ def access() -> str:
     def probe(extra: dict[str, str]) -> int | None:
         request = urllib.request.Request(f"{_server_url()}/collections", headers=extra)
         try:
-            with urllib.request.urlopen(request, timeout=2.0) as resp:
+            with loopback.urlopen(request, timeout=2.0) as resp:
                 return resp.status
         except urllib.error.HTTPError as error:
             return error.code
@@ -323,6 +323,9 @@ def client(timeout: float = 30.0, **options):
                     "(`istaryo config set qdrant.port <port>`).")
         raise RuntimeError(f"Qdrant at {_server_url()} refuses the key in {where}. {hint}")
     options.setdefault("prefer_grpc", False)
+    if loopback.on_this_computer(_server_url()):
+        # The client's own version check asks through the proxy whatever it is told, and sends the key.
+        options.update(trust_env=False, check_compatibility=False)
     with warnings.catch_warnings():
         # Plain HTTP to a loopback daemon is the design: the key keeps other
         # local programs and web pages out, not eavesdroppers on the wire.

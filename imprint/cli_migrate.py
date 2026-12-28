@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+from collections.abc import Callable, Iterable
 
 from qdrant_client import models as qm
 
@@ -67,23 +68,34 @@ def _migrate_kg_facts(
     Returns count of facts copied (or would-copy if dry_run).  Source rows are
     NOT deleted — facts are usually additive and safe to keep as historical.
     """
-    src_db = _config.graph_db_path(from_workspace)
-    if not src_db.exists() or not (sources or prefix):
+    if not (sources or prefix):
         return 0
+    return add_facts([row[:7] for row in facts_of(from_workspace)
+                      if row[5] in sources or (prefix and row[5].startswith(prefix))], to_workspace, dry_run)
 
+
+def facts_of(workspace: str) -> list[tuple]:
+    """A workspace's facts that have a source, as :func:`add_facts` takes them, each followed by its id."""
+    src_db = _config.graph_db_path(workspace)
+    if not src_db.exists():
+        return []
     try:
         conn = sqlite3.connect(src_db)
         origin = 'recorded_device' if 'recorded_device' in {row[1] for row in conn.execute('PRAGMA table_info(facts)')} else "'{}'"
         cur = conn.execute(
-            f"SELECT subject, predicate, object, valid_from, ended, source, {origin} "
+            f"SELECT subject, predicate, object, valid_from, ended, source, {origin}, id "
             f"FROM facts WHERE source != ''",
         )
-        rows = [row for row in cur.fetchall()
-                if row[5] in sources or (prefix and row[5].startswith(prefix))]
+        rows = cur.fetchall()
         conn.close()
     except sqlite3.OperationalError:
-        return 0
+        return []
+    return rows
 
+
+def add_facts(rows: list[tuple], to_workspace: str, dry_run: bool = False) -> int:
+    """Add these facts, each (subject, predicate, object, valid_from, ended,
+    source, recorded_device), to a workspace that lacks them; how many are new."""
     if not rows:
         return 0
 
@@ -154,6 +166,54 @@ def migrate(
     if from_workspace not in _config.get_known_workspaces():
         raise ValueError(f"source workspace {from_workspace!r} does not exist")
 
+    client, coll = vectorstore._ensure_collection(from_workspace)
+    flt = _build_filter(project, topic, source, from_workspace)
+    try:
+        total = client.count(collection_name=coll, count_filter=flt, exact=False).count
+    except Exception:
+        total = 0
+
+    def facts(sources):
+        return _migrate_kg_facts(from_workspace, to_workspace, sources, f"{project}/" if project else "", dry_run)
+
+    # KG facts go with a project or a source (topics aren't tracked in KG).
+    return transfer(from_workspace, to_workspace, _matching(client, coll, flt), total=total,
+                    sources={source} if source else set(), facts=facts if project or source else None,
+                    batch_size=batch_size, dry_run=dry_run, copy=copy)
+
+
+def _matching(client, coll: str, flt: qm.Filter) -> Iterable[list]:
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection_name=coll,
+            limit=_SCROLL_BATCH,
+            offset=offset,
+            scroll_filter=flt,
+            with_payload=True,
+            with_vectors=True,
+        )
+        yield points
+        if offset is None:
+            return
+
+
+def transfer(
+    from_workspace: str,
+    to_workspace: str,
+    pages: Iterable[list],
+    *,
+    total: int = 0,
+    sources: set[str] = frozenset(),
+    facts: Callable[[set[str]], int] | None = None,
+    batch_size: int = 200,
+    dry_run: bool = False,
+    copy: bool = False,
+) -> tuple[int, int, int]:
+    """Move or copy these pages of points with the source snapshots that are
+    whole in the target then: what :func:`migrate` found, or what a person
+    approved (ADR 0678). ``facts`` adds the facts about the sources seen, and
+    ``sources``, and says how many."""
     src_client, src_coll = vectorstore._ensure_collection(from_workspace)
     # A dry run changes nothing, not even the target. A real run makes the
     # target a listed workspace, so it can be served or switched to.
@@ -162,12 +222,11 @@ def migrate(
         if _config.register_workspace(to_workspace):
             print(f"  Created workspace: {to_workspace}", file=sys.stderr)
         tgt_client, tgt_coll = vectorstore._ensure_collection(to_workspace)
-    flt = _build_filter(project, topic, source, from_workspace)
     verb = "Copied" if copy else "Moved"
 
     moved = 0
 
-    def transfer(points, ids):
+    def send(points, ids):
         from . import note_journal
         from .workspace_policy import write_guard
 
@@ -182,29 +241,15 @@ def migrate(
                 src_client.delete(collection_name=src_coll, points_selector=qm.PointIdsList(points=ids), wait=True)
 
     scanned = 0
-    offset = None
     pending_points: list = []
     pending_ids: list = []
-    sources: set[str] = {source} if source else set()
-    try:
-        total = src_client.count(collection_name=src_coll, count_filter=flt, exact=False).count
-    except Exception:
-        total = 0
+    sources = set(sources)
 
     # Migrate runs without the queue lock: it shows its phases (memories,
     # source snapshots, knowledge-graph facts) but writes no progress record.
     with Task("migrate", phase="copying" if copy else "moving", unit="memories", total=total,
               record=False) as task:
-        while True:
-            points, offset = src_client.scroll(
-                collection_name=src_coll,
-                limit=_SCROLL_BATCH,
-                offset=offset,
-                scroll_filter=flt,
-                with_payload=True,
-                with_vectors=True,
-            )
-
+        for points in pages:
             for pt in points:
                 scanned += 1
                 vec = pt.vector
@@ -222,19 +267,16 @@ def migrate(
 
                 if len(pending_points) >= batch_size:
                     if not dry_run:
-                        transfer(pending_points, pending_ids)
+                        send(pending_points, pending_ids)
                     moved += len(pending_points)
                     pending_points = []
                     pending_ids = []
                 task.update(scanned, total=max(total, scanned), stored=moved)
 
-            if offset is None:
-                break
-
         # Flush remaining
         if pending_points:
             if not dry_run:
-                transfer(pending_points, pending_ids)
+                send(pending_points, pending_ids)
             moved += len(pending_points)
         task.update(scanned, total=scanned, stored=moved)
 
@@ -255,13 +297,10 @@ def migrate(
                     source_snapshots.remove(metadata['source'], metadata['project'], from_workspace)
                 task.advance()
 
-        # KG facts — for project or source migration (topics aren't tracked in KG)
         kg_copied = 0
-        if project or source:
+        if facts is not None:
             task.update(0, total=0, phase="knowledge_graph", unit="facts", detail="")
-            kg_copied = _migrate_kg_facts(
-                from_workspace, to_workspace, sources, f"{project}/" if project else "", dry_run,
-            )
+            kg_copied = facts(sources)
             task.update(kg_copied)
 
         if dry_run:

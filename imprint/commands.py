@@ -122,6 +122,7 @@ ALLOWED = frozenset(command['name'] for command in CATALOG) | DIALOG_FLOWS
 
 # Names for the queued jobs the Commands page does not offer.
 OTHER_LABELS = {'tag-backlog': 'Background work', 'apply-placements': 'Place memories by synced moves', 'wipe': 'Wipe workspace', 'migrate': 'Copy or move memories',
+                'copy-to-workspace': 'Copy to another workspace',
                 'workspace': 'Change workspaces', 'wsl': 'WSL profile', 'transcribe-recording': 'Transcribe a recording',
                 'reindex-embeddings': 'Reindex workspace embeddings'}
 

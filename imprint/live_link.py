@@ -573,16 +573,20 @@ def _chat_parts(part: dict):
             yield {**part, 'text': text[start:start + size]}
 
 
-def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
+def _scope_now(link: 'Link', channel) -> tuple[dict, 'Scope']:
+    """What the other device takes, and this one's own consent read again at
+    the point of use: scope is advertised asynchronously, and an in-flight
+    request must not rely on a stale one."""
     from . import sync_pairs
-
-    # Scope is advertised asynchronously. Re-read the local records at the
-    # point of use so an in-flight request cannot rely on stale local consent.
     current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
     theirs = link.theirs
     if not link.online or link._channel is not channel or theirs is None or current is None or current[0] != link.plan:
         raise LinkError('That pairing is no longer active')
-    scope = current[1]
+    return theirs, current[1]
+
+
+def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
+    theirs, scope = _scope_now(link, channel)
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         said = f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace"
@@ -713,6 +717,36 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, w
 @handler('answer')
 async def _answer(link: 'Link', body: dict):
     return await _remote_action(link, 'answer', body)
+
+
+@handler('copy')
+async def _copy(link: 'Link', body: dict):
+    """The person approves or declines, on their phone, a copy to another
+    workspace that an agent here prepared (ADR 0678): only where this device
+    lets that one answer its agents, and only a list it was shown."""
+    try:
+        return await asyncio.to_thread(_decide_copy, link, link._channel, body)
+    except (LookupError, ValueError) as error:
+        raise LinkError(str(error)) from error
+
+
+def _decide_copy(link: 'Link', channel, body: dict) -> dict:
+    from . import config, workspace_copies
+    if type(body.get('approve')) is not bool:
+        raise LinkError('Malformed decision on a copy')
+    theirs, scope = _scope_now(link, channel)
+    held = workspace_copies.get(body.get('copy'))
+    shared = {here for pair, here in scope.sends if pair in theirs['receives']}
+    if held['origin'] not in shared:
+        raise LookupError('This copy no longer waits: it was approved, declined or changed already.')
+    if not any(pair in theirs['receives'] and pair in scope.answers and here == held['origin'] for pair, here in scope.sends):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+    if held['target'] not in shared and held['target'] in config.get_known_workspaces():
+        raise LinkError(f'Decide on this copy on {device_name()}: it goes to a workspace that is not shared with {link.plan.hostname}')
+    device = link.plan.hostname
+    now = (workspace_copies.approve(held['id'], body.get('seal'), body.get('leave_out'), device=device) if body['approve']
+           else workspace_copies.decline(held['id'], device=device))
+    return {'state': now['state']}
 
 
 @handler('message')

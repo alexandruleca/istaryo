@@ -11,7 +11,8 @@ waiting for the person's answer on the Agents page, and Questions agents
 asked on Tasks, answered right in the list, with those
 Imprint answered by their recommendation, which the person may still
 change (ADR 0256), and agents' requests to approve a project folder for
-a workspace, approved or declined right in the list (ADR 0386).
+a workspace, approved or declined right in the list (ADR 0386), and
+the copies to another workspace agents prepared (ADR 0678).
 
 A row stays until its reason ends or the person dismisses it, and nothing
 of a Cancelled Task waits (ADR 0265). A Done Task waits only while its work
@@ -490,6 +491,41 @@ def _workspace_requests(workspace: str | None = None, *, shared: frozenset | Non
     return found
 
 
+COPY_REQUEST = 'copy:'
+
+
+def _copies(workspace: str | None = None, *, shared: frozenset | None = None) -> list[dict]:
+    """The copies to another workspace that agents prepared (ADR 0678), and
+    those that stopped before the end, each decided in the list. Device-wide,
+    as a folder's request is; dismissing one declines it. On a live link only
+    those from a ``shared`` workspace, and one into a workspace the other
+    device does not share names neither it nor the list: that one is decided here."""
+    from . import workspace_copies as copies
+    from .workspace_copy_tool import said
+    try:
+        waiting = [copies.public(held) for held in copies.waiting()]
+    except Exception as error:  # the list must not fail because the copies could not be read
+        print(f'[imprint] needs-you could not read the copies agents asked for: {error}', file=sys.stderr, flush=True)
+        return []
+    found = []
+    for held in waiting:
+        if shared is not None and held['from'] not in shared:
+            continue
+        hidden = shared is not None and held['target_exists'] and held['to'] not in shared
+        to = 'another workspace' if hidden else f"{'' if held['target_exists'] else 'a new '}workspace {held['to']}"
+        who = CLIENTS.get(held['client'], held['client']) or 'Istaryo Chat'
+        # Why one stopped can name a file or a workspace of this device.
+        why = f": {held['result'].get('error')}" if shared is None else '.'
+        reason = (f"The copy to {to} stopped{why}" if held['state'] == copies.FAILED else
+                  f"{who} asks to copy {said(held['counts'], not hidden)} from {held['from']} to {to}.")
+        row = _row('copy', f"{COPY_REQUEST}{held['id']}", None, f"Copy “{held['subject']}” to {to}",
+                   _short(reason), held['changed_at'], workspace or held['from'])
+        if not hidden:
+            row['copy'] = held
+        found.append(row)
+    return found
+
+
 def _timestamp(value) -> bool:
     return type(value) in (int, float) and abs(value) < 1e12
 
@@ -526,6 +562,31 @@ def _digest(digest: dict, text) -> dict:
         'decisions': lines('decisions', ('task', 'title', 'decision', 'why'), mend_log.DIGEST_DECISIONS),
         'filed': lines('filed', ('id', 'title', 'status'), 50),
     }
+
+
+def _linked_copy(copy, text) -> dict | None:
+    """What a paired phone reads to decide on a copy, or None when any part
+    is not readable: nobody approves a list they see only in part."""
+    from . import workspace_copies as copies
+    if not isinstance(copy, dict) or copy.get('state') not in (copies.WAITING, copies.FAILED):
+        return None
+    items, counts, reaches = copy.get('items'), copy.get('counts'), copy.get('reaches')
+    if (not all(isinstance(copy.get(key), str) and 0 < len(copy[key]) <= 200 for key in ('id', 'seal', 'subject', 'from', 'to'))
+            or type(copy.get('target_exists')) is not bool or not isinstance(counts, dict)
+            or not isinstance(items, list) or not 0 < len(items) <= copies.ITEMS
+            or not isinstance(reaches, list) or not all(isinstance(name, str) for name in reaches)):
+        return None
+    listed = []
+    for item in items:
+        if (not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ('kind', 'title', 'project'))
+                or not all(type(item.get(key)) is int for key in ('n', 'memories', 'fits')) or type(item.get('whole')) is not bool):
+            return None
+        listed.append({key: item[key] for key in ('n', 'memories', 'fits', 'whole')}
+                      | {key: text(item[key])[:200] for key in ('kind', 'title', 'project')})
+    return {**{key: copy[key] for key in ('id', 'seal', 'state', 'from', 'to', 'target_exists')},
+            'subject': text(copy['subject']), 'reaches': [text(name)[:100] for name in reaches[:20]], 'items': listed,
+            'counts': {key: counts[key] for key in ('memories', 'existing', 'sources', 'facts', 'notes', 'artifacts')
+                       if type(counts.get(key)) is int}}
 
 
 def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = False) -> list[dict]:
@@ -568,6 +629,9 @@ def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = Fal
             row['approval'] = {'workspace': workspace, 'folder': text(approval['folder']),
                                'client': text(approval['client']) if isinstance(approval.get('client'), str) else None,
                                'asked_at': approval['asked_at']}
+        elif kind == 'copy' and key.startswith(COPY_REQUEST):
+            if copy := _linked_copy(item.get('copy'), text):
+                row['copy'] = copy
         else:
             continue
         found.append(row)
@@ -581,7 +645,7 @@ def device_rows(workspaces: frozenset) -> list[dict]:
     with page_reading():
         if not workspaces:
             return []
-        found = _workspace_requests(shared=workspaces)
+        found = [*_workspace_requests(shared=workspaces), *_copies(shared=workspaces)]
         if board_device.enabled():
             for name in sorted(workspaces):
                 found.extend(symptoms.needs_you_rows(name))
@@ -661,7 +725,7 @@ def _undismissed(found: list[dict]) -> list[dict]:
     own read marks and a local folder request is declined when dismissed."""
     grouped: dict[str, list[dict]] = {}
     for row in found:
-        if row['kind'] not in ('comment', 'workspace'):
+        if row['kind'] not in ('comment', 'workspace', 'copy'):
             grouped.setdefault(row['workspace'], []).append(row)
     known = config.get_known_workspaces()
     dismissed = {(name, key) for name, group in grouped.items() if name in known for key in _dismissed(group, name)}
@@ -688,7 +752,7 @@ def _rows(workspace: str | None, live: dict | None) -> dict:
     workspaces = [active, *(w for w in config.get_known_workspaces() if w != active)]
     from .dispatch import mend_log, symptoms, waiting
     from . import board_device
-    found = [*_answers(active, live), *_workspace_requests(active)]
+    found = [*_answers(active, live), *_workspace_requests(active), *_copies(active)]
     board = board_device.enabled()
     if board:
         found.extend([*_comments(workspaces), *_task_rows(active),
@@ -762,11 +826,12 @@ def dismiss_many(row_ids: list[str], workspace: str | None = None) -> int:
     ids = [_checked(row_id) for row_id in row_ids]
     comments = [i for i in ids if ':' not in i]  # a comment's id has no kind prefix
     requests = [i[len(WORKSPACE_REQUEST):] for i in ids if i.startswith(WORKSPACE_REQUEST)]
-    others = [f'{DISMISSED}{i}' for i in ids if ':' in i and not i.startswith(WORKSPACE_REQUEST)]
+    copies = [i[len(COPY_REQUEST):] for i in ids if i.startswith(COPY_REQUEST)]
+    others = [f'{DISMISSED}{i}' for i in ids if ':' in i and not i.startswith((WORKSPACE_REQUEST, COPY_REQUEST))]
     done = tasks.mark_user_read(comments, workspace=active) if comments else 0
     if others:
         done += len(tasks.take_unseen('user', others, workspace=active))
-    return done + sum(_decline(request) for request in requests)
+    return done + sum(_decline(request) for request in requests) + sum(_decline_copy(copy) for copy in copies)
 
 
 def _decline(request: str) -> bool:
@@ -774,6 +839,16 @@ def _decline(request: str) -> bool:
     from . import workspace_policy
     try:
         workspace_policy.decline_request(request)
+    except LookupError:
+        return False
+    return True
+
+
+def _decline_copy(copy: str) -> bool:
+    """Dismissing a copy an agent asked for declines it (ADR 0678). True when it was waiting."""
+    from . import workspace_copies
+    try:
+        workspace_copies.decline(copy)
     except LookupError:
         return False
     return True

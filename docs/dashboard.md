@@ -244,6 +244,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   While it waits, the message box answers it too.
   Any window, including one opened later, can answer; after 30 minutes without an answer the reply goes on with its stated assumption.
   Chat history shows the question with its answer ([ADR 0159](adr/0159-a-reply-can-ask-the-user-and-wait-for-the-answer.md)).
+- Ask for a [workspace about one subject](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject) and the list of what would be copied shows under the reply, for you to trim and approve.
 - When a long chat no longer fits the model's context, its oldest exchanges are summarized ("Summarizing the earlier conversation…" shows meanwhile).
   A divider after the last summarized exchange, **Summary of earlier conversation**, opens the summary the model now reads in their place.
   The model can still look up anything said earlier in the chat; that step shows as "Searched earlier in this conversation for …" ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).

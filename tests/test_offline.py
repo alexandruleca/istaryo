@@ -162,6 +162,50 @@ class GuardTests(OfflineFixture):
         ''', IMPRINT_NETWORK_OFFLINE='true')
         self.assertEqual(ways, {'urllib': 'refused', 'httpx': 'refused', 'async httpx': 'refused', 'beside it': 'connected'})
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Only Windows connects for a path')
+    def test_a_path_on_another_computer_is_a_way_out(self):
+        # A documentation address: were one asked, Windows would wait for it far longer than this allows.
+        ways = self.run_child(r'''
+            import pathlib, shutil, tempfile, time
+            from imprint import checkout_edits, workspace_policy
+            share = r'\\192.0.2.1\share'
+            began = time.monotonic()
+            outside = {
+                'open': said(lambda: open(share + r'\a.txt')),
+                'open bytes': said(lambda: open((share + r'\a.txt').encode())),
+                'slashes': said(lambda: open('//192.0.2.1/share/a.txt')),
+                'full path': said(lambda: open(r'\\?\UNC\192.0.2.1\share\a.txt')),
+                'os.open': said(lambda: os.open(share + r'\a.txt', os.O_RDONLY)),
+                'Path': said(lambda: pathlib.Path(share, 'a.txt').read_text()),
+                'listdir': said(lambda: os.listdir(share)),
+                'scandir': said(lambda: os.scandir(pathlib.Path(share))),
+                'mkdir': said(lambda: os.mkdir(share + r'\new')),
+                'rename': said(lambda: os.rename('here.txt', share + r'\there.txt')),
+                'a folder an agent names': said(lambda: str(workspace_policy.canonical(share + r'\project'))),
+            }
+            assert checkout_edits.located(share + r'\project\a.py', None) is None
+            took = time.monotonic() - began
+            with tempfile.TemporaryDirectory() as folder:
+                file = pathlib.Path(folder, 'a.txt'); file.write_text('here')
+                here = {'open': file.read_text(), 'full path': open('\\\\?\\' + str(file)).read(), 'listdir': os.listdir(folder)[0]}
+            print(json.dumps([outside, here, took]))
+        ''', IMPRINT_NETWORK_OFFLINE='true')
+        outside, here, took = ways
+        self.assertEqual(outside, dict.fromkeys(outside, 'refused'))
+        self.assertEqual(here, {'open': 'here', 'full path': 'here', 'listdir': 'a.txt'})
+        self.assertLess(took, slack(5))
+
+    def test_a_share_is_told_from_the_text_of_a_path(self):
+        for path, share in ((r'\\Files\Team\a.txt', r'\\files\team'), ('//files/team/a', r'\\files\team'), (r'\\?\UNC\files\team\a', r'\\files\team'),
+                            (r'\\.\unc\files\team', r'\\files\team'), (r'\??\UNC\files\team', r'\\files\team'), (r'\\files@SSL\dav\x', r'\\files@ssl\dav'),
+                            (r'\\192.0.2.1\c$', r'\\192.0.2.1\c$'), (r'\\?\GLOBALROOT\Device\Mup\files\team', r'\\files\team'),
+                            (r'\\files\pipe\x', r'\\files\pipe'), (rb'\\files\team', r'\\files\team'), (Path(r'\\files\team\a'), r'\\files\team'),
+                            (r'C:\Users\a', None), (r'\\?\C:\Users', None), (r'\\.\pipe\docker', None), (r'\\wsl.localhost\Debian\home', None),
+                            (r'\\wsl$\Debian', None), (r'\\?\UNC\wsl.localhost\Debian', None), (r'\\localhost\c$', None), (r'\\127.0.0.1\c$', None),
+                            ('relative/a', None), (r'\Users', None), ('', None), (3, None)):
+            with self.subTest(path=path):
+                self.assertEqual(offline.network_share(path), share)
+
     def test_only_the_setting_turns_it_on_and_settings_that_cannot_be_read_do_too(self):
         look = 'print(json.dumps(offline.active()))'
         for text, env, active in (('{}', {}, False), ('{"network": {"offline": false}}', {}, False), ('{"network": {"offline": true}}', {}, True),
@@ -261,6 +305,7 @@ class StartedProgramsTests(OfflineFixture):
                 policy = origin.policy(own, ())
                 flags = ' '.join(thumbnails.confined(own, 9))
                 self.assertIn(f"script-src {own} 'unsafe-inline' 'unsafe-eval'", policy)
+                self.assertIn('--webrtc-ip-handling-policy=disable_non_proxied_udp', flags)
                 for cdn in files.CDNS:
                     self.assertEqual((cdn in policy, cdn in flags), (not active, not active))
                 self.assertNotIn(' ;', policy)

@@ -71,7 +71,8 @@ workspace=<name> on every Istaryo call in that conversation.
 
 
 _CORE_TOOLS = {'search', 'recall', 'get_memory', 'read_source', 'store', 'tasks', 'task_edit',
-               'device_context', 'skills', 'skill_edit', 'artifacts', 'artifact_edit', 'connectors', 'remote_control'}
+               'device_context', 'skills', 'skill_edit', 'artifacts', 'artifact_edit', 'connectors', 'remote_control',
+               'workspace_copy'}
 _core_tool_profile = False
 
 _CORE_INSTRUCTIONS = """Istaryo Imprint stores local project context and durable decisions.
@@ -232,6 +233,14 @@ _CORE_ARGUMENT_HINTS = {
         'resolves': 'Comment ids (C-…) the new Version addresses (publish, edit)',
     },
     'connectors': {'connector': 'Its id from list', 'arguments': 'The tool\'s own arguments, for call'},
+    'workspace_copy': {
+        'subject': 'For find: one name of the subject',
+        'copy': 'The W-… id find returned',
+        'to': 'For ask: the workspace the person named, new or not',
+        'items': 'For ask: item numbers; none for all but the wider ones',
+        'whole': 'For ask: conversations to take entirely',
+        'workspace': 'Where to look; the session\'s own when left out',
+    },
 }
 
 
@@ -504,6 +513,8 @@ async def _changes(tool: str, args: dict) -> bool:
     tool is marked read-only. Reading the Board's inbox marks its comments read."""
     if tool == 'tasks' and args.get('action') == 'inbox':
         return True
+    if tool == 'workspace_copy':  # it reads the workspace it names; the person decides about the one it copies to
+        return False
     try:
         annotations = (await mcp.get_tool(tool)).annotations
     except Exception:  # not offered, or unknown
@@ -926,6 +937,28 @@ def connectors(action: Literal["list", "tools", "call"], connector: str = "", to
     except KeyError as error:
         raise ToolError(f'{error.args[0]}. action="list" shows the connectors') from None
     except (ValueError, PermissionError) as error:
+        raise ToolError(str(error)) from None
+
+
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
+def workspace_copy(action: Literal["find", "ask", "status"], subject: str = "", copy: str = "", to: str = "",
+                   items: list[int] | None = None, whole: list[int] | None = None, workspace: str = "",
+                   ctx: Context | None = None) -> str:
+    """Prepare a copy of what belongs to a subject (memories, sources, facts,
+    Notes, Artifacts) to a new or existing workspace, when the person asks for
+    one. ``find`` lists what fits, ``ask`` sends the person the list to approve
+    on the dashboard, ``status`` says how it went. Nothing is created or
+    copied before they approve, and the originals always stay.
+    """
+    ws, error = _validate_ws(workspace)
+    if error:
+        raise ToolError(error)
+    from . import tasks_tool
+    from .workspace_copy_tool import answer
+    try:
+        return answer(action, subject, copy, to, items, whole, workspace=ws, session=tasks_tool.session(),
+                      client=_calling_client(ctx) or '')
+    except (LookupError, ValueError, PermissionError) as error:
         raise ToolError(str(error)) from None
 
 

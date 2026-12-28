@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ChevronRight, CircleAlert, Copy, History, Info, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { copyText } from "@/components/agents/board/links";
+import { WorkspaceCopyCard } from "@/components/agents/workspace-copy";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -29,6 +30,14 @@ const setupRunning = (setup?: Setup) =>
 /** The reply's text, for copying. */
 export function replyText(turn: AssistantTurn): string {
   return turn.steps.flatMap((step) => (step.kind === "text" ? [step.text.trim()] : [])).join("\n\n");
+}
+
+/** The copies this reply asked the person to approve, once each. */
+function askedCopies(turn: AssistantTurn): string[] {
+  return [...new Set(turn.steps.flatMap((step) => {
+    const asked = step.kind === "tool" && step.name === "workspace_copy" && step.args?.action === "ask" && /^Asked .*?\b(W-[0-9a-f]{12})\b/.exec(step.result ?? "");
+    return asked ? [asked[1]] : [];
+  }))];
 }
 
 function ThinkingIndicator() {
@@ -144,6 +153,8 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
       blocks.push({ key: i, row: true, node: <ToolStepRow step={step} /> });
     }
   });
+  // A copy to another workspace the reply asked for is decided under it (ADR 0678).
+  for (const id of askedCopies(turn)) blocks.push({ key: id, node: <WorkspaceCopyCard id={id} /> });
   if (turn.streaming && turn.analysis) blocks.push({ key: "analysis", node: <p role="status" className="text-xs text-muted-foreground">{turn.analysis}</p> });
   if (thinking && !turn.analysis) blocks.push({ key: "thinking", node: <ThinkingIndicator /> });
   if (turn.stopped) blocks.push({ key: "stopped", node: <p className="text-xs text-muted-foreground">Stopped</p> });

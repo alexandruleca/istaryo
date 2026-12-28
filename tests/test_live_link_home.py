@@ -553,7 +553,20 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertNotIn(TOKEN, str(requests))
         self.assertIn('[REDACTED:', str(requests))
         self.assertIn('unavailable over the live link', str(requests[1]))
-        self.assertEqual({tool['function']['name'] for tool in requests[0].kwargs['tools']}, chat._LINKED_READS)
+        self.assertEqual({tool['function']['name'] for tool in requests[0].kwargs['tools']}, chat._LINKED_READS | {'workspace_copy'})
+
+    async def test_chat_from_a_phone_prepares_a_copy_in_its_own_workspace_only(self):
+        """ADR 0678: it changes nothing until the person approves the list in Needs you."""
+        await self.satellite()
+        asked = '{"action":"find","subject":"payment gateway","workspace":"elsewhere"}'
+        client, patches = remote_provider([call_chunk(0, 'workspace_copy', asked, id='a')], [text_chunk('Look in Needs you.')])
+        for item in patches:
+            self.enterContext(item)
+        with patch('imprint.workspace_copy_tool.answer', return_value='W-1: what fits') as answer:
+            parts = [part async for part in live_link.home_chat({'message': 'Make a workspace about the payment gateway'})]
+        answer.assert_called_once_with(action='find', subject='payment gateway', told=False, workspace='team')
+        self.assertEqual(''.join(p['text'] for p in parts if p['type'] == 'token'), 'Look in Needs you.')
+        self.assertIn('approves it there', str(client.chat.completions.create.call_args_list[0]))
 
     async def test_home_choice_respects_capability_seen_time_and_the_setting_without_retry(self):
         phone, home = await self.satellite()

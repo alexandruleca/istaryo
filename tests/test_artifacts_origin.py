@@ -56,6 +56,8 @@ class OriginTests(ArtifactsTestCase):
         self.assertEqual(policy['frame-ancestors'], 'http://127.0.0.1:8420 http://localhost:8420')
         self.assertEqual(policy['sandbox'], 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
         self.assertNotIn('allow-same-origin', headers['Content-Security-Policy'])
+        # WebRTC follows no directive. A browser that reads this list opens only what is on it: web addresses.
+        self.assertEqual(headers['Connection-Allowlist'], '("http://*:*/*" "https://*:*/*")')
         self.assertEqual(headers['Referrer-Policy'], 'no-referrer')  # the token never reaches a CDN
         self.assertEqual(headers['Access-Control-Allow-Origin'], '*')  # the opaque page reads its own files
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

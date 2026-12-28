@@ -269,6 +269,28 @@ def create_record(conn, *, title: str, description: str, project_name: str | Non
     return uid, None
 
 
+def copy_version(state: dict, ref: str, origin: str, target: str) -> bool:
+    """One Version of an Artifact as an Artifact of its own in the workspace
+    ``target`` (ADR 0678), without its history, Comments, links or Task, and
+    naming no other workspace. False when it was copied there before,
+    whatever became of it. LookupError when the Version or a file is not on
+    this device, ValueError for a Demo, which plays another Artifact."""
+    version = version_of(state, ref)
+    _not_a_demo(state, version)
+    added = {item['path']: _stored(origin, item['sha256']) for item in Deck.every_file(version)}
+    uid = uuid.uuid5(uuid.NAMESPACE_URL, f'imprint-copy:{target}:{state["uid"]}').hex
+    fields = {key: version[key] for key in ('entry', 'kind', 'files', 'notes') if version.get(key)}
+    with writing(target) as conn:
+        if conn.execute('SELECT 1 FROM events WHERE artifact = ?', (uid,)).fetchone():
+            return False
+        actor = _actor(USER)
+        append(conn, uid, 'created', {'id': draw_id(conn), 'title': state['title'], 'description': state['description'],
+                                      'project': state.get('project'), 'tags': state.get('tags') or []}, actor)
+        _version_event(conn, uid, None, fields, added, note='', task=None, actor=actor, workspace=target)
+        project(conn, uid)
+    return True
+
+
 def publish(artifact: str, *, base: str, files: dict | None = None, paths: dict | None = None, entry: str = '',
             kind: str = '', note: str = '', task: str | None = None, roots: list[str] | None = None,
             resolves=None, actor: dict | None = None, workspace: str | None = None) -> dict:

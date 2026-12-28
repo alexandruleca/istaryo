@@ -28,6 +28,8 @@ internal object AgentActions {
                 val more = if (it.optBoolean("extend")) " more" else ""
                 "Allow its agents' requests without asking for ${it.optInt("hours")} h$more?"
             } ?: "Turn off automode?"
+            // The laptop checks that the list is the one the page showed (ADR 0678).
+            "copy" -> if (body?.optBoolean("approve") == true) "Copy these to another workspace?" else "Decline this copy?"
             else -> null
         }
     }

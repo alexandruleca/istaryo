@@ -14,7 +14,6 @@ instead, with a note: the model can only add to what recall does without it.
 from __future__ import annotations
 
 import inspect
-import ipaddress
 import json
 import os
 import re
@@ -23,11 +22,10 @@ import time
 import typing
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from urllib.parse import urlparse
 
 from pydantic import ConfigDict, ValidationError, create_model
 
-from . import read_api, vectorstore as vs
+from . import loopback, read_api, vectorstore as vs
 from .config_schema import resolve
 from .mcp_output import compact_search, excerpt, expand_hint, fact_line, memory_meta
 from .retrieval import relevant
@@ -253,16 +251,6 @@ def _base_url(provider: str) -> str:
     return resolve("tagger.llm_base_url")[0] or tagger._PROVIDER_DEFAULTS.get(provider, {}).get("base_url", "")
 
 
-def _loopback(url: str) -> bool:
-    host = urlparse(url or "").hostname or ""
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
 def local_model() -> tuple[str, str]:
     """The provider recall may use, or "" and a note saying why not.
 
@@ -273,7 +261,7 @@ def local_model() -> tuple[str, str]:
         return "", ""
     from . import tagger
     provider = tagger._get_llm_provider()
-    if provider == "local" or (provider in ("ollama", "vllm") and _loopback(_base_url(provider))):
+    if provider == "local" or (provider in ("ollama", "vllm") and loopback.on_this_computer(_base_url(provider) or "")):
         return provider, ""
     return "", (f"recall.llm is on, but tagger.llm_provider {provider!r} is not a model on this computer; "
                 "recall ran without it.")
@@ -291,10 +279,9 @@ def _generate(provider: str, prompt: str, max_tokens: int, schema: dict | None, 
             raise RuntimeError(error or "the local model did not load")
         from .local_llm import complete
         return tagger._strip_think(complete(llm, prompt, max_tokens=max_tokens, schema=schema, deadline=deadline))
-    import openai
-    client = openai.OpenAI(api_key=os.environ.get("IMPRINT_LLM_TAGGER_API_KEY", "no-key-needed"),
-                           base_url=_base_url(provider), max_retries=0,
-                           timeout=max(0.1, deadline - time.monotonic()))
+    client = loopback.openai_client(api_key=os.environ.get("IMPRINT_LLM_TAGGER_API_KEY", "no-key-needed"),
+                                    base_url=_base_url(provider), max_retries=0,
+                                    timeout=max(0.1, deadline - time.monotonic()))
     constraint = ({"response_format": {"type": "json_schema", "json_schema": {"name": "recall_plan", "schema": schema}}}
                   if schema else {})
     response = client.chat.completions.create(model=tagger._get_llm_model(), max_tokens=max_tokens,

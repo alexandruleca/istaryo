@@ -79,6 +79,12 @@ HOST = '127.0.0.1'
 # The sandbox the policy puts every response in; the dashboard's frame has
 # the same flags (ADR 0407): scripts run, links open outside the sandbox.
 SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox'
+# The policy cannot name WebRTC, which would carry what a page holds to any
+# address in a TURN server's name or user name, past every directive. This
+# header allows only the addresses it lists, and WebRTC is on no list. It
+# lists every web address: the policy decides what loads, and a link the
+# person clicks still opens. Chromium browsers read it; others ignore it.
+CONNECTIONS = '("http://*:*/*" "https://*:*/*")'
 # The Demo player's page (ADR 0419): Imprint's own, at this origin, so the
 # replay's frame, which runs no script, is of its origin.
 DEMO_SANDBOX = SANDBOX + ' allow-same-origin'
@@ -240,6 +246,7 @@ def respond(method: str, path: str, query: str, host: str, peer: str | None,
     if media.startswith('text/') or media in ('application/javascript', 'application/json', 'image/svg+xml'):
         media += '; charset=utf-8'
     headers = [('Content-Type', media), ('Content-Security-Policy', policy(own, ancestors, sandbox, board=board)),
+               ('Connection-Allowlist', CONNECTIONS),
                ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'),
                ('Access-Control-Allow-Origin', '*'), ('Cross-Origin-Resource-Policy', 'cross-origin'),
                ('Cache-Control', 'private, max-age=86400')]

@@ -4,8 +4,8 @@ description: The full and core MCP tool profiles Istaryo exposes to coding agent
 ---
 ## MCP Tools
 
-Coding-client MCP sessions expose **fourteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors` and `remote_control`, with shorter schemas.
-Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 29 tools documented on this page.
+Coding-client MCP sessions expose **fifteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy` and `remote_control`, with shorter schemas.
+Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 30 tools documented on this page.
 `IMPRINT_MCP_TOOLS=full` also selects the full profile for a new process.
 Dispatched sessions keep the full tools their prompts need.
 When [Board work on this device](tasks.md#board-work-on-this-device) is off, both profiles omit `tasks` and `task_edit`.
@@ -128,6 +128,20 @@ Use the canonical `memory_id` in recall plan steps: `{"tool":"get_memory","args"
 | `ingest_content` | Chunk + embed + store an inline blob — text, markdown, CSV, JSON, or code (`format="code:python"` etc.). Dedup + replace keyed by `name`: re-sending the same `name` overwrites prior chunks. Valid inline text of 10–99 characters is kept as a single chunk rather than dropped by the file chunker's minimum. Designed for API uploads and external services pushing data into memory. |
 | `purge_sources` | Preview, then purge, a file or directory from one workspace: its indexed copies, the graph facts linked to it, and its re-ingestion, until restored. `kind="source"` matches logical source keys, `kind="path"` recorded absolute paths; `recursive` takes descendants. Preview is the default; `apply=True` needs the user's confirmation and the explicit reviewed workspace. Original files, other workspaces and backups stay. |
 | `use_workspace` | Make a workspace the session's project's workspace on the user's choice: create it if new; in a folder already approved for it, write `.imprint/workspace.json` and switch the session; otherwise ask the person to approve the folder on Needs you. Without a project folder, create only; pass `workspace` per call. |
+
+### A copy to another workspace
+
+`workspace_copy` prepares a workspace about one subject when the person asks for one ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
+It copies nothing: the person sees the list and approves it, less what they leave out, in **Needs you**, in Chat or in Ranyar ([what that looks like](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject)).
+
+| Call | What it does |
+|------|---------|
+| `action="find", subject="…"` | Lists the projects, topics, sources, conversations, memories, Notes and Artifacts that fit, numbered, under an id such as `W-…`. With `copy="W-…"` it adds what fits another name of the subject. |
+| `action="ask", copy="W-…", to="…"` | Asks the person to copy the list to that workspace, new or not. `items=[…]` names the ones to take; without it, all go but those marked wider than the subject. An item left out stays out, also when a project or topic in the list holds it, and the reply names it. What the items hold is fixed at this moment. `whole=[…]` takes conversations entirely instead of the passages that fit. |
+| `action="status", copy="W-…"` | Whether the person decided, and what was copied. |
+
+A yes in the conversation does not approve a copy.
+A Dispatched session is refused, and a [locked session](workspaces.md#keep-a-session-in-its-workspace) is not told whether the target exists.
 
 ### Skills and personas
 

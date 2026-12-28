@@ -2047,7 +2047,7 @@ export type TaskQuestion = {
   why?: string | null;
 };
 export type NeedsYouRow = {
-  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace";
+  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace" | "copy";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
   /** The paired device whose agent or device-only row waits here (ADR 0566). */
   device?: { fingerprint: string; name: string };
@@ -2071,6 +2071,8 @@ export type NeedsYouRow = {
   digest?: MendDigest;
   /** An agent's request to approve a project folder for a workspace, approved or declined here (ADR 0386). */
   approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
+  /** A copy to another workspace that an agent prepared, approved or declined here (ADR 0678). */
+  copy?: WorkspaceCopy;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -2092,6 +2094,25 @@ export type WorkspaceRequest = {
   session: string | null; client: string | null; asked_at: number;
   /** Other workspaces whose roots the folder would share once approved. */
   overlaps: string[];
+};
+/** One thing a copy to another workspace takes: `passages` are those of a conversation that fit, or all when `whole`. */
+export type WorkspaceCopyItem = {
+  n: number; kind: "project" | "topic" | "source" | "passages" | "memory" | "note" | "artifact";
+  title: string; project: string; memories: number; fits: number; whole: boolean;
+};
+/** A copy an agent prepared, which only the person approves (ADR 0678). */
+export type WorkspaceCopy = {
+  id: string;
+  /** Names this very list: approving it is refused once the list changed. */
+  seal: string;
+  state: "draft" | "waiting" | "copying" | "done" | "declined" | "failed";
+  subject: string; from: string; to: string; target_exists: boolean;
+  /** The paired devices the target workspace syncs with. */
+  reaches: string[];
+  items: WorkspaceCopyItem[];
+  counts: { memories: number; existing: number; sources: number; projects: [string, number][]; facts: number; notes: number; artifacts: number };
+  result: { memories?: number; facts?: number; notes?: number; artifacts?: number; left?: string[]; error?: string };
+  client: string | null; session: string | null; changed_at: number; job: string | null; job_status: string | null;
 };
 export type MendDigest = {
   day: string;
@@ -2141,6 +2162,18 @@ export function approveWorkspaceRequest(id: string, allowOverlap: boolean) {
 export function declineWorkspaceRequest(id: string) {
   return fetchAPI<{ workspace: string; folder: string; declined: boolean }>(
     `/api/workspace/requests/${encodeURIComponent(id)}/decline`, { method: "POST", body: "{}" });
+}
+
+const workspaceCopy = (id: string) => `/api/workspace/copies/${encodeURIComponent(id)}`;
+export function getWorkspaceCopy(id: string) {
+  return fetchAPI<WorkspaceCopy>(workspaceCopy(id));
+}
+/** Copy the list `seal` names, less the items in `leaveOut` (ADR 0678). */
+export function approveWorkspaceCopy(id: string, seal: string, leaveOut: number[]) {
+  return fetchAPI<WorkspaceCopy>(`${workspaceCopy(id)}/approve`, { method: "POST", body: JSON.stringify({ seal, leave_out: leaveOut }) });
+}
+export function declineWorkspaceCopy(id: string) {
+  return fetchAPI<WorkspaceCopy>(`${workspaceCopy(id)}/decline`, { method: "POST", body: "{}" });
 }
 
 /** The workspace's Board by status, filtered, with what every filter offers. */

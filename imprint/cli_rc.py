@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import dashboard_auth, processes, remote_control, text_files
+from . import dashboard_auth, loopback, processes, remote_control, text_files
 from .config import get_data_dir
 
 HOSTED = ('cursor', 'grok', 'opencode', 'claude-code', 'codex')
@@ -117,7 +117,7 @@ def _request(method: str, path: str, body: dict | None = None, *, person: bool =
             headers[dashboard_auth.HEADER] = secret
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=START_TIMEOUT) as response:
+        with loopback.urlopen(request, timeout=START_TIMEOUT) as response:
             raw = response.read().decode('utf-8')
     except urllib.error.HTTPError as error:
         raw = error.read().decode('utf-8', errors='replace')

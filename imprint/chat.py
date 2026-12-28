@@ -265,6 +265,15 @@ def _write_tool(name: str) -> Callable[..., str]:
     return run
 
 
+def _tool_workspace_copy(workspace: str = "", **args: Any) -> str:
+    from .workspace_copy_tool import answer
+    return answer(**args, told=False, workspace=read_api.validate_workspace(workspace)[0] or workspace)
+
+
+def _numbers(description: str) -> dict:
+    return {"type": "array", "items": {"type": "integer"}, "description": description}
+
+
 _PROJECT = _param("string", "Only this project")
 _SOURCE = _param("string", "Source path exactly as list_sources or search shows it")
 
@@ -433,6 +442,22 @@ TOOLS: dict[str, Tool] = {
     ),
 }
 
+# "Make a workspace with everything about …" (ADR 0678): the chat shows the list this asks for, and only the
+# person's click there or on Needs you copies it.
+TOOLS["workspace_copy"] = Tool(
+    _tool_workspace_copy,
+    "Prepare a copy of what belongs to a subject (memories, sources, facts, notes, Artifacts) to a new or existing "
+    "workspace. Only when the user asks for one. find lists what fits, ask shows the user the list to approve, status "
+    "says how it went. The originals stay.",
+    {"action": _param("string", "find, ask or status"),
+     "subject": _param("string", "For find: one name of the subject, e.g. payment gateway"),
+     "copy": _param("string", "The W-… id find returned; with find, adds to that copy"),
+     "to": _param("string", "For ask: the workspace the user named, new or not"),
+     "items": _numbers("For ask: the item numbers to copy; leave out for all but the wider ones"),
+     "whole": _numbers("For ask: conversations to take entirely rather than the passages that fit")},
+    required=("action",), writes=True,
+)
+
 # Reminders, timers and scheduled jobs (ADR 0158). Each result restates the
 # resolved time in the user's local time, so the reply can confirm it.
 from . import schedule as _schedule
@@ -523,6 +548,15 @@ def _fact_tools(read_only: bool) -> set[str]:
 _LINKED_READS = frozenset({
     "search", "get_memory", "neighbors", "kg_query", "list_sources", "file_summary", "file_chunks", "read_source",
 })
+# What it may also ask for: this copies nothing until the person approves the list in Needs you (ADR 0678).
+_LINKED_ASKS = frozenset({"workspace_copy"})
+
+
+def _offered(name: str, tool: Tool, read_only: bool, linked: bool, extra) -> bool:
+    if linked and name in _LINKED_ASKS:
+        return True
+    return ((not linked or name in _LINKED_READS or name in extra)
+            and not (read_only and tool.writes and not tool.personal))
 
 
 def _tool_schemas(read_only: bool, extra: dict[str, Tool] | None = None, *, fact: bool = False,
@@ -538,8 +572,7 @@ def _tool_schemas(read_only: bool, extra: dict[str, Tool] | None = None, *, fact
         "name": name, "description": tool.description,
         "parameters": {"type": "object", "properties": parameters(tool), "required": list(tool.required)},
     }} for name, tool in (TOOLS | (extra or {})).items()
-        if (not linked or name in _LINKED_READS or name in (extra or {}))
-        and not (read_only and tool.writes and not tool.personal) and (not fact or name in _fact_tools(read_only))]
+        if _offered(name, tool, read_only, linked, extra or {}) and (not fact or name in _fact_tools(read_only))]
 
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
@@ -673,6 +706,7 @@ TOOL_STRATEGY = """
 9. If the user asks you to remember something ("remember that ..."), use store or kg_add, not a reminder or a note. If they say something is no longer true, use kg_invalidate.
 9a. **Reminders, timers and scheduled jobs:** use set_reminder, set_timer, schedule_job or schedule_prompt with times from the current time below, then confirm the time the result states.
 9b. **Notes:** when the user asks to take a note or write something down, use take_note with their words, then say the title the result states. One note a reply: if they asked for more, say which one is saved and to ask again for the next. A note is the user's own document; store is for what you and other agents should know. You cannot change or delete a note: that is done on the Notes page.
+9c. **A workspace about one subject:** when the user wants one made or filled, use workspace_copy: find the subject, find its other names into the same copy, then ask. The user approves the list shown in this chat; say so and stop. Never say that something was copied before status says it.
 10. If no tool is needed, answer directly."""
 
 # The reserved answer after research (ADR 0127). Its request holds the
@@ -1064,7 +1098,7 @@ def _trim_tool_result(result: str, max_chars: int = 4000) -> str:
 
 def _get_openai_client():
     """Build an OpenAI client for the configured remote provider."""
-    import openai
+    from . import loopback
     if (found := connections.chosen("chat")) is not None:
         return connections.client(found)
     provider = _get_chat_provider()
@@ -1083,7 +1117,7 @@ def _get_openai_client():
     kwargs: dict = {"api_key": api_key}
     if base_url:
         kwargs["base_url"] = base_url
-    return openai.OpenAI(**kwargs)
+    return loopback.openai_client(**kwargs)
 
 
 def _wire_message(message: dict) -> dict:
@@ -1468,7 +1502,8 @@ def stream_reply(
             'Use plain speech without markdown or code blocks.'
         )
     if linked:
-        instructions += '\n\nOnly read tools for this workspace are available in this reply.'
+        instructions += ('\n\nOnly read tools for this workspace are available in this reply, and workspace_copy, which '
+                         'prepares a copy. The user sees its list in Needs you, not in this chat, and approves it there.')
     elif read_only and not fact:
         instructions += (
             (' ' if spoken else '\n\n') + 'Only read tools are available'
@@ -1907,7 +1942,8 @@ def stream_reply(
             yield {"type": "tool_call", "name": call["name"], "args": call["args"]}
             earlier = ""
             entry = extra_tools().get(call["name"]) or TOOLS.get(call["name"])
-            if linked and call["name"] not in _LINKED_READS and call["name"] not in extra_tools():
+            asks = linked and call["name"] in _LINKED_ASKS
+            if linked and not asks and call["name"] not in _LINKED_READS and call["name"] not in extra_tools():
                 result = "[tool error] This tool is unavailable over the live link."
             elif fact and call["name"] not in _fact_tools(read_only):
                 # Local models can still emit calls absent from their schema.
@@ -1925,7 +1961,7 @@ def stream_reply(
                 result = ("[tool error] Nothing was saved: the user's message was too long to reach you whole, so you "
                           "cannot copy it. Ask them to paste it on the Notes page.")
             elif budget.remaining():
-                result = _run_tool(call["name"], call["args"], workspace, read_only, extra_tools())
+                result = _run_tool(call["name"], call["args"], workspace, read_only and not asks, extra_tools())
                 _once_again(call, ran, result)
                 if entry and entry.writes and not chat_research.failed(result):
                     worked.add(call["name"])

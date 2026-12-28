@@ -3,6 +3,7 @@ publish them through MCP (ADR 0410)."""
 
 import asyncio
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -242,6 +243,16 @@ class IntakeTests(ArtifactsTestCase):
         for reason, local in refused.items():
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 self.make(paths={'x.png': str(local)}, files={'index.html': '<p></p>'}, roots=[os.path.realpath(self.root)])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Only Windows connects for a path')
+    def test_a_file_on_another_computer_is_refused_without_asking_for_it(self):
+        with patch.object(Path, 'resolve', side_effect=AssertionError('Windows was asked')):
+            for path in (r'\\files.example\team\a.png', '//files.example/team/a.png', r'\\?\UNC\files.example\team\a.png'):
+                with self.subTest(path), self.assertRaisesRegex(ValueError, 'on another computer'):
+                    F.read_local(path, [str(self.root)])
+            # A project that lies on that share is asked for its files as before.
+            with self.assertRaisesRegex(AssertionError, 'Windows was asked'):
+                F.read_local(r'\\files.example\team\a.png', [r'\\files.example\Team\project'])
 
     def test_a_refused_path_is_answered_with_the_folders_that_work(self):
         # A Dispatched session in WSL staged its screenshots in its $TMPDIR, which is no root (T-ycp29).

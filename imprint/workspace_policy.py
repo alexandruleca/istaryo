@@ -15,7 +15,7 @@ from pathlib import Path
 import sqlite3
 import stat
 
-from . import config
+from . import config, offline
 from .git_marker import is_repository_marker
 from .sqlite_rows import fetch
 from .wsl_paths import client_path, native_path
@@ -63,7 +63,9 @@ def _db(*, immediate: bool = True):
 def canonical(path):
     if not isinstance(path, str) or not path.strip() or '\x00' in path:
         raise ValueError('A nonempty filesystem path is required')
-    return Path(native_path(path)).expanduser().resolve()
+    path = native_path(path)
+    offline.check_path(path)
+    return Path(path).expanduser().resolve()
 
 
 def contains(root, path):
@@ -764,7 +766,7 @@ def restore(target, kind, workspace=None):
 
 
 def remove_workspace(workspace):
-    from . import config_schema, workspace_access
+    from . import config_schema, workspace_access, workspace_copies
     with _db() as conn:
         conn.execute('DELETE FROM roots WHERE workspace=?', (workspace,))
         conn.execute('DELETE FROM exclusions WHERE workspace=?', (workspace,))
@@ -777,6 +779,7 @@ def remove_workspace(workspace):
     if config_schema.resolve('associations.unassigned_workspace') == (workspace, 'config'):
         config_schema.reset_value('associations.unassigned_workspace')
     workspace_access.forget(workspace)
+    workspace_copies.forget_workspace(workspace)
 
 
 def map_project(project, path, workspace=None):

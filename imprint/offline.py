@@ -7,6 +7,12 @@ remove, so it covers the libraries Istaryo uses too. Programs Istaryo starts,
 such as Qdrant, git or an agent's client, are not Python and keep their own
 connections.
 
+On Windows a path can name another computer, ``\\\\server\\share``, and Windows
+itself connects there and signs in, with no socket of this process. The hook
+refuses to open or list such a path. Python audits no question about a path,
+such as whether it exists, so what takes a path from an agent asks
+``check_path`` first.
+
 Imported by every process, the hooks included, so it imports little.
 """
 from __future__ import annotations
@@ -19,8 +25,11 @@ import sys
 ENV = 'IMPRINT_NETWORK_OFFLINE'
 _HOST_FIRST = frozenset({'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'})
 _ADDRESS_SECOND = frozenset({'socket.connect', 'socket.sendto', 'socket.sendmsg'})
+_PATHS = frozenset({'open', 'os.listdir', 'os.scandir', 'os.mkdir', 'os.rmdir', 'os.remove', 'os.rename', 'os.link', 'os.symlink',
+                    'os.truncate', 'os.utime', 'os.chmod', 'os.startfile'}) if sys.platform == 'win32' else frozenset()
 _installed = False
 _overlapped_guarded = False
+_own_shares: frozenset = frozenset()
 
 
 class Offline(OSError):
@@ -66,10 +75,47 @@ def active() -> bool:
 
 def install() -> None:
     """Hold this process offline from here on. It cannot be undone in it."""
-    global _installed
+    global _installed, _own_shares
     if not _installed:
         _installed = True
+        if _PATHS:
+            # An installation or a project that itself lies on a share keeps working from it.
+            _own_shares = frozenset(filter(None, map(network_share, (
+                __file__, sys.prefix, sys.base_prefix, *sys.path, os.getcwd(), os.environ.get('IMPRINT_DATA_DIR', '')))))
         sys.addaudithook(_audit)
+
+
+def network_share(path) -> str | None:
+    """The share of another computer that a Windows path names, as
+    ``\\\\server\\share`` in lower case, or None for a path on this one. WSL's
+    distributions and named pipes here are on this one. Only the text is read:
+    asking Windows about such a path connects to the computer it names."""
+    try:
+        text = os.fsdecode(path).replace('/', '\\').lower()
+    except TypeError:
+        return None  # an open file's number
+    if text.startswith('\\??\\'):
+        text = '\\\\?\\' + text[4:]
+    if not text.startswith('\\\\'):
+        return None
+    parts = [part for part in text.split('\\') if part]
+    if parts and parts[0] in ('?', '.'):
+        if parts[1:2] == ['globalroot'] and any(part in ('mup', 'lanmanredirector', 'webdavredirector') for part in parts):
+            return '\\\\' + '\\'.join(parts[-2:])
+        if parts[1:2] != ['unc']:
+            return None
+        parts = parts[2:]
+    if not parts or parts[0] in ('wsl.localhost', 'wsl$') or _here(parts[0]):
+        return None
+    return '\\\\' + '\\'.join(parts[:2])
+
+
+def check_path(path) -> None:
+    """Refuse a path on another computer while this process is held offline."""
+    if _installed and _PATHS:
+        share = network_share(path)
+        if share and share not in _own_shares:
+            _refuse(share)
 
 
 def _literal(host: str):
@@ -123,6 +169,11 @@ def _check(address) -> None:
 
 
 def _audit(event: str, arguments: tuple) -> None:
+    if event in _PATHS:
+        for path in arguments[:2]:
+            if isinstance(path, (str, bytes)) and path[:1] in ('\\', '/', b'\\', b'/') or hasattr(path, '__fspath__'):
+                check_path(path)
+        return
     if not event.startswith('socket.'):
         return
     if event in _ADDRESS_SECOND:

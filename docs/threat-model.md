@@ -312,6 +312,33 @@ These risks stay, so turn the switch on only for a phone you trust with approval
 - A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
 - Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 
+## A copy an agent prepares
+
+Workspaces keep one client's data from another's.
+Asked for a workspace about a subject, an agent finds what belongs to it and prepares a copy ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)), so what it picks could cross that line.
+
+What could go wrong, and what stops it:
+
+- **The agent takes too much**, because search is not exact or a text it read told it to.
+  Nothing is created or copied until the person approves the list, item by item.
+  Of a conversation only the passages that fit are taken unless the list says that all of it goes.
+- **The list changes after the person read it.** The approval names the exact items, what they hold, the origin and the target it was shown, and is refused for any other list.
+- **What an item holds grows while the list waits**, for example because a text made another agent store something in that project.
+  Each memory, fact, Note and Artifact Version is written down when the person is asked, and only those are copied.
+- **Something the person unticked goes along with something else.** What is listed on its own goes only with its own item, also when a ticked project or topic holds it.
+- **The agent approves by itself.** Its tool has no such action.
+  The dashboard's routes need the per-launch secret, and the job that copies takes only an approved list.
+- **The copy travels on.** Sync carries it to the devices the target is paired with, so the list names them.
+- **A paired device decides.** Only a phone or tablet offers it, after Android's confirmation, for a workspace it shares and where this device lets it answer agents.
+  It is told neither the name nor the list when the target exists and is not shared with it.
+- **A locked session learns about other workspaces.** It is told neither whether the target exists nor what it holds.
+
+These risks stay:
+
+- An item approved by mistake is in the target, and on every device that syncs it, until it is removed there.
+- Titles in the list are stored text. One written to mislead can make an item look like something else.
+- Programs running as the same user can copy without asking: [see below](#what-istaryo-does-not-protect-against).
+
 ## Connectors
 
 A [connector](connectors.md) lets agents read a service the person signed in to, such as their mail.
@@ -339,5 +366,6 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Prompt injection.** Stored text can try to steer an agent that reads it.
   Istaryo labels where each result comes from and keeps the person's approvals out of agents' reach, but it cannot stop a model from following text it reads.
   Review what agents change, and keep Land's review step on.
+- **An Artifact's page in a browser that ignores `Connection-Allowlist`.** A prompt-injected agent can put what it read into a page, and that page can send it out over WebRTC once you open it there ([the sandbox](artifacts.md#the-sandbox)).
 - **The relay's view of traffic.** It sees IP addresses, room IDs, message sizes and timing. Run your own relay if that matters.
 - **Network listeners you expose yourself.** An external Qdrant (`qdrant.no_spawn`) or a relay published beyond loopback must be secured by whoever runs it.

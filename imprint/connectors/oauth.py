@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import ipaddress
 import json
 import re
 import secrets
@@ -23,6 +22,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode, urlsplit
+
+from ..loopback import on_this_computer
 
 TIMEOUT = 20.0
 MAX_ANSWER = 256 * 1024
@@ -78,16 +79,6 @@ class Found:
 
 
 # ── Addresses ────────────────────────────────────────────────
-
-def on_this_computer(url: str) -> bool:
-    host = urlsplit(url).hostname or ""
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
 
 def clean_url(raw: Any) -> str:
     """The address of an MCP server as the person entered it."""

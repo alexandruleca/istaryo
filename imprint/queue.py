@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Iterable
 
-from . import embedding_migration, queue_lock, tag_backlog
+from . import embedding_migration, queue_lock, tag_backlog, workspace_copies
 from .processes import is_alive
 from .sqlite_wal import enable_wal
 
@@ -1283,6 +1283,8 @@ def _build_argv(command: str, body: dict, *, job_id: str | None = None) -> list[
         return [sys.executable, '-P', '-m', 'imprint.organize', *build_command_args(command, body)]
     if command == 'apply-placements':
         return [sys.executable, '-P', '-m', 'imprint.placement_sync']
+    if command == workspace_copies.COMMAND:
+        return [sys.executable, '-P', '-m', 'imprint.workspace_copies', *build_command_args(command, body)]
     if command == 'transcribe-recording':
         if not re.fullmatch(r'[a-f0-9]{32}', str(body.get('id', ''))):
             raise ValueError('transcribe-recording requires a recording ID')
@@ -1402,6 +1404,8 @@ def build_command_args(command: str, body: dict) -> list[str]:
             args.append("--copy")
         if body.get("dry_run"):
             args.append("--dry-run")
+    elif command == workspace_copies.COMMAND:
+        args.append(str(body.get("id", "")))
     elif command == "workspace":
         action = body.get("action", "")
         if action:
