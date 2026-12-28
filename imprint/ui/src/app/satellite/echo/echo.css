@@ -27,6 +27,10 @@
 @keyframes echo-rise { from { transform: translateY(40px); opacity: 0; } }
 @keyframes echo-veil { from { opacity: 0; } }
 
+/* What the window before was about. */
+.echo-over .panel .echo.old { color: var(--soft); font-size: 17px; }
+.echo-over[data-place=stage] .echo.old { color: var(--soft); font-size: 21px; }
+
 /* Card: Echo stands at the edge of a card at the bottom. */
 .echo-over .panel {
   position: absolute; bottom: 16px; left: 50%; width: min(680px, calc(100% - 24px)); translate: -50%;

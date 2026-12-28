@@ -27,12 +27,27 @@ An Istaryo MCP server is registered globally. It contains indexed code chunks, d
 - Things derivable from git history
 
 ## Work made to be looked at
-` + ArtifactRule + " The `imprint-artifacts` skill says how to write one.\n"
+` + ArtifactOnRequestRule + " The `imprint-artifacts` skill says how to write one.\n"
 
 // ArtifactRule makes Imprint's Artifacts the agents' first pick for work
-// made to be looked at (ADR 0411). Every rules block carries it, and the
-// MCP handshake carries the same sentence (imprint/server.py ARTIFACT_RULE).
+// made to be looked at (ADR 0411). It takes ArtifactOnRequestRule's place
+// while the person has artifacts.first_pick on (ADR 0676). The MCP handshake
+// carries the same sentence (imprint/server.py ARTIFACT_RULE).
 const ArtifactRule = "Anything made to be looked at rather than kept in the codebase (a page, report, document, diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use another artifact service or a plain file only when the person asks for it."
+
+// ArtifactOnRequestRule leaves Artifacts to the person: agents publish one
+// only when asked (ADR 0676). Every rules block carries it by default, and the
+// MCP handshake the same text (imprint/server.py ARTIFACT_ON_REQUEST_RULE).
+const ArtifactOnRequestRule = "Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes where the person or your other instructions say. Publish it as an Istaryo Artifact only when the person asks for one."
+
+// WithArtifactRule is a rules block with ArtifactRule when firstPick is true,
+// else with ArtifactOnRequestRule, whichever of the two it holds.
+func WithArtifactRule(block string, firstPick bool) string {
+	if firstPick {
+		return strings.Replace(block, ArtifactOnRequestRule, ArtifactRule, 1)
+	}
+	return strings.Replace(block, ArtifactRule, ArtifactOnRequestRule, 1)
+}
 
 // ClaudeCodeCLAUDE wraps the shared block with the Claude Code global header.
 const ClaudeCodeCLAUDE = "# Global Instructions\n\n" + ImprintBase
@@ -80,7 +95,7 @@ const ShortBase = `# Istaryo Imprint
 Istaryo is connected: it holds this project's past work, decisions and its Board of Tasks.
 Search it first with Istaryo's search tool, before reading files or guessing.
 Load the ` + "`imprint`" + ` skill for how to use it, and ` + "`imprint-tasks`" + ` to track work.
-` + ArtifactRule + " Load `imprint-artifacts` to write one.\n"
+` + ArtifactOnRequestRule + " Load `imprint-artifacts` to write one.\n"
 
 // rules holds each client's full block and, for a client that loads
 // skills, its short one.

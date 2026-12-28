@@ -29,6 +29,7 @@ import satellite_local
 import satellite_files
 import satellite_echo
 import satellite_home
+import satellite_outbox
 import satellite_staged
 
 # What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
@@ -396,6 +397,8 @@ def read(view, body, pairing, files=None):
         return peers
     if view == 'history':
         return satellite_agents.history()
+    if view == 'waiting':
+        return satellite_outbox.waiting()
     if view == 'board':
         return board(body)
     if view == 'progress':
@@ -457,6 +460,9 @@ def change(action, body, pairing):
     if action == 'cancel':
         pairing.cancel()
         return
+    if action == 'take-back':
+        # A message that waits for its laptop, removed or taken back into the box (ADR 0669).
+        return satellite_outbox.take_back(body.get('id'))
     if action == 'peer':
         # A pause or an end restarts that pair's attempt on its own; Sync now asks for it.
         peer(body)
@@ -626,11 +632,13 @@ def ask(op, body, server):
         return {'said': satellite_echo.answer(str(body.get('text') or '')[:4000])}
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
-    if op in ('cloud-save', 'cloud-clear'):
+    if op in ('cloud-save', 'cloud-clear', 'cloud-first'):
         if server.cloud is None:
             raise ValueError('This app cannot keep a key')
         if op == 'cloud-clear':
             return satellite_cloud.clear(server.cloud)
+        if op == 'cloud-first':
+            return satellite_cloud.lead(server.cloud, body.get('on'))
         return satellite_cloud.save(server.cloud, body)
     if op == 'share':
         satellite_home.share(body.get('text'))

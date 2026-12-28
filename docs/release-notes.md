@@ -3,6 +3,45 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.12.0
+
+### Ranyar
+
+- **One Settings page.** Who answers, Echo, Google Home, notifications, appearance, the PIN and updates are in one list that says how each stands now, with a search and switches for Listen Echo and the floating button. **Devices** keeps your laptops. Open it with the gear, or under **More** on a phone ([Settings](android.md#page-by-page)).
+- **Fixed: choosing Echo's voice left a blank screen.** So did choosing where Echo shows, the theme, the size and the default device. The page had moved off the screen.
+- **Write to an agent while its laptop is away.** The message box stays open when the connection drops. What you send waits above it, where you can change or remove it, and goes by itself, once and in order, when the laptop is back. The laptop needs this release too for a message to count as your own words after it waited ([Agents](android.md)).
+- **Your own model server can answer Chat and Echo first,** while a laptop only searches your memory for it. The laptop answers when the server is away, and does whatever has to be done, such as reminders. This is on by itself for a server on your own network; turn it off in **Settings → Who answers** ([a server of your own](android.md#a-server-of-your-own)).
+- **Echo over other apps goes on where you left off,** instead of starting over each time its window closes. Say "start over" for a new conversation ([over other apps](android.md#echo-over-other-apps)).
+- **Ask how warm a room is in your own words:** "how warm is it in the bedroom", "bedroom temperature" or "is it cold in the kitchen". Temperature sensors answer too, once you share them with **Settings → Google Home → Change what Ranyar may use** ([heating](android.md#heating)).
+- **More of your Google Home:** plugs, fans, air conditioners, televisions, blinds and robot vacuums do what you say, and Echo tells you how washing machines, ovens and sensors are. It needs the unlocked app, and **Change what Ranyar may use** once ([other devices](android.md#other-devices)).
+- **Fixed: "turn off the bedroom lights" left out a lamp on a smart plug,** and naming that lamp switched another light in the room. A plug with "lamp" or "light" in its name now counts as a light, and a lamp that Ranyar does not know changes nothing ([lights](android.md#lights)).
+- **Play music on a speaker group** whose name ends in "speakers": "play some jazz on the home speakers" ([music](android.md#music)).
+- **Ask whether the front door is locked, the garage closed or the alarm on,** and have Echo lock, close or arm them. It never unlocks or opens anything and never turns an alarm off, and it says so when a device does not confirm. It needs the unlocked app, and **Change what Ranyar may use** once. Ranyar still never sees your cameras ([locks, doors and alarm systems](android.md#locks-doors-and-alarm-systems)).
+- **Fixed: Ranyar closed, and a recording ended, when Android took the memory of its page.** Now only the page opens again.
+
+### Artifacts
+
+- **Agents make an Artifact only when you ask for one.** Until now they published every page, report, diagram or mockup as an Artifact by themselves. To have that back, run `istaryo config set artifacts.first_pick true`. New agent sessions follow the setting at once; the rules in a client's instructions file follow the next time setup or `istaryo connect` runs ([settings](artifacts.md#settings)).
+
+### Learning from Codex
+
+- **Fixed: some Codex conversations were never learned.** `istaryo learn` failed on a whole conversation when Codex had written its reasoning as null.
+- **Fixed: a Codex thread that you took back to an earlier point lost everything before that point.** It is now learned whole, without the part you took back ([what is learned](workspaces.md#learning-needs-no-root)).
+- After the update each device reads all its conversations again, once. What did not change keeps its embeddings and tags.
+
+### Dashboard
+
+- **Fixed: slow Board and Features pages, and "Local service is unavailable" now and then.** On a large Board every open window read and sent all of it every five seconds, and a background check read it again for each finished Task. Now the Board is read again only when something on it changed, and the two pages get about a seventh of the data ([how pages stay quick](architecture.md#pages-that-answer-while-the-server-is-busy)). The first Needs you after a start still takes a while on a large Board.
+- The Board's search still finds finished Tasks by their description and acceptance criteria. They appear a moment after the open ones.
+
+### Security
+
+- **Updated the packages with a fix among those that the project's own security scan listed.** Three findings have no fix yet ([which ones, and why Istaryo does not reach them](security-scanning.md)).
+
+### For scripts
+
+- `GET /api/tasks/board` and `GET /api/tasks/features` no longer carry comments, Questions and checkpoint notes, nor the description and criteria of a finished Task. `GET /api/tasks/{id}` has all of it ([API](api.md#the-board)).
+
 ## v1.11.0
 
 ### Ranyar

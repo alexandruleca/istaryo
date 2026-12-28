@@ -290,7 +290,7 @@ function Detail({ opened, shown, stage, deck, now, children }: {
   }, []);
   const back = () => scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
   return (
-    <div ref={scroller} data-artifact-detail className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={scroller} data-artifact-detail className="relative min-h-0 flex-1 overflow-y-auto">
       {away && <MiniBar opened={opened} shown={shown} deck={deck} onBack={back} />}
       <div className="mx-auto max-w-5xl space-y-4 p-4">
         <div ref={top} className="overflow-hidden rounded-2xl border border-border shadow-sm">{stage}</div>

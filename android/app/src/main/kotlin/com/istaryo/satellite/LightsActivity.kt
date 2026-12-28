@@ -3,7 +3,7 @@ package com.istaryo.satellite
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 
-/** Holds Google's consent screen, which must be asked for from an activity being created, then returns to Devices.
+/** Holds Google's consent screen, which must be asked for from an activity being created, then returns to Settings.
  * An activity of its own, so that nothing of Google's library runs in Ranyar before the person taps Connect. */
 class LightsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,7 +15,7 @@ class LightsActivity : ComponentActivity() {
 
     private fun done() {
         if (isFinishing) return
-        startActivity(QuickAction.intent(this, QuickAction.DEVICES))
+        startActivity(QuickAction.intent(this, QuickAction.GOOGLE_HOME))
         finish()
     }
 }

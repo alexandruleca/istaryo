@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import type { BoardOptions, BoardTask } from "@/lib/api";
+import type { BoardCard, BoardOptions } from "@/lib/api";
 import { TaskDrawer } from "./task-drawer";
 
 // The Task the address opens (/agents/?task=T-…#board): a notification or a
@@ -57,7 +57,7 @@ export function useLinkedTask() {
 
 /** The drawer of the Task the address names. */
 export function TaskSheet({ linked, options, known, now, simple, onChanged, container }: {
-  linked: ReturnType<typeof useLinkedTask>; options: BoardOptions; known: BoardTask[]; now: Date; simple: boolean;
+  linked: ReturnType<typeof useLinkedTask>; options: BoardOptions; known: BoardCard[]; now: Date; simple: boolean;
   onChanged: () => void;
   /** Where the drawer is put in the page; the document's body by default. */
   container?: HTMLElement | null;

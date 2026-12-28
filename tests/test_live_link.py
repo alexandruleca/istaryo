@@ -426,6 +426,43 @@ class LinkTests(LinkHarness):
                                             'workspaces': ['default'], 'body': {'request': {'workspace': 'default'}}})
             self.assertEqual(start.call_args.kwargs['source'], 'Browser (remote control) via Kitchen tablet')
 
+    async def test_a_message_sent_again_after_a_lost_answer_reaches_the_agent_once(self):
+        """ADR 0669: the phone names each message; one that was refused may be tried again."""
+        a, b = await self.linked()
+        self.assertTrue(b.state()['waiting'])
+        self.enterContext(patch.object(live_link, '_once', live_link._Once()))
+        with patch.object(live_link, '_act', side_effect=[LinkError('no'), {'message': 1}, {'message': 2}]) as act:
+            body = {'agent': 'a1', 'text': 'go on', 'key': 'k1'}
+            with self.assertRaises(live_link.Refused):
+                await b.request('message', body)
+            self.assertEqual(await b.request('message', body), {'message': 1})
+            with patch.object(a, '_read_report', side_effect=AssertionError):   # the agent may have ended since
+                self.assertEqual(await b.request('message', body), {'message': 1})
+            self.assertEqual(await b.request('message', {**body, 'key': 'k2'}), {'message': 2})
+            self.assertEqual(act.call_count, 3)
+
+    async def test_a_request_that_never_left_says_so(self):
+        a, b = await self.linked()
+        b._down()
+        with self.assertRaises(live_link.Unsent):
+            await b.request('message', {'agent': 'a1', 'text': 'go on'})
+
+    def test_two_tries_of_one_message_at_the_same_time_do_it_once(self):
+        once, started, go = live_link._Once(), threading.Event(), threading.Event()
+        def act():
+            started.set()
+            go.wait(slack(5))
+            return {'done': 1}
+        answers = []
+        first = threading.Thread(target=lambda: answers.append(once.do(('p', 'a', 'k'), act)))
+        first.start()
+        self.assertTrue(started.wait(slack(5)))
+        second = threading.Thread(target=lambda: answers.append(once.do(('p', 'a', 'k'), lambda: {'done': 2})))
+        second.start()
+        go.set()
+        first.join(slack(5)), second.join(slack(5))
+        self.assertEqual(answers, [{'done': 1}, {'done': 1}])
+
     async def test_a_new_name_reaches_an_open_link_and_a_name_given_here_shows_without_restarting_it(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))

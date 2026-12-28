@@ -253,7 +253,7 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
           {prompt.expires_at ? ` within ${Math.max(1, Math.round(prompt.expires_at - prompt.created_at))} seconds of asking` : ""}.
         </p>
       ) : (
-        <p className="text-[11px] text-muted-foreground">Or answer it in its terminal; the first answer counts.</p>
+        <p className="text-[11px] text-muted-foreground">{refusal && refusal.replace(/\.?$/, ". ")}Or answer it in its terminal; the first answer counts.</p>
       )}
     </div>
   );

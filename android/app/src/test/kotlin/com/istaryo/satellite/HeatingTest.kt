@@ -106,8 +106,40 @@ class HeatingTest {
         asks("what is the temperature", "Which room? Say its name, or say all of them.")
     }
 
+    @Test fun aRoomsTemperatureIsReadHoweverItIsAsked() {
+        for (text in listOf("What's the temperature like in the bedroom?", "what temperature is it in the bedroom", "what temperature is the bedroom", "what temperature do we have in the bedroom",
+            "could you tell me what the temperature is in the bedroom", "do you know what the temperature is in the bedroom", "tell me what the temperature in the bedroom is",
+            "what is the temperature in the bedroom right now", "what is the temperature right now in the bedroom", "what's the current temperature in my bedroom", "give me the temperature in the bedroom",
+            "check the bedroom temperature", "how's the temperature in the bedroom", "what's the temp in the bedroom", "what is the bedroom's temperature", "how many degrees are there in the bedroom",
+            "how many degrees is it in the bedroom", "how warm is it in the bedroom right now", "tell me how warm it is in the bedroom", "is it cold in the bedroom", "is the bedroom warm",
+            "what does the bedroom thermostat say", "temperature in the bedroom", "the temperature in the bedroom", "bedroom temperature", "Listen Echo, what's the bedroom temperature please"))
+            says(text, "Bedroom thermostat measures 19.5 degrees and is set to 20 degrees.")
+        for (text in listOf("what does the thermostat say", "what's the temperature inside", "what is the temperature in here", "is it warm in here", "what is the temperature in the house"))
+            says(text, "Bedroom thermostat measures 19.5 degrees and is set to 20 degrees.", one)
+        for (text in listOf("what is the temperature in the bedroom and in the bathroom", "how warm is it in the bedroom and the bathroom"))
+            says(text, "Bedroom thermostat measures 19.5 degrees and is set to 20 degrees. Bathroom measures 17 degrees and is off.")
+        assertNull("one of the two is no room", plan("what is the temperature in the bedroom and in Paris"))
+    }
+
+    @Test fun aSensorIsReadAndNeverTold() {
+        val sensor = Heater("6", "Temperature sensor", "Study", Mode.MEASURES, target = null, now = 2230)
+        says("what is the temperature in the study", "Study temperature sensor measures 22.3 degrees.", one + sensor)
+        says("what is the temperature in the study", "Study temperature sensor does not say how warm it is.", listOf(sensor.copy(now = null)))
+        sets("set the heating to 24", Warmth(bedroom, 2400), heaters = one + sensor)
+        says("set the study heating to 24", "I found no thermostat or room called study.", one + sensor)
+    }
+
+    @Test fun aRoomWhereNothingMeasuresIsSaidToBeOne() {
+        val rooms = listOf("Kitchen", "Living room")
+        val none = LightPlan.Say("I know no thermostat or temperature sensor in the Kitchen, so I cannot say how warm it is.")
+        for (text in listOf("what is the temperature in the kitchen", "how warm is the kitchen", "what is the kitchen's temperature"))
+            assertEquals(text, none, HeatOrder.of(text)?.missing(rooms))
+        for (text in listOf("what is the temperature in Paris", "how cold is it outside", "how hot is the sun", "what is the temperature")) assertNull(text, HeatOrder.of(text)?.missing(rooms))
+    }
+
     @Test fun whatIsNotAboutTheHeatingGoesElsewhere() {
         for (text in listOf("what is the temperature in Paris", "what is the temperature outside", "what is the best temperature for sleeping", "how hot is the sun", "how cold is it outside",
+            "what is the temperature today", "temperature in Paris", "is it warm outside", "is it cold", "is the coffee hot", "what is the temperature of the sun", "how many degrees are in a circle",
             "set the oven to 200 degrees", "set the bedroom to 21", "make a note that the heating is at 21 degrees", "the heating is at 21 degrees", "I set the heating to 21 degrees",
             "turn the heating off at 10", "turn the heating on at 7", "set the heating to 21 at 7 pm", "turn on the heat lamp", "turn off the desk lamp", "set the volume to 40",
             "wake me at 7", "what did we decide about the heating", "remind me to turn off the heating", "turn", "set", "", "24")) assertNull(text, plan(text, one))

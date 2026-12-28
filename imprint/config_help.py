@@ -714,12 +714,16 @@ HELP: dict[str, dict[str, str]] = {
         "example": "true only in the Android app's own data folder.",
     },
     "sync.home_device": {
-        "help": "The fingerprint of the paired device you prefer for searches, recall, Chat, captures and help with Notes on this satellite. In the Android app, Default device on the Devices page writes it. Leave it empty to pick the most recently seen linked device that can answer. The same choice applies when your preferred device is offline or cannot handle that request. Each request goes to one device. New sessions open on it when it allows them, and it transcribes this device's new recordings when it syncs recordings.",
+        "help": "The fingerprint of the paired device you prefer for searches, recall, Chat, captures and help with Notes on this satellite. In the Android app, Default device in Settings, under Who answers, writes it. Leave it empty to pick the most recently seen linked device that can answer. The same choice applies when your preferred device is offline or cannot handle that request. Each request goes to one device. New sessions open on it when it allows them, and it transcribes this device's new recordings when it syncs recordings.",
         "example": "a3f2c1d4 to ask your laptop first if that is its fingerprint on the Devices page.",
     },
     "sync.reembed_received": {
         "help": "Memories synced between the default MLX and llama.cpp runtimes are searchable as soon as they arrive. During upkeep this device embeds them again with its own runtime. Turn this off to keep using the received vectors. Search rankings may differ until this device replaces them.",
         "example": "Turn this off on a busy laptop and back on later to let upkeep catch up.",
+    },
+    "artifacts.first_pick": {
+        "help": "Whether agents publish what they make to be looked at, such as a page, report, document, diagram, mockup or deck, as an Istaryo Artifact without being asked. Off by default: Istaryo tells them to publish an Artifact only when you ask for one, and to put everything else where you or your other instructions say. On, they publish it as an Artifact unless you ask for another place. Either way the Artifacts tools, the Artifacts page and the Artifacts you have stay as they are. New agent sessions get the change from Istaryo's MCP server; the rules block in a client's global instructions file changes the next time setup or istaryo connect runs for that client.",
+        "example": "true: when you want every report, diagram and mockup your agents make on the Artifacts page.",
     },
     "artifacts.sync": {
         "help": "Whether this device exchanges Artifacts, the pages, documents, diagrams and mockups agents make, with paired devices, end-to-end encrypted like the rest of sync. On by default: every kept Version of every Artifact in a paired workspace reaches the other device by itself, with its files in 1 MiB pieces that resume where an interrupted transfer stopped. Deleting an Artifact deletes it on the other device too, but one sync never deletes more than half of a workspace's Artifacts when that is 200 or more. Off, the device keeps the Artifacts it has and neither sends nor receives any; the other device must also have it on. What memory search holds of each Artifact, its latest Version's text, syncs either way, like any memories.",
@@ -750,11 +754,11 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"collapsed\": on a tablet used mostly for Notes, where the page wants the width.",
     },
     "ui.satellite_theme": {
-        "help": "The colours of the Android app, Istaryo Ranyar. \"system\" (the default) follows Android's Dark theme setting; \"light\" and \"dark\" keep the app light or dark whatever Android uses. The Appearance card on the app's Devices page writes it, and it is kept on that device only. Android's status and navigation bars follow the app's colours. The desktop dashboard's own theme is chosen in its top bar and kept per browser.",
+        "help": "The colours of the Android app, Istaryo Ranyar. \"system\" (the default) follows Android's Dark theme setting; \"light\" and \"dark\" keep the app light or dark whatever Android uses. Appearance in the app's Settings writes it, and it is kept on that device only. Android's status and navigation bars follow the app's colours. The desktop dashboard's own theme is chosen in its top bar and kept per browser.",
         "example": "\"dark\": on a tablet kept on a nightstand, while the rest of Android stays light.",
     },
     "ui.satellite_size": {
-        "help": "How large the Android app, Istaryo Ranyar, draws its pages. \"auto\" (the default) goes by the screen's real pixels per inch: many phones and tablets draw apps larger than that, and there the app draws itself smaller, down to 80% of Android's size. \"compact\" is a tenth smaller than Automatic, and \"large\" is Android's own size. Android's Display size and Font size settings still make the app larger or smaller with each of them. The Appearance card on the app's Devices page writes it, and it is kept on that device only.",
+        "help": "How large the Android app, Istaryo Ranyar, draws its pages. \"auto\" (the default) goes by the screen's real pixels per inch: many phones and tablets draw apps larger than that, and there the app draws itself smaller, down to 80% of Android's size. \"compact\" is a tenth smaller than Automatic, and \"large\" is Android's own size. Android's Display size and Font size settings still make the app larger or smaller with each of them. Appearance in the app's Settings writes it, and it is kept on that device only.",
         "example": "\"compact\": on a small tablet held close, to see more of the Board at once.",
     },
     "update.channel": {

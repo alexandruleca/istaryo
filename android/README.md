@@ -48,7 +48,9 @@ The lights ([ADR 0645](../docs/adr/0645-echo-on-ranyar-turns-google-home-lights-
 3. In a Google Cloud project, set up the [OAuth consent screen](https://console.cloud.google.com/auth/branding) with your test accounts, and create an Android OAuth client with the app's package and the SHA-1 of the certificate that signs it.
    Google finds the client by those two, so nothing of it enters the build.
 
-The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating and no music.
+The code that uses the library is in `app/src/home`; without the folder the build takes `app/src/nohome` instead, and the app has no lights, no heating, no music and no other device of a home.
+For locks, doors and alarm systems it may only lock, close and turn on ([ADR 0673](../docs/adr/0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md)): never add a call that opens, unlocks or turns one off.
+`GuardsTest` lists every call that the sending code may make, and fails when another appears.
 The release job takes the library from a Docker volume on its host ([building](../docs/building.md#google-home-library)).
 
 ## Pair with a laptop
@@ -82,7 +84,7 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the **Default device** picked on **Devices** when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the **Default device** picked in **Settings** › **Who answers** when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
@@ -104,7 +106,7 @@ Each request goes to that one laptop and is never repeated on another.
 
 ### Chat without a laptop
 
-Under **Chat without a laptop**, the person can download a model that runs on the device ([ADR 0646](../docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
+In **Settings** › **Who answers**, the person can download a model that runs on the device ([ADR 0646](../docs/adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
 `LocalModel.kt` downloads the two pinned files and runs llama.cpp's server for each, one that answers and one that turns text into vectors.
 `satellite_local.py` decides what the model reads of a chat, and `satellite_recall.py` keeps the text of its files, the pieces with their vectors and the model's notes in `phone-chats.sqlite3` ([ADR 0648](../docs/adr/0648-a-long-chat-on-the-device-stays-whole-and-its-model-reads-what-fits-the-question.md)).
 
@@ -113,6 +115,7 @@ When no laptop is reachable as a turn starts, Chat sends your redacted text and 
 The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0572](../docs/adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 Send text files directly or wait for your laptop to read a document.
 A laptop that is reachable but fails gives its error instead.
+Your own server is the exception: it answers first, with what a laptop's search finds in memory, when its switch is on, and `_from_server` in `satellite_home.py` hands the turn to the laptop when it is away ([ADR 0670](../docs/adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
 The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
 
@@ -120,7 +123,7 @@ It stays on this phone; enter it again on a new phone, or when the app no longer
 
 `Voice.kt` reads answers aloud, one at a time in the whole app.
 Without a download it uses Android's text-to-speech.
-Once the person downloads them on **Devices**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0653](../docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
+Once the person downloads them in **Settings** › **Echo**, `Supertonic.kt` makes the voices of Echo, Iris and Kai on the device with ONNX Runtime ([ADR 0653](../docs/adr/0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md)), as `imprint/supertonic_worker.py` does on a computer.
 `Sentences.kt` cuts an answer into pieces and finds the language of each, and `Look.kt` keeps which of the three the person chose.
 `OptionalDownload.kt` fetches the pinned files, for the model on the device as well.
 
@@ -194,7 +197,7 @@ A job or question that another device runs names that device on the Reminders pa
 
 After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0519](../docs/adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
 With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Ranyar.
-**Devices** › **Notifications** names the push host.
+**Settings** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
 A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
 The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, and tapping it opens Needs you or the Board at that item once the app is unlocked.
@@ -202,10 +205,10 @@ With no push service at all, the phone checks with your laptops every 15 minutes
 
 ## Updates
 
-**Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
+**Settings** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
 The app also checks the channel's GitHub releases every six hours ([ADR 0521](../docs/adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 It reads the release's `SHA256SUMS` first and downloads `istaryo-ranyar-arm64.apk` only when it lists the APK's checksum; it offers the APK only when the file matches that checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
-**Devices** shows why it refused any other APK.
+It shows there why it refused any other APK.
 Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
 

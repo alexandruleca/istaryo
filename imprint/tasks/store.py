@@ -7,13 +7,17 @@ import json
 import logging
 import secrets
 import sqlite3
+import threading
 import time
 import uuid
+from collections import OrderedDict
+from collections.abc import Callable
+from concurrent.futures import Future
 from contextlib import contextmanager
 from pathlib import Path
 
 from .. import config, event_clock
-from ..page_reading import Connection, connection, forget
+from ..page_reading import Connection, connection, current, forget
 from ..sqlite_rows import fetch
 from ..sqlite_wal import enable_wal
 from .state import _fold
@@ -294,6 +298,60 @@ def _project(conn: sqlite3.Connection, task: str) -> dict:
                  'ON CONFLICT (uid) DO UPDATE SET id = excluded.id, state = excluded.state',
                  (task, state['id'], json.dumps(state, ensure_ascii=False)))
     return state
+
+
+# Boards kept for pages: Needs you reads every workspace's, one after the other, so fewer than there are keep none.
+_KEPT_BOARDS = 32
+_kept: OrderedDict[str, tuple[tuple, dict]] = OrderedDict()
+_keeping = threading.Lock()
+_serving = False
+
+
+def keep_boards(serving: bool = True) -> None:
+    """Every reader in this process shares the kept Boards, not only a page.
+    The dashboard server asks for it: its background threads read the whole
+    Board for each Task they look at, 14 MB a time, all day (ADR 0677)."""
+    global _serving
+    _serving = serving
+
+
+def _until_changed(conn: sqlite3.Connection, name: str, read: Callable[[], object]):
+    """``read()``, or what it answered an earlier page while the store held
+    the same events (ADR 0677). Every open window asks for the Board every
+    few seconds, and an idle one was read from the disk and decoded each
+    time. Only a page and the dashboard server (``keep_boards``) keep it, so
+    a client's own MCP server holds no copy. Threads share the answer: nobody
+    changes it in place. A change in progress reads its own connection, which
+    names no ``board``.
+
+    Events are only added, each change to a Task adds one, and the fold's
+    version is part of the mark. The mark is read first, so an event that
+    arrives in between is at worst read twice, never missed."""
+    path = getattr(conn, 'board', None)
+    if path is None or not (_serving or current()):
+        return read()
+    last = conn.execute('SELECT rowid, id FROM events ORDER BY rowid DESC LIMIT 1').fetchone()
+    mark = (*_versions(conn), *(last or ()))
+    with _keeping:
+        held = _kept.get(path)
+        if held is None or held[0] != mark:
+            held = _kept[path] = (mark, {})
+        _kept.move_to_end(path)
+        while len(_kept) > _KEPT_BOARDS:
+            _kept.popitem(last=False)
+        answers = held[1]
+        reading = answers.get(name)
+        if first := reading is None:
+            reading = answers[name] = Future()
+    if not first:
+        return reading.result()
+    try:
+        reading.set_result(read())
+    except BaseException as error:
+        with _keeping:
+            answers.pop(name, None)  # the next page tries again
+        reading.set_exception(error)
+    return reading.result()
 
 
 def _states(conn: sqlite3.Connection | None) -> list[dict]:

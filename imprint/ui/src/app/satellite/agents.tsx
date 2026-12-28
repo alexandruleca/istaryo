@@ -4,8 +4,8 @@
 // composer, Stop, messages and a details sheet. The conversation is read on
 // the agent's own device over the live link while it shows; every action is
 // confirmed by Android itself and sent there (ADR 0252).
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Info, MessageCircleQuestion, Plus } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Clock, Info, MessageCircleQuestion, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Composer, ConversationView, DEFAULT_LIMITS, agentTurns, diffCounts, type AttachOptions, type ComposerProps,
@@ -24,7 +24,7 @@ import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
 import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, NeedsYouRow, TaskDetails, TokenUse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AndroidDictate } from "./dictate";
-import { hint, request, useLocal } from "./local";
+import { change, hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
 
@@ -110,6 +110,61 @@ const stage = (files: OutgoingAttachment[]): Promise<Staged> =>
 /** Let them go: the confirmation was cancelled or the action failed. Once it ran, the phone already let them go. */
 const unstage = (staged: Staged) => request("staged/drop", JSON.stringify({ id: staged.id })).catch(() => undefined);
 
+/** A message that waits on the phone until its device is back (ADR 0669): `unsure` may have arrived, `old` waited a day,
+ * `refused` says why in `error`; those three wait for the person. `confirmed`: it still goes under the PIN. */
+export type Waiting = {
+  id: string; fingerprint: string; agent: string; title: string; text: string; at: number;
+  state: "waiting" | "sending" | "unsure" | "refused" | "old"; error: string | null; confirmed: boolean;
+};
+
+/** What the person may write while the device is away: room for the line that says it waited. */
+const WAITING_CHARS = 3600;
+
+/** Take a waiting message back; false once it is on its way. */
+async function takeBack(message: Waiting) {
+  const { taken } = await change("take-back", { id: message.id }) as { taken: boolean };
+  if (!taken) toast.info("It has just gone.");
+  return taken;
+}
+
+function waitingState(message: Waiting, device: string, own: boolean) {
+  if (message.state === "sending") return "Sending…";
+  if (message.state === "unsure") return `The connection dropped as it went, so it may have reached ${device}. Look there before you send it again.`;
+  if (message.state === "old") return `Not sent: ${device} was away for a day.`;
+  if (message.state === "refused") return `Not sent: ${message.error}`;
+  return `Goes when ${device} is back${own && !message.confirmed ? ", as a message and not as your own words: your PIN was too long ago" : ""}.`;
+}
+
+/** The messages that wait for one agent, or on the Agents page for any: each can be removed, and in its session
+ * rewritten, which puts it back in the box for the person to confirm again. */
+function WaitingList({ messages, device, own = false, rewrite, changed }: {
+  messages: Waiting[]; device: (message: Waiting) => string; own?: boolean;
+  rewrite?: (text: string) => void; changed: () => void;
+}) {
+  async function take(message: Waiting, then?: () => void) {
+    try { if (await takeBack(message)) then?.(); } catch (e) { toast.error("Not removed", { description: errorText(e) }); }
+    changed();
+  }
+  if (!messages.length) return null;
+  return <section aria-label="Waiting to go" className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
+    {messages.map(message => {
+      const stopped = !["waiting", "sending"].includes(message.state);
+      return <div key={message.id} data-state={message.state} className="flex min-w-0 items-start gap-2 border-b py-1.5 pr-1.5 pl-3 last:border-b-0">
+        <Clock className={cn("mt-2 size-4 shrink-0 text-muted-foreground", stopped && "text-amber-700 dark:text-warning")} aria-hidden />
+        <div className="grid min-w-0 flex-1 gap-0.5 py-1.5">
+          {!rewrite && <p className="truncate text-xs font-medium">{message.title || "An agent"} · {device(message)}</p>}
+          <p className="line-clamp-3 text-sm break-words whitespace-pre-wrap">{message.text}</p>
+          <p className={cn(hint, stopped && "text-amber-700 dark:text-warning")}>{waitingState(message, device(message), own)}</p>
+        </div>
+        {rewrite && <Button variant="ghost" className="size-11" aria-label="Edit this message" title="Edit" disabled={message.state === "sending"}
+          onClick={() => void take(message, () => rewrite(message.text))}><Pencil className="size-4" /></Button>}
+        <Button variant="ghost" className="size-11" aria-label="Remove this message" title="Remove" disabled={message.state === "sending"}
+          onClick={() => void take(message)}><X className="size-4" /></Button>
+      </div>;
+    })}
+  </section>;
+}
+
 /** What a session view shows: an agent on a device, or the agent that asked a
  * notification's prompt until a report names it. `at` tells openings apart. */
 export type SessionTarget = { fingerprint?: string; agent?: string; prompt?: string; at: number };
@@ -127,8 +182,9 @@ function findSession(peers: Peer[], target: SessionTarget) {
 export type OpenSession = { peer: Peer; agent: LiveAgent; ended: boolean } | { searching: true };
 
 /** The open session as the latest reports show it. Once found, it stays that
- * agent (a notification's prompt may be answered meanwhile); when its device
- * stops reporting it, the last report of it stays, marked ended. */
+ * agent (a notification's prompt may be answered meanwhile), and the last
+ * report of it stays: marked ended when its device stops reporting it, and
+ * with that device offline while it is out of reach (ADR 0669). */
 export function useOpenSession(target: SessionTarget | undefined, peers: Peer[]): OpenSession | undefined {
   const [kept, setKept] = useState<{ at: number; peer: Peer; agent: LiveAgent }>();
   const pinned = target && kept?.at === target.at ? { fingerprint: kept.peer.fingerprint, agent: kept.agent.id } : undefined;
@@ -138,7 +194,11 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
   }
   if (!target) return undefined;
   if (live) return { ...live, ended: false };
-  if (pinned) return { peer: kept!.peer, agent: kept!.agent, ended: true };
+  if (pinned) {
+    // Back a moment ago, its first report is still to come.
+    const away = peers.some(peer => peer.fingerprint === pinned.fingerprint && (!peer.online || !peer.report));
+    return { peer: away ? { ...kept!.peer, online: false } : kept!.peer, agent: kept!.agent, ended: !away };
+  }
   return { searching: true };
 }
 
@@ -237,6 +297,8 @@ function seenWhen(seconds: number, now: Date) {
 export function AgentList({ activity, open }: { activity: Activity; open: (target: Omit<SessionTarget, "at">) => void }) {
   const now = useNow(30_000);
   const history = useLocal<Seen[]>("history", {}, 10_000);
+  const outbox = useLocal<Waiting[]>("waiting", {}, 5000);
+  const waiting = Array.isArray(outbox.data) ? outbox.data : [];
   const { peers, running } = activity;
   const sorted = [...running].sort((a, b) => STATES[a.agent.state].order - STATES[b.agent.state].order
     || (b.agent.last_seen ?? 0) - (a.agent.last_seen ?? 0));
@@ -245,6 +307,11 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
   const ended = (Array.isArray(history.data) ? history.data : []).filter(seen => !ran.has(seen.fingerprint + seen.id));
   return <div className="grid min-w-0 gap-6 pt-1">
     <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
+    {!!waiting.length && <div className="grid min-w-0 gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">Waiting to go · {waiting.length}</h2>
+      <WaitingList messages={waiting} device={message => peers.find(peer => peer.fingerprint === message.fingerprint)?.name ?? "its device"}
+        changed={outbox.reload} />
+    </div>}
     <section aria-labelledby="agents-running" className="grid min-w-0 gap-2">
       <h2 id="agents-running" className="text-sm font-medium text-muted-foreground">Running{running.length ? ` · ${running.length}` : ""}</h2>
       {!running.length && <p className={hint}>
@@ -361,7 +428,7 @@ function SessionSheet({ open, onOpenChange, peer, agent, trail, stop, stopOff, o
         </div>
         <Button variant="ghost" className="min-h-11 min-w-11" onClick={() => onOpenChange(false)}>Close</Button>
       </SheetHeader>
-      <div className="grid min-h-0 gap-5 overflow-y-auto px-4 py-4 text-sm">
+      <div className="relative grid min-h-0 gap-5 overflow-y-auto px-4 py-4 text-sm">
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
           <Fact term="Device">{peer.name} · {peer.online ? "online" : "offline"}</Fact>
           <Fact term="Project">{agent.project || "—"}</Fact>
@@ -415,9 +482,14 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   // An ended session is no longer served by its device: keep what was read, stop reading.
   const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint, { paused: ended });
   const allowed = !!agent.workspace && !!peer.answer_workspaces?.includes(agent.workspace);
-  const refusal = ended ? `${peer.name} no longer reports this session: it ended, or ${peer.name} is offline.`
-    : !peer.online || trail.offline ? `${peer.name} is offline.`
-      : !allowed ? `On ${peer.name}, allow this device to answer agents in Devices and sync.` : undefined;
+  // What the person writes while the device is out of reach waits here (ADR 0669); everything else needs it now.
+  const away = !ended && (!peer.online || trail.offline);
+  const closed = ended ? `${peer.name} no longer reports this session: it ended.`
+    : !allowed ? `On ${peer.name}, allow this device to answer agents in Devices and sync.` : undefined;
+  const refusal = closed ?? (away ? `${peer.name} is offline.` : undefined);
+  const outbox = useLocal<Waiting[]>("waiting", {}, 2000);
+  const waiting = (Array.isArray(outbox.data) ? outbox.data : []).filter(m => m.fingerprint === peer.fingerprint && m.agent === agent.id);
+  const own = ownWords(agent, peer.words_workspaces);
   // A Dispatched run, or a hosted session's running turn (ADR 0530).
   const stop = stops(agent, true);
   const stopOff = refusal ?? (stopping ? "Stopping…" : stop === "turn" ? noTurn(agent) : undefined);
@@ -426,7 +498,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
     ? agent.question || agent.activity?.question || "It is waiting for your answer." : null;
 
   // What the agent and its device take, as the desktop's box says it (ADRs 0596, 0601); nothing while the box is off.
-  const attach: AttachOptions = refusal ? { limits: DEFAULT_LIMITS, refusal }
+  const attach: AttachOptions = refusal ? { limits: DEFAULT_LIMITS, refusal: closed ?? `Files go once ${peer.name} is back. Text can wait for it here.` }
     : agentAttach(agent, name, { name: peer.name, files: peer.attachments });
 
   /** True once sent: only then does the box empty, of its text and of the files that went. */
@@ -437,14 +509,14 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
     let done = false;
     try {
       if (attached.length) staged = await stage(attached);
-      const body = { text, ...(staged ? { staged } : {}) };
-      if (promptsTo(agent, true)) {
-        const { title, description } = sent({ kind: "prompt", prompt: (await confirmed(peer, agent, "prompt", body)).prompt }, name);
+      const body = { text, ...(staged ? { staged } : { waits: { title: agentTitle(agent) } }) };
+      const prompt = promptsTo(agent, true);
+      const reply = await confirmed(peer, agent, prompt ? "prompt" : "message", body);
+      if (reply.waiting) outbox.reload();   // the device was out of reach: the list above the box shows it
+      else if (prompt) {
+        const { title, description } = sent({ kind: "prompt", prompt: reply.prompt }, name);
         toast.success(title, { description });
-      } else {
-        const { message } = await confirmed(peer, agent, "message", body);
-        if (message) trail.sent(message);
-      }
+      } else if (reply.message) trail.sent(reply.message);
       done = true;
       changed();
       return true;
@@ -486,7 +558,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 
   const asks = prompts.length ? <div data-focused={prompts.some(p => p.id === focus) || undefined}>
     <AsksCard prompts={prompts} className={cn(prompts.some(p => p.id === focus && !p.answered) && "ring-2 ring-primary")}>
-      {prompts.map(p => <PromptAnswer key={p.id} prompt={p} quiet refusal={refusal ? "No permission" : undefined}
+      {prompts.map(p => <PromptAnswer key={p.id} prompt={p} quiet refusal={closed ? "No permission" : away ? `${peer.name} is offline: it takes an answer once it is back.` : undefined}
         onAnswered={() => { changed(); view.current?.follow(); }}
         confirmAnswer={answer => confirmed(peer, agent, "answer", { prompt: p.id, answer })} />)}
     </AsksCard>
@@ -508,10 +580,12 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       now={now} label={`Conversation with ${name}`}
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
-      composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
+      composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!closed}
+        waiting={waiting.length ? rewrite => <WaitingList messages={waiting} device={() => peer.name} own={own} rewrite={rewrite} changed={outbox.reload} /> : undefined}
         running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? askStop : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop ? STOP_LABEL[stop] : undefined}
-        dictation={AndroidDictate} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true, ownWords(agent, peer.words_workspaces))}</p>} />} />
+        dictation={AndroidDictate} maxLength={away ? WAITING_CHARS : 4000}
+        footnote={<p data-testid="message-note">{closed ?? (away ? `${peer.name} is out of reach. What you send waits here and goes when it is back.` : arrives(agent, true, own))}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={askStop} openTask={openTask} />
     {stop === "run" && !refusal && <StopRunDialog name={name} task={agent.task?.id} known={agent.dispatched?.children} on={peer.name}
@@ -523,12 +597,14 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
  * the conversation (T-w81en). The text and the files stay when a send fails or
  * Android's confirmation is cancelled; once it is sent, what was sent goes and
  * what was added meanwhile stays. */
-function SessionComposer({ onSend, attach, ...props }: Omit<ComposerProps, "value" | "onValueChange" | "onSend" | "attach" | "files"> & {
+function SessionComposer({ onSend, attach, waiting, ...props }: Omit<ComposerProps, "value" | "onValueChange" | "onSend" | "attach" | "files"> & {
   onSend: (text: string, files: OutgoingAttachment[]) => Promise<boolean>;
   attach: AttachOptions;
+  /** What waits for the device, above the box; `rewrite` puts a message's text back in it, before what it holds. */
+  waiting?: (rewrite: (text: string) => void) => ReactNode;
 }) {
   const draft = useMessageDraft(attach);
-  return <Composer {...props} attach={attach} files={draft.files} value={draft.text} onValueChange={draft.setText}
+  const box = <Composer {...props} attach={attach} files={draft.files} value={draft.text} onValueChange={draft.setText}
     onSend={() => {
       if (!draft.ready) return;
       // A message never goes without the files the box shows: one the agent cannot take now is refused, not dropped.
@@ -539,6 +615,10 @@ function SessionComposer({ onSend, attach, ...props }: Omit<ComposerProps, "valu
       }
       void onSend(taken.text, taken.attachments).then(sent => { if (sent) taken.sent(); });
     }} />;
+  return <div className="grid min-w-0 gap-2">
+    {waiting?.(text => draft.setText(draft.text.trim() ? `${text}\n\n${draft.text}` : text))}
+    {box}
+  </div>;
 }
 
 /** The session header's chip in the top bar, on a tablet: its state, client,

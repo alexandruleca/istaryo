@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { changeTask, getBoard, getFeatures, type BoardData, type BoardOptions, type BoardTask, type FeatureEntry, type FeaturesData } from "@/lib/api";
+import { changeTask, getBoard, getFeatures, type BoardData, type BoardOptions, type BoardCard, type FeatureEntry, type FeaturesData } from "@/lib/api";
 import { useUiMode } from "@/lib/ui-mode";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ import { ProgressBar, estimateText } from "./progress";
 import { TaskSheet, useLinkedTask } from "./task-sheet";
 
 const EMPTY_OPTIONS: BoardOptions = { projects: [], tags: [], assignees: [], holders: [], features: [] };
-const ended = (task: BoardTask) => task.status === "done" || task.status === "cancelled";
+const ended = (task: BoardCard) => task.status === "done" || task.status === "cancelled";
 /** Open Features shown unfolded when there are this few. */
 const UNFOLDED_UP_TO = 3;
 /** The project the tab shows, kept in this browser, and in memory when storage is unavailable. */
@@ -51,10 +51,10 @@ function writeProject(project: string | null) {
 
 /** What of a Feature waits for the person, or is stuck: as the Board counts it. */
 const NEEDS = [
-  { key: "review", label: "to review", tone: "", test: (t: BoardTask) => t.status === "review" },
-  { key: "mine", label: "assigned to you", tone: "", test: (t: BoardTask) => t.assignees.includes("user") && !ended(t) },
-  { key: "stale", label: "stale", tone: "text-destructive", test: (t: BoardTask) => t.stale },
-  { key: "blocked", label: "blocked", tone: "text-destructive", test: (t: BoardTask) => !!t.blocked && !ended(t) },
+  { key: "review", label: "to review", tone: "", test: (t: BoardCard) => t.status === "review" },
+  { key: "mine", label: "assigned to you", tone: "", test: (t: BoardCard) => t.assignees.includes("user") && !ended(t) },
+  { key: "stale", label: "stale", tone: "text-destructive", test: (t: BoardCard) => t.stale },
+  { key: "blocked", label: "blocked", tone: "text-destructive", test: (t: BoardCard) => !!t.blocked && !ended(t) },
 ] as const;
 
 type Adding = { kind: "feature" } | { kind: "task"; feature: string; project: string } | null;
@@ -283,7 +283,7 @@ function FeatureRow({ data, entry, now, showProject, unfolded, onOpen, onAddTask
 }
 
 /** One Task of a Feature: its status, who holds it and what it waits on. */
-function TaskRow({ task, onOpen }: { task: BoardTask; onOpen: (id: string) => void }) {
+function TaskRow({ task, onOpen }: { task: BoardCard; onOpen: (id: string) => void }) {
   const mark = STATUS_MARKS[task.status];
   const Icon = mark.icon;
   const done = ended(task);

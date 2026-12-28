@@ -1,7 +1,12 @@
 package com.istaryo.satellite
 
 /** A speaker of the person's Google home that has Google's own assistant. [volume] is in percent, null when it does not say. */
-internal data class Speaker(val id: String, override val name: String, override val room: String?, val volume: Int?) : Placed {
+internal data class Speaker(val id: String, override val name: String, override val room: String?, val volume: Int?,
+    /** Several that play as one (ADR 0675). It has no assistant of its own. */
+    val group: Boolean = false,
+    /** Google does not reach it. */
+    val away: Boolean = false,
+) : Placed {
     /** Many homes call each of them "Speaker". */
     override val called get() = if (room != null && bare(name, MusicOrder.KIND).isEmpty()) "$room ${name.lowercase()}" else name
 }
@@ -10,6 +15,13 @@ internal data class Speaker(val id: String, override val name: String, override 
  * send a message as the person who connected the home. So only this class makes one: one of four that are fixed, or "play" and
  * a few plain words that name nothing else in a home and begin no second order. */
 internal class SpeakerRequest private constructor(val sentence: String) {
+    /** The same on a group of speakers, which a speaker's assistant knows by its [name] (ADR 0675). Null when the name could be more than one. */
+    fun on(name: String): SpeakerRequest? {
+        val words = Spoken.words(name)
+        if (words.isEmpty() || words.size > NAME || words.any { it in HOME || it in ORDERS || it in AND || it in WHILE }) return null
+        return SpeakerRequest("$sentence on ${words.joinToString(" ")}")
+    }
+
     companion object {
         val STOP = SpeakerRequest("stop the music")
         val PAUSE = SpeakerRequest("pause the music")
@@ -18,6 +30,7 @@ internal class SpeakerRequest private constructor(val sentence: String) {
 
         private const val WORDS = 12
         private const val LETTERS = 80
+        private const val NAME = 5
         /** What follows "and" is part of a name, such as "Simon and Garfunkel", or refused. */
         private const val AFTER_AND = 4
 
@@ -90,11 +103,20 @@ internal class MusicOrder private constructor(
         }
         if (speakers.isEmpty()) return if (guess) null else LightPlan.Say("Google Home shared no speaker with Ranyar.")
         val words = bare(tail, KIND)
-        val (named, together) = named(speakers, tail, KIND)
+        val single = speakers.filter { !it.group }
+        // "The home speakers": a group by its name, or by the words alone where Google shared none of that name.
+        val said = LightOrder.key(tail) - setOf("music", "sound", "volume")
+        val group = speakers.firstOrNull { it.group && plain(LightOrder.key(it.name)) == plain(said) }
+        val called = group?.name ?: said.joinToString(" ").takeIf { said.lastOrNull() == "speakers" && said.size > 1 && named(speakers, said.toList(), KIND).first.isEmpty() }
+        if (request != null && !guess && called != null) {
+            val host = single.firstOrNull { !it.away } ?: single.firstOrNull() ?: return LightPlan.Say("Google Home shared no speaker with Ranyar that could play on $called.")
+            return LightPlan.Play(listOf(host), request.on(called) ?: return LightPlan.Say(REFUSED))
+        }
+        val (named, together) = if (group != null) listOf(group) to false else named(speakers, tail, KIND)
         if (words.isNotEmpty() && named.isEmpty()) return if (guess) null else LightPlan.Say("I found no speaker or room called ${words.joinToString(" ")}.")
-        val meant = named.ifEmpty { speakers }
         // Two speakers would play one song out of step.
         val every = wish !is Wish.Play && (together || tail.any { it in setOf("all", "every", "everywhere", "both") })
+        val meant = named.ifEmpty { if (every || single.size == 1) single else speakers }
         if (meant.size > 1 && !every) return LightPlan.Ask("Which speaker? I found ${LightPlan.names(meant)}.")
         if (request != null) return LightPlan.Play(meant, request)
         return LightPlan.Volume(meant.map { speaker ->
@@ -107,6 +129,8 @@ internal class MusicOrder private constructor(
         /** Words that tell no speaker from another. */
         val KIND = setOf("speaker", "speakers", "music", "sound", "volume", "it", "them", "room", "rooms", "house", "home", "everywhere", "here")
         const val REFUSED = "I only pass music on to a speaker, one thing at a time, and that sounds like more. I have asked it nothing."
+
+        private fun plain(words: Set<String>) = words.map { if (it == "speakers") "speaker" else it }.toSet()
 
         private const val STEP = 10
         private val SPEAKER = setOf("speaker", "speakers")

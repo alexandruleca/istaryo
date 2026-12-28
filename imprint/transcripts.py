@@ -13,6 +13,7 @@ is never rewritten.
 Stdlib only: ``workspace_policy`` reads recorded cwds through it, including
 for the WSL bridge's Stop check.
 """
+import io
 import json
 import ntpath
 import os
@@ -23,12 +24,17 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from .long_paths import os_path
+from .long_paths import glob, os_path
 from .wsl_paths import native_path
 
 # Codex keeps record data under "payload". The session's working directory is
 # in its session_meta record and each turn's in a turn_context record.
 _CODEX_CONTEXT = ('session_meta', 'turn_context')
+# Codex files a rollout under one of these folders of its home, by its rollout id:
+# rollout-<time>-<id>.jsonl, or rollout-<time>-<thread id>_<id>.jsonl for the one
+# a thread goes on in after it was taken back to an earlier point.
+_CODEX_FOLDERS = ('sessions', 'archived_sessions')
+_CODEX_ROLLOUT = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', re.I)
 _TEXT_BLOCKS = ('text', 'input_text', 'output_text')
 # Cursor wraps what the user typed in <user_query>, after the context it adds
 # (a timestamp, attached image and document lists).
@@ -57,7 +63,68 @@ _CLINE_SYNTHETIC = ('<hook_context', '[TASK RESUMPTION]')
 _CLINE_ACT_CONTINUATION = 'The user approved switching to act mode. Continue with the approved plan now.'
 
 
+def _codex_meta(path):
+    """The payload of the session_meta record a Codex rollout begins with, else None."""
+    try:
+        with open(os_path(path), 'rb') as rollout:
+            record = json.loads(rollout.readline())
+    except (OSError, ValueError):
+        return None
+    payload = record.get('payload') if isinstance(record, dict) and record.get('type') == 'session_meta' else None
+    return payload if isinstance(payload, dict) else None
+
+
+def _codex_earlier(path):
+    """``(rollout, bytes)`` a Codex rollout goes on from, else None.
+
+    Taking a Codex thread back to an earlier point leaves its rollout as it is
+    and starts another, whose ``history_base`` names the rollout it goes on from
+    and how many of its bytes still count. A fork has one too, but is a thread of
+    its own: what it took from the other is learned there, not twice.
+    """
+    meta = _codex_meta(path)
+    base = meta.get('history_base') if meta else None
+    if not isinstance(base, dict):
+        return None
+    rollout, end = base.get('thread_id'), base.get('end_byte_offset')
+    if not isinstance(rollout, str) or not _CODEX_ROLLOUT.fullmatch(rollout) or type(end) is not int or end <= 0:
+        return None
+    home = next((folder.parent for folder in path.parents if folder.name in _CODEX_FOLDERS), None)
+    for folder in _CODEX_FOLDERS if home else ():
+        for found in glob(home, f'{folder}/**/rollout-*{rollout}.jsonl'):
+            if (_codex_meta(found) or {}).get('id') == meta.get('id'):
+                return found, end
+    return None
+
+
+def files(path):
+    """The files a conversation is kept in, oldest first, each with how many of
+    its bytes count (None: all). One, except for a Codex thread that was taken
+    back to an earlier point; a file that is gone is left out."""
+    path = Path(path)
+    kept = [(path, None)]
+    while path.name.startswith('rollout-') and (earlier := _codex_earlier(path)):
+        path = earlier[0]
+        if any(path == known for known, _ in kept):
+            break
+        kept.insert(0, earlier)
+    return kept
+
+
 def records(path, *, strict=False, omissions=None):
+    """Each JSON object in a conversation, from every file it is kept in (``files``)."""
+    for file, end in files(path):
+        yield from _records(file, end, strict=strict, omissions=omissions)
+
+
+def _open(path, end):
+    if end is None:
+        return open(os_path(path), encoding='utf-8')
+    with open(os_path(path), 'rb') as transcript:
+        return io.StringIO(transcript.read(end).decode('utf-8'))
+
+
+def _records(path, end, *, strict, omissions):
     """Each JSON object in a transcript; lines that are not one are skipped.
 
     A write that a crash interrupted leaves its unwritten bytes as NULs, which
@@ -68,7 +135,7 @@ def records(path, *, strict=False, omissions=None):
     A Cline messages file is one JSON document: its records are the
     document's "messages".
     """
-    with open(os_path(path), encoding='utf-8') as transcript:
+    with _open(path, end) as transcript:
         if str(path).endswith(_CLINE_MESSAGES):
             try:
                 document = json.load(transcript)

@@ -43,6 +43,8 @@ JUST_NOW = 5.0              # a PIN entered this shortly before was entered for 
 TAKE_SECONDS = 10.0         # for the mod to see the bell and its helper to start, in WSL through Windows
 SUBMIT_SECONDS = 30.0       # for an idle session to start its turn on it
 KEEP_SECONDS = 60.0         # how long one the mod never took may still be taken
+NOTICED = 60.0              # a message that waited longer than this on the phone says so to the agent
+WAIT_SECONDS = 24 * 3600.0  # how long a message may wait on the phone (satellite_outbox)
 MARKS_AT_ONCE = 16          # marks of one link that no message has used yet
 _SESSION = re.compile(r'[A-Za-z0-9-]{8,128}')
 NO_MOD = ("It went as a message from this device, not as your own words: this session runs without Istaryo's mod. "
@@ -59,21 +61,25 @@ LATE = 'Your message took too long to get there, so it was not passed on. Send i
 @dataclass(frozen=True)
 class Confirmed:
     """That the person sent a message from ``device`` at ``sent_at``, under the PIN entered there at ``pin_at``.
-    ``stands`` says whether this device still takes that device's messages so, read again before the mod gets it."""
+    ``stands`` says whether this device still takes that device's messages so, read again before the mod gets it.
+    ``came_at`` is when it got here, for one that waited there until this computer was back (ADR 0669)."""
 
     device: str
     pin_at: float
     sent_at: float
     stands: Callable[[], bool] = field(default=lambda: True, compare=False, repr=False)
+    came_at: float | None = None
 
     def line(self, *, again: bool = False) -> str:
         """The first line the agent reads. ``again``: it may have had the message already, as another session's."""
-        device = re.sub(r'[\s"\[\]]+', ' ', self.device).strip() or 'a paired phone'
+        device = _named(self.device)
         if self.sent_at - self.pin_at < JUST_NOW:
             said = f'the person sent this from Ranyar on "{device}" and confirmed it with their PIN at {_at(self.sent_at)}.'
         else:
             said = (f'the person sent this from Ranyar on "{device}" at {_at(self.sent_at)}, '
                     f'under the PIN they entered there at {_at(self.pin_at)}.')
+        if self.came_at is not None:
+            said += f' {_waited(self.came_at)}'
         more = ' You may have read it already during your last turn: then do not act on it twice.' if again else ''
         return f'[Istaryo: {said}{more}]'
 
@@ -83,6 +89,29 @@ class Confirmed:
 
 def _at(moment: float) -> str:
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(moment))
+
+
+def _waited(came_at: float) -> str:
+    return (f'This computer was out of reach then, so it came at {_at(came_at)}: '
+            'it answers nothing you asked or did after it was written.')
+
+
+def waited(body: dict) -> float:
+    """How many seconds a phone's message waited there until this computer was back (ADR 0669), 0 for one sent at once."""
+    seconds = body.get('waited', 0)
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= WAIT_SECONDS:
+        raise ValueError('Malformed waiting time')
+    return float(seconds)
+
+
+def late(device: str, text: str, seconds: float, now: float) -> str:
+    """The text of a message that waited, as an agent gets it when it does not go as the person's own words."""
+    return (f'[Istaryo: the person wrote this in Ranyar on "{_named(device)}" at {_at(now - seconds)}. {_waited(now)}]'
+            f'\n{text}')
+
+
+def _named(device: str) -> str:
+    return re.sub(r'[\s"\[\]]+', ' ', device).strip() or 'a paired phone'
 
 
 class Marks:
@@ -113,16 +142,19 @@ class Marks:
         return given[1] if passed <= within else None
 
 
-def confirmed(claim, device: str, now: float | None = None, stands: Callable[[], bool] = lambda: True) -> Confirmed | None:
+def confirmed(claim, device: str, now: float | None = None, stands: Callable[[], bool] = lambda: True,
+              waited: float = 0.0) -> Confirmed | None:
     """What a phone's ``confirmed`` field says, ``{"pin_age": seconds}`` when
     it sent the message (``now``), or None when it is not one PIN's. The age,
     not a time: the phone's clock may be wrong. Only for a caller that has
-    checked who sent it, and when (``live_link``)."""
+    checked who sent it, and when (``live_link``). ``waited`` is how long the
+    message waited there: its PIN was entered before that, and counts for no
+    longer because of it."""
     age = claim.get('pin_age') if isinstance(claim, dict) else None
-    if isinstance(age, bool) or not isinstance(age, (int, float)) or not 0 <= age <= PIN_SECONDS:
+    if isinstance(age, bool) or not isinstance(age, (int, float)) or not waited <= age <= PIN_SECONDS:
         return None
     now = time.time() if now is None else now
-    return Confirmed(device, now - age, now, stands)
+    return Confirmed(device, now - age, now - waited, stands, now if waited > NOTICED else None)
 
 
 # ── The messages that wait for the mod ────────────────────────────────

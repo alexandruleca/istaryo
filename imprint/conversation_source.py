@@ -84,8 +84,8 @@ def prepare(path: str) -> dict:
                     call_id=str(payload.get('call_id') or ''))
                 continue
             if kind == 'reasoning':
-                parts = [s.get('text', '') for s in payload.get('summary', []) if isinstance(s, dict)]
-                parts += [s.get('text', '') for s in payload.get('content', []) if isinstance(s, dict)
+                parts = [s.get('text', '') for s in payload.get('summary') or [] if isinstance(s, dict)]
+                parts += [s.get('text', '') for s in payload.get('content') or [] if isinstance(s, dict)
                           and s.get('type') in ('reasoning_text', 'text')]
                 text = '\n'.join(parts)
                 if text:

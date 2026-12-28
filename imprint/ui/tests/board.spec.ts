@@ -26,6 +26,18 @@ function task(over: Partial<Task> & { id: string; title: string }): Task {
 
 const holder = { session: 'conversation:c1', name: 'grimforge', client: 'claude-code', device: 'laptop', since: now - 1800, progress_at: now - 300 };
 
+/** What the Board's list sends of a Task (`tasks.card`, ADR 0677): a page that reads more than this must ask for the Task. */
+const NOT_ON_A_CARD = ['comments', 'asks', 'checkpoints', 'created_by', 'worked_by', 'last_checkpoint', 'landing_commit', 'feature_branch'];
+function card(t: Task, commits = false) {
+  const finished = t.kind !== 'feature' && ['done', 'cancelled'].includes(t.status);
+  const left = finished ? [...NOT_ON_A_CARD, 'description', 'acceptance'] : NOT_ON_A_CARD;
+  const field = (value: unknown, name: string) => ({ [name]: (value as Record<string, unknown> | null | undefined)?.[name] });
+  return { ...Object.fromEntries(Object.entries(t).filter(([key]) => !left.includes(key))),
+    previous_holder: t.stale ? t.previous_holder : null,
+    ...(commits ? { last_checkpoint: field(t.last_checkpoint, 'commit'), landing_commit: field(t.landing_commit, 'commit'),
+      feature_branch: field(t.feature_branch, 'landing') } : {}) };
+}
+
 /** The /api/tasks routes over an in-memory Board; returns what was asked of it. */
 async function mockBoard(page: Page, tasks: Task[], inbox: { comments?: unknown[]; review?: Task[] } = {}) {
   const asked: { method: string; path: string; body: Record<string, unknown> | null; query: URLSearchParams }[] = [];
@@ -40,7 +52,7 @@ async function mockBoard(page: Page, tasks: Task[], inbox: { comments?: unknown[
       const tag = url.searchParams.get('tag');
       const feature = url.searchParams.get('feature');
       const shown = tasks.filter(t => t.kind !== 'feature' && (!tag || t.tags.includes(tag)) && (!feature || t.feature === feature));
-      const columns = Object.fromEntries(STATUSES.map(s => [s, shown.filter(t => t.status === s)]));
+      const columns = Object.fromEntries(STATUSES.map(s => [s, shown.filter(t => t.status === s).map(t => card(t))]));
       return route.fulfill({ json: { workspace: 'default', columns, total: shown.length, autonomy: 'ready', options: {
         projects: [...new Set(tasks.map(t => t.project))], tags: [...new Set(tasks.flatMap(t => t.tags))], assignees: [], holders: ['grimforge'],
         features: tasks.filter(t => t.kind === 'feature').map(t => ({ id: t.id, title: t.title })) } } });
@@ -50,7 +62,7 @@ async function mockBoard(page: Page, tasks: Task[], inbox: { comments?: unknown[
         const members = tasks.filter(t => t.feature === feature.id);
         const live = members.filter(t => t.status !== 'cancelled');
         const count = (status: Status) => live.filter(t => t.status === status).length;
-        return { feature, tasks: members, repositories: feature.reports, summary: { total: live.length, done: count('done'), cancelled: members.length - live.length,
+        return { feature: card(feature), tasks: members.map(t => card(t, true)), repositories: feature.reports, summary: { total: live.length, done: count('done'), cancelled: members.length - live.length,
           blocked: 0, stale: 0, counts: { backlog: count('backlog'), ready: count('ready'), in_progress: count('in_progress'),
             review: count('review'), done: count('done') }, finished_recently: count('done'), pace: 0, days_left: null } };
       });
@@ -71,6 +83,11 @@ async function mockBoard(page: Page, tasks: Task[], inbox: { comments?: unknown[
         ...(body.platform !== undefined ? { platform: body.platform } : {}) });
       tasks.push(made);
       return route.fulfill({ json: { task: made } });
+    }
+    if (parts[0] === 'found') {  // finished Tasks a text is in, which their cards cannot tell (ADR 0677)
+      const text = (new URL(request.url()).searchParams.get('text') ?? '').toLowerCase();
+      return route.fulfill({ json: { ids: tasks.filter(t => ['done', 'cancelled'].includes(t.status)
+        && [t.title, t.description, ...t.acceptance].join(' ').toLowerCase().includes(text)).map(t => t.id) } });
     }
     const found = tasks.find(t => t.id === parts[0]);
     if (!found) return route.fulfill({ status: 404, json: { error: `No task ${parts[0]}` } });
@@ -343,6 +360,25 @@ test('the search filters the cards on screen as you type, without reloading the 
   await expect.poll(() => page.evaluate(() => localStorage.getItem('imprint.board.view'))).toContain('nothing like this');
   await page.reload();  // The search is kept, as the other filters are.
   await expect(search).toHaveValue('nothing like this');
+});
+
+test('the search finds a finished Task by its description, which its card does not have', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const asked = await mockBoard(page, [...board(),
+    task({ id: 'T-done1', title: 'Faster export', status: 'done', description: 'Writes the parquet file in one go', ended_at: now - 100 }),
+    task({ id: 'T-done2', title: 'Darker header', status: 'done', acceptance: ['The contrast is 7 to 1'], ended_at: now - 100 })]);
+  await page.goto('/agents/#board');
+  await expect(page.locator('li[data-task="T-aaaa1"]')).toBeVisible();
+  const search = page.getByLabel('Find tasks by id, title, description, criteria or tag');
+  await search.pressSequentially('parquet', { delay: 40 });
+  const done = page.getByRole('region', { name: /^Done/ });
+  await expect(done).toContainText('1');
+  await expect(page.getByText('No tasks match.')).toHaveCount(0);
+  await search.fill('contrast is 7');
+  await expect.poll(() => asked.filter(a => a.path === '/api/tasks/found').at(-1)?.query.get('text')).toBe('contrast is 7');
+  await expect(page.getByText('No tasks match.')).toHaveCount(0);
+  await search.fill('');
+  await expect(page.locator('li[data-task="T-aaaa1"]')).toBeVisible();
 });
 
 test("the drawer shows a Task and sends a comment to its holder's agent", async ({ page }) => {

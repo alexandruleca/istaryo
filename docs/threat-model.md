@@ -139,17 +139,32 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
-- **Lights, heating and music** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md)).
+- **Lights, heating, music and other devices of a Google home** ([ADR 0645](adr/0645-echo-on-ranyar-turns-google-home-lights-through-googles-home-apis-with-its-own-matching.md), [ADR 0654](adr/0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md), [ADR 0655](adr/0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md), [ADR 0671](adr/0671-echo-on-ranyar-works-the-other-devices-of-a-google-home-but-nothing-that-opens-a-way-in.md), [ADR 0673](adr/0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md)).
   Off until the person connects a Google Home in Google's own consent screen.
-  Ranyar registers lights, light switches, thermostats and speakers only, so Google's library never hands it a lock, a door or a camera.
-  What Echo hears is matched to a light, a thermostat or a speaker by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  Ranyar does not register cameras, doorbells, valves, kettles or cooktops, so Google's library never hands it one.
+  Locks, doors, garage doors, gates and alarm systems it can only tell of, lock, close and turn on: the app holds no code that unlocks, opens or turns one off, and a test checks that.
+  Whoever knows the PIN, or holds the device while it counts, can hear whether a door is locked and the alarm on; without it Echo neither tells nor changes them.
+  An offline lock is said to be offline, and one whose parts disagree is never said to be locked or closed.
+  Google's permission itself reaches further than that code: a changed app, or a flaw in Google's library, could use it to open what you shared, so share only the locks you want Echo to know.
+  What Echo hears is matched to a device by fixed rules on the device, so neither a model nor text from a chat or a page can change one: only the native code that opened the microphone calls them.
+  A plug that the person named a lamp or a light is one of the lights, so whatever hangs on it can be switched without the PIN.
   Whoever holds the phone with Ranyar open can turn the lights on and off, hear what a thermostat measures and set it, from 5 to 30 °C and never from cooling to heating.
+  Plugs, fans, air conditioners, televisions, blinds, vacuums and every sensor but those for temperature need the unlocked app, and never follow "Listen Echo" on a locked one.
+  A plug or a blind may still open something that Google does not know of: Echo leaves it alone when it is in a garage or its name speaks of one, a door, a gate, a lock or an alarm, in English only, also for closing it, so do not share one with Ranyar under another name.
+  An opener that Google lists as a light is the same risk without the PIN: Echo leaves alone what also calls itself a door, a lock or an alarm system, and a switch whose English name has a garage door, a gate, an opener or a lock in it, but takes any other for a lamp.
   Music is the one thing that reaches further: a speaker's own assistant takes any sentence and can act on the whole home, its locks included.
-  Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, and refuses words that name something else in a home, call an assistant or start a second order.
+  Ranyar builds that sentence itself, from four fixed ones or "play" and at most 12 words, may end it in the name of a speaker group of at most five words, and refuses words that name something else in a home, call an assistant or start a second order.
   That is a list of words, mostly English, and may miss one, so music also needs the unlocked app and never follows "Listen Echo" on a locked one.
   Each request is an automation in the person's home that runs once and is deleted; one left behind by a crash has no trigger and is deleted by the next request.
-  For lights and heating Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
+  For everything but music Google Home gets which device changed and when, not the words, and for music what to play; the [speech recognizer](android.md#ask-a-laptop-search-chat-and-echo) that turns speech into words may be Google's and may work online.
   Google's library runs inside the app's process and signs in through Google Play services; Ranyar stores only that a home is connected.
+- **A model server of the person's own** ([ADR 0670](adr/0670-the-persons-own-server-answers-ranyars-chat-first-with-what-a-laptop-finds-in-their-memory.md)).
+  With each question in Chat or Echo it gets up to 8 memories that a laptop found, redacted there, so whoever runs or reads that server reads them.
+  That is on by itself only for an address on a private network; for any other the person turns it on beside a warning, and a company's provider never gets one.
+  On a private network the address may be plain `http`, so others on that network can read the question and the memories.
+  Such an address means another machine on another network: away from home, whatever answers there gets the question, the memories and the server's key.
+  Turn the switch off, or use an `https` address, on a phone that joins networks you do not trust.
+  Text in a memory can mislead the answer but do nothing: the server has no tools, and nothing it writes is acted on.
 - **Talk** ([ADR 0650](adr/0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md)).
   Only Ranyar's unlocked page starts it, and the microphone is open, with Android's own sign, until the person ends or mutes it, leaves Ask, or says nothing for half a minute.
   While it is open, anyone in the room can ask as the person: read their chats and memories aloud, change the lights and the heating, have a speaker play music, add a Note, a reminder or a Task.
@@ -168,6 +183,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   In that time whoever takes the unlocked device, or speaks near it, can have chats and memories read aloud, have a speaker play music, and add a Note, a reminder or a Task.
   They still cannot open Ranyar, share into the person's memory or act on an agent.
   Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
+  While that half hour counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
   The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
@@ -286,6 +302,9 @@ What could forge a confirmed message, and what stops it:
 - **Ranyar's page** cannot say it: the native code that asks for the PIN adds the confirmation and drops one the page wrote.
 - **The relay** forwards sealed frames and holds no key.
   It cannot keep your "yes" and let it out when the agent asks something else: a confirmed message that arrives after the phone stopped waiting for its answer, usually 10 seconds, is refused.
+  By cutting the link it can delay a message that then waits on the phone, for at most 30 minutes from the PIN; the agent reads when it was written, when it came and that it answers nothing asked since ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
+- **A message that waits on the phone** got there only after Android's confirmation; Ranyar's page can list and remove it, not add or change one.
+  Its text lies in the app's private storage until it goes. That a PIN confirmed it is in the app's memory only.
 
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 

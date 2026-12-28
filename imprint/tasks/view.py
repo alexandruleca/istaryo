@@ -11,7 +11,8 @@ from .. import config, page_reading
 from ..sqlite_rows import fetch
 from . import actors, external
 from .state import _short
-from .store import PRIORITIES, STATUSES, _events, _events_of, _reading, _state, _states, _uid, _workspace, task_ref
+from .store import (PRIORITIES, STATUSES, _events, _events_of, _reading, _state, _states, _uid, _until_changed, _workspace,
+                    task_ref)
 from .validation import _priority, project_filter, status_ref
 
 
@@ -58,7 +59,8 @@ def _view(conn: sqlite3.Connection | None) -> '_View':
     already read it: a page sees every Task as it stood at one moment. Its
     rows may share their lists, so none is changed in place."""
     def read() -> _View:
-        states = _states(conn)
+        # A Feature's status is worked out on its state, so each reading takes its own.
+        states = [dict(state) for state in _until_changed(conn, 'states', lambda: _states(conn))]
         return _View(states, _leases(conn, states))
     board = getattr(conn, 'board', None)
     return read() if board is None else page_reading.once(('board', board), read)
@@ -375,6 +377,31 @@ def listing(*, project: str | None = None, feature: str | None = None, tag: str 
              and (not assignee or assignee in s['assignees'])
              and (not text or _contains(s, text))]
     return [view.public(s) for s in sorted(found, key=_order)]
+
+
+# What neither a card on the dashboard's Board nor a Feature's row shows. The drawer reads the Task itself.
+_NOT_ON_A_CARD = frozenset(('comments', 'asks', 'questions', 'checkpoints', 'created_by', 'created_hlc', 'submitted_by',
+                            'worked_by', 'user_assigned_at', 'last_checkpoint', 'landing_commit', 'feature_branch'))
+
+
+def card(state: dict, *, commits: bool = False) -> dict:
+    """A Task as the Board and the Features tab show it (ADR 0677): without
+    its comments, Questions and checkpoint, which a page asked for every five
+    seconds and which made the Board 5 MB, most of it of finished Tasks. One
+    of those leaves out its description and criteria too: the Board's search
+    asks the server about them. ``commits`` adds what a Feature's row says of
+    each Task's commits."""
+    shown = {key: value for key, value in state.items() if key not in _NOT_ON_A_CARD}
+    if not state['stale']:
+        shown['previous_holder'] = None  # only a Stale Task says who left it
+    if state['kind'] == 'task' and state['status'] in ('done', 'cancelled'):
+        shown.pop('description')
+        shown.pop('acceptance')
+    if commits:
+        for key, field in (('last_checkpoint', 'commit'), ('landing_commit', 'commit'), ('feature_branch', 'landing')):
+            if (value := (state.get(key) or {}).get(field)) is not None:
+                shown[key] = {field: value}
+    return shown
 
 
 def board_options(states: list[dict]) -> dict:

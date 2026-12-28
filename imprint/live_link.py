@@ -11,7 +11,9 @@ Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
 its hosted sessions (ADR 0530); a ``prompt``, or a ``message`` to a hosted
 session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
-message its PIN confirms, which counts only just after it (ADR 0629). Under its grant "Let <device> start sessions
+message its PIN confirms, which counts only just after it (ADR 0629). A message
+that waited on the phone names itself with a ``key``, so that sending it again
+after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
 refuses an op it does not know, and the link stays.
 
@@ -34,7 +36,8 @@ providing. After it, sealed JSON frames::
 
 ``claims`` says the device answers ``claim``; an older release leaves it out.
 ``attachments`` says it takes files with a message to its hosted sessions; to
-one that leaves it out, this device sends none.
+one that leaves it out, this device sends none. ``waiting`` says it reads the
+``key`` and ``waited`` of a message.
 A satellite adds ``satellite: true``; a home device names its ops in ``serves``.
 
 ``P`` is ``{"sends": [pair id, …], "receives": [pair id, …]}``: the active,
@@ -64,6 +67,7 @@ import random
 import secrets
 import sqlite3
 import sys
+import threading
 import time
 from dataclasses import dataclass, field, replace
 from typing import Awaitable, Callable
@@ -97,11 +101,16 @@ OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version 
 TICK = 2.0               # how often the pairs are read again
 PAIRS_LIMIT = 256        # pair ids one side may name in a hello or a pairs frame
 WATCH_LEASE = 15.0       # how long one want() keeps the other devices watched
+NOT_SHARED = 'That agent is not shared with this device'
 _STATES = ('needs_answer', 'waiting', 'working', 'idle')
 
 
 class LinkError(Exception):
     """A request that got no answer, or the other device's refusal, in words."""
+
+
+class Unsent(LinkError):
+    """The request never left: the other device was out of reach."""
 
 
 class Outdated(sync_ws.HandshakeError):
@@ -465,7 +474,7 @@ async def _trail(link: 'Link', body: dict):
     agents = report.get('agents') if isinstance(report, dict) else None
     agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
-        raise LinkError('That agent is not shared with this device')
+        raise LinkError(NOT_SHARED)
     return {_TRAIL_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
 
 
@@ -482,7 +491,7 @@ async def read_trail(agent: dict, after: int | None, before: int | None, *, room
     except OSError as error:
         raise LinkError(f'Its transcript could not be read: {error}') from error
     except LookupError as error:
-        raise LinkError('That agent is not shared with this device') from error
+        raise LinkError(NOT_SHARED) from error
 
 
 @handler('search')
@@ -583,14 +592,18 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
         raise LinkError(said)
     # The one place that takes a message as confirmed by the person (ADR 0629): never by what the message says alone.
     trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
-    claim, words = body.get('confirmed'), None
+    claim, words, waited = body.get('confirmed'), None, person_words.waited(body)
     if trusted and op in FILE_OPS and isinstance(claim, dict):
         # The phone has given up on one that comes later, and told the person so.
         sent_at = link.marks.take(claim.get('mark'), action_wait(body))
         if sent_at is None:
             raise LinkError(person_words.LATE)
         words = person_words.confirmed(claim, link.plan.hostname, sent_at,
-                                       lambda: _takes_words(link.identity['fingerprint'], link.plan.fingerprint, workspace))
+                                       lambda: _takes_words(link.identity['fingerprint'], link.plan.fingerprint, workspace),
+                                       waited)
+    if words is None and op in FILE_OPS and waited > person_words.NOTICED and isinstance(body.get('text'), str):
+        # It must not read as an answer to what the agent asked since (ADR 0669).
+        body = {**body, 'text': person_words.late(link.plan.hostname, body['text'], waited, time.time())}
     return act(agent, op, body, link.plan.hostname, files=True, words=words)
 
 
@@ -621,7 +634,7 @@ def _hosted_session(agent: dict, op: str):
     from . import hosted
     session = hosted.get(agent['id'])
     if session.workspace != agent['workspace']:
-        raise LinkError('That agent is not shared with this device')
+        raise LinkError(NOT_SHARED)
     return session
 
 
@@ -666,7 +679,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, w
             from .tasks.validation import TEXT_CHARS
             session = hosted.get(agent_id)
             if session.workspace != workspace:
-                raise LinkError('That agent is not shared with this device')
+                raise LinkError(NOT_SHARED)
             message = session.send(text, remote_device=source, files=attached, words=words)
             said = message['text']
             if words is not None:   # the first line is for the agent it was sent to
@@ -791,16 +804,66 @@ def _automode_of(fingerprint: str) -> dict | None:
         return None
 
 
+class _Once:
+    """What this device answered to each message a phone may send again (ADR 0669).
+
+    A link that drops as a message goes leaves the phone not knowing whether it
+    arrived. It sends it again under the same key, and gets the first answer.
+    In memory only: a restart in between those two moments forgets it."""
+
+    AT_ONCE = 1000
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._kept: dict[tuple, tuple[float, concurrent.futures.Future]] = {}
+
+    def answered(self, key: tuple) -> bool:
+        with self._lock:
+            return key in self._kept
+
+    def do(self, key: tuple, action: Callable[[], dict]) -> dict:
+        """The first call's answer. One that was refused is not kept: nothing was done, and it may be tried again."""
+        now = time.monotonic()
+        with self._lock:
+            for old in [k for k, (at, _) in self._kept.items() if now - at > person_words.WAIT_SECONDS]:
+                del self._kept[old]
+            while len(self._kept) >= self.AT_ONCE:
+                del self._kept[next(iter(self._kept))]
+            first = self._kept.get(key)
+            if first is None:
+                mine = concurrent.futures.Future()
+                self._kept[key] = now, mine
+        if first is not None:
+            return first[1].result()
+        try:
+            answer = action()
+        except BaseException as error:
+            with self._lock:
+                self._kept.pop(key, None)
+            mine.set_exception(error)
+            raise
+        mine.set_result(answer)
+        return answer
+
+
+_once = _Once()
+
+
 async def _remote_action(link: 'Link', op: str, body: dict):
     channel = link._channel
     agent_id = body.get('agent')
     if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 200:
         raise LinkError('Malformed agent action')
+    key = (link.plan.fingerprint, agent_id, body['key']) if op in FILE_OPS and _an_id(body.get('key')) else None
+    if key and _once.answered(key):   # also when the agent ended since
+        return await asyncio.to_thread(_once.do, key, lambda: {})
     report = await link._read_report()
     agent = next((a for a in report.get('agents') or [] if a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
-        raise LinkError('That agent is not shared with this device')
+        raise LinkError(NOT_SHARED)
     try:
+        if key:
+            return await asyncio.to_thread(_once.do, key, lambda: _act(link, channel, agent, op, body))
         return await asyncio.to_thread(_act, link, channel, agent, op, body)
     except (LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
@@ -992,6 +1055,7 @@ class Link:
         self.version: int | None = None
         self.claims = False      # the other device answers ``claim``
         self.takes_files = False  # and takes files with a message to its hosted sessions
+        self.takes_waiting = False  # and reads the key and the waiting time of a message (ADR 0669)
         self.peer_satellite = False
         self.serves: frozenset[str] = frozenset()  # ops the other device offers
         self._offered: tuple[str, ...] = ()
@@ -1038,6 +1102,7 @@ class Link:
                 # poll can still show the last days until the first push.
                 **({'last_tokens': history['tokens']} if history and report is None else {}),
                 'attachments': self.online and self.takes_files,
+                'waiting': self.online and self.takes_waiting,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
@@ -1173,7 +1238,7 @@ class Link:
     def _capabilities(self) -> dict:
         if satellite.enabled():
             return {'satellite': True}
-        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True}
+        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True, 'waiting': True}
 
     async def _session(self) -> None:
         plan = self.plan
@@ -1211,6 +1276,7 @@ class Link:
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
+            self.takes_waiting = theirs.get('waiting') is True and not self.peer_satellite
             heard = await asyncio.to_thread(_remember_device, plan.fingerprint, self.peer_satellite,
                                             peer['hostname'] or theirs.get('name'), pairs['sends'] & pairs['receives'])
             if heard:
@@ -1350,7 +1416,7 @@ class Link:
                     await self._send_report(reply)
                 elif op == 'trail' and reply['ok']:
                     workspace = reply['body'].pop(_TRAIL_WORKSPACE, None)
-                    await self._send_scoped(reply, workspace, 'That agent is not shared with this device')
+                    await self._send_scoped(reply, workspace, NOT_SHARED)
                 elif op in HOME_OPS and isinstance(body.get('workspace'), str) and body['workspace']:
                     await self._send_scoped(reply, body['workspace'])
                 else:
@@ -1423,7 +1489,7 @@ class Link:
             raise FrameTooLarge(f'a frame of {len(data)} bytes is over the limit of {FRAME_LIMIT}')
         channel = self._channel
         if channel is None:
-            raise LinkError(f'{self.name} is offline')
+            raise Unsent(f'{self.name} is offline')
         try:
             await channel.ws.send(channel.cipher.seal(data))
         except websockets.exceptions.ConnectionClosed:
@@ -1440,7 +1506,7 @@ class Link:
         self._channel, self.online = None, False
         self.watched = self.watching = False
         self.theirs = self._told = None
-        self.claims = self.takes_files = False
+        self.claims = self.takes_files = self.takes_waiting = False
         # peer_satellite stays, as seen_at does: the device is a satellite
         # still while it sleeps, and the Dispatcher must not wait for it when
         # the hello's write to its pairs failed. The next hello replaces it.
@@ -1511,10 +1577,15 @@ class Link:
         if op == 'chat':
             return [part async for part in self.chat(body or {}, timeout)]
         if not self.online:
-            raise LinkError(f'{self.name} is offline')
+            raise Unsent(f'{self.name} is offline')
         if op in FILE_OPS and body and isinstance(body.get('confirmed'), dict) and self._granted('words'):
             began = time.monotonic()
-            answer = await self.request('mark', timeout=timeout)
+            try:
+                answer = await self.request('mark', timeout=timeout)
+            except Refused:
+                raise
+            except LinkError as error:   # the message itself did not go yet
+                raise Unsent(str(error)) from None
             mark = answer.get('mark') if isinstance(answer, dict) else None
             body = {**body, 'confirmed': {**body['confirmed'], 'mark': mark}}
             timeout -= time.monotonic() - began
@@ -1823,7 +1894,7 @@ async def request(fingerprint: str, op: str, body: dict | None = None, timeout: 
             request(fingerprint, op, body, timeout), loop))
     link = _links.get(fingerprint)
     if link is None:
-        raise LinkError('That device has no live link with this one')
+        raise Unsent('That device has no live link with this one')
     return await link.request(op, body, timeout)
 
 
@@ -1834,7 +1905,7 @@ def call(fingerprint: str, op: str, body: dict | None = None, timeout: float = R
     ends the wait."""
     loop = _loop
     if loop is None:
-        raise LinkError('No live links run in this process')
+        raise Unsent('No live links run in this process')
     asked = asyncio.run_coroutine_threadsafe(request(fingerprint, op, body, timeout), loop)
     end = time.monotonic() + timeout + 5
     try:

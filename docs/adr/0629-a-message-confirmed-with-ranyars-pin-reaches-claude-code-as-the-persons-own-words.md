@@ -3,9 +3,10 @@ title: ADR 0629 — A message confirmed with Ranyar's PIN reaches Claude Code as
 description: A message the person sends from Ranyar under its PIN, to a device that takes that phone's messages as theirs, is submitted in a terminal Claude Code session by a mod of Istaryo's as the person's own words, naming the device, the PIN and the time; every other message goes as before and approves nothing.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-26
 - Amends: [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) — a message confirmed with Ranyar's PIN goes first to a mod in the Claude Code session, which submits it as the person's own words
+- Amended by: [ADR 0669](0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md) — it may wait on the phone for its laptop, and then says so
 - Related:
   - [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (answering permission prompts and questions, unchanged)
   - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the grant per paired device, still needed)

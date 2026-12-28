@@ -13,12 +13,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -32,6 +34,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.lifecycle.Lifecycle
 import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -49,6 +52,8 @@ class MainActivity : ComponentActivity() {
     private var page: String? = null
     private val replies = AgentReplies()
     private var generation = 0
+    // When the page last opened again after its process ended.
+    private var reopened = 0L
     // A share code from the camera that waits for the dashboard, which pairs with it.
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
@@ -65,6 +70,8 @@ class MainActivity : ComponentActivity() {
     }
     // From a notification or the floating button: what to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
+    // Where the visit after one to Android's own settings opens.
+    private var returnTo: QuickAction? = null
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
@@ -154,6 +161,8 @@ class MainActivity : ComponentActivity() {
         gate.cancel()
         recordAsked = null
         if (QuickAction.ends(target)) target = null
+        returnTo?.let { target = it.target }
+        returnTo = null
         microphone.cancel()
         door.stop()
         back.isEnabled = false
@@ -217,6 +226,22 @@ class MainActivity : ComponentActivity() {
         }
         pageDark = null
         showLock(LockScreen.State.LOCKED)
+    }
+
+    /** The process that drew [view] is gone: the page opens again, or waits for a tap when that happened just now. */
+    private fun reopen(view: WebView) {
+        if (web !== view) return  // It is closing already.
+        val before = reopened
+        reopened = SystemClock.elapsedRealtime()
+        generation++
+        gate.cancel()
+        door.stop()
+        back.isEnabled = false
+        conversation.end(null)
+        dictation.close("Dictation stopped because Ranyar's page had to open again.")
+        closeDashboard()
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return  // [onStart] opens it.
+        if (before != 0L && reopened - before < REOPEN_MS) showLock(LockScreen.State.FAILED) else askToUnlock()
     }
 
     private fun showLock(state: LockScreen.State) {
@@ -343,6 +368,12 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     if (PageLoads.loads(request.url.toString(), origin)) return null
                     return WebResourceResponse("text/plain", "utf-8", null)
+                }
+                // Unanswered, it ends the whole app, and a recording with it.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w("Istaryo", "The page's process ended: ${if (detail.didCrash()) "it crashed" else "Android took its memory"}")
+                    reopen(view)
+                    return true
                 }
             }
             // No JavascriptInterface visible in untrusted Artifact frames.
@@ -530,30 +561,31 @@ class MainActivity : ComponentActivity() {
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
     }
 
-    /** The Floating button card on Devices: turns it on or off, and says whether Android lets it show. */
+    /** The Floating button card in Settings: turns it on or off, and says whether Android lets it show. */
     private fun floatingButton(action: String?): String {
         if (action == "on" || action == "off") Orb.turn(this, action == "on")
         if (!Orb.allowed(this) && (action == "on" || action == "allow")) {
             Orb.start(this, asked = true)
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
-            } catch (_: ActivityNotFoundException) {
-                notice("Android offers no setting for it on this device.")
-            }
+            openFromEcho(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)),
+                "Android offers no setting for it on this device.")
         }
         return JSONObject().put("on", Orb.on(this)).put("allowed", Orb.allowed(this)).toString()
     }
 
-    /** The Listen Echo card on Devices: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
+    /** The Listen Echo card in Settings: turns it on or off, asks for the microphone, and opens Android's own list of assistants. */
     private fun listenEcho(action: String?): String {
         if (action == "on" || action == "off") ListenEcho.turn(this, action == "on")
         if (action == "on" || action == "microphone") microphone.use { ListenEchoService.follow() }
-        if (action == "assistant") try {
-            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            notice("Android offers no choice of assistant on this device.")
-        }
+        if (action == "assistant") openFromEcho(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS), "Android offers no choice of assistant on this device.")
         return ListenEcho.card(this)
+    }
+
+    /** One of Android's own settings, asked for in Echo's part of Ranyar's, which the way back opens again. */
+    private fun openFromEcho(setting: Intent, missing: String) = try {
+        startActivity(setting)
+        returnTo = QuickAction.ECHO
+    } catch (_: ActivityNotFoundException) {
+        notice(missing)
     }
 
     private fun update(action: String?, result: JsPromptResult) {
@@ -602,5 +634,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN = "open"
         const val UPDATE = "update"
+        /** A page that ends twice within this time would only end again. */
+        private const val REOPEN_MS = 30_000L
     }
 }

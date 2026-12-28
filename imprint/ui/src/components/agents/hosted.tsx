@@ -22,7 +22,7 @@ import { useNow } from "@/components/timestamp";
 import {
   continueHosted, getHostedClients, getHostedConversation, getHostedModels, getHostedOptions, getHostedSessions, sendHostedMessage,
   startHosted, stopHosted,
-  type BoardTask, type HostedClient, type HostedStartRequest, type HostedEntry, type HostedList, type HostedOffer, type HostedOptions,
+  type BoardCard, type HostedClient, type HostedStartRequest, type HostedEntry, type HostedList, type HostedOffer, type HostedOptions,
   type HostedSession,
 } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
@@ -66,12 +66,12 @@ const CRITERIA_SHOWN = 4;
 
 /** Whether Work on this is offered: a Task, not a Feature, neither Done nor Cancelled, and held by no
  * live session (a Stale claim is taken over). The server checks the same when it starts. */
-export function canWorkOnTask(task: BoardTask): boolean {
+export function canWorkOnTask(task: BoardCard): boolean {
   return task.kind !== "feature" && task.status !== "done" && task.status !== "cancelled" && (!task.holder || task.stale);
 }
 
 /** Mounted only in an open menu or drawer. Each project can run different clients. */
-export function HostedTaskActions({ task, closeDrawer }: { task: BoardTask; closeDrawer?: () => void }) {
+export function HostedTaskActions({ task, closeDrawer }: { task: BoardCard; closeDrawer?: () => void }) {
   const { data, error } = useCached(`hosted-clients:${task.project}`, () => getHostedClients(task.project),
     { persist: false, revalidateOnJobs: false });
   const found = data?.clients?.filter((item) => !item.missing) ?? [];
@@ -81,7 +81,7 @@ export function HostedTaskActions({ task, closeDrawer }: { task: BoardTask; clos
     </p>;
   }
   function launch(client: HostedClient) {
-    const detail: TaskToWork = { id: task.id, title: task.title, project: task.project, acceptance: task.acceptance,
+    const detail: TaskToWork = { id: task.id, title: task.title, project: task.project, acceptance: task.acceptance ?? [],
       mine: task.assignees.includes("user"), client };
     closeDrawer?.();
     window.dispatchEvent(new CustomEvent<TaskToWork>(TASK_EVENT, { detail }));

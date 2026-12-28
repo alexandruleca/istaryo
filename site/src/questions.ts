@@ -158,7 +158,7 @@ const share: Page = {
       {
         id: 'where-pages-go',
         q: 'Where do my agents put the pages, reports and mockups they make for me?',
-        a: 'On the Artifacts page of each paired device, and your agent sends you a link. A revision adds a Version to the same card, so you can compare drafts or go back to an earlier one.',
+        a: 'Where you or your instructions say. Ask for an Artifact, and it is on the Artifacts page of each paired device, with a link from your agent. A revision adds a Version to the same card, so you can compare drafts or go back to an earlier one.',
         links: [{ href: '/artifacts/', text: 'More about Artifacts' }],
       },
       {

@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  TASK_STATUSES, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction, type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
+  TASK_STATUSES, type BoardCard, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction, type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
 } from "@/lib/api";
 import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
@@ -70,7 +70,7 @@ const KIND_LABELS: Record<string, string> = {
 export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpenTask, onBack, onChanged, onClose }: {
   taskId: string; options: BoardOptions; now: Date; simple: boolean;
   /** Every Task the Board shows: what a link shows when the Task's details lack it, and ids to suggest. */
-  known: BoardTask[];
+  known: BoardCard[];
   /** The Task this one was opened from, to go back to. */
   backTo?: string;
   onOpenTask: (id: string) => void; onBack: () => void;
@@ -742,7 +742,7 @@ type Link = { id: string; info: RelatedTask | null };
 /** The Tasks this one links to, each a row that opens it: its Feature, the
  * Feature's Tasks, what it waits on and what waits on it. */
 function RelatedTasks({ task, related, known, onOpen, onAddBlocker, onRemoveBlocker }: {
-  task: BoardTask; related: Record<string, RelatedTask>; known: BoardTask[]; onOpen: (id: string) => void;
+  task: BoardTask; related: Record<string, RelatedTask>; known: BoardCard[]; onOpen: (id: string) => void;
   onAddBlocker?: (id: string) => Promise<boolean>; onRemoveBlocker?: (id: string) => void;
 }) {
   const [all, setAll] = useState(false);

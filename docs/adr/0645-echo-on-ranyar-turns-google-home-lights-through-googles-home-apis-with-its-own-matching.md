@@ -10,6 +10,9 @@ description: Lights and light switches only, off until the person connects a hom
   - [ADR 0650](0650-talk-on-ranyar-is-a-conversation-that-the-person-can-interrupt-by-speaking.md) — a command without a value, or that fits several lights, asks for what is missing
   - [ADR 0654](0654-echo-on-ranyar-sets-the-heating-of-a-google-home.md) — thermostats too
   - [ADR 0655](0655-echo-on-ranyar-asks-a-speaker-for-music-with-an-automation-that-runs-once.md) — speakers too
+  - [ADR 0671](0671-echo-on-ranyar-works-the-other-devices-of-a-google-home-but-nothing-that-opens-a-way-in.md) — most other devices too, but nothing that opens a way in
+  - [ADR 0673](0673-echo-on-ranyar-tells-how-locks-and-alarm-systems-are-and-may-secure-but-never-open-them.md) — locks, doors and alarm systems, to tell and to secure
+  - [ADR 0674](0674-a-plug-that-is-named-a-lamp-is-one-of-the-lights-for-echo-on-ranyar.md) — a plug that is named a lamp, and all the lights of a room
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (Talk), [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (a private file in the build), [ADR 0632](0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md) (quick actions), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

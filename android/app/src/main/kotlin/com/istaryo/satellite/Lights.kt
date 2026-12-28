@@ -29,9 +29,24 @@ internal fun <T : Placed> named(things: List<T>, words: List<String>, kind: Set<
 }
 
 /** A light or a light switch in the person's Google home. [dims] is whether it takes a brightness. */
-internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed
+internal data class Light(val id: String, override val name: String, override val room: String?, val dims: Boolean) : Placed {
+    /** A switch that may open a way in, by its name: "Garage door", "Gate opener". A "Gate lamp" is a lamp, what dims is one
+     * too, and "Front door" is where many a lamp hangs. */
+    val guards: Boolean get() {
+        val words = Spoken.words(name)
+        return !dims && words.none { it in LAMPS } && (words.any { it in OPENERS } || "garage" in words && ("door" in words || "doors" in words))
+    }
 
-/** The lights, thermostats and speakers of the Google home the person connected (ADR 0645, ADR 0654, ADR 0655). The one implementation,
+    companion object {
+        private val LAMPS = setOf("light", "lights", "lighting", "lamp", "lamps", "bulb", "bulbs", "spot", "spots", "lantern", "lanterns", "led", "leds")
+        private val OPENERS = setOf("opener", "openers", "gate", "gates", "lock", "locks", "deadbolt", "latch", "strike")
+
+        /** Whether a plug of this [name] feeds a lamp, and so is one of the lights (ADR 0674). Not where it may open a way in. */
+        fun feeds(name: String, room: String?) = Spoken.words(name).any { it in LAMPS } && !Gadget("", name, room, Gadget.Kind.PLUG).guards
+    }
+}
+
+/** The Google home the person connected (ADR 0645, ADR 0654, ADR 0655, ADR 0671, ADR 0673). The one implementation,
  * in src/home, is the only code that touches Google's library; a build without that library has none (src/nohome).
  * Every callback comes once, on the main thread. */
 internal interface HomeLights {
@@ -45,7 +60,10 @@ internal interface HomeLights {
     /** Turn each light off at 0, on at null, or to a percentage. Answers with those that did not follow. */
     fun set(lights: List<Light>, percent: Int?, then: (List<Light>) -> Unit)
 
-    /** The thermostats Ranyar may use. */
+    /** The names of the home's rooms. */
+    fun rooms(then: (Result<List<String>>) -> Unit)
+
+    /** The thermostats Ranyar may use, and the sensors that measure a temperature. */
     fun heaters(then: (Result<List<Heater>>) -> Unit)
 
     /** Tell each thermostat what is asked of it. Answers with those that did not follow. */
@@ -59,6 +77,18 @@ internal interface HomeLights {
 
     /** Set each speaker's volume in percent. Answers with those that did not follow. */
     fun volume(levels: List<Pair<Speaker, Int>>, then: (List<Speaker>) -> Unit)
+
+    /** The other devices Ranyar may use, and how they are now. */
+    fun gadgets(then: (Result<List<Gadget>>) -> Unit)
+
+    /** Tell each device what is asked of it. Answers with those that did not follow. */
+    fun work(jobs: List<Job>, then: (List<Gadget>) -> Unit)
+
+    /** The locks, doors, garage doors, gates and alarm systems Ranyar may use, and how they are now. */
+    fun guards(then: (Result<List<Guard>>) -> Unit)
+
+    /** Lock, close or arm each. Answers how each then is by its own account, or null for one that did not take it. */
+    fun secure(jobs: List<Safeguard>, then: (List<Guard?>) -> Unit)
 }
 
 /** One spoken command about the home. */
@@ -77,6 +107,9 @@ internal interface HomeOrder {
 internal class Lights(private val home: HomeLights?, private val kept: Kept, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** Whether the person connected a home; off until they do. */
     interface Kept { var on: Boolean }
+
+    /** What the card shows of a lock or an alarm system. How it is stays out of memory. */
+    private data class Shown(override val name: String, override val room: String?) : Placed
 
     private var known: List<Placed> = emptyList()
     private var problem = ""
@@ -116,40 +149,44 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
         val home = home ?: return
         if (reading) return
         reading = true
-        home.list { lights -> home.heaters { heaters -> home.speakers { speakers ->
+        home.list { lights -> home.heaters { heaters -> home.speakers { speakers -> home.gadgets { gadgets -> home.guards { guards ->
             reading = false
             // Turned off meanwhile: what was read is not kept.
-            if (!kept.on) return@speakers
-            lights.mapCatching { it + heaters.getOrThrow() + speakers.getOrThrow() }.onSuccess {
+            if (!kept.on) return@guards
+            lights.mapCatching { it + heaters.getOrThrow() + speakers.getOrThrow() + gadgets.getOrThrow() + guards.getOrThrow().map { guard -> Shown(guard.name, guard.room) } }.onSuccess {
                 known = it.sortedWith(compareBy({ thing -> thing.room ?: "\uFFFF" }, Placed::name))
                 problem = ""
             }.onFailure { problem = SILENT }
-        } } }
+        } } } } }
     }
 
-    /** Do what [text] says to a light, the heating or a speaker, and tell [then] what to say. Null when it is about none,
-     * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. A speaker is asked
-     * for something only in the [unlocked] app (ADR 0655). [begins] is asked right before something changes: false leaves
+    /** Do what [text] says to a device of the home, and tell [then] what to say. Null when it is about none,
+     * so it goes to Chat. Nothing reaches Google before the words have the form of such a command. Beyond the lights and
+     * the heating that takes the [unlocked] app (ADR 0655, ADR 0671, ADR 0673). [begins] is asked right before something changes: false leaves
      * the home as it is, and [then] is not called. */
     fun hear(text: String, unlocked: Boolean = false, begins: () -> Boolean = { true }, then: (String?) -> Unit) {
         val home = home?.takeIf { on } ?: return then(null)
         val last = asked?.first.takeIf { asks }
         asked = null
         if (last != null && WakePhrase.nothing(text)) return then("All right.")
-        val reply = last?.with(text).takeIf { unlocked || it !is MusicOrder }
+        val reply = last?.with(text).takeIf { unlocked || (it !is MusicOrder && it !is GadgetOrder && it !is GuardOrder) }
         val music = if (unlocked) MusicOrder.of(text) else null
-        val orders = listOfNotNull(HeatOrder.of(text), music, LightOrder.of(text), reply, LightOrder.begun(text), HeatOrder.begun(text))
+        val gadget = if (unlocked) GadgetOrder.of(text) else null
+        val guard = if (unlocked) GuardOrder.of(text) else null
+        val orders = listOfNotNull(guard?.takeIf { !it.byName }, gadget?.takeIf { it.kind != null }, HeatOrder.of(text), music, LightOrder.of(text), guard?.takeIf { it.byName }, gadget?.takeIf { it.kind == null },
+            reply, LightOrder.begun(text), HeatOrder.begun(text))
         follow(home, orders, sure = reply != null || orders.any { it.sure }, begins, then)
     }
 
-    /** The first of [orders] that names something in the home. */
-    private fun follow(home: HomeLights, orders: List<HomeOrder>, sure: Boolean, begins: () -> Boolean, then: (String?) -> Unit) {
-        val order = orders.firstOrNull() ?: return then(null)
+    /** The first of [orders] that names something in the home. When none does, Echo says what the first one [lost]. */
+    private fun follow(home: HomeLights, orders: List<HomeOrder>, sure: Boolean, begins: () -> Boolean, then: (String?) -> Unit, lost: String? = null) {
+        val order = orders.firstOrNull() ?: return then(lost)
         order.plan(home) { answer ->
             val plan = answer.getOrElse { return@plan then(if (sure) SILENT else null) }
-            if (plan != null && plan !is LightPlan.Say && plan !is LightPlan.Ask && !begins()) return@plan
+            if (plan != null && plan !is LightPlan.Words && !begins()) return@plan
             when (plan) {
-                null -> follow(home, orders.drop(1), sure, begins, then)
+                null -> follow(home, orders.drop(1), sure, begins, then, lost)
+                is LightPlan.Lost -> follow(home, orders.drop(1), sure, begins, then, lost ?: plan.text)
                 is LightPlan.Say -> then(plan.text)
                 is LightPlan.Ask -> {
                     asked = order to now()
@@ -159,6 +196,8 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
                 is LightPlan.Heat -> home.heat(plan.changes) { then(plan.said(it)) }
                 is LightPlan.Play -> home.ask(plan.speakers, plan.request) { then(plan.said(it)) }
                 is LightPlan.Volume -> home.volume(plan.levels) { then(plan.said(it)) }
+                is LightPlan.Work -> home.work(plan.jobs) { then(plan.said(it)) }
+                is LightPlan.Secure -> home.secure(plan.jobs) { then(plan.said(it)) }
             }
         }
     }
@@ -179,11 +218,17 @@ internal class Lights(private val home: HomeLights?, private val kept: Kept, pri
 }
 
 internal sealed interface LightPlan {
-    /** Nothing changes; Echo says why. */
-    data class Say(val text: String) : LightPlan
+    /** Nothing changes. */
+    sealed interface Words : LightPlan { val text: String }
+
+    /** Echo says why, or how something is. */
+    data class Say(override val text: String) : Words
+
+    /** The words name nothing of this kind. Something of another kind may be called so. */
+    data class Lost(override val text: String) : Words
 
     /** Nothing changes yet: the person's next words complete the command. */
-    data class Ask(val text: String) : LightPlan
+    data class Ask(override val text: String) : Words
 
     /** [percent] is null for on, 0 for off. [plain] are lights in the same room that cannot be dimmed. */
     data class Change(val lights: List<Light>, val percent: Int?, val called: String, val plain: List<Light> = emptyList()) : LightPlan {
@@ -218,6 +263,20 @@ internal sealed interface LightPlan {
     data class Volume(val levels: List<Pair<Speaker, Int>>) : LightPlan {
         fun said(failed: List<Speaker>) = (levels.filter { it.first !in failed }.map { (speaker, percent) -> "I set ${speaker.called} to $percent percent." } +
             listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.")).joinToString(" ")
+    }
+
+    /** What each device is told, and in [left] why others stay as they are. */
+    data class Work(val jobs: List<Job>, val left: String = "") : LightPlan {
+        fun said(failed: List<Gadget>): String {
+            val done = jobs.filter { it.gadget !in failed }.groupBy { it.said() }
+                .map { (said, same) -> "${names(same.map { it.gadget })} ${if (same.size == 1) "is" else "are"} $said." }
+            return (done + listOfNotNull(if (failed.isEmpty()) null else "${names(failed)} did not answer.", left.ifEmpty { null })).joinToString(" ")
+        }
+    }
+
+    /** What each lock, door or alarm system is told, and in [left] why others stay as they are. */
+    data class Secure(val jobs: List<Safeguard>, val left: String = "") : LightPlan {
+        fun said(after: List<Guard?>) = (jobs.mapIndexed { i, job -> job.said(after.getOrNull(i)) } + listOfNotNull(left.ifEmpty { null })).joinToString(" ")
     }
 
     companion object {
@@ -265,22 +324,32 @@ internal class LightOrder private constructor(
     override fun plan(home: HomeLights, then: (Result<LightPlan?>) -> Unit) = home.list { then(it.map(::plan)) }
 
     /** What to do with these [lights]; null when the words name none and do not speak of lights. */
-    fun plan(lights: List<Light>): LightPlan? = choose(lights).takeUnless { guess && it is LightPlan.Say }
+    fun plan(lights: List<Light>): LightPlan? {
+        // What may open a way in is a light only to someone who names it and says so: "the gate light".
+        val (doubtful, sound) = lights.partition { it.guards && !(aboutLights && bare(it.name) == key(target) - GENERIC) }
+        val plan = choose(sound)
+        if (guess) return plan.takeUnless { it is LightPlan.Say || it is LightPlan.Lost }
+        val meant = if (plan == null || plan is LightPlan.Lost) doubtful.firstOrNull { key(it.name) == key(target) } else null
+        return if (meant == null) plan else LightPlan.Say("${meant.name} may open a way in, so I leave it alone. If it is a light, say: the ${meant.name.lowercase()} light.")
+    }
 
     private fun choose(lights: List<Light>): LightPlan? {
         val words = key(target)
         val core = words.filter { it !in GENERIC }.toSet()
-        // The name as it stands, then without the word light, then a room, then the words of one light in any order.
-        val named = lights.filter { key(it.name) == words }.ifEmpty { lights.filter { core.isNotEmpty() && bare(it.name) == core } }
+        // "The bedroom lamp" is one lamp. Where no light fits it, another one in the bedroom is not meant.
+        val single = !plural && words.any { it in LAMP }
         val room = lights.filter { core.isNotEmpty() && it.room != null && (key(it.room) == words || bare(it.room) == core) }
+        // The name as it stands, then a room, then the name without the word light, then the words of one light in any order.
+        // So "the bedroom light" is every light there, though one of them is called "Bedroom lamp".
+        val named = lights.filter { key(it.name) == words }.ifEmpty { lights.filter { core.isNotEmpty() && (single || room.isEmpty()) && bare(it.name) == core } }
         // "the lamp in the bedroom" is that lamp, not the bedroom.
         val lamps = if (words.none { it in LAMP }) emptyList() else lights.filter { (key(it.name) + key(it.room.orEmpty())).containsAll(words) }
-        val part = listOf(words, core).firstNotNullOfOrNull { asked ->
+        val part = (if (single) listOf(words) else listOf(words, core)).firstNotNullOfOrNull { asked ->
             lights.filter { light -> asked.isNotEmpty() && (key(light.name) + key(light.room.orEmpty())).containsAll(asked) }.ifEmpty { null }
         }.orEmpty()
         if (!aboutLights && named.isEmpty() && room.isEmpty()) return null
         if (percent != null && percent !in 0..100) return LightPlan.Say("Choose a brightness from 0 to 100 percent.")
-        if (lights.isEmpty()) return LightPlan.Say("Google Home shared no lights with Ranyar.")
+        if (lights.isEmpty()) return LightPlan.Lost("Google Home shared no lights with Ranyar.")
         return when {
             core.isEmpty() && words.none { it in LAMP } -> when {
                 every -> change(lights, "All the lights")
@@ -288,14 +357,15 @@ internal class LightOrder private constructor(
                 else -> LightPlan.Ask("Which lights? Say a room or a light, or say all the lights.")
             }
             lamps.size == 1 || (plural && lamps.isNotEmpty()) -> change(lamps, LightPlan.names(lamps))
-            room.isNotEmpty() && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
+            single && core.isNotEmpty() && (named + part).isEmpty() -> LightPlan.Lost("I found no light called ${words.joinToString(" ")}.")
+            room.isNotEmpty() && !single && (plural || named.isEmpty()) -> change(room, room.first().room!!.let {
                 if (key(it).any(GENERIC::contains)) it else "$it lights"
             })
             named.size == 1 -> change(named, "")
             named.isEmpty() && part.size == 1 -> change(part, "")
             (named + part).isNotEmpty() -> LightPlan.Ask("I found ${LightPlan.names(described(named.ifEmpty { part }))}. Say which one.")
             "and" in target -> LightPlan.Say("Ask for one light or room at a time.")
-            else -> LightPlan.Say("I found no light or room called ${(core.ifEmpty { words }).joinToString(" ")}.")
+            else -> LightPlan.Lost("I found no light or room called ${(core.ifEmpty { words }).joinToString(" ")}.")
         }
     }
 

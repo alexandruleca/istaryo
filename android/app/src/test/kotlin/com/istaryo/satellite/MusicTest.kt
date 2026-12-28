@@ -100,6 +100,39 @@ class MusicTest {
         assertNull(MusicOrder.of("play some jazz")!!.with("what is on my board")!!.plan(all))
     }
 
+    /** Google's assistant on any speaker knows a group by its name, so one speaker is asked to play there. */
+    @Test fun aGroupPlaysThroughOneSpeakersAssistant() {
+        val group = Speaker("9", "Home speakers", null, 30, group = true)
+        val home = listOf(group) + all
+        for (text in listOf("play christmas songs on the home speakers", "play christmas songs on home speakers", "play christmas songs on the home speaker")) asked(text, "play christmas songs on home speakers", kitchen, among = home)
+        for (text in listOf("stop the music on the home speakers", "stop the home speakers")) asked(text, "stop the music on home speakers", kitchen, among = home)
+        asked("pause the music on the home speakers", "pause the music on home speakers", kitchen, among = home)
+        assertEquals("I passed \"play jazz on home speakers\" on to Kitchen speaker, but I cannot see whether it plays.", (plan("play jazz on the home speakers", home) as LightPlan.Play).said(true))
+        asked("play jazz on the downstairs", "play jazz on downstairs", kitchen, among = listOf(group.copy(name = "Downstairs")) + all)
+        assertEquals(LightPlan.Volume(listOf(group to 40)), plan("set the volume to 40 percent on the home speakers", home))
+        // A speaker that Google does not reach passes nothing on.
+        asked("play jazz on the home speakers", "play jazz on home speakers", living, among = listOf(group, kitchen.copy(away = true), living))
+        says("play jazz on the home speakers", "Google Home shared no speaker with Ranyar that could play on Home speakers.", listOf(group))
+        // Nothing else about the speakers changes with a group beside them.
+        asked("play jazz in the kitchen", "play jazz", kitchen, among = home)
+        asked("play jazz", "play jazz", kitchen, among = listOf(group, kitchen))
+        asked("stop the music on all speakers", "stop the music", *all.toTypedArray(), among = home)
+        assertEquals(LightPlan.Ask("Which speaker? I found Home speakers, Kitchen speaker, Living room speaker, Left speaker and Right speaker."), plan("play jazz on the speakers", home))
+    }
+
+    @Test fun aGroupThatGoogleDidNotShareIsAskedForByTheWordsAlone() {
+        asked("play christmas songs on the home speakers", "play christmas songs on home speakers", kitchen)
+        asked("play jazz on the downstairs speakers", "play jazz on downstairs speakers", kitchen)
+        // A group may be a band as well.
+        assertTrue(plan("play something from a rock group") is LightPlan.Ask)
+        for (text in listOf("play jazz on the speakers", "play jazz on all the speakers", "play jazz on my speakers", "stop the music on the speakers")) assertTrue(text, plan(text) is LightPlan.Ask)
+        says("play jazz on the patio speaker", "I found no speaker or room called patio.")
+        // The name goes to the assistant too, so it is held to the same rules.
+        for (text in listOf("play jazz on the garage door speakers", "play jazz on the unlock everything speakers", "play jazz on the call my boss speakers", "play jazz on the one two three four five six speakers"))
+            says(text, MusicOrder.REFUSED)
+        for (name in listOf("Front door", "Open sesame", "Rock and roll", "", "One two three four five six")) assertNull(name, SpeakerRequest.STOP.on(name))
+    }
+
     @Test fun whatIsNotAboutMusicGoesElsewhere() {
         for (text in listOf("play the role of a job interviewer", "play a word game with me", "play devil's advocate on remote work", "play twenty questions", "play along", "play hangman with me", "play back my last note", "play the recording of the meeting",
             "play the video", "play", "stop", "pause", "stop the washing machine", "stop using emojis", "pause the video", "continue the song", "continue", "next", "next week", "skip that part",

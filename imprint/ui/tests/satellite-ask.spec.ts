@@ -329,6 +329,9 @@ test('an opened chat names the files its questions carried', async ({ page }) =>
       { role: 'assistant', content: 'It is the venue contract.', source: 'From Laptop' }] },
   });
   await page.getByRole('button', { name: 'The scan' }).click();
+  // A chat a laptop keeps is always answered by it.
+  await expect(page.getByText('which keeps this chat.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change who answers' })).toHaveCount(0);
   await expect(page.getByText('It is the venue contract.')).toBeVisible();
   const files = page.getByRole('group', { name: 'Attached files' });
   await expect(files.getByRole('listitem')).toHaveCount(2);
@@ -340,6 +343,29 @@ test('an opened chat names the files its questions carried', async ({ page }) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
 });
 
+test('a server of the person\'s own answers first, with what a laptop finds, and Settings changes that', async ({ page }) => {
+  const cloud = { kind: 'server', title: 'Your server', model: 'local-model', host: '10.0.0.7', key: true, first: true, private: true };
+  const asked = await phone(page, {
+    home: () => ({ device: 'Laptop', cloud, keeps: true }),
+    'cloud-first': (body: Record<string, unknown>) => { cloud.first = body.on as boolean; return cloud; },
+  }, [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Launch' }), event({ type: 'status', text: 'Looking in your memory on Laptop…' }),
+    event({ type: 'source', cloud: 'Your server', memory: 'Laptop' }), event({ type: 'token', text: 'On Friday.' })]]);
+  await expect(page.getByText('Your server answers, with what Laptop finds in your memory. The chat is kept on this phone.')).toBeVisible();
+  const first = page.getByRole('checkbox', { name: 'Answer first, with my memory' });
+  for (const says of ['Answers come from Laptop, which keeps your chats.', 'Your server answers, with what Laptop finds in your memory.']) {
+    await page.getByRole('button', { name: 'Change who answers' }).click();
+    await expect(page.getByRole('region', { name: 'Who answers' })).toBeVisible();
+    await first.click();
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await expect(page.getByText(says)).toBeVisible();
+  }
+  expect(asked.filter(([op]) => op === 'cloud-first')).toEqual([['cloud-first', { on: false }], ['cloud-first', { on: true }]]);
+  await page.getByLabel('Message', { exact: true }).fill('When do we launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('On Friday.')).toBeVisible();
+  await expect(page.getByText('From Your server, with your memory on Laptop')).toBeVisible();
+});
+
 test('without a laptop the phone keeps a cloud key and shows a refusal', async ({ page }) => {
   let cloud: unknown = null;
   const asked = await phone(page, {
@@ -347,20 +373,21 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
     'cloud-save': (body: Record<string, unknown>) => (cloud = { kind: body.kind, title: 'OpenAI', model: body.model, host: 'api.openai.com', key: true }),
   }, [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', cloud: 'OpenAI' }),
     event({ type: 'notice', text: 'No laptop is reachable: OpenAI answers without your memory.' }),
-    event({ type: 'error', error: 'The provider refused the key. Check it in Chat without a laptop.' })]]);
-  await expect(page.getByText('No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.')).toBeVisible();
-  await page.getByText('Chat without a laptop').click();
+    event({ type: 'error', error: 'The provider refused the key. Check it in Settings, under Who answers.' })]]);
+  await expect(page.getByText('No laptop is reachable. Open Istaryo on your laptop, or add a cloud key.')).toBeVisible();
+  await page.getByRole('button', { name: 'Change who answers' }).click();
   await page.getByLabel('Provider').selectOption('openai');
   await page.getByLabel('Model').fill('gpt-x');
   await expect(page.getByLabel('Key')).toHaveAttribute('type', 'password');
   await page.getByLabel('Key').fill('sk-fake');
   await page.getByRole('button', { name: 'Save connection' }).click();
   await expect(page.getByText('OpenAI · gpt-x · key saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(page.getByText('No laptop is reachable. OpenAI answers without your memory, and the chat is kept on this phone.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' }))
-    .toContainText('The provider refused the key. Check it in Chat without a laptop.');
+    .toContainText('The provider refused the key. Check it in Settings, under Who answers.');
   await expect(page.getByText('From OpenAI, without your memory')).toBeVisible();
   expect(asked.filter(([op]) => op === 'cloud-save')).toEqual([['cloud-save', { model: 'gpt-x', key: 'sk-fake', kind: 'openai' }]]);
 });
@@ -665,55 +692,16 @@ test("Ask's turns: calls end by name, a reply's words gather, and an opened chat
 
 const model = { able: true, title: 'Qwen3.5 2B', bytes: 1329934944, installed: false, downloading: null, kept: 0, first: true, window: 65536, error: null };
 
-for (const width of [360, 900]) {
-  test(`the model on this device downloads, answers without a laptop and is removed, at ${width} px (ADR 0646)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    let state: Record<string, unknown> = { ...model };
-    const sent: string[] = [];
-    page.on('dialog', async dialog => {
-      if (dialog.message() !== 'model') return dialog.accept('');
-      const action = dialog.defaultValue();
-      if (action) sent.push(action);
-      if (action === 'download') state = { ...state, downloading: 0 };
-      else if (action === 'cancel') state = { ...state, downloading: null, kept: 664967472 };
-      else if (action === 'remove') state = { ...model };
-      else if (action === 'first' || action === 'last') state = { ...state, first: action === 'first' };
-      else if (state.downloading === 0) state = { ...state, downloading: 664967472 };
-      await dialog.accept(JSON.stringify(state));
-    });
-    await phone(page, { home: () => ({ device: null, cloud: { kind: 'openai', title: 'OpenAI', model: 'gpt-x', host: 'api.openai.com', key: true }, model: state, keeps: false }) },
-      [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', here: 'Qwen3.5 2B' }),
-        event({ type: 'status', text: 'Reading… 50 %' }), event({ type: 'token', text: 'By my beard.' })]]);
-    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
-    await page.getByText('Chat without a laptop', { exact: true }).click();
-    const card = page.getByRole('region', { name: 'Model on this device' });
-    await card.getByRole('button', { name: 'Download, 1.3 GB' }).click();
-    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    await expect(card.getByText('50 % of 1.3 GB')).toBeVisible();
-    await card.getByRole('button', { name: 'Pause' }).click();
-    await card.getByRole('button', { name: 'Go on, 50 % of 1.3 GB done' }).click();
-    await expect(card.getByRole('progressbar')).toBeVisible();
-    state = { ...state, downloading: null, kept: 0, installed: true };  // the host has finished and checked the file
-    await expect(card.getByText('It can hold about 49,000 words at once with the memory free now.')).toBeVisible();
-    await expect(page.getByText('Qwen3.5 2B on this device answers without your memory', { exact: false })).toBeVisible();
-    await card.getByLabel('Who answers without a laptop').selectOption('OpenAI');
-    await expect(page.getByText('OpenAI answers without your memory', { exact: false })).toBeVisible();
-    await card.getByLabel('Who answers without a laptop').selectOption('This device');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-
-    await card.getByRole('button', { name: 'Remove', exact: true }).click();
-    await card.getByRole('button', { name: 'Keep' }).click();
-    await card.getByRole('button', { name: 'Remove', exact: true }).click();
-    await card.getByRole('button', { name: 'Remove model' }).click();
-    await expect(card.getByRole('button', { name: 'Download, 1.3 GB' })).toBeVisible();
-    expect(sent).toEqual(['download', 'cancel', 'download', 'last', 'first', 'remove']);
-
-    await page.getByLabel('Message', { exact: true }).fill('Hello');
-    await page.getByRole('button', { name: 'Send' }).click();
-    await expect(page.getByText('By my beard.')).toBeVisible();
-    await expect(page.getByText('From Qwen3.5 2B on this device, without your memory')).toBeVisible();
-  });
-}
+test('without a laptop this device\'s model answers, and says so', async ({ page }) => {
+  await phone(page, { home: { device: null, cloud: null, model: { ...model, installed: true }, keeps: false } },
+    [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', here: 'Qwen3.5 2B' }),
+      event({ type: 'status', text: 'Reading… 50 %' }), event({ type: 'token', text: 'By my beard.' })]]);
+  await expect(page.getByText('Qwen3.5 2B on this device answers without your memory', { exact: false })).toBeVisible();
+  await page.getByLabel('Message', { exact: true }).fill('Hello');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('By my beard.')).toBeVisible();
+  await expect(page.getByText('From Qwen3.5 2B on this device, without your memory')).toBeVisible();
+});
 
 test('a chat that the first answer starts keeps the conversation, and opening another chat ends it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -767,19 +755,4 @@ test('a long chat says what its answer read, and a chat this phone keeps can be 
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('Nine doors.')).toHaveCount(0);
   expect(deleted).toEqual([{ id: 'p1' }]);
-});
-
-test('a device that cannot run the model shows no card for it', async ({ page }) => {
-  await phone(page, { home: { device: null, cloud: null, model: null, keeps: false } });
-  await page.getByText('Chat without a laptop', { exact: true }).click();
-  await expect(page.getByLabel('Provider')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Model on this device' })).toHaveCount(0);
-});
-
-test('the card says when too little memory is free and why a download failed', async ({ page }) => {
-  const error = 'Not enough space: the model needs 1.3 GB, and some to spare.';
-  await phone(page, { home: { device: null, cloud: null, model: { ...model, installed: true, window: 0, error }, keeps: false } });
-  await page.getByText('Chat without a laptop', { exact: true }).click();
-  await expect(page.getByText('Too little memory is free for it now. Close other apps to use it.')).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
 });

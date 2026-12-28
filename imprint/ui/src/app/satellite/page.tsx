@@ -18,7 +18,10 @@ import { Recordings, Reminders } from "./meetings";
 import { LinkMenu } from "./link-menu";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Devices, useAddress, type Laptop, type Look, type Opened, type QuickAction } from "./device";
+import { Devices, useAddress, type Opened, type QuickAction } from "./device";
+import { Settings, SETTINGS, type SettingsPart } from "./settings";
+import type { Look } from "./settings-cards";
+import type { Laptop } from "./who-answers";
 import { usePhoneTheme } from "./theme";
 import { usePageScale, type SizeChoice } from "./size";
 import type { ThemeChoice } from "@/lib/theme";
@@ -79,7 +82,7 @@ const TOAST_TOP = 64;
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
-  // This session's choice from Devices, else the phone's setting; Android's own until the status answers.
+  // This session's choice from Settings, else the phone's setting; Android's own until the status answers.
   const [chosen, chooseTheme] = useState<ThemeChoice>();
   const theme = chosen ?? status.data?.theme ?? "system";
   usePhoneTheme(theme);
@@ -111,6 +114,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   // The agent session open in Agents, and its details sheet.
   const [session, setSession] = useState<SessionTarget>();
   const [details, setDetails] = useState(false);
+  // The part of Settings that is open; none is the list, beside which a tablet shows the first.
+  const [setting, setSetting] = useState<SettingsPart>();
   const [menu, setMenu] = useState(false);
   // The sidebar folded to icons from 1024 px: this session's choice, else the phone's setting.
   const [folded, setFolded] = useState<boolean>();
@@ -158,9 +163,11 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     setSelected(name);
     setMenu(false);
     setSearchKept(undefined);
+    setSetting(undefined);
     focus.current = then;
     setMoves(n => n + 1);
   };
+  const openSettings = (part: SettingsPart) => { go("Settings"); setSetting(part); };
   // Back from an Artifact to the page it was opened from: Search with its query, filters and results.
   const returnTo = (name: Page) => {
     go(name);
@@ -211,7 +218,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     if (action === "record") return go("Recordings");
     if (action === "agents") return go("Agents");
     if (action === "needs") return seeNeeds();
-    if (action === "devices") return go("Devices");
+    if (action === "google-home") return openSettings("home");
+    if (action === "echo") return openSettings("echo");
     go("Ask", action === "ask" ? "composer" : undefined);
     setAsking({ chat: null, open: true });
     setTalking(action === "talk");
@@ -246,6 +254,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const typing = useTyping(main);
   const keyboard = useKeyboard();
   const tablet = useWidth(768), wide = useWidth(1024);
+  // On a phone an open part of Settings takes the list's place: the top bar names it, and its Back shows the list.
+  const part = page === "Settings" && tablet === false ? setting : undefined;
   useEffect(() => {
     const then = focus.current;
     focus.current = undefined;
@@ -278,11 +288,13 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
         has its own bar with Back, so on a phone it takes the shell's bars' room too. */}
     <div ref={main} inert={menu} className={cn("flex min-w-0 flex-1 flex-col", VIEWER_FILLS_PHONE)}>
       <TopBar headed={!conversation} title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
-        : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
-        back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
+        : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : part ? SETTINGS[part] : page}
+        back={part ? () => setSetting(undefined) : immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} chip={open && <SessionChip peer={open.peer} agent={open.agent} />}
         actions={open && <SessionActions peer={open.peer} openDetails={() => setDetails(true)} newSession={() => startSession(open.peer)} />} />
-      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
+      {/* Relative: a radio or a text that is not drawn belongs to this box and scrolls with it. Placed by a box further
+          out, it takes the whole app off the screen as soon as a tap gives it the focus. */}
+      <div id="satellite-page" key={target ? "session" : page} className={cn("relative min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
         {/* Each page renders through the frame (frame.tsx), which shows these under its header. */}
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
           {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">
@@ -290,8 +302,9 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession}
               openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
-          {page === "Devices" && <Devices status={data} refresh={reload} homeChanged={() => { reload(); chats.reload(); }}
-            look={{ ...look, chooseTheme: pickTheme, chooseSize: pickSize }} />}
+          {page === "Devices" && <Devices pairs={data?.pairs} refresh={reload} />}
+          {page === "Settings" && data && <Settings status={data} open={setting} setOpen={setSetting} go={go} refresh={reload}
+            homeChanged={() => { reload(); chats.reload(); }} look={{ ...look, chooseTheme: pickTheme, chooseSize: pickSize }} />}
           {page === "Board" && <NeedsSource activity={activity}>
             <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined}
               onOpenEntry={needsOpener(linkTask, openSession)} seeAll={seeNeeds} />
@@ -316,7 +329,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
           {page === "Ask" && <SatellitePage title={asking.open ? undefined : "Ask"} description={ASK}
             layout={conversing ? "editor" : "conversation"} width={conversing ? "wide" : "reading"}>
             <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
-              onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go} talking={talking} onTalking={() => setTalking(false)}
+              onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go} whoAnswers={() => openSettings("answers")}
+              talking={talking} onTalking={() => setTalking(false)}
               conversing={conversing} setConversing={setConversing}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}

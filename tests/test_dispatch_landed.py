@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from imprint.dispatch import guards, git
 
@@ -62,6 +63,18 @@ class LandedCase(unittest.TestCase):
         found = guards.landing(self.path(), self.task, work, base, branch='task/abc12-work')
         self.assertEqual(found[0], 'evidence')
         self.assertEqual(found[1], squash)
+
+    def test_a_base_named_by_its_commit_is_not_looked_up_again(self):
+        """Needs you asked it for every Blocker of a Feature, and each question starts a program (ADR 0677)."""
+        work = self.branch_work()
+        _git(self.repo, 'merge', '-q', '--no-ff', '-m', 'Merge T-abc12', 'task/abc12-work')
+        base = _git(self.repo, 'rev-parse', 'HEAD')
+        with patch.object(git, 'tip_of', side_effect=AssertionError('asked again')):
+            self.assertEqual(guards.landing(self.path(), self.task, work, base), ('ancestor', work))
+            guards._landing_cache.clear()
+            self.assertIsNone(guards.landing(self.path(), self.task, work, 'f' * 40))  # a commit that is not here
+        self.assertEqual(guards._landing_cache, {})  # which a fetch may bring, so it is asked again
+        self.assertEqual(guards.landing(self.path(), self.task, work, 'dev'), ('ancestor', work))
 
     def test_cherry_pick_is_landed(self):
         work = self.branch_work(text='picked\n', message='T-abc12: add feature')

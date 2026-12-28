@@ -11,8 +11,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from . import schedule
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/schedule")
+router = APIRouter(prefix="/api/schedule", route_class=WorkerJSONRoute)
 
 
 def _refused(error: Exception, status: int = 400) -> JSONResponse:

@@ -10,15 +10,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-/** Asks Chat for Echo's window over other apps (ADR 0652): what Echo looks up itself comes first, then Chat, in one
- * chat for as long as the window shows. The page gets the lines of an answer and never an address or a credential.
+/** Asks Chat for Echo's window over other apps (ADR 0652): what Echo looks up itself comes first, then Chat, in the
+ * chat of [talk]. The page gets the lines of an answer and never an address or a credential.
  * Main thread only. */
-internal class EchoAnswers(private val context: Context, private val deliver: (String) -> Unit) {
+internal class EchoAnswers(private val context: Context, private val talk: EchoTalk, private val deliver: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var server: PyObject? = null
     private var asking: Asking? = null
-    // The chat that keeps the conversation, as Chat's page names it to the server.
-    private var chat: JSONObject? = null
     private var opened = 0
 
     /** The window shows. Ranyar's own links to the laptops end with its page, so the window holds them itself, and from
@@ -36,7 +34,8 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
     /** The caller has checked the PIN. */
     fun ask(number: Int, question: String) {
         stop()
-        val mine = Asking(number, question, chat)
+        talk.asked(question)
+        val mine = Asking(number, question, talk.chat())
         asking = mine
         val current = server
         if (current != null) return mine.start(current)
@@ -60,11 +59,10 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
         asking = null
     }
 
-    /** The window closed: the next one begins another chat. */
+    /** The window closed. */
     fun close() {
         stop()
         opened++
-        chat = null
         server?.let(::shut)
         server = null
         hold(false)
@@ -87,7 +85,7 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
                         null  // A lookup that fails is one more question for Chat.
                     }
                     if (said != null) line(JSONObject().put("type", "token").put("text", said).toString())
-                    else post(origin, token, "chat", JSONObject().put("message", question).put("chat", into)) { lines -> lines.forEach(::line) }
+                    else post(origin, token, "chat", JSONObject().put("message", question).put("chat", into).put("or_new", true)) { lines -> lines.forEach(::line) }
                     null
                 } catch (refused: Refused) {
                     refused.message
@@ -122,7 +120,7 @@ internal class EchoAnswers(private val context: Context, private val deliver: (S
             if (line.isBlank()) return
             main.post {
                 if (stopped) return@post
-                EchoLine.chat(line)?.let { chat = it }
+                talk.heard(line)
                 deliver(EchoLine.event(number, line))
             }
         }

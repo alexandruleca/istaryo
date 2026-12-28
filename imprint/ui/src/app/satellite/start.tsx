@@ -181,7 +181,7 @@ function StartForm({ peers, preferred, target, close, started }: {
   }
 
   return <form aria-label="New session" className="flex min-h-0 flex-1 flex-col" onSubmit={e => { e.preventDefault(); void start(); }}>
-    <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
+    <div className="relative grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
       {!peers.length && <p className={hint}>Pair a laptop to start sessions on it from here.</p>}
       {!!peers.length && <div className={field}>
         <label htmlFor={ids + "device"} className={label}>Device</label>

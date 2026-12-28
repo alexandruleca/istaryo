@@ -62,6 +62,7 @@ NODE_NAME = 128  # characters of a node's project or type
 NODE_SOURCE = 256  # characters of a node's source
 NODE_TAG, NODE_TAGS = 64, 10  # characters of one tag, and domains or topics kept of each
 SNIPPET = 300  # characters of the content around the query a result shows
+CONTENT = 2000  # characters of it at most for a satellite whose own server writes the answer (ADR 0670)
 SEARCH_BOUND = 256 << 10  # the most one answer of nodes takes of its frame
 MEMORY_CHARS = 32_000  # characters of an opened memory's content
 MATCHES = ('semantic', 'lexical', 'hybrid')
@@ -109,11 +110,13 @@ def _snippet(content: str, query: str) -> str:
 
 def search_nodes(query: str, body: dict) -> dict:
     """The relevant results as memory nodes, as the desktop's Search page lists
-    them: each with a snippet, never its content (ADR 0558). The content is
-    redacted whole before the snippet is cut from it."""
+    them: each with a snippet, never its whole content (ADR 0558). The content is
+    redacted whole before the snippet is cut from it. ``content`` asks for that
+    many characters around the query too, as they were written (ADR 0670)."""
     from . import read_api, retrieval
     from .cli_viz import search_nodes as ranked
     from .embeddings import ModelNotDownloaded
+    from .mcp_output import excerpt
     filters = {}
     for key in ('project', 'type', 'domain', 'mode'):
         value = body.get(key, '')
@@ -123,6 +126,9 @@ def search_nodes(query: str, body: dict) -> dict:
     limit = body.get('limit', 10)
     if type(limit) is not int or not 1 <= limit <= SEARCH_NODES:
         raise LinkError('Invalid limit')
+    room = body.get('content', 0)
+    if type(room) is not int or not 0 <= room <= CONTENT:
+        raise LinkError('Invalid content')
     try:
         found = ranked(query, project=filters['project'], type_=filters['type'], domain=filters['domain'], limit=limit,
                        mode=filters['mode'] or 'hybrid', workspace=body['workspace'])
@@ -135,6 +141,7 @@ def search_nodes(query: str, body: dict) -> dict:
         content = redact(str(row.get('content') or ''))
         match = row.get('match_type')
         nodes.append({**_node(row, content), 'snippet': _snippet(content, query),
+                      **({'content': excerpt(content, query, room)[0]} if room else {}),
                       'score': round(float(row.get('similarity') or 0), 3),
                       'match': match if match in MATCHES else 'semantic'})
     answer = {'nodes': nodes, 'notes': [_line(note, 200) for note in found.get('notes', [])]}

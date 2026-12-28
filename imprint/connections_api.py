@@ -11,8 +11,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from . import connections
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/connections")
+router = APIRouter(prefix="/api/connections", route_class=WorkerJSONRoute)
 MAX_BODY = 8192
 
 

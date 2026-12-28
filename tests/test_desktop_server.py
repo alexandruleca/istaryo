@@ -223,6 +223,29 @@ class RestartEndpointTests(unittest.TestCase):
         self.addCleanup(setattr, api.app.state, 'server', None)
         self.assertEqual(server.config.timeout_graceful_shutdown, api.GRACEFUL_SHUTDOWN_SECONDS)
 
+    def test_the_server_keeps_the_boards_it_reads(self):
+        """Its background threads otherwise read a whole Board for each Task they look at (ADR 0677)."""
+        import asyncio
+        from imprint import api
+        from imprint.artifacts import origin, thumbnails
+        from imprint.tasks import store
+
+        server = api.DashboardServer(port=0)
+        self.addCleanup(setattr, api.app.state, 'server', None)
+        self.addCleanup(store.keep_boards, False)
+        self.assertFalse(store._serving)  # a client's own MCP server and the CLI keep none
+
+        async def bound(sockets):
+            pass
+
+        with tempfile.TemporaryDirectory() as data, \
+                patch.object(api, 'registration_path', return_value=Path(data) / 'server.json'), \
+                patch('imprint.thread_switching.answer_sooner'), patch.object(thumbnails, 'start'), \
+                patch.object(origin, 'start', return_value={'port': None, 'error': None}), \
+                patch.object(api.uvicorn.Server, 'startup', side_effect=bound):
+            asyncio.run(server.startup())
+        self.assertTrue(store._serving)
+
     def test_dashboard_records_dispatch_shutdown_before_draining_requests(self):
         import asyncio
         from imprint import api

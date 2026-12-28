@@ -10,8 +10,9 @@ from fastapi import APIRouter, Request
 from . import config
 from .connections_api import _answer
 from .connectors import catalog, sign_in, store
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/connectors")
+router = APIRouter(prefix="/api/connectors", route_class=WorkerJSONRoute)
 
 
 def _listed(**more) -> dict:

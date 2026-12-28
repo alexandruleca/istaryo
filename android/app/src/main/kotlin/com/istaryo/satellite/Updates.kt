@@ -146,7 +146,7 @@ internal object Updates {
         return Ready(file, prefs.getString("name", "")!!, code, prefs.getString("sha256", "")!!)
     }
 
-    /** For the Devices page. */
+    /** For the Settings page. */
     fun status(context: Context): String {
         installedAlready(context)
         return JSONObject()

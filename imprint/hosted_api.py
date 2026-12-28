@@ -18,8 +18,9 @@ from fastapi.responses import JSONResponse, Response
 
 from . import chat_attachments, config, hosted
 from .hosted import clients, from_task
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/agents/hosted")
+router = APIRouter(prefix="/api/agents/hosted", route_class=WorkerJSONRoute)
 
 
 def _refused(error: Exception) -> JSONResponse:
