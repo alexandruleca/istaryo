@@ -253,10 +253,15 @@ class CopyTests(unittest.TestCase):
 
     def test_a_locked_session_is_not_told_whether_the_target_exists(self):
         config.register_workspace('gateway')
-        with patch('imprint.client_scope.workspace_locked', return_value=True):
-            said = {tool.answer('ask', copy=self.found()['id'], to=to, workspace='default').replace(to, '·').split('They')[0]
+        kg.add('gateway', 'uses', 'webhooks', source='payment-gateway/app.py', workspace='gateway')
+
+        def said(**more):
+            return {tool.answer('ask', copy=self.found()['id'], to=to, workspace='default', **more).replace(to, '·').split('They')[0]
                     for to in ('gateway', 'missing')}
-        self.assertEqual(len(said), 1, said)
+        self.assertEqual(len(said()), 2)
+        with patch('imprint.client_scope.workspace_locked', return_value=True):
+            self.assertEqual(len(said()), 1)
+        self.assertEqual(len(said(told=False)), 1)  # as Chat, which may answer a phone
 
     def test_no_agent_tool_approves(self):
         held = self.asked()

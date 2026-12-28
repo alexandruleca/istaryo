@@ -11,9 +11,10 @@ SHOWN = 80
 
 
 def answer(action: str, subject: str = '', copy: str = '', to: str = '', items: list[int] | None = None,
-           whole: list[int] | None = None, *, workspace: str, session: str = '', client: str = '') -> str:
+           whole: list[int] | None = None, *, workspace: str, session: str = '', client: str = '', told: bool = True) -> str:
     """For an agent of ``workspace``. Raises ValueError, LookupError and
-    PermissionError with a message for the agent."""
+    PermissionError with a message for the agent. ``told``: whether it may
+    hear what the target holds; Chat may answer a phone that does not share it."""
     stopgaps.refuse_dispatched('preparing a copy to another workspace')
     if action == 'find':
         return _found(copies.find(subject, workspace=workspace, copy=copy, session=session, client=client))
@@ -26,7 +27,10 @@ def answer(action: str, subject: str = '', copy: str = '', to: str = '', items: 
     if not to:
         raise ValueError('Name the workspace the person wants it in: to="…"')
     held = copies.ask(copy, to, items, whole, workspace=workspace, session=session, client=client)
-    return (f'Asked the person to copy {said(held["counts"])} to workspace {to}{_known(held)}. They approve or decline '
+    # A locked session hears nothing of other workspaces, also not by how many facts would be new there.
+    told = told and not (client_scope.workspace_locked() and not workspace_access.level(held['origin'], held['target']))
+    counts = held['counts'] if told else {**held['counts'], 'facts': 0}
+    return (f'Asked the person to copy {said(counts)} to workspace {to}{_known(held) if told else ""}. They approve or decline '
             f'{copy} on the dashboard: in Needs you, or in this chat when you are Istaryo Chat. Until they approve, nothing '
             'is created or copied, and only the dashboard can approve it: their yes in this conversation does not. Tell '
             f'them what you asked for and what you left out, then stop. action="status", copy="{copy}" says how it '
@@ -34,9 +38,7 @@ def answer(action: str, subject: str = '', copy: str = '', to: str = '', items: 
 
 
 def _known(held: dict) -> str:
-    """Whether the target exists, for a session that may know: a locked one hears nothing of other workspaces."""
-    if client_scope.workspace_locked() and not workspace_access.level(held['origin'], held['target']):
-        return ''
+    """Whether the target exists and what it holds already, for a session that may know."""
     if not held['counts']['target_exists']:
         return ', which approving creates'
     existing = held['counts']['existing']

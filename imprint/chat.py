@@ -267,7 +267,7 @@ def _write_tool(name: str) -> Callable[..., str]:
 
 def _tool_workspace_copy(workspace: str = "", **args: Any) -> str:
     from .workspace_copy_tool import answer
-    return answer(**args, workspace=read_api.validate_workspace(workspace)[0] or workspace)
+    return answer(**args, told=False, workspace=read_api.validate_workspace(workspace)[0] or workspace)
 
 
 def _numbers(description: str) -> dict:
@@ -548,6 +548,15 @@ def _fact_tools(read_only: bool) -> set[str]:
 _LINKED_READS = frozenset({
     "search", "get_memory", "neighbors", "kg_query", "list_sources", "file_summary", "file_chunks", "read_source",
 })
+# What it may also ask for: this copies nothing until the person approves the list in Needs you (ADR 0678).
+_LINKED_ASKS = frozenset({"workspace_copy"})
+
+
+def _offered(name: str, tool: Tool, read_only: bool, linked: bool, extra) -> bool:
+    if linked and name in _LINKED_ASKS:
+        return True
+    return ((not linked or name in _LINKED_READS or name in extra)
+            and not (read_only and tool.writes and not tool.personal))
 
 
 def _tool_schemas(read_only: bool, extra: dict[str, Tool] | None = None, *, fact: bool = False,
@@ -563,8 +572,7 @@ def _tool_schemas(read_only: bool, extra: dict[str, Tool] | None = None, *, fact
         "name": name, "description": tool.description,
         "parameters": {"type": "object", "properties": parameters(tool), "required": list(tool.required)},
     }} for name, tool in (TOOLS | (extra or {})).items()
-        if (not linked or name in _LINKED_READS or name in (extra or {}))
-        and not (read_only and tool.writes and not tool.personal) and (not fact or name in _fact_tools(read_only))]
+        if _offered(name, tool, read_only, linked, extra or {}) and (not fact or name in _fact_tools(read_only))]
 
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
@@ -1494,7 +1502,8 @@ def stream_reply(
             'Use plain speech without markdown or code blocks.'
         )
     if linked:
-        instructions += '\n\nOnly read tools for this workspace are available in this reply.'
+        instructions += ('\n\nOnly read tools for this workspace are available in this reply, and workspace_copy, which '
+                         'prepares a copy. The user sees its list in Needs you, not in this chat, and approves it there.')
     elif read_only and not fact:
         instructions += (
             (' ' if spoken else '\n\n') + 'Only read tools are available'
@@ -1933,7 +1942,8 @@ def stream_reply(
             yield {"type": "tool_call", "name": call["name"], "args": call["args"]}
             earlier = ""
             entry = extra_tools().get(call["name"]) or TOOLS.get(call["name"])
-            if linked and call["name"] not in _LINKED_READS and call["name"] not in extra_tools():
+            asks = linked and call["name"] in _LINKED_ASKS
+            if linked and not asks and call["name"] not in _LINKED_READS and call["name"] not in extra_tools():
                 result = "[tool error] This tool is unavailable over the live link."
             elif fact and call["name"] not in _fact_tools(read_only):
                 # Local models can still emit calls absent from their schema.
@@ -1951,7 +1961,7 @@ def stream_reply(
                 result = ("[tool error] Nothing was saved: the user's message was too long to reach you whole, so you "
                           "cannot copy it. Ask them to paste it on the Notes page.")
             elif budget.remaining():
-                result = _run_tool(call["name"], call["args"], workspace, read_only, extra_tools())
+                result = _run_tool(call["name"], call["args"], workspace, read_only and not asks, extra_tools())
                 _once_again(call, ran, result)
                 if entry and entry.writes and not chat_research.failed(result):
                     worked.add(call["name"])
