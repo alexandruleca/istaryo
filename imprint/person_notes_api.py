@@ -13,8 +13,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from . import person_notes as notes
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix='/api/notes')
+router = APIRouter(prefix='/api/notes', route_class=WorkerJSONRoute)
 
 
 async def _body(request: Request, *allowed: str) -> dict:

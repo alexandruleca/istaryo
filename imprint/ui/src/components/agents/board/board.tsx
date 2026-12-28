@@ -14,7 +14,8 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
 import {
-  TASK_STATUSES, type Autonomy, type BoardData, type BoardFilters, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskStatus,
+  TASK_STATUSES, findFinishedTasks, type Autonomy, type BoardCard, type BoardData, type BoardFilters, type NeedsYouList, type NeedsYouRow,
+  type TaskStatus,
 } from "@/lib/api";
 import { useApi } from "@/lib/data-source";
 import { NeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
@@ -48,12 +49,12 @@ const FILTER_NAMES: Record<string, string> = { project: "Project", feature: "Fea
 /** What needs the user, or is stuck: each one a way to look at only those Tasks. */
 const ATTENTION = {
   // Tasks with comments written to you and still unread, from the Needs-you list (ADR 0241).
-  comments: { label: "comments for you", tone: "", test: (t: BoardTask, comments?: Set<string>) => !!comments?.has(t.id) },
-  review: { label: "to review", tone: "", test: (t: BoardTask) => t.status === "review" },
-  mine: { label: "assigned to you", tone: "", test: (t: BoardTask) => t.assignees.includes("user") && t.status !== "done" && t.status !== "cancelled" },
-  stale: { label: "stale", tone: "text-destructive", test: (t: BoardTask) => t.stale },
-  stalling: { label: "stalling", tone: "text-amber-700 dark:text-amber-300", test: (t: BoardTask) => t.stalling },
-  blocked: { label: "blocked", tone: "text-destructive", test: (t: BoardTask) => !!t.blocked },
+  comments: { label: "comments for you", tone: "", test: (t: BoardCard, comments?: Set<string>) => !!comments?.has(t.id) },
+  review: { label: "to review", tone: "", test: (t: BoardCard) => t.status === "review" },
+  mine: { label: "assigned to you", tone: "", test: (t: BoardCard) => t.assignees.includes("user") && t.status !== "done" && t.status !== "cancelled" },
+  stale: { label: "stale", tone: "text-destructive", test: (t: BoardCard) => t.stale },
+  stalling: { label: "stalling", tone: "text-amber-700 dark:text-amber-300", test: (t: BoardCard) => t.stalling },
+  blocked: { label: "blocked", tone: "text-destructive", test: (t: BoardCard) => !!t.blocked },
 } as const;
 type Attention = keyof typeof ATTENTION;
 
@@ -142,6 +143,11 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
   // The search filters the Tasks on screen as the viewer types; only the other filters ask the API again.
   const query = useMemo(() => ({ ...view.filters, text: undefined }), [view.filters]);
   const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => api.getBoard(query), { refreshInterval: 5000 });
+  // A finished Task's card has no description or criteria, so the server looks through those (ADR 0676). A device
+  // that keeps the Board itself has whole Tasks.
+  const asked = desktop ? (view.filters.text ?? "").trim().toLowerCase() : "";
+  const search = useCached<{ text: string; ids: string[] }>(`tasks-found:${!!view.filters.archived}:${asked}`,
+    async () => ({ text: asked, ids: asked ? (await findFinishedTasks(asked, view.filters.archived)).ids : [] }), { persist: false });
   // While another filter's Tasks load, the last ones stay on screen rather than an empty Board.
   const [last, setLast] = useState<BoardData | null>(null);
   if (board.data?.columns && board.data !== last) setLast(board.data);
@@ -159,7 +165,7 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
     ? { ...v, unfolded: open ? [...new Set([...v.unfolded, status])] : v.unfolded.filter((s) => s !== status) }
     : { ...v, folded: open ? v.folded.filter((s) => s !== status) : [...new Set([...v.folded, status])] });
 
-  async function move(task: BoardTask, status: TaskStatus, position?: number) {
+  async function move(task: BoardCard, status: TaskStatus, position?: number) {
     if (!board.data || (task.status === status && position === undefined)) return;
     const data = board.data;
     // Show it moved at once; the answer, or the next refresh, puts it right.
@@ -181,7 +187,7 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
     }
   }
 
-  function drop(status: TaskStatus, before?: BoardTask) {
+  function drop(status: TaskStatus, before?: BoardCard) {
     const task = board.data && TASK_STATUSES.flatMap((s) => board.data!.columns[s]).find((t) => t.id === dragging);
     setDragging(null);
     setOver(null);
@@ -189,7 +195,7 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
     if (before && before.id !== task.id && before.status === status) {
       const column = board.data!.columns[status];
       const index = column.findIndex((t) => t.id === before.id);
-      const place = (t: BoardTask, i: number) => t.position ?? i;
+      const place = (t: BoardCard, i: number) => t.position ?? i;
       const above = index > 0 ? place(column[index - 1], index - 1) : place(before, index) - 1;
       void move(task, status, (above + place(before, index)) / 2);
       return;
@@ -215,8 +221,9 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
   }
 
   const needle = text.trim().toLowerCase();
-  const found = (t: BoardTask) => !needle || [t.id, ...(t.former_ids ?? []), t.title, t.description, ...t.acceptance, ...t.tags]
-    .join(" ").toLowerCase().includes(needle);
+  const finished = new Set(needle && search.data?.text === needle ? search.data.ids : []);
+  const found = (t: BoardCard) => !needle || finished.has(t.id)
+    || [t.id, ...(t.former_ids ?? []), t.title, t.description ?? "", ...(t.acceptance ?? []), ...t.tags].join(" ").toLowerCase().includes(needle);
   const data: BoardData = { ...loaded, columns: Object.fromEntries(TASK_STATUSES.map((s) => [s, loaded.columns[s].filter(found)])) as BoardData["columns"] };
   const options = data.options;
   const activeFilters = (Object.entries(view.filters) as [string, string][]).filter(([name, value]) => value && name in FILTER_NAMES);
@@ -404,13 +411,13 @@ function Filter({ label, all, search, value, items, onChange, inline }: {
 /** One status of the Board, its Tasks grouped as the viewer chose; a drop
  * target. Done and Cancelled fold to a narrow strip that still takes drops. */
 function Column({ status, tasks, group, now, simple, showProject, folded, onFold, dragging, over, onOver, onDrop, onOpen, onMove, onDragStart, onDragEnd }: {
-  status: TaskStatus; tasks: BoardTask[]; group: Group; now: Date; simple: boolean; showProject: boolean; folded: boolean; onFold: (open: boolean) => void;
-  dragging: string | null; over: boolean; onOver: (on: boolean) => void; onDrop: (before?: BoardTask) => void; onOpen: (id: string) => void;
-  onMove: (task: BoardTask, status: TaskStatus) => void; onDragStart: (task: BoardTask, event: React.DragEvent) => void; onDragEnd: () => void;
+  status: TaskStatus; tasks: BoardCard[]; group: Group; now: Date; simple: boolean; showProject: boolean; folded: boolean; onFold: (open: boolean) => void;
+  dragging: string | null; over: boolean; onOver: (on: boolean) => void; onDrop: (before?: BoardCard) => void; onOpen: (id: string) => void;
+  onMove: (task: BoardCard, status: TaskStatus) => void; onDragStart: (task: BoardCard, event: React.DragEvent) => void; onDragEnd: () => void;
 }) {
   const groups = useMemo(() => {
     if (group === "none") return [{ key: "", tasks }];
-    const by = new Map<string, BoardTask[]>();
+    const by = new Map<string, BoardCard[]>();
     for (const task of tasks) {
       const name = group === "project" ? task.project : (task.feature_title ?? "No Feature");
       by.set(name, [...(by.get(name) ?? []), task]);

@@ -1959,6 +1959,14 @@ export type BoardTask = {
    * follow-up, which waits for the person (ADR 0259); the Board's lists and an older API omit it. */
   generation?: number;
 };
+/** A Task as the Board and the Features tab list it (`tasks.card`, ADR 0676). Its details have the rest. */
+export type BoardCard = Omit<BoardTask, "description" | "acceptance" | "comments" | "asks" | "checkpoints" | "created_by" | "worked_by"
+  | "last_checkpoint" | "landing_commit" | "feature_branch"> & {
+  /** Left out on a Done or Cancelled Task: the search asks the server about them. */
+  description?: string; acceptance?: string[];
+  /** Only in a Feature's Tasks. */
+  last_checkpoint?: { commit?: string } | null; landing_commit?: { commit?: string }; feature_branch?: { landing?: string };
+};
 /** How far a project or Feature is; `days_left` is null until 3 Tasks were finished in the last 14 days. */
 export type ProgressEntry = {
   total: number; done: number; cancelled: number; blocked: number; stale: number;
@@ -1978,7 +1986,7 @@ export type TaskStats = {
 };
 export type BoardOptions = { projects: string[]; tags: string[]; assignees: string[]; holders: string[]; features: { id: string; title: string }[] };
 export type Autonomy = "off" | "stale" | "ready";
-export type BoardData = { workspace: string; columns: Record<TaskStatus, BoardTask[]>; total: number; options: BoardOptions; autonomy: Autonomy };
+export type BoardData = { workspace: string; columns: Record<TaskStatus, BoardCard[]>; total: number; options: BoardOptions; autonomy: Autonomy };
 export type BoardFilters = { project?: string; feature?: string; tag?: string; priority?: string; assignee?: string; holder?: string; text?: string; archived?: boolean };
 export type TaskEvent = { id: string; kind: string; data: Record<string, unknown>; hlc: string; device: string; actor: "user" | "agent" | "system";
   session: string | null; agent: string | null; client: string | null; recorded_at: number };
@@ -2022,7 +2030,7 @@ export type NewTask = { title: string; project: string; description?: string; st
   /** Its issue's URL, or source:repository#issue; `new_work` makes a Task although a closed one is for it. */
   external?: string; new_work?: boolean };
 /** A Feature, how far it is, and its Tasks in the order they can be worked in. */
-export type FeatureEntry = { feature: BoardTask; summary: ProgressEntry; tasks: BoardTask[]; repositories?: FeatureRepository[] };
+export type FeatureEntry = { feature: BoardCard; summary: ProgressEntry; tasks: BoardCard[]; repositories?: FeatureRepository[] };
 export type FeaturesData = { workspace: string; features: FeatureEntry[] };
 export type TaskAction = "move" | "edit" | "append" | "comment" | "tags" | "assignees" | "link" | "block" | "unblock" | "release" | "dispatch" | "branch";
 /** Comments to the user from every workspace (each names its own), and the Tasks in Review on the workspace on show. */
@@ -2142,6 +2150,11 @@ export function getBoard(filters: BoardFilters = {}) {
   return fetchAPI<BoardData>(`/api/tasks/board${qs.size ? `?${qs}` : ""}`);
 }
 /** Every Feature with its Tasks; those that ended over 14 days ago only with `archived`. */
+/** The finished Tasks a text is in, by id: their cards have no description or criteria to look through. */
+export function findFinishedTasks(text: string, archived?: boolean) {
+  return fetchAPI<{ ids: string[] }>(`/api/tasks/found?${new URLSearchParams({ text, ...(archived ? { archived: "true" } : {}) })}`);
+}
+
 export function getFeatures(filters: { project?: string; archived?: boolean } = {}) {
   const qs = new URLSearchParams();
   if (filters.project) qs.set("project", filters.project);

@@ -11,7 +11,7 @@ from . import asks
 from .actors import _actor, _who
 from .changes import _change
 from .claims import take_unseen
-from .store import _append, _event, _project, _reading, _state, _uid, _writing
+from .store import _append, _event, _project, _reading, _state, _uid, _until_changed, _writing
 from .validation import ASSIGNEES, TEXT_CHARS, _redacted, _text
 from .view import _View, _view
 
@@ -229,10 +229,16 @@ def _addressed(to: list[str], holder: dict | None, session: str, name: str | Non
     return False
 
 
-def _comment_rows(conn: sqlite3.Connection, view: _View) -> list[tuple[dict, dict]]:
-    """(comment event, its Task's state) for every comment, oldest first."""
-    rows = fetch(conn, "SELECT * FROM events WHERE kind = 'comment' ORDER BY hlc, id")
-    return [(event, view.by_uid[event['task']]) for event in map(_event, rows) if event['task'] in view.by_uid]
+def _comment_rows(conn: sqlite3.Connection, view: _View, reader: str) -> list[tuple[dict, dict]]:
+    """(comment event, its Task's state) for every comment ``reader`` could
+    have been sent, oldest first: for the user, those that name them."""
+    named = """ AND actor IN ('agent', 'system') AND data LIKE '%"user"%'""" if reader == 'user' else ''
+
+    def read() -> list[dict]:
+        return [_event(row) for row in
+                fetch(conn, f"SELECT * FROM events WHERE kind = 'comment'{named} ORDER BY hlc, id")]
+    rows = _until_changed(conn, 'comments to the user', read) if named else read()
+    return [(event, view.by_uid[event['task']]) for event in rows if event['task'] in view.by_uid]
 
 
 def _inbox_item(event: dict, state: dict) -> dict:
@@ -251,9 +257,12 @@ def _unread(reader: str, wanted, mark: bool, workspace: str | None, limit: int |
         if conn is None:
             return []
         view = _view(conn)
-        read = {row['key'] for row in fetch(conn, 'SELECT key FROM seen WHERE session = ?', (reader,))}
-        found = [_inbox_item(event, state) for event, state in _comment_rows(conn, view)
-                 if event.get('session') != reader and f"read:{event['id']}" not in read and wanted(event, state, view)]
+        sent = [(event, state) for event, state in _comment_rows(conn, view, reader)
+                if event.get('session') != reader and wanted(event, state, view)]
+        read = {row['key'] for row in fetch(
+            conn, 'SELECT key FROM seen WHERE session = ? AND key IN (SELECT value FROM json_each(?))',
+            (reader, json.dumps([f"read:{event['id']}" for event, _ in sent])))} if sent else set()
+        found = [_inbox_item(event, state) for event, state in sent if f"read:{event['id']}" not in read]
     if limit is not None:
         found = found[-limit:]
     if mark and found:

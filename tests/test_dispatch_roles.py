@@ -142,6 +142,18 @@ class StoreTests(LoopCase):
                 self.assertEqual(errors, [], f'round {attempt}')
                 self.assertEqual(store.roles('default'), set())
 
+    def test_the_runs_of_one_task_are_found_without_reading_every_run(self):
+        # A device's runs only grow in number, and Needs you asks for those of one Task after the other (ADR 0676).
+        with closing(store._connect()) as conn:
+            conn.execute('DROP INDEX idx_runs_task')  # a store an earlier release made
+            conn.commit()
+        store._ready.clear()
+        with closing(store._connect()) as conn:
+            plan = ' '.join(row['detail'] for row in conn.execute(
+                'EXPLAIN QUERY PLAN SELECT * FROM runs WHERE task = ? ORDER BY started_at DESC', ('T-aaaa1',)))
+        self.assertIn('idx_runs_task (task=?)', plan)
+        self.assertNotIn('TEMP B-TREE', plan)
+
     def test_a_new_store_is_made_in_one_commit(self):
         """Every commit waits for the disk. With one for each table, a busy
         disk kept the write lock from another first connection until it gave

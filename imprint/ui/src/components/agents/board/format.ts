@@ -1,5 +1,5 @@
 import { Circle, CircleCheck, CircleDashed, CircleDot, CircleX, Eye } from "lucide-react";
-import type { BoardTask, TaskHolder, TaskPerson, TaskPriority, TaskStatus } from "@/lib/api";
+import type { BoardCard, TaskHolder, TaskPerson, TaskPriority, TaskStatus } from "@/lib/api";
 import { clientName } from "../format";
 
 /** The Board's statuses in the words of the glossary. */
@@ -53,7 +53,7 @@ export function ago(seconds: number, now: Date): string {
 }
 
 /** What holds a Task up, in the order a reader should see it. */
-export function trouble(task: BoardTask): { label: string; tone: "danger" | "warning" | "muted"; detail: string }[] {
+export function trouble(task: BoardCard): { label: string; tone: "danger" | "warning" | "muted"; detail: string }[] {
   const found: { label: string; tone: "danger" | "warning" | "muted"; detail: string }[] = [];
   if (task.stale) found.push({ label: "Stale", tone: "danger", detail: `${who(task.previous_holder)} stopped working on it; another agent can take it over` });
   if (task.stalling) found.push({ label: "Stalling", tone: "warning", detail: `No progress from ${who(task.holder)} for a while` });

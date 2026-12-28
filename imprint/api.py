@@ -46,6 +46,7 @@ from . import dashboard_auth
 from .http_security import (NoFraming, from_another_site, local_origin, local_host, loopback_address,
                             opens_a_page, own_origin)
 from .workspace_policy import workspace_name
+from .worker_json import WorkerJSONRoute
 from .processes import is_alive
 
 from .cli_viz import (
@@ -72,6 +73,7 @@ from .cli_viz import (
 )
 
 app = FastAPI(title="Istaryo API", version="1.0.0")
+app.router.route_class = WorkerJSONRoute  # an answer is written as JSON in its worker thread (ADR 0676)
 app.state.container_bind = False
 # Exact loopback origins of a dashboard development server, from `--dev-origin` (ADR 0355).
 app.state.dev_origins = frozenset()

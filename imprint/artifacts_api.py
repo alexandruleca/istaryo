@@ -27,8 +27,9 @@ from .artifacts import changes, comments as C, deck as D, demos, files as F, lin
     thumbnails
 from .artifacts.store import get_file
 from .tasks import USER
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/artifacts")
+router = APIRouter(prefix="/api/artifacts", route_class=WorkerJSONRoute)
 log = logging.getLogger(__name__)
 
 PAGE, PAGE_MAX = 24, 100  # the library's cards in one answer: rows of 2, 3 and 4 all fill

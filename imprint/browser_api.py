@@ -9,8 +9,9 @@ from fastapi.responses import JSONResponse, Response
 from . import browser_capture as browser, config, queue
 from .http_security import loopback_address
 from .workspace_policy import workspace_name
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix='/api/browser')
+router = APIRouter(prefix='/api/browser', route_class=WorkerJSONRoute)
 _HEADERS = {'authorization', 'content-type', 'x-imprint-extension-id', 'x-imprint-file'}
 
 

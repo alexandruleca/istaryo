@@ -9,8 +9,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from . import config, remote_controllers
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/remote")
+router = APIRouter(prefix="/api/remote", route_class=WorkerJSONRoute)
 
 
 def _refused(error: Exception) -> JSONResponse:

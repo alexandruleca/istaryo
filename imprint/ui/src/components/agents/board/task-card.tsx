@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TASK_STATUSES, type BoardTask, type TaskStatus } from "@/lib/api";
+import { TASK_STATUSES, type BoardCard, type TaskStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../status";
 import { STATUS_LABELS, ago, trouble, who } from "./format";
@@ -37,7 +37,7 @@ const TONE: Record<string, string> = {
  * or asks for a mending of it on this device (ADR 0314). On a device that keeps
  * the Board itself the menu only copies its id and moves it (useDesktopBoard). */
 export function TaskCard({ task, now, simple, dragging, showProject = true, showFeature = true, onOpen, onOpenTask, onMove, onDragStart, onDragEnd, onDragOver, onDrop }: {
-  task: BoardTask; now: Date; simple: boolean; dragging: boolean;
+  task: BoardCard; now: Date; simple: boolean; dragging: boolean;
   /** Off when every Task on the Board has one project, or the column groups by project. */
   showProject?: boolean;
   /** Off when the column groups by Feature. */

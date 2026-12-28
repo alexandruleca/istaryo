@@ -26,8 +26,9 @@ from . import config, config_schema, connections, dashboard_auth, dictation, lfm
 from .chat_replies import TURN_TIMEOUT
 from .http_security import from_another_site, local_host, local_origin, loopback_address
 from .voice_memory import INSTRUCTIONS, VoiceMemoryError, _json
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/voice")
+router = APIRouter(prefix="/api/voice", route_class=WorkerJSONRoute)
 log = logging.getLogger(__name__)
 MAX_MESSAGE = 2_000_000
 MAX_AUDIO = 1_440_044  # 30 seconds, mono PCM16/24 kHz plus WAV header

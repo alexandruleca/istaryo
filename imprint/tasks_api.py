@@ -9,8 +9,9 @@ from fastapi.responses import JSONResponse
 
 from . import config, tasks, tasks_tool
 from .page_reading import page_reading
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/tasks")
+router = APIRouter(prefix="/api/tasks", route_class=WorkerJSONRoute)
 
 # A null platform clears it: any platform can do the work (ADR 0438).
 EDITABLE = ('title', 'description', 'project', 'priority', 'acceptance', 'position', 'kind', 'platform', 'external')
@@ -41,7 +42,8 @@ def _list(body: dict, key: str) -> list:
 @router.get("/board")
 def board(project: str = "", feature: str = "", tag: str = "", status: str = "", priority: str = "",
           assignee: str = "", holder: str = "", text: str = "", archived: bool = False):
-    """The Board by status, filtered, with the values every filter offers."""
+    """The Board by status, filtered, with the values every filter offers.
+    Each Task is a card (``tasks.card``): ``/api/tasks/{id}`` has all of it."""
     try:
         found = tasks_tool.filters(project=project, feature=feature, tag=tag, status=status, priority=priority,
                                    assignee=assignee, holder=holder, text=text)
@@ -58,9 +60,21 @@ def board(project: str = "", feature: str = "", tag: str = "", status: str = "",
     landing.attach(shown, workspace)  # Done Tasks carry landed / not landed (ADR 0288)
     columns = {name: [] for name in tasks.STATUSES}
     for state in shown:
-        columns[state['status']].append(state)
+        columns[state['status']].append(tasks.card(state))
     return {'workspace': workspace, 'columns': columns, 'total': len(shown), 'options': tasks.board_options(every),
             'autonomy': mode}
+
+
+@router.get("/found")
+def found(text: str = "", archived: bool = False):
+    """The Done and Cancelled Tasks ``text`` is in, by id: their cards leave
+    out the description and criteria the Board's search looks through."""
+    text = text.strip()
+    if not text:
+        return {'ids': []}
+    with page_reading():
+        return {'ids': [state['id'] for state in tasks.listing(text=text, archived=archived)
+                        if state['status'] in ('done', 'cancelled')]}
 
 
 @router.get("/features")
@@ -75,7 +89,9 @@ def features(project: str = "", archived: bool = False):
             feature_status.attach(found, workspace)
     except (ValueError, LookupError) as error:
         return _refused(error)
-    return {'workspace': workspace, 'features': found}
+    return {'workspace': workspace, 'features': [
+        {**entry, 'feature': tasks.card(entry['feature']), 'tasks': [tasks.card(task, commits=True) for task in entry['tasks']]}
+        for entry in found]}
 
 
 @router.get("/progress")
@@ -83,7 +99,8 @@ def progress(project: str = "", feature: str = ""):
     """How far each project and Feature is, and how long is left at the
     pace of the last 14 days."""
     try:
-        return tasks.progress(project=project or None, feature=feature or None)
+        with page_reading():
+            return tasks.progress(project=project or None, feature=feature or None)
     except (ValueError, LookupError) as error:
         return _refused(error)
 
@@ -107,10 +124,11 @@ def inbox():
     try:
         # Comments from every workspace, each saying which (a Dispatcher's switch-off or hand-off
         # elsewhere still tells); Tasks in Review from the workspace on show.
-        comments = [{**comment, 'workspace': workspace}
-                    for workspace in [active, *(w for w in config.get_known_workspaces() if w != active)]
-                    for comment in tasks.user_inbox(mark=False, workspace=workspace)]
-        review = tasks.listing(status='review')
+        with page_reading():
+            comments = [{**comment, 'workspace': workspace}
+                        for workspace in [active, *(w for w in config.get_known_workspaces() if w != active)]
+                        for comment in tasks.user_inbox(mark=False, workspace=workspace)]
+            review = tasks.listing(status='review')
     except (ValueError, LookupError) as error:
         return _refused(error)
     return {'workspace': active, 'comments': comments, 'review': review}

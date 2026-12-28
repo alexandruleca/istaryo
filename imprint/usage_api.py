@@ -9,8 +9,9 @@ from fastapi.concurrency import run_in_threadpool
 
 from . import shared_reads, task_budgets, usage_report
 from .tasks_api import _body, _refused
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter()
+router = APIRouter(route_class=WorkerJSONRoute)
 
 
 @router.get("/api/tasks/{task_id}/usage")

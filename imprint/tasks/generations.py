@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 
 from ..sqlite_rows import fetch
-from .store import _reading, _uid
+from .store import _reading, _uid, _until_changed
 from .work import _dispatched_claims
 
 LAST_GENERATION = 2
@@ -93,9 +93,12 @@ def generations(workspace: str | None = None) -> dict[str, int]:
     with _reading(workspace) as conn:
         if conn is None:
             return {}
-        found, _ = _compute(conn)
-        ids = {row['uid']: row['id'] for row in fetch(conn, 'SELECT uid, id FROM tasks')}
-    return {ids[uid]: value for uid, value in found.items() if value and uid in ids}
+
+        def read() -> dict[str, int]:
+            found, _ = _compute(conn)
+            ids = {row['uid']: row['id'] for row in fetch(conn, 'SELECT uid, id FROM tasks')}
+            return {ids[uid]: value for uid, value in found.items() if value and uid in ids}
+        return dict(_until_changed(conn, 'generations', read))
 
 
 def generation(task: str, workspace: str | None = None) -> int:

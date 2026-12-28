@@ -22,8 +22,9 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import dashboard_auth
 from .artifacts import presentations
+from .worker_json import WorkerJSONRoute
 
-router = APIRouter(prefix="/api/artifacts")
+router = APIRouter(prefix="/api/artifacts", route_class=WorkerJSONRoute)
 
 # A key batch of a large page is a few MiB of events; a batch past this is
 # refused rather than read.
