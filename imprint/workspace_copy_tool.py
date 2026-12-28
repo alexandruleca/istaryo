@@ -32,6 +32,8 @@ def answer(action: str, subject: str = '', copy: str = '', to: str = '', items: 
     out = held['counts']['out']
     left = (f'Left out, although a project or topic you took holds them: {", ".join(map(str, out))}. To take them too, ask '
             'again with their numbers. ') if out else ''
+    if empty := held['counts']['empty']:
+        left += f'Not shown to them, because what these held is gone or has a number of its own: {", ".join(map(str, empty))}. '
     return (f'Asked the person to copy {said(held["counts"], told)} to workspace {to}{_known(held) if told else ""}. {left}They approve or decline '
             f'{copy} on the dashboard: in Needs you, or in this chat when you are Istaryo Chat. Until they approve, nothing '
             'is created or copied, and only the dashboard can approve it: their yes in this conversation does not. Tell '

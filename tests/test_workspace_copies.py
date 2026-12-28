@@ -88,7 +88,8 @@ class CopyTests(unittest.TestCase):
         with self.assertRaisesRegex(copies.CopyError, f'but items {inside}, which you left out'):
             copies.ask(held['id'], 'gateway', [wide['n']], workspace='default')
         asked = copies.ask(held['id'], 'gateway', [wide['n'], inside], workspace='default')
-        self.assertEqual([item['n'] for item in asked['items'] if item['asked']], sorted([wide['n'], inside]))
+        self.assertEqual([item['n'] for item in asked['items'] if item['asked']], [inside], 'the project adds nothing to its source')
+        self.assertEqual(asked['counts']['empty'], [wide['n']])
 
     def test_another_name_adds_to_the_same_copy(self):
         held = self.found()
@@ -215,6 +216,32 @@ class CopyTests(unittest.TestCase):
         self.assertTrue(any('changed after the list was made' in line for line in result['left']), result)
         self.assertTrue(any('no longer here' in line for line in result['left']), result)
         self.assertIn('Left out: ', tool.answer('status', copy=held['id'], workspace='default'))
+
+    def test_memories_and_facts_that_went_before_the_copy_are_counted_as_left_out(self):
+        held = self.asked()
+        vs.delete_by_source('payment-gateway/app.py', workspace='default')
+        with kg._connection('default') as conn:
+            conn.execute('DELETE FROM facts')
+            conn.commit()
+        result = self.approved(held)
+        self.assertEqual(result['memories'] + int(result['left'][0].split()[0]), held['counts']['memories'])
+        self.assertIn('changed or removed after the list was made', result['left'][0])
+        self.assertTrue(result['left'][1].startswith('1 fact changed or removed'), result)
+        self.assertIn('Left out: ', tool.answer('status', copy=held['id'], workspace='default'))
+
+    def test_what_is_gone_when_the_person_is_asked_is_not_on_the_list(self):
+        note, artifact = self.written()
+        found = self.found()
+        numbers = sorted([self.item(found, 'note')['n'], self.item(found, 'artifact')['n']])
+        with patch.object(person_notes, '_unindex'):
+            person_notes.trash(note['id'], 'default')
+        artifact_changes.delete(artifact['id'], workspace='default')
+        said = tool.answer('ask', copy=found['id'], to='gateway', workspace='default')
+        self.assertIn(f'gone or has a number of its own: {numbers[0]}, {numbers[1]}.', said)
+        shown = copies.public(copies.get(found['id']))
+        self.assertFalse({'note', 'artifact'} & {item['kind'] for item in shown['items']})
+        with self.assertRaisesRegex(copies.CopyError, 'hold nothing any more'):
+            copies.ask(found['id'], 'gateway', numbers, workspace='default')
 
     def test_the_same_items_that_hold_more_are_another_list(self):
         held = self.asked([1])

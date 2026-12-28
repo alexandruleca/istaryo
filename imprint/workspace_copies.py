@@ -338,7 +338,10 @@ def ask(copy: str, to: str, items: list[int] | None = None, whole: list[int] | N
 
 def _measured(origin: str, target: str, items: list[dict]) -> tuple[list[tuple], dict]:
     """Exactly what the asked ``items`` hold now, as rows of ``contents``, and
-    the counts the person is shown. Sets each asked item's own size.
+    the counts the person is shown. Sets each asked item's own size, and
+    takes off the list what brings nothing: a Note put in the trash since it
+    was found, or a project whose sources are all listed on their own. The
+    counts name those in ``empty``.
 
     What is listed by an item of its own (a memory, a source, a conversation,
     a Note, an Artifact) goes or stays with that item, also when a project or
@@ -392,7 +395,10 @@ def _measured(origin: str, target: str, items: list[dict]) -> tuple[list[tuple],
                     {'version': artifacts[source]['versions'][-1]['id'], **{key: artifacts[source][key] for key in ('title', 'description')}})),
                 *entries('fact', {ref: by for ref, (by, _) in facts.items()})]
     sizes = Counter(n for by, _, _ in memories.values() for n in by)
+    bringing = {n for _, _, by, _ in contents for n in json.loads(by)}
+    empty = [item['n'] for item in items if item['asked'] and item['n'] not in bringing]
     for item in items:
+        item['asked'] = item['asked'] and item['n'] in bringing
         if item['asked'] and item['kind'] not in ('memory', 'note', 'artifact'):
             item['fits' if item['kind'] == 'passages' and not item['whole'] else 'memories'] = sizes[item['n']]
     known = target in config.get_known_workspaces()
@@ -400,7 +406,8 @@ def _measured(origin: str, target: str, items: list[dict]) -> tuple[list[tuple],
               'projects': Counter(project for _, _, project in memories.values()).most_common(20),
               'existing': _existing(target, list(memories)) if known else 0,
               'facts': cli_migrate.add_facts([row for _, row in facts.values()], target, dry_run=True),
-              'notes': len(notes), 'artifacts': len(artifacts), 'target_exists': known, 'out': sorted(out)}
+              'notes': len(notes), 'artifacts': len(artifacts), 'target_exists': known, 'out': sorted(out),
+              'empty': empty}
     return contents, counts
 
 
@@ -618,13 +625,17 @@ def _copied(origin: str, target: str, goes: dict[str, dict[str, str]]) -> dict:
     config.register_workspace(target)
     result = {'memories': 0, 'facts': 0, 'notes': 0, 'artifacts': 0, 'left': []}
     ids = list(goes['memory'])
+    facts = [row[:7] for row in cli_migrate.facts_of(origin) if str(row[7]) in goes['fact']]
     client, coll = vs._ensure_collection(origin)
     pages = (client.retrieve(coll, ids=ids[start:start + PAGE], with_payload=True, with_vectors=True)
              for start in range(0, len(ids), PAGE))
     if ids:
         result['memories'], _, result['facts'] = cli_migrate.transfer(
-            origin, target, pages, total=len(ids), copy=True,
-            facts=lambda _: cli_migrate.add_facts([row[:7] for row in cli_migrate.facts_of(origin) if str(row[7]) in goes['fact']], target))
+            origin, target, pages, total=len(ids), copy=True, facts=lambda _: cli_migrate.add_facts(facts, target))
+        # What a file held was replaced when it was indexed again, or somebody deleted it.
+        for missing, one, many in ((len(ids) - _existing(target, ids), 'memory', 'memories'), (len(goes['fact']) - len(facts), 'fact', 'facts')):
+            if missing:
+                result['left'].append(f'{missing:,} {one if missing == 1 else many} changed or removed after the list was made')
     from .artifacts import changes
     notes, artifacts = _notes(goes['note'], origin), _artifacts(goes['artifact'], origin)
     for source, shown in [*goes['note'].items(), *goes['artifact'].items()]:

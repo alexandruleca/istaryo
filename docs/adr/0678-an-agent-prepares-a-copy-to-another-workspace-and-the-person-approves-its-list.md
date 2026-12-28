@@ -41,7 +41,7 @@ Another search takes a list that waits back to a draft, and one that ends after 
 An item such as a project is only a name, and what it holds can grow while the list waits.
 `ask` therefore records each memory, fact, Note and Artifact Version it stands for, and the copy takes those and no others.
 What was added later stays out until the agent asks again.
-A Note whose words changed, and a Note or an Artifact that is gone, is left out and named in the result.
+A Note whose words changed, and a Note or an Artifact that is gone, is left out and named in the result, which also counts the memories and facts that changed or went.
 
 **What is left out stays out.**
 A source, conversation, memory, Note or Artifact listed on its own goes or stays with that item alone, also when a project or topic that goes holds it too.
@@ -109,6 +109,6 @@ Lists are kept on this device in `data/workspace-copies.sqlite3`, never synced, 
 
 - On Linux: `tests/test_workspace_copies.py` runs finding, asking, approving, declining, copying and repeating against a temporary Qdrant, with items left out that a ticked topic or project holds, with memories, facts, Notes and Artifact Versions added between the question and the approval, and with an approval that arrives while the agent searches or asks again; the dashboard's routes with and without the secret, and a phone's decision with and without the switch, with a changed list, and for a target it does not share. `tests/test_live_link_home.py` runs a phone's Chat with a mocked model that calls the tool.
 - In Chromium: the list in Needs you at 1280 and 390 px, in Chat, on another laptop, where it cannot be decided, and in Ranyar's page with a simulated native confirmation.
-- An independent review of the first version found the two leaks named under *Rejected alternatives*, an approval that a search under way could undo, and a status that named the target to a phone. Each has a test now.
+- An independent review of the first version found the two leaks named under *Rejected alternatives*, an approval that a search under way could undo, and a status that named the target to a phone. Each has a test now, and so do two omissions a second look at the fixes found.
 - `AgentActionsTest` checks what Android's confirmation says.
 - Not run: a real model that chooses the items, a real phone, and a copy from a large workspace.

@@ -399,7 +399,7 @@ Search can take something that only mentions the subject, and can miss what goes
 
 The originals stay.
 Only what was there when the agent asked you is copied, so a memory added to a listed project while the request waits is not.
-A Note you changed meanwhile, and a Note or an Artifact you removed, is left out, and the result names it.
+What changed or was removed meanwhile is left out, and the result says so.
 To add what is new later, ask again: what is there already is not copied twice.
 What you remove from the original stays in the copy until you remove it there.
 
