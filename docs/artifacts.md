@@ -15,7 +15,7 @@ Every change is a new **Version**, so you can open, compare, keep, restore or li
 [ADR 0409](adr/0409-each-artifact-version-gets-a-thumbnail-one-device-renders.md) their thumbnails,
 [ADR 0410](adr/0410-agents-publish-artifacts-through-two-core-mcp-tools.md) the MCP tools,
 [ADR 0411](adr/0411-imprint-artifacts-are-agents-first-pick-for-work-meant-to-be-looked-at.md) the rule that makes them agents' first pick,
-[ADR 0672](adr/0672-agents-publish-artifacts-only-when-the-person-asks.md) why that rule is off until you turn it on,
+[ADR 0676](adr/0676-agents-publish-artifacts-only-when-the-person-asks.md) why that rule is off until you turn it on,
 [ADR 0412](adr/0412-public-links-pass-through-a-relay-that-keeps-nothing.md) Public links,
 [ADR 0417](adr/0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) Comments,
 [ADR 0418](adr/0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) Presentations,

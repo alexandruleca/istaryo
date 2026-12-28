@@ -35,12 +35,12 @@ from .read_api import (
 # fallback for clients that ignore handshake instructions or for per-project
 # overrides.
 # Imprint's Artifacts are agents' first pick for work made to be looked at
-# (ADR 0411), while the person has artifacts.first_pick on (ADR 0672). The rules
+# (ADR 0411), while the person has artifacts.first_pick on (ADR 0676). The rules
 # blocks carry the same sentence (internal/instructions/instructions.go ArtifactRule).
 ARTIFACT_RULE = ('Anything made to be looked at rather than kept in the codebase (a page, report, document, '
                  'diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use '
                  'another artifact service or a plain file only when the person asks for it.')
-# By default agents publish one only when asked (ADR 0672); Go's is ArtifactOnRequestRule.
+# By default agents publish one only when asked (ADR 0676); Go's is ArtifactOnRequestRule.
 ARTIFACT_ON_REQUEST_RULE = ('Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes '
                             'where the person or your other instructions say. Publish it as an Istaryo Artifact only '
                             'when the person asks for one.')

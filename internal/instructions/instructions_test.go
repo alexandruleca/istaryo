@@ -6,7 +6,7 @@ import (
 )
 
 // Every rules block, full and short, leaves Artifacts to the person unless
-// artifacts.first_pick is on, and names the skill (ADR 0672).
+// artifacts.first_pick is on, and names the skill (ADR 0676).
 func TestEveryRulesBlockCarriesTheArtifactRule(t *testing.T) {
 	for client := range rules {
 		for _, full := range []bool{true, false} {
@@ -22,7 +22,7 @@ func TestEveryRulesBlockCarriesTheArtifactRule(t *testing.T) {
 
 // With artifacts.first_pick on, every block makes Artifacts the first pick
 // (ADR 0411), still names the skill, and is recognised as the block it stands
-// in for (ADR 0672).
+// in for (ADR 0676).
 func TestEveryRulesBlockCanMakeArtifactsTheFirstPick(t *testing.T) {
 	for client := range rules {
 		for _, full := range []bool{true, false} {

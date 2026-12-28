@@ -1023,7 +1023,7 @@ func TestWSLClineRegistrationWritesItsSettingsAndRule(t *testing.T) {
 		t.Fatal("removal touched the user's rule")
 	}
 
-	// Written while artifacts.first_pick is on, or by a release before it, removed after it is off (ADR 0672).
+	// Written while artifacts.first_pick is on, or by a release before it, removed after it is off (ADR 0676).
 	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "true")
 	apply()
 	if content := readFile(t, rule); content != instructions.WithArtifactRule(instructions.ClineRule, true) {

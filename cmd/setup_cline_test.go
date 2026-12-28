@@ -64,7 +64,7 @@ func TestSetupClineWritesItsSettingsAndRuleWhereClineReadsThem(t *testing.T) {
 	if content, _ := os.ReadFile(rule); string(content) != instructions.ClineRule {
 		t.Fatalf("rule = %q", content)
 	}
-	// The rule follows artifacts.first_pick at the next setup (ADR 0672).
+	// The rule follows artifacts.first_pick at the next setup (ADR 0676).
 	for value, firstPick := range map[string]bool{"false": false, "true": true} {
 		t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", value)
 		SetupCline(backend)

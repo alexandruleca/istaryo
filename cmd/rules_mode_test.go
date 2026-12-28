@@ -50,7 +50,7 @@ func TestEachClientGetsTheRulesBlockItLoads(t *testing.T) {
 }
 
 // artifacts.first_pick on puts the first-pick rule in every client's
-// block, off by default, read as the Python runtime reads it (ADR 0672).
+// block, off by default, read as the Python runtime reads it (ADR 0676).
 func TestArtifactsFirstPickChoosesTheRuleInEveryBlock(t *testing.T) {
 	t.Setenv("IMPRINT_ARTIFACTS_FIRST_PICK", "")
 	os.Unsetenv("IMPRINT_ARTIFACTS_FIRST_PICK")
@@ -156,7 +156,7 @@ func TestCleanupRemovesOwnedRulesInTheShortForm(t *testing.T) {
 }
 
 // The setting may have changed since setup wrote them, so disconnect removes
-// the rule files Imprint owns whole with either Artifact rule (ADR 0672), and
+// the rule files Imprint owns whole with either Artifact rule (ADR 0676), and
 // still keeps one the person edited.
 func TestCleanupRemovesOwnedRulesWithEitherArtifactRule(t *testing.T) {
 	home := clineHome(t)

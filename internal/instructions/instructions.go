@@ -31,12 +31,12 @@ An Istaryo MCP server is registered globally. It contains indexed code chunks, d
 
 // ArtifactRule makes Imprint's Artifacts the agents' first pick for work
 // made to be looked at (ADR 0411). It takes ArtifactOnRequestRule's place
-// while the person has artifacts.first_pick on (ADR 0672). The MCP handshake
+// while the person has artifacts.first_pick on (ADR 0676). The MCP handshake
 // carries the same sentence (imprint/server.py ARTIFACT_RULE).
 const ArtifactRule = "Anything made to be looked at rather than kept in the codebase (a page, report, document, diagram, mockup or deck) is published as an Istaryo Artifact, and you give its link. Use another artifact service or a plain file only when the person asks for it."
 
 // ArtifactOnRequestRule leaves Artifacts to the person: agents publish one
-// only when asked (ADR 0672). Every rules block carries it by default, and the
+// only when asked (ADR 0676). Every rules block carries it by default, and the
 // MCP handshake the same text (imprint/server.py ARTIFACT_ON_REQUEST_RULE).
 const ArtifactOnRequestRule = "Anything made to be looked at (a page, report, document, diagram, mockup or deck) goes where the person or your other instructions say. Publish it as an Istaryo Artifact only when the person asks for one."
 

@@ -15,7 +15,7 @@ import (
 
 // rulesFor is the rules block client gets (ADR 0214): the short one when it
 // loads skills, unless instructions.full_rules lists it, else the full one,
-// with the Artifact rule artifacts.first_pick chooses (ADR 0672).
+// with the Artifact rule artifacts.first_pick chooses (ADR 0676).
 // The first time a client gets the short block is recorded in
 // data/instructions.json, where upkeep measures whether its agents still
 // search first.

@@ -1,5 +1,5 @@
 ---
-title: ADR 0672 — Agents publish Artifacts only when the person asks
+title: ADR 0676 — Agents publish Artifacts only when the person asks
 description: By default the handshake and the rules blocks tell agents to publish an Istaryo Artifact only when the person asks for one. The setting artifacts.first_pick, off by default, brings back the rule that makes Artifacts their first pick.
 ---
 

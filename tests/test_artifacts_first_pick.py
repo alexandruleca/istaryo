@@ -32,7 +32,7 @@ class FirstPickRuleTests(unittest.TestCase):
             self.assertEqual(rule, said)
 
     def test_the_setting_chooses_the_rule_a_new_session_gets(self):
-        # ADR 0672: off unless the person turns it on, in both profiles, read at each handshake.
+        # ADR 0676: off unless the person turns it on, in both profiles, read at each handshake.
         with tempfile.TemporaryDirectory() as data, patch.dict(os.environ), \
                 patch.object(config, 'get_data_dir', return_value=Path(data)):
             os.environ.pop('IMPRINT_ARTIFACTS_FIRST_PICK', None)
