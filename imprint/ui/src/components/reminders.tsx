@@ -308,7 +308,7 @@ function EntryRow({ entry, now, highlighted, onEdit }: { entry: ScheduleEntry; n
         {entry.status === "scheduled"
           ? <>{localTime(entry.due_at)}{entry.repeat && ` · ${entry.repeat}`}</>
           : <>{entry.last_fired_at ? `Rang ${localTime(entry.last_fired_at)}` : `Was due ${localTime(entry.due_at)}`}</>}
-        {` · from ${entry.created_by}`}
+        {entry.agent ? ` · set by ${entry.agent}` : ` · from ${entry.created_by}`}
         {entry.kind === "reminder" && entry.creator_name && ` on ${entry.creator_name}`}
         {ownerLabel(entry) ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${ownerLabel(entry)}` : ""}
         {detail && entry.kind !== "reminder" ? ` · ${detail}` : ""}

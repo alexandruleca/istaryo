@@ -66,7 +66,7 @@ def _state(conn, row, workspace: str) -> dict:
     """A Note as it travels."""
     project, placed_at = projects.placed_with_time(notes.PROJECT, notes.source_of(row['id']), workspace)
     return {'id': row['id'], 'changed_at': row['changed_at'], **{key: row[key] for key in _TEXT},
-            'edits': json.loads(row['edits'] or '{}'), 'made_by': row['made_by'], 'created_at': row['created_at'],
+            'edits': json.loads(row['edits'] or '{}'), 'made_by': row['made_by'], 'agent': row['agent'], 'created_at': row['created_at'],
             'trashed_at': row['trashed_at'], 'binned_at': row['binned_at'],
             'project': project, 'project_at': row['picked_at'] if row['picked'] else placed_at,
             'picked': bool(row['picked']), 'picked_at': row['picked_at'],
@@ -164,7 +164,9 @@ def _checked(record) -> dict:
     picked_at = _time(record['picked_at'] if project is not None else record.get('picked_at', 0))
     picked = record['picked'] if project is not None else False
     project_at = _time(record.get('project_at', 0)) if project is not None else 0
-    return {**base, **_words(record), 'made_by': _one_of(record['made_by'], notes.MAKERS),
+    # An earlier release says nothing of an agent, not that there was none.
+    agent = notes.agent_label(record['agent']) if 'agent' in record else None
+    return {**base, **_words(record), 'made_by': _one_of(record['made_by'], notes.STORED_MAKERS), 'agent': agent,
             'created_at': _time(record['created_at']), 'trashed_at': _time(record['trashed_at'], optional=True),
             'binned_at': _time(record['binned_at']), 'project': project, 'project_at': picked_at if picked else project_at,
             'picked': picked, 'picked_at': picked_at, 'summary': notes._clean_body(summary),
@@ -220,7 +222,7 @@ def _merged(a: dict, b: dict) -> dict:
     return {'id': a['id'], **{key: words[key] for key in _TEXT},
             'edits': {device: max(a['edits'].get(device, 0), b['edits'].get(device, 0))
                       for device in sorted({*a['edits'], *b['edits']})},
-            'made_by': first['made_by'], 'created_at': first['created_at'],
+            'made_by': first['made_by'], 'agent': max(a['agent'] or '', b['agent'] or ''), 'created_at': first['created_at'],
             'trashed_at': trash['trashed_at'], 'binned_at': trash['binned_at'],
             'project': picked['project'], 'project_at': picked['project_at'],
             'picked': picked['picked'], 'picked_at': picked['picked_at'],
@@ -235,6 +237,8 @@ def _same(merged: dict, record: dict) -> bool:
     skip = {'changed_at', 'versions_cut', *(('versions',) if record.get('versions_cut') else ())}
     if record['project'] is None:
         skip.update(('project', 'project_at', 'picked', 'picked_at'))
+    if record['agent'] is None:
+        skip.add('agent')
     return all(value == record[key] for key, value in merged.items() if key not in skip)
 
 
@@ -275,7 +279,7 @@ def _store(conn, held, note: dict, stamp: float, workspace: str, local: dict | N
     renew = moved or (held is not None and held['title'] != note['title'])
     # Trashed once more since, its days start again.
     trashed_here = held['trashed_here'] if held is not None and held['binned_at'] == note['binned_at'] else None
-    values = {**{key: note[key] for key in _TEXT}, 'edits': json.dumps(note['edits']), 'made_by': note['made_by'],
+    values = {**{key: note[key] for key in _TEXT}, 'edits': json.dumps(note['edits']), 'made_by': note['made_by'], 'agent': note['agent'] or '',
               'created_at': note['created_at'], 'changed_at': stamp, 'trashed_at': note['trashed_at'],
               'trashed_here': (trashed_here or now) if note['trashed_at'] else None,
               'binned_at': note['binned_at'], 'picked': int(note['picked']), 'picked_at': note['picked_at'],

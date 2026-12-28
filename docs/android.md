@@ -771,6 +771,7 @@ Turn it off with **Turn off** in that notification or in **Settings**.
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
+When an agent set it, the alert says which one ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
 An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **Reminders** (under **More** on a phone) shows what waits and what is to come, and sets reminders and timers on the phone ([page by page](#page-by-page)).

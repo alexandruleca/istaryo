@@ -59,8 +59,8 @@ Read the page for an area before changing it.
 
 ## Tools, settings and commands
 
-- **MCP tools:** coding sessions list fifteen core tools including `remote_control`.
-  `istaryo config set mcp.tools full` and a reconnect expose all 30, among them `mend_repair` and `mend_decide`.
+- **MCP tools:** coding sessions list seventeen core tools including `remote_control`.
+  `istaryo config set mcp.tools full` and a reconnect expose all 32, among them `mend_repair` and `mend_decide`.
   [MCP](docs/mcp.md) describes each one.
   `search` loads the session context (`wake_up`) on its first call.
 - **Settings:** `istaryo config set <key> <value>` writes `data/config.json`; an environment variable wins over it, and it wins over the default.

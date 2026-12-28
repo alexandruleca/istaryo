@@ -315,7 +315,7 @@ def alarms(fire=False):
                 when = schedule.describe(alert['occurrence_at'], zone)
                 text = alert['message'] or ('Was due ' if alert['late'] else 'Due ') + when
             listed.append({'id': alert['id'], 'entry': alert['entry_id'], 'kind': alert['kind'],
-                           'title': alert['title'], 'text': text, 'snooze': alert['kind'] in ('reminder', 'timer'),
+                           'title': alert['title'], 'text': text, 'by': alert['agent'], 'snooze': alert['kind'] in ('reminder', 'timer'),
                            'ring': int(alert['ring']), 'new': int(shown.get(alert['id']) or 0) < int(alert['ring'])})
         # An alert no longer waiting is forgotten.
         kept = {alert['id']: shown[alert['id']] for alert in listed if alert['id'] in shown}

@@ -1046,11 +1046,11 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
     session_children.attach(agents)  # who started whom, as the clients report it (ADR 0661)
     remote_control.attach(agents, {s['id']: s['remote_conversation'] for s in sessions if 'remote_conversation' in s})
     device = actors._device()
-    others = [{'name': t['holder'].get('name'), 'client': t['holder'].get('client'), 'device': t['holder'].get('device'),
+    others = [{'workspace': workspace, 'name': t['holder'].get('name'), 'client': t['holder'].get('client'), 'device': t['holder'].get('device'),
                'task': t['id'], 'title': t['title'], 'project': t['project'], 'status': t['status'],
                'next': (t.get('last_checkpoint') or {}).get('next'), 'progress_at': t['holder'].get('progress_at'),
                'stalling': bool(t.get('stalling'))}
-              for tasks_ in boards.values() for t in tasks_ if t['holder'].get('device') not in (device, None)]
+              for workspace, tasks_ in boards.items() for t in tasks_ if t['holder'].get('device') not in (device, None)]
     counts = {state: sum(1 for a in agents if a['state'] == state) for state in order}
     return {'now': now, 'device': device, 'agents': agents, 'others': others, 'prompts': unmatched,
             'counts': {**counts, 'others': len(others)},

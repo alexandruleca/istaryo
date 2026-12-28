@@ -210,6 +210,11 @@ A card and a row of History say who started the session, as its client reports i
   It gives no control over a session and moves no claim.
 - [`session_children.py`](../../imprint/session_children.py) answers it from `data/usage.sqlite3`, which [`usage_collect.py`](../../imprint/usage_collect.py) fills from new bytes of the transcripts once a minute, with [`usage_log.py`](../../imprint/usage_log.py) for each client's format.
 
+## What agents see of each other
+
+An agent reads who runs in its own workspace, and what tokens were used there on this device, with `tasks(action="agents")` and `tasks(action="usage")` ([the Board](../tasks.md#who-works-and-what-it-used), [ADR 0680](../adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+It cannot start, answer, message or stop another agent; a comment on the Board reaches one under the writer's own name.
+
 ## Token use
 
 `GET /api/agents/tokens` lists this device first, then each linked device ([ADR 0569](../adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).

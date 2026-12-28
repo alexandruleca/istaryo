@@ -2010,7 +2010,7 @@ def get_chunks_by_source(
             scroll_filter=flt,
             limit=_SCAN_BATCH,
             offset=offset,
-            with_payload=["_mid", "content", "chunk_index", "tags", "source", "project", "source_type", "source_path", "recorded_device", "recorded_at", "source_device", "source_relative_path", "source_path_local", "origin_project", "doc_metadata.made_by", *SPAN_FIELDS],
+            with_payload=["_mid", "content", "chunk_index", "tags", "source", "project", "source_type", "source_path", "recorded_device", "recorded_at", "source_device", "source_relative_path", "source_path_local", "origin_project", "doc_metadata.made_by", "doc_metadata.agent", *SPAN_FIELDS],
             with_vectors=False,
         )
         all_points.extend(points)

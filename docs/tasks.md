@@ -425,6 +425,12 @@ A project counts its Tasks, not the Features that group them; a Feature counts i
 How long is left is the Tasks still open divided by the pace of the last 14 days (Tasks finished a day), given once at least 3 were finished in that time; with fewer it says there is not enough finished work to estimate yet.
 `istaryo tasks progress`, `tasks(action="progress")` and the Board's **Progress** button show it, and a Feature's card and drawer show its own.
 
+## Who works and what it used
+
+An agent can ask the Board who works beside it: `tasks(action="agents")` lists the agents running in the workspace, here and on linked devices, with client, model, project, Task and whether one waits for you ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+It leaves out what an agent asks you, messages, folders and commands, and names no agent of another workspace.
+`tasks(action="usage")` gives the tokens used on this device by date, client and model, for `days` up to 30, and with `task` what that Task used by role.
+
 ## Statistics
 
 Open **Statistics** on the Board in the dashboard or Ranyar to see how many Tasks were new, started, went to review and landed.

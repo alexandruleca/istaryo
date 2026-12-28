@@ -16,8 +16,9 @@ import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
-/** One alert waiting for the person, as the bridge's alarms() reports it. */
-internal data class Alert(val id: String, val entry: String, val title: String, val text: String,
+/** One alert waiting for the person, as the bridge's alarms() reports it.
+ * [by] names the agent that set it; empty for the person's own. */
+internal data class Alert(val id: String, val entry: String, val title: String, val text: String, val by: String,
                           val snooze: Boolean, val ring: Long, val new: Boolean)
 
 /** What the schedule's state asks of Android: when the one alarm rings,
@@ -45,7 +46,7 @@ internal data class AlarmPlan(val next: Long?, val post: List<Alert>, val cancel
         fun of(state: JSONObject, showing: Set<String>): AlarmPlan {
             val list = state.getJSONArray("alerts")
             val alerts = (0 until list.length()).map { list.getJSONObject(it) }.map {
-                Alert(it.getString("id"), it.getString("entry"), it.getString("title"), it.getString("text"),
+                Alert(it.getString("id"), it.getString("entry"), it.getString("title"), it.getString("text"), it.getString("by"),
                     it.getBoolean("snooze"), it.getLong("ring"), it.getBoolean("new"))
             }
             val waiting = alerts.map { it.id }.toSet()
@@ -150,6 +151,7 @@ internal object Alarms {
             .setPublicVersion(hidden)
             .setContentIntent(open)
             .addAction(action(DONE, "Done"))
+            .apply { if (alert.by.isNotEmpty()) setSubText("Set by ${alert.by}") }
             .apply { if (alert.snooze) addAction(action(SNOOZE, "Snooze 10 min")) }
             .build()
     }

@@ -539,11 +539,12 @@ Records a call or meeting: your microphone and, if you choose, what this compute
 
 [`schedule.py`](../imprint/schedule.py) runs the scheduler thread in the dashboard API and records each occurrence once across restarts.
 The `personal` tools are available to Chat and Echo and, with `take_note` for a new [Note](notes.md), supply the only writes that read-only voice can make.
+The scheduler looks every two seconds whether another process, such as an agent's MCP server, changed its store.
 `take_note` saves one Note per reply ([ADR 0480](adr/0480-a-reply-saves-one-note.md)).
 The current local time follows the question in each chat request, keeping the instructions as a reusable prefix that the local model can restore from its in-memory checkpoint.
 
 Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md), [ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
-They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
+They can also be set in Chat, by voice with Echo, or by a connected agent (reminders and timers only, [MCP](mcp.md#notes-and-reminders)): "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
   Entries made here keep the browser's time zone, except that a daily, weekday or weekly reminder follows a paired phone that leaves that zone ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
@@ -552,6 +553,8 @@ They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan
   Each can be edited or cancelled.
   **Past** lists what rang, was done, cancelled or missed, by period.
   Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
+  One that an agent set also names the agent, in both lists and in its alert ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+  Agents can take back only what agents set, and one you change is yours from then on.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).

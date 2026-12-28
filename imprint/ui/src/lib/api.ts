@@ -2793,7 +2793,9 @@ type NoteFacts = {
   project: string;
   /** The person chose the project: nothing moves the note by itself. */
   picked: boolean;
-  made_by: "person" | "echo";
+  made_by: "person" | "echo" | "agent";
+  /** The agent that wrote it, as it names itself; "" for the person's and Echo's. */
+  agent?: string;
   created_at: number;
   edited_at: number;
   trashed_at: number | null;

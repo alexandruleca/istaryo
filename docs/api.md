@@ -245,7 +245,7 @@ A refusal is `{error, code?}`:
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/notes` | Notes, last edited first: `?view=active` (the default) or `trash`, `query`, `project`, `limit` and `offset`. Also returns `model`, whether the local model is installed, and `trash_days`. |
+| GET | `/api/notes` | Notes, last edited first: `?view=active` (the default) or `trash`, `query`, `project`, `limit` and `offset`. Also returns `model`, whether the local model is installed, and `trash_days`. Each Note has `made_by` (`person`, `echo` or `agent`) and `agent`, the name and client of the agent that wrote it. |
 | POST | `/api/notes` | Create a Note with `{id?, title?, body?, project?}`, filed in `notes` by default and titled by the local model if no title was given. |
 | GET | `/api/notes/{id}` | One Note, with its `revision`, where it is filed, and any suggested or automatic move. |
 | PATCH | `/api/notes/{id}` | Save `{revision, title?, body?, done?, keep?}` or send `{project}` alone to pick a project. |
@@ -304,10 +304,11 @@ For `kind=reminder`, both `GET /api/schedule` and Ranyar's `read/schedule` inclu
 When `created_on` is this device's ID or empty, `creator_name` is this device's name.
 For another device it is the pairing's hostname or, if unavailable, the device ID.
 A reminder rings on every device that holds it, so its `owner_name` stays empty.
+`created_by` is `agent` for a reminder or timer an agent set over [MCP](mcp.md#notes-and-reminders), and `agent` then holds its name and client ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)); `POST` here always makes the dashboard's own.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/schedule` | One page of entries: `view=upcoming` (scheduled, soonest first) or `past` (fired, done, cancelled, missed; latest first), `limit` (at most 100), `before` (the previous page's `next`). Returns `{entries, next, total}`. Each entry has `id`, `kind` (`reminder`, `timer`, `job`, `prompt`), `title`, `message`, `due_at` (epoch seconds), `timezone`, `recurrence`, `repeat` and `when` (readable), `workspace`, `payload`, `status`, `created_by` (`chat`, `voice`, `dashboard`), `last_fired_at`, `snoozed_until`, `ended_at`, `alert` (its waiting firing, or null), `owned` (whether this device runs it) and `owner_name` (the paired device that created a job or question this device does not run: its pairing's hostname, else its device id; empty for this device's own). |
+| GET | `/api/schedule` | One page of entries: `view=upcoming` (scheduled, soonest first) or `past` (fired, done, cancelled, missed; latest first), `limit` (at most 100), `before` (the previous page's `next`). Returns `{entries, next, total}`. Each entry has `id`, `kind` (`reminder`, `timer`, `job`, `prompt`), `title`, `message`, `due_at` (epoch seconds), `timezone`, `recurrence`, `repeat` and `when` (readable), `workspace`, `payload`, `status`, `created_by` (`chat`, `voice`, `dashboard`, `agent`), `agent`, `last_fired_at`, `snoozed_until`, `ended_at`, `alert` (its waiting firing, or null), `owned` (whether this device runs it) and `owner_name` (the paired device that created a job or question this device does not run: its pairing's hostname, else its device id; empty for this device's own). |
 | POST | `/api/schedule` | Create: `{kind, title?, message?, at? \| in?, recurrence?, payload?, timezone?}`. `at` is a local ISO-8601 date-time or a time of day, `in` a duration (`10m`, `1h30m`); a time already past is refused. `recurrence`: `none`, `daily`, `weekdays`, `weekly:mon,thu` or `every 30m` (at least 5 minutes). A job's `payload` is `{command, ...}` with `command` one of `ingest`, `refresh` (both with an absolute `dir` inside the workspace's approved roots, optional `force`), `learn` (`desktop`), `organize` (`no_model`), `refresh-urls`, `retag` (`pending`, `project`); a question's is `{question}`. Returns the entry with `note` when its time was adjusted (a time the clocks skip). |
 | GET | `/api/schedule/{id}` | One entry. |
 | PATCH | `/api/schedule/{id}` | Change an upcoming entry's `title`, `message`, `at`/`in`, `recurrence`, `payload` or `timezone`. |

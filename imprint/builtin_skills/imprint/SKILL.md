@@ -7,7 +7,7 @@ description: How to use Istaryo Imprint, the memory this agent shares across ses
 
 Imprint is a local memory server connected to this session. It holds the user's indexed project files, their past conversations from every client they use, the decisions and patterns earlier sessions stored, and facts that change over time. It keeps them per workspace and shares them between the user's paired devices. Its tools carry the server's name: `mcp__imprint__search` in Claude Code, `imprint_search` in OpenCode, `search` on the `imprint` server elsewhere.
 
-Coding-client sessions list fifteen core tools by default (`search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy`, `remote_control`). `istaryo config set mcp.tools full` and a reconnect bring back the full list. Dispatched sessions and Claude Desktop / OpenClaw registrations keep the full list. The instructions below only name tools available in core.
+Coding-client sessions list seventeen core tools by default (`search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy`, `take_note`, `reminders`, `remote_control`). `istaryo config set mcp.tools full` and a reconnect bring back the full list. Dispatched sessions and Claude Desktop / OpenClaw registrations keep the full list. The instructions below only name tools available in core.
 
 ## Search first
 
@@ -55,6 +55,13 @@ Store when the user accepts a decision or a fix, when you find a bug's root caus
 Each workspace keeps its own memories, facts and Board, and a session follows its project's workspace. When an Istaryo reply asks which workspace a project should use, ask the user once and have them run `istaryo workspace use <name>` in the project folder, then reconnect. A folder this device has not yet approved for that workspace needs the person: the reply says they were asked on the Istaryo dashboard's Needs you list, where they approve or decline it. Nothing changes until they do. Tell the user, and pass `workspace="…"` on Istaryo calls meant for that workspace meanwhile. In a chat without a project folder, such as a desktop app, pass `workspace="…"` on every Istaryo call once the user or the project's instructions name one.
 
 When the user asks for a workspace about one subject, prepare it with `workspace_copy`: `find` the subject, `find` its other names into the same copy, then `ask`. The user approves the list on the dashboard; nothing is copied before that, and their yes in the conversation does not count.
+
+## Notes and reminders
+
+A Note is the user's document and a reminder rings on their devices, so add either only when they ask for it.
+
+- `take_note(title="…", text="…")` writes a new Note in Markdown on their Notes page, marked with your name. What agents should remember goes to `store` instead. Only the user changes or deletes a Note.
+- `reminders(action="set", text="Call the bank", when="18:00")` reminds them, and `reminders(action="timer", when="10m")` counts down. Tell them the time from the reply, and what it says when nothing can ring. `action="list"` shows what waits, and `action="cancel"` with an `id` takes back one that an agent set.
 
 ## More from Istaryo
 

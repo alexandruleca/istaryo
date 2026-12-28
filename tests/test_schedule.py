@@ -229,6 +229,33 @@ class FiringTests(Case):
         self.assertEqual(scheduler.step(), 30)
 
 
+    def test_an_entry_another_process_sets_wakes_the_scheduler(self):
+        # An agent's MCP server writes the store itself: nothing pokes the scheduler of the dashboard's server.
+        fired = threading.Event()
+        scheduler = schedule.Scheduler(lambda entry, firing: fired.set() or {})
+        with patch.object(schedule.Scheduler, "LOOK", 0.05):
+            scheduler.start()
+            self.addCleanup(scheduler._thread.join, 10)
+            self.addCleanup(scheduler.stop)
+            threading.Event().wait(0.3)  # it found nothing due and sleeps for a minute
+            with patch.object(schedule, "changed"):
+                schedule.create("timer", in_="1s", created_by="agent", agent="Brokk")
+            self.assertTrue(fired.wait(15))
+
+    def test_a_store_of_the_release_before_gets_its_agents_once(self):
+        kept = schedule.create("reminder", message="tea", in_="1h", now=self.NOW)
+        with schedule._db() as conn:
+            conn.execute("ALTER TABLE entries DROP COLUMN agent")
+        with schedule._db() as conn:
+            conn.execute("PRAGMA user_version=1")
+            conn.execute("INSERT INTO firings (id, entry_id, occurrence_at, fired_at, state, alerted_at) VALUES ('f', ?, 1, 1, 'done', 1)", (kept["id"],))
+        self.assertEqual(schedule.get(kept["id"], self.NOW)["agent"], "")
+        with schedule._db() as conn:
+            # The firings became alerts when reminders began to sync, not again now.
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0], 0)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], schedule._VERSION)
+
+
 class StoreTests(Case):
     NOW = at("2026-11-08T14:00")
 

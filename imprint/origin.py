@@ -17,6 +17,7 @@ ORIGINS = frozenset({
 })
 
 ECHO = 'Echo'
+AGENT = 'an agent'  # one of the clients' sessions wrote the Note over MCP (ADR 0680)
 
 # Trust bands shown next to origin (T4 highest). Derived only.
 TRUST = {
@@ -27,6 +28,7 @@ TRUST = {
     'T0': 'external-ingest',
 }
 
+AGENT_CHARS = 80
 _INGEST_TYPES = frozenset({'url', 'content', 'code', 'json', 'csv'})
 _INDEXED_TYPES = frozenset({'file', 'ocr', 'audio'})
 _LEARNED_TYPES = frozenset({'conversation', 'memory'})
@@ -68,14 +70,26 @@ def for_write(record: dict, *, imported: bool = False) -> str:
 
 
 def taken_by(record: dict) -> dict:
-    """``{'taken_by': 'Echo'}`` for the copy of a Note that Echo took, else
-    nothing. The maker is what the Note's store recorded, kept beside each
-    chunk: never read from the text, where anyone can write it. Rows that show
-    only some of a memory's fields carry this one, and it is read back here."""
+    """``{'taken_by': 'Echo'}``, or ``'an agent'``, for the copy of a Note
+    that Echo or an agent wrote, else nothing. The maker is what the Note's
+    store recorded, kept beside each chunk: never read from the text, where
+    anyone can write it. Rows that show only some of a memory's fields carry
+    this one, and it is read back here."""
     if not str(record.get('source') or '').startswith('note/'):
         return {}
-    echo = record.get('taken_by') == ECHO or (record.get('doc_metadata') or {}).get('made_by') == 'echo'
-    return {'taken_by': ECHO} if echo else {}
+    # An agent's is stored as Echo's with its name beside it: releases before ADR 0680 know Echo alone.
+    held = record.get('doc_metadata') or {}
+    taker = AGENT if held.get('agent') else ECHO if held.get('made_by') == 'echo' else record.get('taken_by')
+    return {'taken_by': taker} if taker in (ECHO, AGENT) else {}
+
+
+def agent_label(value) -> str:
+    """Who an agent says it is, on one short line, for a Note or a reminder
+    it made; '' when nothing was given. A paired device sends it as text."""
+    if not isinstance(value, str):
+        return ''
+    said = ' '.join(''.join(c if c.isprintable() else ' ' for c in value).split())
+    return said[:AGENT_CHARS]
 
 
 def trust(result: dict) -> str:
@@ -84,7 +98,7 @@ def trust(result: dict) -> str:
         return 'T4'
     origin = result.get('origin') or for_write(result)
     if origin == 'note':
-        # What Echo took is what it heard, or what a model chose to write.
+        # What Echo took is what it heard, or what a model chose to write; an agent's is its own text.
         return 'T1' if taken_by(result) else 'T4'
     source_type = str(result.get('source_type') or '')
     if origin == 'indexed' and result.get('source_hash'):
@@ -105,8 +119,9 @@ def trust(result: dict) -> str:
 
 def label(result: dict) -> str:
     """Compact header field: ``origin:<value>`` (trust stays out of the budget),
-    and that Echo took a Note."""
+    and that Echo or an agent took a Note."""
     origin = result.get('origin')
     if not isinstance(origin, str) or origin not in ORIGINS:
         origin = for_write(result)
-    return f'origin:{origin}' + (f' (taken by {ECHO})' if taken_by(result) else '')
+    taker = taken_by(result).get('taken_by')
+    return f'origin:{origin}' + (f' (taken by {taker})' if taker else '')

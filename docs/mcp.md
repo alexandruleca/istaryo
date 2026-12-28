@@ -4,8 +4,8 @@ description: The full and core MCP tool profiles Istaryo exposes to coding agent
 ---
 ## MCP Tools
 
-Coding-client MCP sessions expose **fifteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy` and `remote_control`, with shorter schemas.
-Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 30 tools documented on this page.
+Coding-client MCP sessions expose **seventeen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy`, `take_note`, `reminders` and `remote_control`, with shorter schemas.
+Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 32 tools documented on this page.
 `IMPRINT_MCP_TOOLS=full` also selects the full profile for a new process.
 Dispatched sessions keep the full tools their prompts need.
 When [Board work on this device](tasks.md#board-work-on-this-device) is off, both profiles omit `tasks` and `task_edit`.
@@ -143,6 +143,21 @@ It copies nothing: the person sees the list and approves it, less what they leav
 A yes in the conversation does not approve a copy.
 A Dispatched session is refused, and a [locked session](workspaces.md#keep-a-session-in-its-workspace) is not told whether the target exists.
 
+### Notes and reminders
+
+An agent can add to the person's [Notes](notes.md) and [reminders](dashboard.md#reminders) when they ask for it, in its own name ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+
+| Tool | What it does |
+|------|---------|
+| `take_note` | Writes a new Note from `title` and `text`, in Markdown. The Notes page says which agent wrote it, and search finds it within a minute. The same words from the same session are one Note. |
+| `reminders` | `action="set"` with `text` and `when`, or `"timer"` with `when` and an optional label in `text`; `when` is `10m`, `2h`, `18:30` or `2026-11-09T10:00` in local time, and `repeat` is `daily`, `weekdays`, `weekly:mon,thu` or `every 2h`. It rings on the person's devices and says which agent set it. `"list"` shows what waits in the workspace, with ids, and `"cancel"` with an `id` ends one that an agent set. |
+
+- Changing or deleting a Note, and cancelling a reminder the person set or changed, are the person's.
+- Reminders ring, and new Notes become searchable, only while the dashboard's server runs; the reply says when it does not.
+- Agents can have twenty reminders and timers waiting in a workspace.
+- Secrets are [hidden](redaction.md) before anything is stored, and the reply says how many.
+- A Dispatched session can only list reminders.
+
 ### Skills and personas
 
 The user's skills and personas ([skills](skills.md)) reach every MCP client through the server ([ADR 0170](adr/0170-skills-and-personas-reach-every-mcp-client-through-imprints-server.md)). The handshake instructions list each active one with its description, after the user's guidelines and within about 1,500 estimated tokens, unless the client loads that kind from its own folders on this computer: Claude Code, Codex, Cursor, OpenCode and Grok, by the name they give in `initialize` or `server/discover` (Grok by its entry's `IMPRINT_CLIENT`), when the last write into the folders reported them as readers and the session is not bridged from WSL.
@@ -151,7 +166,7 @@ The user's skills and personas ([skills](skills.md)) reach every MCP client thro
 |------|---------|
 | `skills` | Read-only. `action="list"` names every skill and persona with its description; `action="get", name=...` returns its `SKILL.md` or `PERSONA.md`, or another file of a skill with `path`, 20,000 characters at a time (`start`/`next_start`). `kind` picks between a skill and a persona of the same name. |
 | `skill_edit` | `action="create"` keeps a new item from `name`, `description` and `instructions` (or `files` with its main file); `action="edit"` replaces the description or instructions, adds or replaces `files` (`null` removes one) or sets `state` to `disabled` or `active`. The registry validates and refuses credentials; each change is written into the clients' folders at once and the replaced version stays in this device's history. Removing an item is the user's, in Istaryo. Refused inside a Dispatched session; forking `imprint-dispatch` or changing its fork is the user's too ([ADR 0342](adr/0342-only-the-person-changes-the-dispatchers-instructions-and-dispatched-sessions-change-no-skill.md)). |
-| `tasks` | Reads the workspace's [Board](tasks.md): `board` (Tasks by status), `list` (filtered by `project`, `feature`, `tag`, `status`, `priority`, `assignee`, `text`; `archived` adds Tasks that ended over 14 days ago), `get`, `history`, `next` (the Task this agent may take unasked in its project, on its platform; with `feature`, that Feature's frontier), `handoff` (where a Task's work stands, with up to three [earlier decisions](tasks.md#decisions-in-the-handoff)), `inbox` (unread comments addressed to this session, and the [Peer questions](tasks.md#questions-between-agents) that still wait for its answer) and `progress` (each project's and Feature's Done share and how long is left at the pace of the last 14 days). Each reply may start with a notice: a lost claim, new comments, or a Stalling claim. |
+| `tasks` | Reads the workspace's [Board](tasks.md): `board` (Tasks by status), `list` (filtered by `project`, `feature`, `tag`, `status`, `priority`, `assignee`, `text`; `archived` adds Tasks that ended over 14 days ago), `get`, `history`, `next` (the Task this agent may take unasked in its project, on its platform; with `feature`, that Feature's frontier), `handoff` (where a Task's work stands, with up to three [earlier decisions](tasks.md#decisions-in-the-handoff)), `inbox` (unread comments addressed to this session, and the [Peer questions](tasks.md#questions-between-agents) that still wait for its answer) and `progress` (each project's and Feature's Done share and how long is left at the pace of the last 14 days), `agents` (who runs in the workspace now, here and on linked devices, with client, model, Task and whether one waits for the person) and `usage` (tokens used on this device over `days`, by date, client and model, or of one `task` by role, with an estimated price) ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)). `agents` asks the dashboard's server for the linked devices, and says so when it does not run. Each reply may start with a notice: a lost claim, new comments, or a Stalling claim. |
 | `task_edit` | Changes the Board as this agent session: `create`, `edit` (`platform` on both: the one platform the work needs, [ADR 0438](adr/0438-tasks-carry-a-platform-that-next-and-the-dispatcher-honour.md); `external`: the issue it is for, for which `create` returns the Task that exists, unless `new_work` says that the person wants another for a reopened one, [ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md)), `append`, `move`, `tag`/`assign`/`link` (`add`, `remove`), `block`/`unblock` (`block` with `options`, `recommendation` and `category` asks the person a Question, [ADR 0256](adr/0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)), `cancel`; `claim` (returns a claim token; `token` takes a claim back after a restart), `checkpoint` (`text`, `next_step`, `branch`, `commit`, `files`), `release`; `name` (the name the agent goes by), `comment` (`text`, `to`; `ask` makes it a [Peer question](tasks.md#questions-between-agents), `answers` names the one it answers) and `editing` (`files`: what the session plans to change in its checkout, with a warning when another one holds it, [ADR 0666](adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)). Agents cannot delete Tasks; the session that did the work cannot move it to Done. No tool switches a device's Dispatcher on: only you do, on the Board or with `istaryo tasks dispatch` ([ADR 0220](adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)); and no tool starts a mending ([ADR 0314](adr/0314-the-person-asks-for-a-mending-of-a-task-on-this-device.md)). |
 | `artifacts` | Read-only. The workspace's Artifacts, work made for the person to look at: `list` (by `project`, `kind`, `tag`, `text`; those in the [Archive](artifacts.md#the-artifacts-page) only with `text` or `archived`), `get` (one Artifact, its latest Version and its links), `versions` (its history), `read` (a file of a Version, paged by `start`) ([ADR 0410](adr/0410-agents-publish-artifacts-through-two-core-mcp-tools.md)). |
 | `artifact_edit` | `create` (title, description, `files` inline and `paths` read from the project or temp folder), `publish` (a new Version: files given are added or replaced, `null` removes one) and `edit` (find-and-replace in one text file), each from `base`, the latest Version's id, else refused with a Conflict; `rename`, `describe`, `tag`, `pin`, `move`. A credential in a text file refuses the publish. Deleting, keeping and restoring are the person's ([ADR 0406](adr/0406-artifacts-are-versioned-records-each-workspace-keeps.md)). |
@@ -184,6 +199,15 @@ Workspace tools accept an optional `workspace` argument, with the selection rule
 - `wake_up` — internal, called only by the first `search(detail="full")` per workspace. Compact search avoids its unrelated context.
 - `refresh_urls` — admin task; exposed only via CLI as `istaryo refresh-urls`.
 - Writes inside a recall plan — `store`, `delete`, `kg_edit` and ingestion stay separate tools.
+
+These stay the person's own, in the dashboard, the CLI or Ranyar ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)):
+
+- **Starting a session.** It costs money and runs commands. A Ready Task and the [Dispatcher](dispatcher/roles.md) do that under the person's switches.
+- **Answering another agent's prompt, or writing to it as the person.** One agent could approve for another. A [comment](tasks.md#comments) on its Task reaches it under the writer's own name.
+- **Changing or deleting a Note, or restoring a version.** They are the person's own words.
+- **Starting a recording.** It records people. Finished transcripts can be searched.
+- **Scheduled jobs and scheduled questions.** They run later, without anyone watching.
+- **Settings, model connections, pairing, sync, workspace roots, updates, Public links, core memories and what Organize decides.** They change what agents may do or who sees the person's data.
 
 Search filters map to payload tags — see [tagging.md](./tagging.md) for the full tag schema.
 

@@ -42,12 +42,16 @@ def _recorded(rows: list[dict]) -> dict:
     return _figures(rows) if rows else {'tokens': None, 'counts': None, 'estimate': None}
 
 
+# What a use can be grouped by that is no column: its local date.
+_WORKED_OUT = {'day': "date(at, 'unixepoch', 'localtime') AS day"}
+
+
 def _grouped(conn, by: tuple[str, ...], where: str, params: tuple) -> list[dict]:
     """The uses added up by these columns and by what decides their price."""
     if conn is None:
         return []
     by = (*by, *(name for name in token_prices.BY if name not in by))
-    return fetch(conn, f"SELECT {', '.join(by)}, {token_prices.BAND} AS band, {_SUMS} FROM increments WHERE {where}"
+    return fetch(conn, f"SELECT {', '.join(_WORKED_OUT.get(name, name) for name in by)}, {token_prices.BAND} AS band, {_SUMS} FROM increments WHERE {where}"
                        f" GROUP BY {', '.join(by)}, band", params)
 
 
@@ -169,7 +173,7 @@ def of_workspace(workspace: str, days: int = 7, now: float | None = None) -> dic
     ``tokens``, those ``assigned`` to a Task by Task, those ``unassigned`` by
     why, and by model. Assigned and unassigned add up to the total."""
     now = time.time() if now is None else now
-    since = time.mktime((date.fromtimestamp(now) - timedelta(days=days - 1)).timetuple())
+    since = _since(days, now)
     from .tasks.store import _reading
     from .tasks.view import _view
     with page_reading():
@@ -198,6 +202,33 @@ def of_workspace(workspace: str, days: int = 7, now: float | None = None) -> dic
         # Sessions whose workspace this device never knew: a total, and in no workspace.
         'unplaced': sum(map(_tokens, lost)), **told,
     }
+
+
+def by_day(workspace: str, days: int = 7, now: float | None = None) -> dict:
+    """The last ``days`` local dates of a workspace on this device, sub-agents
+    included, the latest first: each with what every client and model used. A
+    date without a recorded use is left out."""
+    now = time.time() if now is None else now
+    with page_reading(), usage_store.reading() as conn:
+        rows = _grouped(conn, ('day',), 'increments.workspace = ? AND at >= ?', (workspace, _since(days, now)))
+        told = _counted(conn, now)
+
+    def split(among: list[dict], *names: str) -> list[tuple[tuple, list[dict]]]:
+        parts: dict[tuple, list[dict]] = {}
+        for row in among:
+            parts.setdefault(tuple(row[name] for name in names), []).append(row)
+        return sorted(parts.items(), key=lambda part: -sum(map(_tokens, part[1])))
+
+    return {'workspace': workspace, 'days': days, **_figures(rows), **told,
+            'dates': [{'date': day, **_figures(mine),
+                       'used': [{'client': client, 'model': model, 'tokens': sum(map(_tokens, some))}
+                                for (client, model), some in split(mine, 'client', 'model')]}
+                      for (day,), mine in sorted(split(rows, 'day'), reverse=True)]}
+
+
+def _since(days: int, now: float) -> float:
+    """When the first of the last ``days`` local dates began."""
+    return time.mktime((date.fromtimestamp(now) - timedelta(days=days - 1)).timetuple())
 
 
 # ── Sessions ────────────────────────────────────────────────────

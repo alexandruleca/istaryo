@@ -3,11 +3,12 @@ title: ADR 0479 — A Note Echo took says so on the page and beside its searchab
 description: The Notes page marks a Note Echo took, and each chunk of its searchable copy carries the recorded maker, which search, recall and get_memory show and which lowers its trust.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Amends:
   - [ADR 0441](0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md) — its "Access": the copy of a Note Echo took is not derived as the person's own
   - [ADR 0443](0443-echo-may-take-a-new-note-by-voice-and-nothing-more.md) — its consequence that nothing shows that Echo made a Note
+- Amended by: [ADR 0680](0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md) — the mark also names an agent that wrote a Note
 - Related: [ADR 0372](0372-each-memory-carries-the-write-path-that-stored-it.md) (origins and trust), [ADR 0444](0444-notes-sync-by-which-edits-each-device-has-seen.md) (Notes sync), [Notes](../notes.md#asking-echo)
 
 ## Context

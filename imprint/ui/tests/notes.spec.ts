@@ -622,6 +622,26 @@ test.describe('projects', () => {
     expect(api.get('weak')).toMatchObject({ project: 'notes', move: null });
   });
 
+  test('a note an agent wrote names the agent, whatever is changed in it', async ({ page }) => {
+    const api = new NotesApi([...NOTES(), stored({ id: 'wall', title: 'Wall plan', titled_by: 'model', made_by: 'agent', agent: 'Brokk (claude-code)',
+      body: 'Three courses a day.' })]);
+    await openNotes(page, api);
+    await expect(row(page, /^Wall plan.*Written by an Agent$/)).toBeVisible();
+    await expect(row(page, /Written by an Agent/)).toHaveCount(1);
+    await row(page, /^Wall plan/).click();
+    const written = page.locator('main p').getByText('Written by Brokk (claude-code)', { exact: true }).filter({ visible: true });
+    await expect(written).toBeVisible();
+    await expect(page.getByText('Title by Istaryo')).toHaveCount(0);  // the agent wrote that too
+    await title(page).fill('Garden wall');
+    await settle(page);
+    await expect(written).toBeVisible();
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
+    await page.getByRole('button', { name: /^Trash 2/ }).click();
+    await page.getByRole('navigation', { name: 'Trash', exact: true }).getByRole('button', { name: /^Garden wall.*Written by an Agent$/ }).click();
+    await expect(written).toBeVisible();
+  });
+
   test('a note Echo took says so in the list, when open and in the Trash, whatever is changed in it', async ({ page }) => {
     const api = new NotesApi(withEcho());
     await openNotes(page, api);

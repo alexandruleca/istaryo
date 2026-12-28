@@ -2078,6 +2078,7 @@ class PhoneAlarmTests(unittest.TestCase):
         self.assertEqual([(a['entry'], a['title'], a['snooze'], a['new']) for a in state['alerts']],
                          [(entry['id'], 'Call the bank', True, True)])
         self.assertIsNone(state['next'])
+        self.assertEqual(state['alerts'][0]['by'], '')
         self.posted(state)
         # Read again, say after the next exchange: it is not notified twice.
         self.assertFalse(json.loads(app.alarms(fire=True))['alerts'][0]['new'])
@@ -2102,6 +2103,12 @@ class PhoneAlarmTests(unittest.TestCase):
         self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [True])
         self.posted(state)
         self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [False])
+
+    def test_a_reminder_an_agent_set_names_it_in_the_notification(self):
+        self.from_laptop(created_by='agent', agent='Brokk (codex)')
+        self.now += 601
+        [alert] = json.loads(app.alarms(fire=True))['alerts']
+        self.assertEqual((alert['title'], alert['by']), ('Call the bank', 'Brokk (codex)'))
 
     def test_a_snoozed_alert_sets_the_alarm_and_rings_again(self):
         entry = self.from_laptop(due=self.now - 5)

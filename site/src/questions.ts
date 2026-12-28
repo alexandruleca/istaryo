@@ -66,7 +66,7 @@ const memory: Page = {
     {
       id: 'my-own-notes',
       q: 'Can I write my own notes in it?',
-      a: 'Yes. The Notes page saves as you type. A local model can write the title, summarize a note or tidy it up, and your own words stay one click away. A note that clearly belongs to one of your projects is filed there by itself, with Undo. Your agents can find and read a copy with the secrets Istaryo detects hidden, but cannot change your notes. The last ten versions are kept, and a deleted note can be restored for 30 days.',
+      a: 'Yes. The Notes page saves as you type. A local model can write the title, summarize a note or tidy it up, and your own words stay one click away. A note that clearly belongs to one of your projects is filed there by itself, with Undo. Your agents can find and read a copy with the secrets Istaryo detects hidden. Ask one for a note and it adds its own, marked with its name, but no agent can change or delete a note. The last ten versions are kept, and a deleted note can be restored for 30 days.',
       links: [{ href: '/notes/', text: 'More about Notes' }],
     },
     {

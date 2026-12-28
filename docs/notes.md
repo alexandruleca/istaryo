@@ -93,15 +93,26 @@ Keep it short:
 
 The [small voice model](live-voice.md) cannot take notes.
 
+## Asking an agent
+
+Ask Claude Code, Codex or another connected agent to "put that in a Note", and it writes a new one with `take_note` ([MCP](mcp.md#notes-and-reminders), [ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
+The Note is marked **Written by** with the agent's name and client, in the list, when it is open and in the Trash, whatever you change in it.
+Search tells other agents the same, so they don't take it for something you typed.
+
+An agent cannot change or delete a Note, its own included, and a [Dispatched](dispatcher/roles.md) session cannot write one.
+Secrets in what it writes are hidden before the Note is saved, and the agent tells you how many.
+
+A paired device on a release before this shows such a Note as taken by Echo.
+
 ## What others can see
 
 To read or change a Note, the desktop dashboard needs the secret that the desktop app or `istaryo ui open` gives it.
 Ranyar needs the local dashboard secret issued when you unlock the app.
-There is no tool for agents to do so, and Chat and Echo can only add one.
+Chat, Echo and your agents can only add one.
 
 What agents, search and Chat find is the **searchable copy**, the source `note/<id>`.
 It is replaced a few seconds after each save, with [secrets hidden](redaction.md) like every other memory.
-Each part of it carries who made the Note, you or Echo.
+Each part of it carries who made the Note: you, Echo or an agent.
 A paired device that gets these copies but not your Notes shows the mark on an older copy only after the Note's text changes.
 If the searchable copy disappears, Istaryo makes it again after two checks at least an hour apart, even if you restarted Istaryo in between ([ADR 0458](adr/0458-the-keeper-remembers-when-a-notes-searchable-copy-went-missing.md)).
 
