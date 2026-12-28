@@ -517,7 +517,7 @@ def _copies(workspace: str | None = None, *, shared: frozenset | None = None) ->
         # Why one stopped can name a file or a workspace of this device.
         why = f": {held['result'].get('error')}" if shared is None else '.'
         reason = (f"The copy to {to} stopped{why}" if held['state'] == copies.FAILED else
-                  f"{who} asks to copy {said(held['counts'])} from {held['from']} to {to}.")
+                  f"{who} asks to copy {said(held['counts'], not hidden)} from {held['from']} to {to}.")
         row = _row('copy', f"{COPY_REQUEST}{held['id']}", None, f"Copy “{held['subject']}” to {to}",
                    _short(reason), held['changed_at'], workspace or held['from'])
         if not hidden:

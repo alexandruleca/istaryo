@@ -386,6 +386,7 @@ The request shows in **Needs you**, and in Chat under the reply that asked:
 
 - Each item says what it is and how much it holds: a project, a topic, a source, a conversation, a single memory, a Note or an Artifact.
 - Untick what does not belong. **Copy** takes the rest; **Decline** takes nothing.
+  What you untick stays out, also when a project or topic you leave ticked holds it.
 - If the workspace syncs with other devices, their names are shown, because what you copy goes there too.
 
 Read the list before you approve it.
@@ -397,6 +398,8 @@ Search can take something that only mentions the subject, and can miss what goes
 - **Tasks** stay on their Board, and a recording's audio stays where it is.
 
 The originals stay.
+Only what was there when the agent asked you is copied, so a memory added to a listed project while the request waits is not.
+A Note you changed meanwhile, and a Note or an Artifact you removed, is left out, and the result names it.
 To add what is new later, ask again: what is there already is not copied twice.
 What you remove from the original stays in the copy until you remove it there.
 

@@ -322,7 +322,10 @@ What could go wrong, and what stops it:
 - **The agent takes too much**, because search is not exact or a text it read told it to.
   Nothing is created or copied until the person approves the list, item by item.
   Of a conversation only the passages that fit are taken unless the list says that all of it goes.
-- **The list changes after the person read it.** The approval names the exact items, the origin and the target it was shown, and is refused for any other list.
+- **The list changes after the person read it.** The approval names the exact items, what they hold, the origin and the target it was shown, and is refused for any other list.
+- **What an item holds grows while the list waits**, for example because a text made another agent store something in that project.
+  Each memory, fact, Note and Artifact Version is written down when the person is asked, and only those are copied.
+- **Something the person unticked goes along with something else.** What is listed on its own goes only with its own item, also when a ticked project or topic holds it.
 - **The agent approves by itself.** Its tool has no such action.
   The dashboard's routes need the per-launch secret, and the job that copies takes only an approved list.
 - **The copy travels on.** Sync carries it to the devices the target is paired with, so the list names them.

@@ -269,13 +269,13 @@ def create_record(conn, *, title: str, description: str, project_name: str | Non
     return uid, None
 
 
-def copy_latest(state: dict, origin: str, target: str) -> bool:
-    """The Artifact's latest Version as an Artifact of its own in the
-    workspace ``target`` (ADR 0678), without its history, Comments, links or
-    Task, and naming no other workspace. False when it was copied there
-    before, whatever became of it. LookupError when a file has not reached
+def copy_version(state: dict, ref: str, origin: str, target: str) -> bool:
+    """One Version of an Artifact as an Artifact of its own in the workspace
+    ``target`` (ADR 0678), without its history, Comments, links or Task, and
+    naming no other workspace. False when it was copied there before,
+    whatever became of it. LookupError when the Version or a file is not on
     this device, ValueError for a Demo, which plays another Artifact."""
-    version = version_of(state, None)
+    version = version_of(state, ref)
     _not_a_demo(state, version)
     added = {item['path']: _stored(origin, item['sha256']) for item in Deck.every_file(version)}
     uid = uuid.uuid5(uuid.NAMESPACE_URL, f'imprint-copy:{target}:{state["uid"]}').hex

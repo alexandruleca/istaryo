@@ -84,8 +84,11 @@ class CopyTests(unittest.TestCase):
         self.assertTrue(wide['wider'])
         asked = copies.ask(held['id'], 'gateway', workspace='default')
         self.assertFalse(self.item(asked, 'project', 'payment')['asked'])
-        asked = copies.ask(held['id'], 'gateway', [wide['n']], workspace='default')
-        self.assertEqual([item['n'] for item in asked['items'] if item['asked']], [wide['n']])
+        inside = self.item(held, 'source', 'payment/tea.md')['n']
+        with self.assertRaisesRegex(copies.CopyError, f'but items {inside}, which you left out'):
+            copies.ask(held['id'], 'gateway', [wide['n']], workspace='default')
+        asked = copies.ask(held['id'], 'gateway', [wide['n'], inside], workspace='default')
+        self.assertEqual([item['n'] for item in asked['items'] if item['asked']], sorted([wide['n'], inside]))
 
     def test_another_name_adds_to_the_same_copy(self):
         held = self.found()
@@ -149,6 +152,113 @@ class CopyTests(unittest.TestCase):
         again = self.asked(to='second')
         with self.assertRaises(copies.CopyError):
             copies.approve(again['id'], copies.seal(again), [item['n'] for item in again['items']])
+
+    def test_an_item_left_out_stays_out_also_where_a_topic_or_a_project_holds_it(self):
+        vs.store_batch([{**record, 'tags': {'lang': 'conversation', 'topics': ['gateway']}} for record in self.records(
+            ['the payment gateway key', 'what another client earns'], project='talks', source='conversation/2')])
+        vs.store_batch([{**record, 'tags': {'topics': ['gateway']}} for record in self.records(['tagged alone'], source='other.md')])
+        held = self.found()
+        topic, talk = self.item(held, 'topic')['n'], self.item(held, 'passages', 'conversation/2')['n']
+        listed = copies.ask(held['id'], 'first', [topic, talk], workspace='default')
+        self.assertEqual((self.item(listed, 'topic')['memories'], listed['counts']['memories'], listed['counts']['out']), (1, 2, []))
+        self.approved(listed)
+        self.assertEqual(self.held('first'), ['tagged alone', 'the payment gateway key'], 'the topic brings no other passage of it')
+        held = self.found()
+        self.approved(copies.ask(held['id'], 'second', [topic, talk], workspace='default'), [talk])
+        self.assertEqual(self.held('second'), ['tagged alone'])
+        held = self.found()
+        asked = tool.answer('ask', copy=held['id'], to='third', items=[topic], workspace='default')
+        self.assertIn(f'Left out, although a project or topic you took holds them: {talk}.', asked)
+        self.approved(copies.get(held['id']))
+        self.assertEqual(self.held('third'), ['tagged alone'])
+
+    def test_what_two_ticked_items_hold_goes_only_with_both(self):
+        vs.store_batch([{**record, 'tags': {'topics': ['gateway']}} for record in self.records(
+            ['in both'], project='payment-gateway', source='payment-gateway/both.py')])
+        for leave_out, copied in (('topic', ['checkout widget one', 'checkout widget two']), ('project', []), (None, 3)):
+            held = self.found()
+            both = [self.item(held, kind)['n'] for kind in ('project', 'topic')]
+            to = f'without-{leave_out}'.lower()
+            held = copies.ask(held['id'], to, both, workspace='default')
+            self.approved(held, [self.item(held, leave_out)['n']] if leave_out else None)
+            self.assertEqual(self.held(to) if leave_out else len(self.held(to)), copied)
+
+    def test_what_came_after_the_question_is_not_copied(self):
+        note, artifact = self.written()
+        held = self.found()
+        held = copies.ask(held['id'], 'gateway', workspace='default')
+        shown = held['counts']
+        vs.store_batch(self.records(['a contract of another client'], project='payment-gateway', source='payment-gateway/later.md'))
+        vs.store_batch(self.records(['said later'], project='shop', source='shop/pay.py'))
+        kg.add('another client', 'pays', 'monthly', source='payment-gateway/app.py')
+        person_notes.index(person_notes.create('Written later', 'Later', project='payment-gateway', workspace='default')['id'], 'default')
+        artifact_changes.publish(artifact['id'], base=artifact['versions'][-1]['id'], files={'index.html': '<h1>Another client</h1>'},
+                                 note='Another client', workspace='default')
+        result = self.approved(held)
+        self.assertEqual([result[key] for key in ('memories', 'facts', 'notes', 'artifacts')],
+                         [shown[key] for key in ('memories', 'facts', 'notes', 'artifacts')])
+        self.assertFalse({'a contract of another client', 'said later'} & set(self.held('gateway')))
+        with artifact_store.reading('gateway') as conn:
+            [state] = artifact_store.states(conn)
+        self.assertEqual(artifact_store.get_file('gateway', state['versions'][-1]['files'][0]['sha256']), b'<h1>Payment gateway</h1>')
+        # Asked again, the same items are another list.
+        again = copies.ask(self.found()['id'], 'gateway', workspace='default')
+        self.assertGreater(again['counts']['memories'], shown['memories'])
+
+    def test_a_note_that_changed_and_an_artifact_that_went_are_left_out_by_name(self):
+        note, artifact = self.written()
+        held = copies.ask(self.found()['id'], 'gateway', workspace='default')
+        person_notes.update(note['id'], revision=note['revision'], body='Call them about another client', workspace='default')
+        artifact_changes.delete(artifact['id'], workspace='default')
+        result = self.approved(held)
+        self.assertEqual((result['notes'], result['artifacts'], len(result['left'])), (0, 0, 2), result)
+        self.assertTrue(any('changed after the list was made' in line for line in result['left']), result)
+        self.assertTrue(any('no longer here' in line for line in result['left']), result)
+        self.assertIn('Left out: ', tool.answer('status', copy=held['id'], workspace='default'))
+
+    def test_the_same_items_that_hold_more_are_another_list(self):
+        held = self.asked([1])
+        vs.store_batch(self.records(['later'], project='payment-gateway', source='payment-gateway/later.md'))
+        now = copies.ask(held['id'], 'gateway', [1], workspace='default')
+        with self.assertRaises(copies.Changed):
+            copies.approve(held['id'], copies.seal(held))
+        self.assertEqual(self.approved(now)['memories'], 3)
+
+    def test_an_agent_that_goes_on_does_not_undo_the_persons_answer(self):
+        for step, call in (('_found', lambda copy: self.found('stock', copy=copy)),
+                           ('_measured', lambda copy: copies.ask(copy, 'gateway', workspace='default'))):
+            for decide, state in ((lambda held: copies.approve(held['id'], copies.seal(held)), copies.COPYING),
+                                  (lambda held: copies.decline(held['id']), copies.DECLINED)):
+                if (step, state) == ('_measured', copies.DECLINED):
+                    continue  # asking again after a decline is allowed
+                held, real = self.asked(), getattr(copies, step)
+
+                def meanwhile(*args, **more):
+                    decide(held)
+                    return real(*args, **more)
+                with self.subTest(step=step, state=state), patch.object(copies, step, meanwhile), self.assertRaises(copies.CopyError):
+                    call(held['id'])
+                self.assertEqual(copies._read(held['id'])['state'], state)
+
+    def test_a_note_in_the_trash_goes_neither_as_a_note_nor_as_its_text(self):
+        note, _ = self.written()
+        with patch.object(person_notes, 'index'):
+            person_notes.trash(note['id'], 'default')
+        held = self.found()
+        self.assertNotIn('note', {item['kind'] for item in held['items']})
+        self.approved(copies.ask(held['id'], 'gateway', workspace='default'))
+        self.assertFalse(any('Call them' in content for content in self.held('gateway')))
+
+    def test_contents_are_forgotten_once_nobody_can_approve_them(self):
+        def kept():
+            with copies._db() as conn:
+                return conn.execute('SELECT count(*) FROM contents').fetchone()[0]
+        held = self.asked()
+        self.assertEqual(kept(), 7)  # six memories and a fact
+        copies.decline(held['id'])
+        self.assertEqual(kept(), 0)
+        self.approved(self.asked())
+        self.assertEqual(kept(), 0)
 
     def test_only_the_list_that_was_shown_can_be_approved(self):
         held = self.asked([1])
@@ -262,6 +372,13 @@ class CopyTests(unittest.TestCase):
         with patch('imprint.client_scope.workspace_locked', return_value=True):
             self.assertEqual(len(said()), 1)
         self.assertEqual(len(said(told=False)), 1)  # as Chat, which may answer a phone
+        held = self.asked(to='secret')
+        self.approved(held)
+        text = tool.answer('status', copy=held['id'], workspace='default', told=False)
+        self.assertIn('is copied. The originals stay', text)
+        self.assertNotIn('secret', text)
+        with patch('imprint.client_scope.workspace_locked', return_value=True):
+            self.assertEqual(tool.answer('status', copy=held['id'], workspace='default'), text)
 
     def test_no_agent_tool_approves(self):
         held = self.asked()
@@ -363,6 +480,7 @@ class CopyTests(unittest.TestCase):
         [row] = self.rows('default')
         self.assertNotIn('copy', row)
         self.assertNotIn('gateway', (row['title'] + row['reason']).replace('payment gateway', ''))
+        self.assertNotIn('fact', row['reason'], 'how many are new says what is there')
         with self.assertRaisesRegex(live_link.LinkError, 'Decide on this copy on'):
             self.decide(self.phone('default'), held)
         self.assertEqual(self.rows('default', 'gateway')[0]['copy']['to'], 'gateway')

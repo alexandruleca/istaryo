@@ -137,7 +137,7 @@ It copies nothing: the person sees the list and approves it, less what they leav
 | Call | What it does |
 |------|---------|
 | `action="find", subject="…"` | Lists the projects, topics, sources, conversations, memories, Notes and Artifacts that fit, numbered, under an id such as `W-…`. With `copy="W-…"` it adds what fits another name of the subject. |
-| `action="ask", copy="W-…", to="…"` | Asks the person to copy the list to that workspace, new or not. `items=[…]` names the ones to take; without it, all go but those marked wider than the subject. `whole=[…]` takes conversations entirely instead of the passages that fit. |
+| `action="ask", copy="W-…", to="…"` | Asks the person to copy the list to that workspace, new or not. `items=[…]` names the ones to take; without it, all go but those marked wider than the subject. An item left out stays out, also when a project or topic in the list holds it, and the reply names it. What the items hold is fixed at this moment. `whole=[…]` takes conversations entirely instead of the passages that fit. |
 | `action="status", copy="W-…"` | Whether the person decided, and what was copied. |
 
 A yes in the conversation does not approve a copy.

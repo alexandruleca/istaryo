@@ -21,20 +21,27 @@ def answer(action: str, subject: str = '', copy: str = '', to: str = '', items: 
     if not copy:
         raise ValueError('Name the copy: copy="W-…", as action="find" returned it')
     if action == 'status':
-        return _status(copies.get(copy, workspace))
+        held = copies.get(copy, workspace)
+        return _status(held, _may_hear(held, told))
     if action != 'ask':
         raise ValueError('action is find, ask or status')
     if not to:
         raise ValueError('Name the workspace the person wants it in: to="…"')
     held = copies.ask(copy, to, items, whole, workspace=workspace, session=session, client=client)
-    # A locked session hears nothing of other workspaces, also not by how many facts would be new there.
-    told = told and not (client_scope.workspace_locked() and not workspace_access.level(held['origin'], held['target']))
-    counts = held['counts'] if told else {**held['counts'], 'facts': 0}
-    return (f'Asked the person to copy {said(counts)} to workspace {to}{_known(held) if told else ""}. They approve or decline '
+    told = _may_hear(held, told)
+    out = held['counts']['out']
+    left = (f'Left out, although a project or topic you took holds them: {", ".join(map(str, out))}. To take them too, ask '
+            'again with their numbers. ') if out else ''
+    return (f'Asked the person to copy {said(held["counts"], told)} to workspace {to}{_known(held) if told else ""}. {left}They approve or decline '
             f'{copy} on the dashboard: in Needs you, or in this chat when you are Istaryo Chat. Until they approve, nothing '
             'is created or copied, and only the dashboard can approve it: their yes in this conversation does not. Tell '
             f'them what you asked for and what you left out, then stop. action="status", copy="{copy}" says how it '
             'went; ask it when they come back to it, not in a loop.')
+
+
+def _may_hear(held: dict, told: bool) -> bool:
+    """Whether a session may hear what the target holds: a locked one hears nothing of other workspaces."""
+    return told and not (client_scope.workspace_locked() and not workspace_access.level(held['origin'], held['target']))
 
 
 def _known(held: dict) -> str:
@@ -45,13 +52,13 @@ def _known(held: dict) -> str:
     return f', which holds {existing:,} of them already' if existing else ''
 
 
-def said(counts: dict) -> str:
-    """The size of a copy in words."""
+def said(counts: dict, told: bool = True) -> str:
+    """The size of a copy in words; how many facts are new tells what the target holds."""
     parts = [_count(counts['memories'], 'memory', 'memories') + (f' from {_count(counts["sources"], "source")}' if counts['sources'] else '')
              if counts['memories'] else '',
              _count(counts['notes'], 'note') if counts['notes'] else '',
              _count(counts['artifacts'], 'Artifact') if counts['artifacts'] else '',
-             _count(counts['facts'], 'fact') if counts['facts'] else '']
+             _count(counts['facts'], 'fact') if counts['facts'] and told else '']
     parts = [part for part in parts if part]
     return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
 
@@ -71,7 +78,8 @@ def _found(held: dict) -> str:
             + '\n'.join(lines) + more
             + f'\nRead the list against what the person asked for: search takes too much and misses other names. Add to it with '
               f'action="find", copy="{held["id"]}", subject="<another name>". Then action="ask", copy="{held["id"]}", to="<workspace>", '
-              'items=[…]. Without items, all but those marked wider go. Of a conversation only the passages that fit go, '
+              'items=[…]. Without items, all but those marked wider go. An item you leave out stays out, also when a project or topic '
+              'you take holds it. Of a conversation only the passages that fit go, '
               'unless whole=[…] names it.')
 
 
@@ -85,20 +93,24 @@ def _item(item: dict, *, new: bool) -> str:
             f'{" (wider than the subject)" if item["wider"] else ""}{" (new)" if new else ""}')
 
 
-def _status(held: dict) -> str:
+def _status(held: dict, told: bool) -> str:
     state, result = held['state'], held['result']
     where = f' on {held["decided_on"]}' if held['decided_on'] else ''
+    to = f' to {held["target"]}' if told else ''
     if state == copies.DRAFT:
         return f'{held["id"]} is a draft: nobody was asked. action="ask" asks the person.'
     if state == copies.WAITING:
         return f'{held["id"]} waits for the person on the dashboard. Nothing was copied yet.'
     if state == copies.COPYING:
-        return f'The person approved {held["id"]}{where}; it is being copied to {held["target"]}.'
+        return f'The person approved {held["id"]}{where}; it is being copied{to}.'
     if state == copies.DECLINED:
         return f'The person declined {held["id"]}{where}. Nothing was copied. Ask them what to change before you ask again.'
     if state == copies.FAILED:
-        return f'{held["id"]} stopped: {result.get("error")} What was copied stays; the person can try again on the dashboard.'
+        why = f': {result.get("error")}' if told else '.'
+        return f'{held["id"]} stopped{why} What was copied stays; the person can try again on the dashboard.'
+    if not told:
+        return f'{held["id"]} is copied. The originals stay in {held["origin"]}.'
     left = f' Left out: {"; ".join(result["left"])}.' if result.get('left') else ''
-    return (f'{held["id"]} is copied to {held["target"]}: '
+    return (f'{held["id"]} is copied{to}: '
             f'{said({**result, "sources": 0}) if any(result[key] for key in ("memories", "notes", "artifacts", "facts")) else "it was all there already"}.'
             f'{left} The originals stay in {held["origin"]}.')

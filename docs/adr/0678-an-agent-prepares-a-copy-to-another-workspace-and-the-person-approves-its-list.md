@@ -34,8 +34,19 @@ The tool `workspace_copy`, in MCP's core profile and in Chat, has three actions,
 
 **The approval is for one exact list.**
 The person sees each item with its size, what the copy comes to, and the paired devices the target syncs with, and can leave items out.
-The approval carries a seal, a hash of the items, the origin and the target they were shown; if the list changed since, it is refused.
-Another search takes a list that waits back to a draft.
+The approval carries a seal, a hash of the items, what they hold, the origin and the target they were shown; if the list changed since, it is refused.
+Another search takes a list that waits back to a draft, and one that ends after the person decided changes nothing.
+
+**What the items hold is written down when the agent asks.**
+An item such as a project is only a name, and what it holds can grow while the list waits.
+`ask` therefore records each memory, fact, Note and Artifact Version it stands for, and the copy takes those and no others.
+What was added later stays out until the agent asks again.
+A Note whose words changed, and a Note or an Artifact that is gone, is left out and named in the result.
+
+**What is left out stays out.**
+A source, conversation, memory, Note or Artifact listed on its own goes or stays with that item alone, also when a project or topic that goes holds it too.
+What several listed projects and topics hold goes only if the person approves all of those.
+The agent is told which items it left out that way.
 
 **Nothing exists before the approval, also no workspace.**
 A new target is created by the approved job, so a declined request leaves nothing behind.
@@ -61,6 +72,7 @@ A copy that stopped stays in Needs you, where the person tries again or puts it 
 A Dispatched session is refused.
 A locked session may prepare one, but hears nothing about the target: neither whether it exists nor what it holds.
 Chat hears neither, because it may answer a phone that does not share the target.
+Talking to Ranyar goes through the same Chat, so a spoken request can prepare a list too; it still waits in Needs you.
 
 Lists are kept on this device in `data/workspace-copies.sqlite3`, never synced, and drafts and finished ones are dropped after seven days.
 `istaryo migrate` and the dashboard's copy dialog stay as they are.
@@ -71,6 +83,7 @@ Lists are kept on this device in `data/workspace-copies.sqlite3`, never synced, 
 - **Create the workspace when the agent asks.** It leaves an empty workspace after a decline, and tells a locked session whether the name was free.
 - **Take the person's yes in the conversation.** The agent would be the one to report it, and text it read could make it do so.
 - **MCP elicitation**, where the client asks the person. Clients differ in whether they support it and in what they show, and the agent's side would again report the answer. [ADR 0386](0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md) left it out too.
+- **Seal only the items and look up what they hold when copying.** It needs no record, and was how this was first built. A review showed what it lets through: a memory another agent adds to a ticked project between the question and the answer, and a conversation the person had unticked that a ticked topic also holds.
 - **Copy whole conversations.** It is simpler to explain, but one long conversation often covers several clients.
 - **Take Tasks along.** A Task has one Board, one holder and links to other Tasks; a second one would be worked twice.
 
@@ -81,6 +94,8 @@ Lists are kept on this device in `data/workspace-copies.sqlite3`, never synced, 
 - The person must read the list. The copy is as good as that reading: an item approved by mistake is in the target until it is removed there, and on every device the target syncs with.
 - A passage copied from a conversation stands without what was said around it.
 - Later changes to the originals do not reach the copy. Asking again adds what is new.
+- Unticking an item can take less than the person expects from a project that holds it, never more.
+- A list that waits keeps the ids of what it holds, a row for each memory and fact, until it is decided.
 - An agent that may run any command can still run `istaryo migrate`, as before.
 
 ## Invalidation conditions
@@ -92,7 +107,8 @@ Lists are kept on this device in `data/workspace-copies.sqlite3`, never synced, 
 
 ## Validation
 
-- On Linux: `tests/test_workspace_copies.py` runs finding, asking, approving, declining, copying and repeating against a temporary Qdrant, the dashboard's routes with and without the secret, and a phone's decision with and without the switch, with a changed list, and for a target it does not share. `tests/test_live_link_home.py` runs a phone's Chat with a mocked model that calls the tool.
+- On Linux: `tests/test_workspace_copies.py` runs finding, asking, approving, declining, copying and repeating against a temporary Qdrant, with items left out that a ticked topic or project holds, with memories, facts, Notes and Artifact Versions added between the question and the approval, and with an approval that arrives while the agent searches or asks again; the dashboard's routes with and without the secret, and a phone's decision with and without the switch, with a changed list, and for a target it does not share. `tests/test_live_link_home.py` runs a phone's Chat with a mocked model that calls the tool.
 - In Chromium: the list in Needs you at 1280 and 390 px, in Chat, on another laptop, where it cannot be decided, and in Ranyar's page with a simulated native confirmation.
+- An independent review of the first version found the two leaks named under *Rejected alternatives*, an approval that a search under way could undo, and a status that named the target to a phone. Each has a test now.
 - `AgentActionsTest` checks what Android's confirmation says.
 - Not run: a real model that chooses the items, a real phone, and a copy from a large workspace.
