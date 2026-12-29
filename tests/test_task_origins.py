@@ -1,4 +1,4 @@
-"""A Task that comes from another project's work says so to whoever works it (ADR 0682)."""
+"""A Task that comes from another project's work says so to whoever works it (ADR 0687)."""
 import unittest
 from unittest.mock import patch
 

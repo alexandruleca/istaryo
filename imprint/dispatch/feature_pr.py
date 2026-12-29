@@ -8,7 +8,7 @@ from . import git, guards, prs
 
 
 def shown(states: list, workspace: str) -> list:
-    """The Feature and its Tasks, each with the title its pull request may show, if any (ADR 0682)."""
+    """The Feature and its Tasks, each with the title its pull request may show, if any (ADR 0687)."""
     return [{**state, 'title': origins.public_title(state, workspace)} for state in states]
 
 

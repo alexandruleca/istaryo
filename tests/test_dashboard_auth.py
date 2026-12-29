@@ -62,7 +62,7 @@ class RouteMatchTests(unittest.TestCase):
                 # ADR 0386: the person's answer to an agent's request to approve a project folder.
                 ('POST', '/api/workspace/requests/0123abcd/approve'),
                 ('POST', '/api/workspace/requests/0123abcd/decline'), ('POST', '/api/workspace/roots'),
-                # ADR 0681: the person's reminders, timers, scheduled jobs and questions.
+                # ADR 0686: the person's reminders, timers, scheduled jobs and questions.
                 ('POST', '/api/schedule'), ('POST', '/api/schedule/'), ('PATCH', '/api/schedule/0123abcd'),
                 ('POST', '/api/schedule/0123abcd/snooze'), ('POST', '/api/schedule/0123abcd/done'),
                 ('POST', '/api/schedule/0123abcd/cancel'),

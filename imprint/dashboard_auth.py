@@ -83,7 +83,7 @@ _PERSON_ACTIONS = (
     # The person's Notes: only they change them, and reading needs the secret
     # too, since a Note holds their exact words. Agents read the redacted copy.
     (("GET", "HEAD", *_WRITES), re.compile(r"^/api/notes(/.*)?$")),
-    # ADR 0681: the person's reminders, timers, scheduled jobs and questions.
+    # ADR 0686: the person's reminders, timers, scheduled jobs and questions.
     # What is made here counts as the person's; agents set their own through MCP.
     (_WRITES, re.compile(r"^/api/schedule(/.*)?$")),
 )

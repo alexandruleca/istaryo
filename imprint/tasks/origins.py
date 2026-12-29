@@ -1,4 +1,4 @@
-"""The work in other projects that a Task comes from (ADR 0682).
+"""The work in other projects that a Task comes from (ADR 0687).
 
 A follow-up filed while working in one project may be worked in another's
 repository, which may be public, and its text holds the first project's names.

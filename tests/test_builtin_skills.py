@@ -508,7 +508,7 @@ class ShippedBuiltinTests(unittest.TestCase):
                 self.assertIn('commit_missing', body)
 
     def test_the_board_skills_keep_another_projects_names_out_of_the_repository(self):
-        # ADR 0682. A Dispatched session follows its own skill alone, so each says it.
+        # ADR 0687. A Dispatched session follows its own skill alone, so each says it.
         for name in ('imprint-tasks', 'imprint-dispatch'):
             body = (registry.BUILTINS / name / 'SKILL.md').read_text(encoding='utf-8')
             [rule] = [line for line in body.splitlines() if line.startswith("- **Publish only this project's names.**")]

@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — Changing reminders on the dashboard API needs the dashboard's secret
+title: ADR 0686 — Changing reminders on the dashboard API needs the dashboard's secret
 description: Creating, changing, snoozing, finishing and cancelling a reminder, timer, scheduled job or question under /api/schedule needs the per-launch secret, because the API makes each of them as the person; reading stays open.
 ---
 

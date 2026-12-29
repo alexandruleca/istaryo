@@ -102,7 +102,7 @@ Nothing is merged or deleted; the mark goes when you cancel one.
 
 An agent that works in one project can file a Task for another project's repository, and the Task then describes a case from the first one.
 That repository may be public.
-Whoever works such a Task is told which project it comes from, and to keep its names out of what the repository publishes: commits, the branch, pull requests, docs, decision records and tests ([ADR 0682](adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+Whoever works such a Task is told which project it comes from, and to keep its names out of what the repository publishes: commits, the branch, pull requests, docs, decision records and tests ([ADR 0687](adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 The line is in the reply to a claim, in the Task's detail and Handoff for agents, and in the prompt of a Dispatched session.
 A branch that Istaryo makes for such a Task is `task/<id>-work`, without words of its title.
 A pull request that Land opens for it, and the merge that Land writes, name the Task by its id alone and leave the review's comment on the Board.

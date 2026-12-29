@@ -1,5 +1,5 @@
 ---
-title: ADR 0682 — The Board says when a Task comes from another project's work
+title: ADR 0687 — The Board says when a Task comes from another project's work
 description: Whoever works a Task that was filed while working in another project, or whose text names another project's Task, is told to keep that project's names out of the repository; the Board works it out from its own records, what Istaryo itself publishes for it leaves the title out, and the built-in skills and the review instructions hold the rule.
 ---
 

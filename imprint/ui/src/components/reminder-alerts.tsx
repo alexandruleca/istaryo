@@ -59,7 +59,7 @@ function announce(alert: Alert, id: string, push: (href: string) => void) {
   const description = alertDescription(alert);
   const title = `${TITLES[alert.kind]}: ${alert.title}`;
   const finish = () => { void doneEntry(alert.entry_id).catch(() => {}); };
-  // Refused without the dashboard's secret, it still waits (ADR 0681). Put away elsewhere meanwhile, nothing is wrong.
+  // Refused without the dashboard's secret, it still waits (ADR 0686). Put away elsewhere meanwhile, nothing is wrong.
   const markDone = () => {
     void doneEntry(alert.entry_id).catch((e) => {
       if (!(e instanceof ApiError && e.status === 409)) toast.error("Could not mark it done", { description: String(e?.message ?? e) });

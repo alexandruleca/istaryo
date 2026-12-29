@@ -17,7 +17,7 @@ When the client's sandbox refuses them, such as tests that run `git init` or `gi
 A second review that cannot run the same modules gives the Task to you.
 The review's prompt and instructions ask for this; Istaryo does not itself check which tests ran.
 
-A review also returns a branch that names something of another project, and tells you, because the branch is already pushed ([ADR 0682](../adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+A review also returns a branch that names something of another project, and tells you, because the branch is already pushed ([ADR 0687](../adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 
 With Mend on, a due symptom starts a [mending](../tasks.md#mending) before other Dispatched session starts in the pass, except right after a mending whose claim did not reach a paired device ([ADR 0452](../adr/0452-after-a-claim-hold-the-other-kinds-of-start-go-first.md)).
 With **Decides for you** on as well, a mending may settle what waits for you but does not need you ([Deciding for you](../tasks.md#deciding-for-you), [ADR 0491](../adr/0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md)), and what has waited a while starts one, after the due symptoms ([ADR 0494](../adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).

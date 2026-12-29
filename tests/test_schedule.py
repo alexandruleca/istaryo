@@ -305,7 +305,7 @@ class ApiTests(Case):
         return self.client.post("/api/schedule", json=body)
 
     def test_a_program_without_the_dashboards_secret_only_reads(self):
-        # ADR 0681: what an agent with a shell can send. MCP refuses it the same (ADR 0680).
+        # ADR 0686: what an agent with a shell can send. MCP refuses it the same (ADR 0680).
         entry = schedule.create("reminder", message="call Dan", in_="1h", created_by="dashboard")
         ringing = schedule.create("reminder", message="stand up", in_="1m", created_by="dashboard")
         schedule.run_due(lambda entry, firing: {}, now=ringing["due_at"] + 1)

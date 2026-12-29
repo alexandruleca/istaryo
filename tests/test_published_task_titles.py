@@ -1,4 +1,4 @@
-"""What Istaryo itself publishes for a Task from another project's work leaves the title out (ADR 0682)."""
+"""What Istaryo itself publishes for a Task from another project's work leaves the title out (ADR 0687)."""
 import os
 import unittest
 from unittest.mock import patch

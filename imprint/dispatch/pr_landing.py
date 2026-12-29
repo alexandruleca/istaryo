@@ -60,7 +60,7 @@ def possible(state: dict, remote_url: str | None) -> bool:
 def land_branch(state: dict, branch: str | None, workspace: str) -> str:
     """``land/<task-id>-<slug>``: the slug of the Task's own branch, else of
     its title. A Task from another project's work gets ``work`` for the title
-    (ADR 0682), unless Land's pull request for it already has the other name."""
+    (ADR 0687), unless Land's pull request for it already has the other name."""
     task, prefix = state['id'], worktrees.branch_prefix(state['id'])
     if branch and branch.startswith(prefix):
         return f'{LAND}{task}-{branch[len(prefix):] or "work"}'

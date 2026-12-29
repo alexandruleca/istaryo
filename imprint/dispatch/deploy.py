@@ -735,7 +735,7 @@ def _landing_plan(path: str, state: dict, workspace: str, history: list[dict], *
 
 def _message(branch: str, task: str, workspace: str) -> str:
     """The message of Land's merge. A branch may hold words of its Task's
-    title, so for work from another project it names the Task alone (ADR 0682)."""
+    title, so for work from another project it names the Task alone (ADR 0687)."""
     return f'Land {task}' if origins.elsewhere(task, workspace) else f'Merge {branch} ({task})'
 
 

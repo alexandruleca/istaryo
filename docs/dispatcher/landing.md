@@ -37,7 +37,7 @@ Land can advance an existing head when the result builds on it.
 Its title starts with the Task id.
 Its body names the Task, quotes the review that passed it, and lists its commits and, from a stacked branch, what it leaves out.
 For a Task that [comes from work in another project](../tasks.md#work-that-comes-from-another-project), the title is the id with "details on the Board", and the body leaves out the Task's title, the review's comment and the notes of a landing session.
-The merge that Land writes for such a Task is `Land T-<id>` ([ADR 0682](../adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+The merge that Land writes for such a Task is `Land T-<id>` ([ADR 0687](../adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 It shows under Needs you's **Waiting to land** as waiting for your merge, with its link.
 A closed, unmerged pull request shows how to reopen it or ask Land to try again, with its link when it matches the project's repository.
 A device with a checkout can verify the link against its Git remote.

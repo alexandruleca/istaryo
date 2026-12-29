@@ -1,7 +1,7 @@
 """The dashboard's /api/schedule: reminders, timers and scheduled jobs (ADR 0158).
 
 Every write is the person's, so it needs the dashboard's secret
-(``dashboard_auth``, ADR 0681). It is validated by ``imprint.schedule``; a job
+(``dashboard_auth``, ADR 0686). It is validated by ``imprint.schedule``; a job
 is only ever one of its allow-listed queue commands.
 """
 from __future__ import annotations
