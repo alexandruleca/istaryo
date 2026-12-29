@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export const WHY_CHARS = 2000;
 
 /**
- * The optional "Why?" beside the controls that answer an agent (ADR 0703).
+ * The optional "Why?" beside the controls that answer an agent (ADR 0705).
  * `word` goes after the last of them and `field` opens below them all, so
  * none of them moves. The reason goes with whichever answer is given next;
  * Enter in the field gives none, and nothing waits for a reason.

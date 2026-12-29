@@ -285,7 +285,7 @@ def update(memory_id: str, *, text=None, kind=None, scope=None, state=None, cove
     one the user wrote never was a proposal, and a record never is one.
     Approving a rewrite retires the guideline it amends, and undoing that
     approval restores it (ADR 0143). ``evidence`` replaces what a record was
-    made from (ADR 0703). Each change is stamped after the last,
+    made from (ADR 0705). Each change is stamped after the last,
     even within one tick of a coarse clock, so paired devices take it.
     ``version`` is the ``updated_at`` the change was decided on: given, the
     change is made only to that version, and ``Changed`` is raised, with

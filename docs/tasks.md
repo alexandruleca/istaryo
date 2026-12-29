@@ -639,7 +639,7 @@ An agent that needs your choice blocks its Task with a **Question** instead of f
 Needs you shows it with its options: tap one or write your own answer.
 Your answer unblocks the Task and reaches the next agent that takes it as your comment, in its Dispatched prompt or when it claims the Task.
 **Why?** takes a reason with it, if you like.
-The reason stays on this device, beside the Board and not on the Task, so neither the agent nor a paired device reads it ([ADR 0703](adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+The reason stays on this device, beside the Board and not on the Task, so neither the agent nor a paired device reads it ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
 Your answers, and what you changed after Mend, are also on the [Decisions](dashboard.md#decisions) page.
 Deleting one there leaves the Task as it is.
 A Dispatched session that ends its run on its own Question stopped for you; it did not fail.

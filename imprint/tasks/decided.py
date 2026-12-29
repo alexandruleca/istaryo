@@ -1,4 +1,4 @@
-"""What the person decided on a Board, and what this device keeps beside it (ADR 0703).
+"""What the person decided on a Board, and what this device keeps beside it (ADR 0705).
 
 Two things on a Board are the person's decisions: their answers to its
 Questions, and their changes to what Mend decided (``settled``). What

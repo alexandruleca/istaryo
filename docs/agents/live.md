@@ -96,7 +96,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Remote control that `remote.sessions` turned on for every session does not change the wait.
   The editor extension asks at once for every subagent, so there the request waits here as the others do.
   The conversation panel shows the same controls below the conversation.
-  **Why?** after the buttons takes a reason with any answer, and none is ever needed ([ADR 0703](../adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  **Why?** after the buttons takes a reason with any answer, and none is ever needed ([ADR 0705](../adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
   It is kept with your decision; the agent reads it only when you deny, and a hosted session's client is not told.
   A paired device's request and a Cursor CLI call have no **Why?**.
   What you answer from Istaryo, to any client, is kept on this device with what was asked and your reason, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.

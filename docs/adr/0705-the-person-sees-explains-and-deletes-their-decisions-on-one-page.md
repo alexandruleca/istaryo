@@ -1,5 +1,5 @@
 ---
-title: ADR 0703 — The person sees, explains and deletes their decisions on one page
+title: ADR 0705 — The person sees, explains and deletes their decisions on one page
 description: A dashboard page joins the kept answers to agents' prompts with what the person decided on the Boards; they can say why at any time, a late reason is learned from as if it had been given then, and reasons and deletions stay on the device.
 ---
 

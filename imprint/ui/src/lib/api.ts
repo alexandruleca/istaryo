@@ -1536,7 +1536,7 @@ export type PromptAnswer = (
   /** A hosted session's question, left unanswered: its client goes on without the answers. */
   | { decision: "skip" }
 ) & {
-  /** Why, kept with the decision on this device (ADR 0703). The agent reads it only when it is refused. */
+  /** Why, kept with the decision on this device (ADR 0705). The agent reads it only when it is refused. */
   why?: string;
 };
 /** Claude Code's prompts, Cursor's calls about to be asked and hosted sessions' requests, waiting on this device. */
@@ -1554,7 +1554,7 @@ export function answerAgentPrompt(id: string, answer: PromptAnswer, remote?: { f
 export type DecisionQuestion = {
   question: string; options: { label: string; detail: string }[]; recommended: number[]; chose: number[]; said: string; mend: number | null;
 };
-/** What the person decided (ADR 0703): an agent's request or question, a Question on the Board, or a change to what Mend decided. */
+/** What the person decided (ADR 0705): an agent's request or question, a Question on the Board, or a change to what Mend decided. */
 export type Decision = {
   id: string; at: number; source: "request" | "question" | "board" | "mend";
   outcome: "allow" | "allow_session" | "allow_always" | "deny" | "answer" | "skip" | "undo" | "take" | "follow_up";
@@ -2355,7 +2355,7 @@ export function readyForPickup(id: string) {
   return fetchAPI<{ task: BoardTask; read: number }>(`/api/tasks/${encodeURIComponent(id)}/pickup`, { method: "POST" });
 }
 /** Answer a Task's Question (ADR 0256): an option by its number from 1, or the person's own words. `why` stays with
- * the decision on this device; `why_kept` is false when it could not be kept (ADR 0703). */
+ * the decision on this device; `why_kept` is false when it could not be kept (ADR 0705). */
 export function answerQuestion(id: string, answer: { option?: number; text?: string; question?: string; workspace?: string; why?: string }) {
   return fetchAPI<{ task: BoardTask; reopened: boolean; follow_up: string | null; decision?: string; why_kept?: boolean }>(
     `/api/tasks/${encodeURIComponent(id)}/answer`, { method: "POST", body: JSON.stringify(answer) });

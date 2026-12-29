@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { allow, mockDecisions, NOON } from './decisions-fixtures';
 import { base } from './ui-fixtures';
 
-// The optional "Why?" beside the controls that answer an agent (ADR 0703): it never holds an answer back.
+// The optional "Why?" beside the controls that answer an agent (ADR 0705): it never holds an answer back.
 
 const now = Date.now() / 1000;
 const prompt = { id: 'cccc000011112222', tool: 'Bash', kind: 'permission', description: null as string | null, preview: 'npm install left-pad', questions: [] as unknown[],

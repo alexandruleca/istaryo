@@ -44,7 +44,7 @@ function asksLater(client: string, { created_at, expires_at, remote_control }: A
  * with the allowlist entry it adds for every session; Grok's and OpenCode's
  * ends with the session. Its question takes only its options, or Skip.
  *
- * "Why?" after the buttons takes a reason with any of them (ADR 0703). It is
+ * "Why?" after the buttons takes a reason with any of them (ADR 0705). It is
  * kept with the decision on this device, so not for another device's prompt,
  * and the agent reads it only when it is refused and its client can say so.
  */

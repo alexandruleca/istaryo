@@ -10,7 +10,7 @@ says which it was. An answer automode gave is not theirs and is not kept.
 
 ``message`` is why they decided so, in their words: a refusal's reason, which
 the agent read, or the reason they gave beside another answer or later
-(``explain``, ADR 0703), which only this store and what is learned hold.
+(``explain``, ADR 0705), which only this store and what is learned hold.
 
 A kept decision says what the person chose once. It allows nothing: no
 prompt is answered from it. Organize reads them for core memory records
@@ -51,7 +51,7 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
                      'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
         # Before ADR 0684 only what was answered from Istaryo was kept.
         private_store.add_column(conn, 'decisions', 'answered_in', "TEXT NOT NULL DEFAULT 'istaryo'")
-        # When the reason was last given or changed after the answer (ADR 0703).
+        # When the reason was last given or changed after the answer (ADR 0705).
         private_store.add_column(conn, 'decisions', 'explained_at', 'REAL')
     except BaseException:
         # A busy or broken store would otherwise stay open until collected, and

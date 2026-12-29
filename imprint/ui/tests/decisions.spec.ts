@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { allow, DAY, entry, HOUR, mockDecisions, NOON, question, SOME } from './decisions-fixtures';
 import { base } from './ui-fixtures';
 
-// The Decisions page (ADR 0703): what the person decided, day by day, why, and what was learned from it.
+// The Decisions page (ADR 0705): what the person decided, day by day, why, and what was learned from it.
 
 const row = (page: Page, id: string) => page.locator(`[data-decision="${id}"]`);
 const open = async (page: Page, address = '/decisions/') => {

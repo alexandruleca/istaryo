@@ -180,7 +180,7 @@ One held here keeps its tier, since no change moves a core memory between guidel
 A guideline is active only with the stamp the person's approval gives it (`approved_at`); one that arrives active without it waits as a proposal on the Core memories page.
 A core memory without an origin, or that names `user` without that stamp, is kept as an agent's.
 A record Organize made from what the person decided ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)) carries excerpts of what was asked and of their own words, redacted; the kept answers themselves are not synced.
-Nor are the reasons and deletions of the [Decisions](dashboard.md#decisions) page ([ADR 0703](adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)): a paired device that holds the same Board still shows an answer you deleted here, and can still learn from it.
+Nor are the reasons and deletions of the [Decisions](dashboard.md#decisions) page ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)): a paired device that holds the same Board still shows an answer you deleted here, and can still learn from it.
 Two devices that both hold a Board's Question make the same record of its answer; when only one has your reason, or both have one, the record with the later reason stands.
 
 ### Meeting recordings

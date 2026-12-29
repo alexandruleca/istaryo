@@ -300,7 +300,7 @@ A guideline that arrives active without your approval stamp waits under **Propos
 
 [`decision_diary.py`](../imprint/decision_diary.py) joins the answers kept in `data/person-decisions.sqlite3` with what you decided on every workspace's Board ([`decided.py`](../imprint/tasks/decided.py)).
 
-What you decided when an agent asked you, day by day, newest first ([ADR 0703](adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)):
+What you decided when an agent asked you, day by day, newest first ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)):
 
 - requests you allowed or denied, and questions you answered, declined or skipped, from Istaryo or in Claude Code's terminal ([which answers are kept](agents/live.md));
 - your answers to the Board's Questions, but not what Istaryo assumed or Mend settled;

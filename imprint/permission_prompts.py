@@ -259,7 +259,7 @@ def check_answer(record: dict, answer) -> dict:
     its client offered, and its question options or ``{"decision": "skip"}``
     (ADR 0281).
 
-    Any answer may also say ``why`` (ADR 0703). It is kept with the decision;
+    Any answer may also say ``why`` (ADR 0705). It is kept with the decision;
     the agent reads it only as the ``message`` of a refusal that has none."""
     if not isinstance(answer, dict):
         raise ValueError('An answer is an object with a decision')

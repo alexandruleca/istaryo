@@ -120,7 +120,7 @@ class KeepTests(unittest.TestCase):
         self.assertTrue(person_decisions.forget(self.data, self.kept()[0]['id']))
         self.assertEqual([d['at'] for d in self.kept()], [2.0, 1.0])
 
-    # ── Why (ADR 0703) ─────────────────────────────────────────────
+    # ── Why (ADR 0705) ─────────────────────────────────────────────
 
     def test_a_reason_beside_an_allow_is_kept_and_never_reaches_the_agent(self):
         payload = bash_payload()

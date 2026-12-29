@@ -499,7 +499,7 @@ async def change(task_id: str, action: str, request: Request):
                 state = tasks.block(task_id, str(body.get('reason') or ''))
         elif action == 'answer':
             # The person's answer to its Question (ADR 0256), from Needs you or the Task. Their reason, if
-            # they gave one, is kept with the decision on this device and reaches no agent (ADR 0703).
+            # they gave one, is kept with the decision on this device and reaches no agent (ADR 0705).
             why = decision_diary.reason(body.get('why'))
             option = body.get('option')
             done = tasks.answer(task_id, str(body.get('text') or ''), option=option,

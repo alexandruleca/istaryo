@@ -10,7 +10,7 @@ something about them into records (``core_memories``), by rules alone:
 - they chose the same ``REPEATED`` times in a row when asked the same.
 
 A single allow, and an answer that took the recommendation, says nothing,
-until they say why (ADR 0703). A reason given after the decision has made its
+until they say why (ADR 0705). A reason given after the decision has made its
 record is put into that record (``reword``).
 
 An agent wrote what was asked; the person only chose and spoke. A record
@@ -264,7 +264,7 @@ def learn(found: list[Decision] | None = None) -> int:
     or on a paired device, which derives the same id.
 
     One thing makes a second record: a reason given later for one of several
-    decisions that a record names together (ADR 0703). That record is of what
+    decisions that a record names together (ADR 0705). That record is of what
     they do again and again, and the reason is for one of those times."""
     named, made = _named(), 0
     for run in _telling(decisions() if found is None else found):
@@ -286,7 +286,7 @@ def learn(found: list[Decision] | None = None) -> int:
 
 def reword(found: list[Decision] | None = None) -> list[str]:
     """Put a reason the person gave or changed later into the record of that
-    one decision (ADR 0703); the ids of the records reworded. One they edited
+    one decision (ADR 0705); the ids of the records reworded. One they edited
     or retired stays as they left it, and so does what a record says when
     they take the reason away, as when they delete the decision."""
     named, changed = _named(), []

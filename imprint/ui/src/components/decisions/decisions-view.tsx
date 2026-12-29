@@ -110,7 +110,7 @@ function focusBeside(id: string) {
 }
 
 /**
- * The Decisions page (ADR 0703): what the person decided, day by day. Each
+ * The Decisions page (ADR 0705): what the person decided, day by day. Each
  * reads as a sentence with the reason under it, which can be given or
  * changed at any time, and what was learned from it. A day's routine allows
  * are one line, but in a search. `explain` is the decision whose reason the

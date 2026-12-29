@@ -1,4 +1,4 @@
-"""The dashboard's Decisions page: what the person decided, newest first (ADR 0703).
+"""The dashboard's Decisions page: what the person decided, newest first (ADR 0705).
 
 It joins the two places that hold the person's decisions: their answers to
 agents' prompts, kept on this device (``person_decisions``), and what they

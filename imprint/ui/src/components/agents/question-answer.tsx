@@ -39,7 +39,7 @@ function untilText(until: number, now: Date): string {
  * Question Imprint already answered by its recommendation can still be
  * answered: a different answer sends work done on the assumption back.
  * "Why?" takes a reason with either, kept with the decision on this device
- * and not on the Task (ADR 0703), so the phone does not ask for one.
+ * and not on the Task (ADR 0705), so the phone does not ask for one.
  */
 export function QuestionAnswer({ task, workspace, question, now, onAnswered, className }: {
   task: string; workspace?: string; question: TaskQuestion; now: Date;

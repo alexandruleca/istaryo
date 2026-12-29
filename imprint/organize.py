@@ -800,7 +800,7 @@ def _decisions_new() -> bool:
 def record_decisions() -> int:
     """Recorded core memories from what the person decided when agents asked
     them (ADR 0696), by rules, so with or without the model. Returns how many
-    were recorded. One that a later reason rewords (ADR 0703) is looked at
+    were recorded. One that a later reason rewords (ADR 0705) is looked at
     for a guideline again."""
     from . import decision_records
     signature = decision_records.signature()

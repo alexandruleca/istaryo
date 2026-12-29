@@ -1,6 +1,6 @@
 """Core memory records from what the person decided when agents asked them,
 the limits of what is learned that way (ADR 0696), and what a reason given
-later does to them (ADR 0703)."""
+later does to them (ADR 0705)."""
 import contextlib
 import io
 import itertools

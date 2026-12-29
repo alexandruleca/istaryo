@@ -2015,7 +2015,7 @@ async def api_agent_prompt_answer(prompt_id: str, request: Request):
 def api_person_decisions(before: str = "", q: str = "", project: str = "", show: str = ""):
     """What the person decided when agents asked them (ADR 0609) and on the
     Boards, newest first and a page at a time, with what was learned from
-    each (ADR 0703): ``decision_diary.page``."""
+    each (ADR 0705): ``decision_diary.page``."""
     from . import decision_diary
     try:
         return decision_diary.page(before=before, q=q, project=project, show=show)
