@@ -160,7 +160,8 @@ class CliRcStartTests(unittest.TestCase):
         self.secret_before = app.state.dashboard_secret
         app.state.dashboard_secret = self.secret
         self.addCleanup(setattr, app.state, 'dashboard_secret', self.secret_before)
-        config = uvicorn.Config(app, host='127.0.0.1', port=self.port, log_level='error', proxy_headers=False)
+        # Without what the dashboard does by itself: its skills pass writes into the clients of whoever runs this.
+        config = uvicorn.Config(app, host='127.0.0.1', port=self.port, log_level='error', proxy_headers=False, lifespan='off')
         self.server = uvicorn.Server(config)
         self.thread = threading.Thread(target=self.server.run, daemon=True)
         self.thread.start()
