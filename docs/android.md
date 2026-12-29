@@ -782,7 +782,8 @@ One-time reminders and timers still ring at the same moment.
 ## Push notifications
 
 A laptop tells the phone when an agent has waited 15 seconds for your answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
-It says nothing of a request that its terminal takes over by then: Codex's, Cursor's and that of a Claude Code subagent in the background ([Live](agents/live.md)).
+It says nothing of a request that its terminal takes over by then: Codex's, Cursor's and that of a Claude Code subagent in the background.
+It does tell the phone of such a subagent's request while **Remote control** is on for the session, because it then waits for up to an hour ([Live](agents/live.md)).
 The laptop where it happens sends it, so several laptops do not notify for the same event.
 
 The message is encrypted on the laptop for keys only the phone holds, and the phone decrypts it itself ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0519](adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).

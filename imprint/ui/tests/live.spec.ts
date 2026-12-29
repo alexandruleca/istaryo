@@ -1319,6 +1319,16 @@ test('a background subagent\'s request says that its terminal asks later', async
   expect(answered).toEqual([{ id: waits.id, body: { decision: 'allow' } }]);
 });
 
+test('a background subagent\'s request says that its terminal waits while remote control is on', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const waits = { ...permission, id: '0123000011113333', created_at: now - 2, expires_at: now + 3598, terminal_waits: true, remote_control: true };
+  await mockLive(page, report([prompted('p3', waits)]));
+  await page.goto('/agents/#live');
+  const asking = page.locator('li[data-agent="p3"]');
+  await expect(asking).toContainText('Remote control is on for this session, so Claude Code asks in its terminal only if nobody answers here within an hour of asking, or once you switch it off.');
+  await expect(asking).not.toContainText('seconds');
+});
+
 test('Allow always applies Claude Code\'s suggestion, and a failed answer says why', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockLive(page, report([prompted('p1', permission)]));

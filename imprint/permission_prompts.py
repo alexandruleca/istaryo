@@ -13,8 +13,8 @@ says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`
 (:data:`BACKGROUND_WAIT_SECONDS` where the terminal's dialog shows only once
-the hook has ended, ADR 0685), and removes the record and any answer it did
-not take as it ends. What the person
+the hook has ended, unless the session's remote control is on, ADR 0685), and
+removes the record and any answer it did not take as it ends. What the person
 decided outlives it, in ``person_decisions``: what they answered from Istaryo
 (ADR 0609), and what they answered in Claude Code's own dialog, read from the
 transcript (ADR 0684).
@@ -52,6 +52,7 @@ from pathlib import Path
 FOLDER = 'prompts'
 WAIT_SECONDS = 3600         # how long a prompt waits for the dashboard; setup gives Claude Code's timeout a minute more
 BACKGROUND_WAIT_SECONDS = 15  # how long a background subagent's own dialog waits for the dashboard
+SWITCH_SECONDS = 2          # seconds between looks at the session's remote control while that dialog waits longer for it
 POLL = 0.5                  # seconds between looks at the answer file and the transcript
 READ_SECONDS = 0.15         # how long a file that Windows refuses is tried again
 PREVIEW_CHARS = 1500
@@ -123,6 +124,13 @@ def dialog_waits(payload: dict, environ=None) -> bool:
         return False
     runs = _read(_subagent_folder(Path(transcript)) / f'agent-{agent}.meta.json') if transcript else None
     return not runs or runs.get('requestShape') != 'foreground'
+
+
+def _controlled(data_dir, session: str) -> bool:
+    """Whether remote control was turned on for this very session, by which
+    the person says that they answer it from elsewhere (ADR 0685)."""
+    from . import remote_control
+    return remote_control.chosen(Path(data_dir) / 'agent_activity.sqlite3', session)
 
 
 # ── What the dashboard shows ──────────────────────────────────────────
@@ -881,13 +889,16 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
     chose there is kept when the transcript says it for certain), Claude Code
     went away or the time ran out: an hour beside the terminal's dialog, but
     only :data:`BACKGROUND_WAIT_SECONDS` where the dialog waits for this hook,
-    and then the terminal asks. The record and an answer it did not take are
+    and then the terminal asks. While remote control is on for the session,
+    that dialog waits an hour too, or until it is switched off. The record and
+    an answer it did not take are
     removed either way; a taken answer stays for the API to see, and the
     next listing removes it once it is old (:data:`ORPHAN_SECONDS`)."""
     record = describe(payload)
     record['terminal_waits'] = dialog_waits(payload)
+    controlled = record['remote_control'] = record['terminal_waits'] and _controlled(data_dir, record['session'])
     if wait_seconds is None:
-        wait_seconds = BACKGROUND_WAIT_SECONDS if record['terminal_waits'] else WAIT_SECONDS
+        wait_seconds = BACKGROUND_WAIT_SECONDS if record['terminal_waits'] and not controlled else WAIT_SECONDS
     record['expires_at'] = record['created_at'] + wait_seconds
     path = folder(data_dir) / f"{record['id']}.json"
     answer_path = _answer_paths(path)[0]
@@ -907,6 +918,7 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
         _write(path, record)
         _notify(path, record)
         deadline = time.monotonic() + wait_seconds
+        look = time.monotonic() + SWITCH_SECONDS
         while time.monotonic() < deadline:
             kept = take(path, record)
             if kept is not None:
@@ -917,6 +929,10 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
                 break
             if parent is not None and os.getppid() != parent:
                 break  # Claude Code ended
+            if controlled and time.monotonic() >= look:
+                if not _controlled(data_dir, record['session']):
+                    break  # the person is back at the terminal, which asks now
+                look = time.monotonic() + SWITCH_SECONDS
             time.sleep(poll)
     except _Stopped:
         pass

@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agents_live, permission_prompts as pp
+from imprint import agent_activity, agents_live, permission_prompts as pp, remote_control
 
 from emulation import slack
 from test_agents_live import LiveCase
@@ -605,6 +605,23 @@ class BackgroundSubagentTests(DataCase):
                 {'agentType': 'general-purpose', 'spawnDepth': 1, 'requestShape': runs, **meta}), encoding='utf-8')
         return bash_payload(self.transcript, agent_id='a1', agent_type='general-purpose')
 
+    def session(self, on_by, board='conversation:c0nv1'):
+        """A running session of the conversation, with its remote control as somebody left it."""
+        change = patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(self.data)})
+        change.start()
+        self.addCleanup(change.stop)
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
+        with patch.object(agent_activity, '_session_id', None):
+            agent_activity.start_session(str(self.root), 'default')
+            agent_activity.set_board(board)
+        self.switch(on_by)
+        agent_activity.close()
+
+    def switch(self, on_by):
+        with agent_activity.connection() as conn, conn:
+            conn.execute('UPDATE agent_remote_control SET enabled_by = ?, enabled_at = ?', (on_by, time.time() if on_by else None))
+
     def recorded(self, payload, entrypoint='cli'):
         """The record the hook leaves for a prompt as it begins to wait."""
         found = []
@@ -614,8 +631,8 @@ class BackgroundSubagentTests(DataCase):
             raise pp._Stopped
         with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': entrypoint}), patch.object(pp, '_notify', side_effect=stop):
             self.assertIsNone(pp.wait(payload, self.data))
-        [record] = found
-        return bool(record.get('terminal_waits')), round(record['expires_at'] - record['created_at'])
+        [self.record] = found
+        return bool(self.record.get('terminal_waits')), round(self.record['expires_at'] - self.record['created_at'])
 
     def test_a_background_subagents_prompt_waits_only_seconds(self):
         self.assertEqual(self.recorded(self.payload('background')), (True, 15))
@@ -635,6 +652,53 @@ class BackgroundSubagentTests(DataCase):
         (self.root / 'c0nv1' / 'subagents' / 'agent-a1.meta.json').write_text('{"requestSh', encoding='utf-8')
         self.assertEqual(self.recorded(bash_payload(self.transcript, agent_id='a1')), (True, 15))
         self.assertEqual(self.recorded({**bash_payload(), 'agent_id': 'a1'}), (True, 15))
+
+    def test_it_waits_long_while_remote_control_was_turned_on_for_its_session(self):
+        for on_by in ('person', 'agent'):  # the agent, when the person asked it to
+            with self.subTest(on_by=on_by):
+                self.session(on_by)
+                self.assertEqual(self.recorded(self.payload('background')), (True, pp.WAIT_SECONDS))
+                self.assertTrue(self.record['remote_control'])
+
+    def test_it_waits_only_seconds_without_a_switch_of_its_own(self):
+        for on_by, board in ((None, 'conversation:c0nv1'), ('setting', 'conversation:c0nv1'), ('person', 'conversation:other')):
+            with self.subTest(on_by=on_by, board=board):
+                self.session(on_by, board)
+                self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+                self.assertFalse(self.record['remote_control'])
+                with agent_activity.connection() as conn, conn:
+                    conn.execute('DELETE FROM agent_sessions')
+
+    def test_a_session_that_ended_or_whose_process_is_gone_waits_only_seconds(self):
+        self.session('person')
+        with patch.object(agent_activity, 'is_alive', return_value=False):
+            self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+        with agent_activity.connection() as conn, conn:
+            conn.execute('UPDATE agent_sessions SET ended_at = ?', (time.time(),))
+        self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+
+    def test_the_switch_changes_nothing_for_a_prompt_beside_its_dialog(self):
+        self.session('person')
+        self.assertEqual(self.recorded(bash_payload(self.transcript)), (False, pp.WAIT_SECONDS))
+        self.assertFalse(self.record['remote_control'])
+
+    def test_turning_remote_control_off_ends_the_long_wait_and_answers_nothing(self):
+        self.session('person')
+        asked = []
+
+        def looked(database, conversation):
+            asked.append(conversation)
+            if len(asked) == 3:
+                self.switch(None)
+            return chosen(database, conversation)
+        chosen, started = remote_control.chosen, time.monotonic()
+        with patch.object(pp, 'WAIT_SECONDS', 20), patch.object(pp, 'SWITCH_SECONDS', 0.1), patch.object(remote_control, 'chosen', looked), \
+                patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(self.payload('background'), self.data, poll=0.01))
+        took = time.monotonic() - started
+        self.assertEqual(asked, ['c0nv1'] * 3)  # as it began, then a look each SWITCH_SECONDS, not one each poll
+        self.assertTrue(0.2 <= took < 10, took)
+        self.assertEqual(self.records(), [])
 
     def test_the_time_being_up_answers_nothing_and_leaves_nothing(self):
         with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.2), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):

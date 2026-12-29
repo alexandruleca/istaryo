@@ -627,8 +627,8 @@ def _imprint_activity(tool: str | None) -> dict:
 ANSWER_HINTS = {'choice': 'Answer it in its terminal', 'permission': 'May be waiting for your permission in its terminal',
                 'question': 'Asked you something'}
 PROMPT_FIELDS = ('id', 'tool', 'kind', 'description', 'preview', 'questions', 'suggestions', 'created_at', 'expires_at',
-                 'answered', 'answered_from', 'client', 'terminal_allow', 'terminal_waits', 'hosted', 'project', 'allowlist',
-                 'always', 'options')
+                 'answered', 'answered_from', 'client', 'terminal_allow', 'terminal_waits', 'remote_control', 'hosted', 'project',
+                 'allowlist', 'always', 'options')
 
 
 def prompts() -> list[dict]:

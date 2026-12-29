@@ -88,6 +88,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A subagent that runs in the background is different, because Claude Code shows its dialog in the terminal only once Istaryo stops waiting.
   So its request waits here for 15 seconds, and the card says so; then it leaves the card and the terminal asks ([ADR 0685](../adr/0685-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
   Nothing is allowed because the time ran out, and from then on only the terminal can answer it.
+  To answer such requests from elsewhere, turn on **Remote control** for the session, or ask its agent to.
+  They then wait here for up to an hour, and the terminal shows nothing of them meanwhile, so turn it off when you are back: the terminal asks within seconds.
+  Remote control that `remote.sessions` turned on for every session does not change the wait, and after `/clear` neither does the session's own.
   The editor extension asks at once for every subagent, so there the request waits here as the others do.
   The conversation panel shows the same controls below the conversation.
   What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
