@@ -807,10 +807,16 @@ async def _dispatcher(link: 'Link', body: dict):
     pair, change = body.get('pair'), body.get('change')
     if not _an_id(pair) or (change is not None and not isinstance(change, dict)):
         raise LinkError('Malformed Dispatcher request')
-    return await asyncio.to_thread(_do_dispatcher, link, link._channel, pair, change)
+    until = time.monotonic() + REQUEST_TIMEOUT
+    return await asyncio.get_running_loop().run_in_executor(
+        _dispatcher_requests, _do_dispatcher, link, link._channel, pair, change, until)
 
 
-def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dict:
+# One worker: what paired devices ask of this Dispatcher is done one at a time, in the order it came.
+_dispatcher_requests = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix='imprint-remote-dispatcher')
+
+
+def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None, until: float) -> dict:
     from . import remote_dispatch, sync_pairs
     # As for an answer: the local records at the point of use, not the advertised scope.
     current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
@@ -824,8 +830,10 @@ def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dic
                         f"switch it on in {device_name()}'s Devices page")
     try:
         return remote_dispatch.view(workspace) if change is None else remote_dispatch.change(
-            workspace, change, link.plan.hostname)
-    except (LookupError, ValueError, PermissionError) as error:
+            workspace, change, link.plan.hostname, until=until)
+    except (sqlite3.Error, OSError) as error:  # a change that fails so says it as a ValueError
+        raise LinkError(f"{device_name()}'s Dispatcher could not be read: {error}") from error
+    except (LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
 
 

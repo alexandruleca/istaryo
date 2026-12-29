@@ -2,17 +2,19 @@
 import asyncio
 import io
 import os
+import sqlite3
 import tempfile
+import time
 import unittest
-from contextlib import redirect_stderr
+from contextlib import closing, redirect_stderr
 from unittest.mock import patch
 
 from emulation import until
 from test_live_link import SECRET, A, B, LinkHarness, identity, pair
 
 from imprint import agent_activity, config, config_schema, remote_dispatch, sync_pairs, tasks
-from imprint.dispatch import status, store
-from imprint.live_link import Link, LinkError, plans
+from imprint.dispatch import status, stopgaps, store
+from imprint.live_link import Link, LinkError, Refused, plans
 
 
 class DataCase(unittest.TestCase):
@@ -65,8 +67,65 @@ class ChangeTests(DataCase):
         self.assertEqual(store.roles('default'), set())
 
 
+class WholeChangeTests(DataCase):
+    """A change that fails part of the way leaves everything as it was."""
+
+    CHANGE = {'roles': ['work', 'land'], 'role_clients': {'work': 'codex'}, 'mend_decides': True, 'keep': True,
+              'limits': {'dispatch.concurrency': 2, 'dispatch.daily_limit': 7}}
+
+    def setUp(self):
+        super().setUp()
+        config_schema.set_value('dispatch.concurrency', '3', until_date='2099-01-01')
+        status.set_roles('default', {'review'})
+        self.before = self.everything()
+
+    def everything(self) -> dict:
+        return {'view': remote_dispatch.view('default'), 'stopgaps': stopgaps.active(),
+                'announced': tasks.dispatching('default'), 'keeping': tasks.keeping('default'),
+                'saved': config_schema.read_config()}
+
+    def assert_refused(self, reason: str) -> None:
+        with self.assertRaisesRegex(ValueError, f'nothing was changed: .*{reason}'):
+            remote_dispatch.change('default', self.CHANGE, 'Pixel')
+        self.assertEqual(self.everything(), self.before)
+
+    def test_a_busy_store_refuses_the_change_before_anything_changed(self):
+        for path in (store._db_path(), config.tasks_db_path('default')):
+            with self.subTest(path.name), closing(sqlite3.connect(path)) as busy, \
+                    patch.object(store, '_TIMEOUT', 0.05), patch('imprint.tasks.store._TIMEOUT', 0.05):
+                busy.execute('BEGIN IMMEDIATE')
+                self.assert_refused('locked')
+
+    def test_an_error_at_any_step_takes_back_what_came_before_it(self):
+        failing = sqlite3.OperationalError('disk I/O error')
+        for step in ('dispatch.store.set_roles', 'dispatch.stopgaps.resolve_key', 'tasks.announce_dispatching',
+                     'dispatch.stopgaps.note_setting_change', 'config_schema.replace_shared'):
+            with self.subTest(step), patch(f'imprint.{step}', side_effect=[failing, None, None]):
+                self.assert_refused('disk I/O error')
+
+    def test_an_error_after_the_limits_are_written_takes_them_back(self):
+        failed = []
+
+        def second_fails(key, value):
+            if key != 'dispatch.concurrency':
+                failed.append(config_schema.resolve('dispatch.daily_limit')[0])
+                raise sqlite3.OperationalError('database is locked')
+
+        with patch.object(stopgaps, 'note_setting_change', second_fails):
+            self.assert_refused('database is locked')
+        self.assertEqual(failed, [7])  # written, when it failed
+        after = remote_dispatch.change('default', self.CHANGE, 'Pixel')  # and nothing holds the next one up
+        self.assertEqual((after['roles'], after['limits']['dispatch.daily_limit']['value']), (['work', 'land'], 7))
+
+    def test_a_change_nobody_waits_for_any_more_is_not_made(self):
+        with self.assertRaisesRegex(ValueError, 'busy for too long'):
+            remote_dispatch.change('default', self.CHANGE, 'Pixel', until=time.monotonic() - 1)
+        self.assertEqual(self.everything(), self.before)
+
+
 class LinkOpTests(LinkHarness):
-    async def test_the_switch_is_read_at_each_request_and_reaches_the_pairs_workspace_only(self):
+    async def linked(self, **grants):
+        """This device with ``grants`` on its pair with device-b, and that device's end of their live link."""
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
         # The paired device acts for the person, even when a Dispatched session runs this test.
@@ -75,14 +134,52 @@ class LinkOpTests(LinkHarness):
         agent_activity.close()
         self.addCleanup(agent_activity.close)
         self.enterContext(redirect_stderr(io.StringIO()))
-        config.register_workspace('private')
-        store.set_roles('private', {'review'})
-        sync_pairs.save({**pair('p1', B), 'relay': self.endpoint, 'room': 'paired_r', 'secret': SECRET,
-                         'lets_peer_answer': True, 'lets_peer_start': True, 'lets_peer_automode': True})
+        sync_pairs.save({**pair('p1', B), 'relay': self.endpoint, 'room': 'paired_r', 'secret': SECRET, **grants})
         host = Link(*plans(sync_pairs.pairs(), A)[B], identity(A), report=lambda: {'agents': []})
         self.tasks.append(asyncio.create_task(host.run()))
         other = self.link(B, A)
         self.assertTrue(await until(lambda: host.online and other.online), (host.error, other.error))
+        return host, other
+
+    async def test_changes_sent_without_waiting_apply_in_the_order_sent_and_keep_each_others_settings(self):
+        _host, other = await self.linked(lets_peer_dispatch=True)
+        read, held = config_schema.read_config_for_change, []
+
+        def slow_first():  # the first change reads config.json, and the later ones have time to overtake it
+            cfg = read()
+            if not held:
+                held.append(1)
+                time.sleep(0.5)
+            return cfg
+
+        with patch.object(config_schema, 'read_config_for_change', slow_first):
+            answers = await asyncio.gather(*(other.request('dispatcher', {'pair': 'p1', 'change': change}) for change in (
+                {'roles': ['work'], 'limits': {'dispatch.concurrency': 2, 'dispatch.review_rounds': 4}},
+                {'roles': ['work', 'mend'], 'limits': {'dispatch.concurrency': 5, 'dispatch.daily_limit': 7}},
+                {'roles': ['review'], 'limits': {'dispatch.concurrency': 6}})), other.request('dispatcher', {'pair': 'p1'}))
+        self.assertEqual([answer['roles'] for answer in answers],
+                         [['work'], ['work', 'mend'], ['review'], ['review']])
+        self.assertEqual([answer['limits']['dispatch.concurrency']['value'] for answer in answers], [2, 5, 6, 6])
+        last = remote_dispatch.view('default')
+        self.assertEqual((last['roles'], *(last['limits'][f'dispatch.{key}']['value']
+                                           for key in ('concurrency', 'review_rounds', 'daily_limit'))),
+                         (['review'], 6, 4, 7))
+
+    async def test_a_database_error_is_answered_as_a_refusal_with_its_reason(self):
+        _host, other = await self.linked(lets_peer_dispatch=True)
+        with patch.object(stopgaps, 'note_setting_change', side_effect=sqlite3.OperationalError('database is locked')), \
+                self.assertRaisesRegex(Refused, 'nothing was changed: database is locked'):
+            await other.request('dispatcher', {'pair': 'p1', 'change': {
+                'roles': ['work'], 'limits': {'dispatch.concurrency': 2}}})
+        self.assertEqual((store.roles('default'), config_schema.resolve('dispatch.concurrency')[1]), (set(), 'default'))
+        with patch.object(remote_dispatch, 'view', side_effect=sqlite3.OperationalError('disk I/O error')), \
+                self.assertRaisesRegex(Refused, 'Dispatcher could not be read: disk I/O error'):
+            await other.request('dispatcher', {'pair': 'p1'})
+
+    async def test_the_switch_is_read_at_each_request_and_reaches_the_pairs_workspace_only(self):
+        host, other = await self.linked(lets_peer_answer=True, lets_peer_start=True, lets_peer_automode=True)
+        config.register_workspace('private')
+        store.set_roles('private', {'review'})
         self.assertEqual(other.state()['dispatch_workspaces'], [])
         for body in ({'pair': 'p1'}, {'pair': 'p1', 'change': {'roles': ['work']}}):
             with self.assertRaisesRegex(LinkError, "doesn't let device-b control its Dispatcher: switch it on"):

@@ -65,8 +65,7 @@ def _ensure(conn) -> None:
         "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'stopgaps_active'"
     ).fetchone():
         # Development builds could have multiple workspace records for one setting.
-        with conn:
-            conn.execute('BEGIN IMMEDIATE')
+        with store._write_locked(conn):
             duplicates = conn.execute(
                 "SELECT key FROM stopgaps WHERE kind = 'setting' AND resolved_at IS NULL"
                 ' GROUP BY key HAVING COUNT(*) > 1').fetchall()
@@ -230,7 +229,7 @@ def resolve_key(kind: str, key: str | None = None, *, workspace: str | None = No
     if workspace is not None:
         sql += ' AND workspace = ?'
         args.append(workspace)
-    with closing(store._connect()) as conn, conn:
+    with closing(store._connect()) as conn, store._write_locked(conn):
         _ensure(conn)
         conn.execute(sql, args)
 
@@ -258,7 +257,7 @@ def set_question_task(stopgap_id: str, task: str) -> None:
 
 def note_setting_change(key: str, value, *, at: float | None = None) -> None:
     """Remember when a setting last changed, for the unconditioned 14-day digest."""
-    with closing(store._connect()) as conn, conn:
+    with closing(store._connect()) as conn, store._write_locked(conn):
         _ensure(conn)
         conn.execute(
             'INSERT INTO setting_changes (key, value, at, digest_day) VALUES (?, ?, ?, NULL)'
@@ -268,7 +267,7 @@ def note_setting_change(key: str, value, *, at: float | None = None) -> None:
 
 def clear_setting_change(key: str | None = None) -> None:
     """Forget a setting's last change (every setting's when ``key`` is None)."""
-    with closing(store._connect()) as conn, conn:
+    with closing(store._connect()) as conn, store._write_locked(conn):
         _ensure(conn)
         if key is None:
             conn.execute('DELETE FROM setting_changes')

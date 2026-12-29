@@ -6,13 +6,17 @@ link, what the Board's strip and Settings change here: the roles of the
 pair's workspace, their pinned clients, Decides for you, Keep to this
 device, and the limits, which are the whole device's.
 
-A change is checked whole before any of it is made, so a bad value leaves
-everything as it was.
+A change is checked whole before any of it is made, and made whole or not at
+all: a bad value or a store that fails leaves everything as it was.
 """
 
 from __future__ import annotations
 
+import math
+import sqlite3
 import sys
+import time
+from contextlib import nullcontext
 
 # The limits the person sets from elsewhere; the rest stay in this device's Settings.
 LIMITS = ('dispatch.concurrency', 'dispatch.daily_limit', 'dispatch.mend.daily_limit', 'dispatch.session_minutes',
@@ -78,22 +82,41 @@ def _checked(wanted: dict) -> dict:
     return wanted
 
 
-def change(workspace: str, wanted: dict, source: str) -> dict:
-    """Make the person's change from the device ``source``; the view after it."""
+def change(workspace: str, wanted: dict, source: str, *, until: float = math.inf) -> dict:
+    """Make the person's change from the device ``source``, whole or not at
+    all; the view after it. ``until``: when that device stops waiting for the
+    answer (``time.monotonic``). A change still waiting for a busy store then
+    is not made, since the person was told that no answer came."""
     from . import config_schema, tasks
-    from .dispatch import loop, status, stopgaps
+    from .dispatch import loop, status, stopgaps, store
     stopgaps.refuse_dispatched('changing the Dispatcher')
     wanted = _checked(wanted)
-    for key, value in wanted.get('limits', {}).items():  # before the roles, so none starts under the old ones
-        config_schema.set_value(key, str(value))
-    if 'role_clients' in wanted:
-        status.set_role_clients(workspace, wanted['role_clients'])
-    if 'mend_decides' in wanted:
-        status.set_mend_decides(workspace, wanted['mend_decides'])
-    if 'keep' in wanted:
-        tasks.set_keep_to_device(wanted['keep'], workspace=workspace)
-    if 'roles' in wanted:
-        status.set_roles(workspace, wanted['roles'])
+    limits = wanted.get('limits', {})
+    # What the Board of paired devices shows of this Dispatcher is kept in the Board's own store.
+    board = tasks.changing(workspace) if wanted.keys() & {'roles', 'mend_decides', 'keep'} else nullcontext()
+    # One change at a time. Both stores are locked before anything changes, so a busy one refuses the
+    # change as it was asked, and they are committed last, after the limits are in config.json.
+    with config_schema.changing:
+        before = config_schema.read_config_for_change() if limits else {}
+        try:
+            with store.changing(), board:
+                if time.monotonic() > until:
+                    raise ValueError('its records were busy for too long')
+                if 'role_clients' in wanted:
+                    status.set_role_clients(workspace, wanted['role_clients'])
+                if 'mend_decides' in wanted:
+                    status.set_mend_decides(workspace, wanted['mend_decides'])
+                if 'keep' in wanted:
+                    tasks.set_keep_to_device(wanted['keep'], workspace=workspace)
+                if 'roles' in wanted:
+                    status.set_roles(workspace, wanted['roles'])
+                for key, value in limits.items():
+                    config_schema.set_value(key, str(value))
+        except BaseException as error:
+            config_schema.put_back(before, limits)
+            if isinstance(error, (sqlite3.Error, OSError, ValueError)):  # it says why; anything else is a bug
+                raise ValueError(f'The change could not be made, and nothing was changed: {error}') from error
+            raise
     print(f"[imprint] {source} changed this Dispatcher in {workspace}: {', '.join(sorted(wanted))}",
           file=sys.stderr, flush=True)
     loop.poke()
