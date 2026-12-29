@@ -36,6 +36,7 @@ You get one comment each time a session or Istaryo returns such a Task to Ready,
 Move the Task to Done when nothing is left to do, or create a new Task for what a review found.
 `istaryo tasks dispatch run T-…` starts a session on it anyway.
 When the landing is reverted, or this device cannot check (no folder, remote or work commit, or a failed fetch), Work starts as usual.
+While such a Task waits, the Dispatcher fetches its base at most once a minute, so it can take that long to notice a revert.
 Stale takeovers, reviews and Land do not use this check.
 Mend cannot send such a Task to a Work session either.
 
