@@ -58,13 +58,14 @@ description: Changes to expect when upgrading Istaryo.
 
 - **A hosted Cursor session can no longer change your Cursor settings**, even after another program saves them. What you **Always allow** there is added to Cursor's allowlist by Istaryo, exactly as you saw it ([Cursor's sandbox](agents/hosted-cursor.md#cursor)).
 - **Fixed: Wipe workspace in the dashboard wiped the active workspace, not the one you chose.** This affected v1.14.0 and earlier; until you update, use `istaryo wipe --workspace NAME` ([wiping](workspaces.md#wiping)).
-- `istaryo wipe --all` also removes your answers to agents, Organize's proposals and unfinished sync downloads, and says what stays.
+- `istaryo wipe --all` also removes your answers to agents, Organize's proposals and unfinished sync downloads, ends the sync of the workspaces it removes, and says what stays.
 - Agents are told when a Task comes from another project's work, so that they keep that project's names out of the repository. The branch, pull request and merge Istaryo makes for it no longer show its title or review.
 - Where a workspace is required, Istaryo's hooks for Cursor, Grok and OpenCode leave no trace of a session in a folder without one.
 - Confined sessions in WSL no longer see Windows network shares, or drives mounted under a tag, wherever they are mounted.
 
 ### Workspaces
 
+- **Deleting a workspace now deletes its chats too**, with their files and its agent sessions, after telling you how many. Wiping a workspace keeps them. In a script, `istaryo workspace delete NAME` now needs `--force` ([deleting a workspace](workspaces.md#deleting-a-workspace)).
 - **Fixed: on Windows, switching or adding a workspace could fail with "Access is denied"** while an agent's session read the list of workspaces. Rarely, the list could also be read as empty and saved without your other workspaces, or a setting saved without the others. Istaryo now waits for the file, and never overwrites a list it cannot read.
 
 ### For whoever looks after a server
