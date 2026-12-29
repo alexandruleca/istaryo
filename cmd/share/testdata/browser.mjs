@@ -426,6 +426,9 @@ try {
     check('an offline link opens by itself once a device comes back',
       before.state === 'offline' && /opens here by itself/.test(before.text) && text === 'Back online',
       `${before.state}: ${before.text}; then ${text}`);
+    // A paired phone can hold the page without serving it, so "a device" would promise too much.
+    check('the offline screen says that a computer has to reconnect',
+      /computer/.test(before.text) && !/devices?\b/.test(before.text), before.text);
     await patient.close();
     late.socket.close();
   }
