@@ -5,9 +5,56 @@ description: Changes to expect when upgrading Istaryo.
 
 ## Next release
 
+### Agents and your answers
+
+- **Fixed: a subagent in the background could wait an hour for a permission nobody saw.** Claude Code shows its dialog only once Istaryo stops waiting, so Istaryo now stops after 15 seconds and the terminal asks you. To keep answering from Istaryo or your phone for up to an hour, turn on Remote control for the session ([requests](agents/live.md)).
+- **What you answer in Claude Code's own terminal is now kept too,** on this device like your answers from Istaryo, when it is certain what you chose.
+- **Organize learns from what you decide.** A choice against the recommendation, an answer in your own words and a choice you repeat become recorded core memories that show the decisions behind them. Only a guideline you approve reaches your agents, and nothing learned ever allows a request ([core memories](dashboard.md#core-memories)).
+- A request no longer stays in **Needs you** for up to an hour after Claude Code was killed (Linux and macOS).
+- **Needs you** says "1 answer" and "1 comment" when there is only one.
+- In Grok, a notice is no longer lost after a failed call with a long error.
+
+### Ranyar
+
+- **Choose how long the PIN counts,** from every time to four hours, in **Settings → PIN**. It stays 30 minutes unless you change it ([unlock](android.md#unlock)).
+- **Notifications show no text of yours on a locked screen,** whatever Android's own setting says ([what the lock screen shows](android.md#what-the-lock-screen-shows)).
+- **Android's Back goes back inside Ranyar first,** and leaves the app only from a page that has no Back.
+
+### Connectors
+
+- **Use a connector from your other computers.** Sign in to Gmail, Google Calendar or an MCP server on one computer and turn on **Let `<device>` use my connectors** there, under **Devices**. Agents on that paired computer can then read through it, while your sign-in stays where you made it ([how it works](connectors.md#use-a-connector-from-another-device)).
+
+### Dispatcher
+
+- **Change a paired device's Dispatcher from here.** Choose the device in the Board's Dispatcher strip to switch its roles, pin its clients and set its limits, once that device lets this one control its Dispatcher. Changes apply in the order you made them, and whole or not at all.
+- **A review that cannot run a change's tests goes to another client or device,** instead of sending finished work back. It comes to you with the reason when none can run them.
+- **Codex in a WSL distribution** that needs `istaryo wsl setup` again is now named, instead of starting sessions that do not know their run.
+- **Fixed: two decision records with one number** when a review had merged the base in before the work landed.
+- A checkpoint no longer says that a Task is stacked on another one that was branched from it.
+- The base of a Task that the Dispatcher skips is fetched at most once a minute.
+
+### Dashboard
+
+- **Only your own dashboard can change, snooze or cancel your reminders.** A page opened without the desktop app or `istaryo ui open` shows them and says how to open it again.
+- Dictating into a Note you just opened goes on at the end of its text, unless you place the cursor somewhere else.
+- The simple dashboard says what Echo did when it wrote a Note, read a skill or prepared a copy, instead of "Looked something up".
+- A Public link whose owner is offline says that it opens again once a computer that serves it is back.
+
+### Privacy and security
+
+- **Fixed: Wipe workspace in the dashboard wiped the active workspace, not the one you chose.** This affected v1.14.0 and earlier; until you update, use `istaryo wipe --workspace NAME` ([wiping](workspaces.md#wiping)).
+- `istaryo wipe --all` also removes your answers to agents, Organize's proposals and unfinished sync downloads, and says what stays.
+- Agents are told when a Task comes from another project's work, so that they keep that project's names out of the repository. The branch, pull request and merge Istaryo makes for it no longer show its title or review.
+- Where a workspace is required, Istaryo's hooks for Cursor, Grok and OpenCode leave no trace of a session in a folder without one.
+- Confined sessions in WSL no longer see Windows network shares, or drives mounted under a tag, wherever they are mounted.
+
 ### Workspaces
 
 - **Fixed: on Windows, switching or adding a workspace could fail with "Access is denied"** while an agent's session read the list of workspaces. Rarely, the list could also be read as empty and saved without your other workspaces, or a setting saved without the others. Istaryo now waits for the file, and never overwrites a list it cannot read.
+
+### For whoever looks after a server
+
+- The server's log says when a live link with a paired device stays down, why, and when it is back.
 
 ## v1.14.0
 
