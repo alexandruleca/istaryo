@@ -1489,8 +1489,9 @@ export type AgentPrompt = {
   expires_at: number | null; answered?: boolean;
   session?: string; cwd?: string | null;
   /** Cursor's: Deny here, Allow only in its terminal, whose prompt shows once this closes (`expires_at`).
-   * Codex's: Allow or Deny here until it closes, then its terminal asks. */
-  client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; answered_from?: string | null;
+   * Codex's: Allow or Deny here until it closes, then its terminal asks.
+   * `terminal_waits`: so does Claude Code's for a subagent in the background (ADR 0685). */
+  client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; terminal_waits?: boolean | null; answered_from?: string | null;
   /** The hosted session it belongs to (ADR 0281): answered with its client's own choices, a question with Skip. */
   hosted?: string | null; project?: string | null;
   /** The entries Cursor adds to its allowlist when Allow always is chosen, as it names them (`Shell(echo)`). */

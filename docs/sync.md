@@ -453,7 +453,7 @@ A satellite makes no links and is not told, and a device of an earlier release i
 The device where a Question was asked, a Task entered Review for the person, or an agent or Istaryo addressed a comment to `user` sends the notification after the Board commits the change.
 Review follows Needs you and skips Tasks a Dispatcher will review here or on another device.
 Importing the same events by sync or live link sends nothing.
-The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing.
+The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing, nor do the 15-second ones of Codex and of a Claude Code subagent in the background of a terminal.
 Run `istaryo config set sync.push false` on a sending device to silence it while keeping sync on.
 On a phone this also withdraws the request for notifications at its next exchange with each device.
 

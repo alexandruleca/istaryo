@@ -24,6 +24,8 @@ import { clientName } from "./format";
  * A Codex request (ADR 0533) waits a few seconds before Codex asks in its
  * terminal, which cannot answer meanwhile: Allow or Deny here, nothing else;
  * once it closes, the terminal asks and Allow always stays there.
+ * Claude Code's terminal does the same for a subagent in the background
+ * (`terminal_waits`, ADR 0685), with all its answers here.
  *
  * A session Istaryo hosts (ADRs 0281, 0477) has no terminal: its request offers
  * its client's own choices, once, always and not. Cursor's always is labelled
@@ -50,6 +52,9 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
   const reasonId = useId();
   const client = prompt.client ? clientName(prompt.client) : "Claude Code";
   const hosted = !!prompt.hosted;
+  const terminal = prompt.client === "codex" || prompt.terminal_waits
+    ? `${client} asks in its terminal if nobody answers here${prompt.expires_at ? ` within ${Math.max(1, Math.round(prompt.expires_at - prompt.created_at))} seconds of asking` : ""}.`
+    : null;
 
   async function send(answer: Answer, said: string) {
     if (busy) return;
@@ -134,7 +139,7 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
           ) : (
             <>
               {!denying && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setDenying(true)}>Decline</Button>}
-              <span className="text-[11px] text-muted-foreground">Or answer it in its terminal.</span>
+              <span className="text-[11px] text-muted-foreground">{terminal ?? "Or answer it in its terminal."}</span>
             </>
           )}
         </div>
@@ -247,14 +252,9 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
         <p className="text-[11px] text-muted-foreground">Allow always: {prompt.suggestions.join("; ")}.</p>
       )}
       {deny}
-      {prompt.client === "codex" ? (
-        <p className="text-[11px] text-muted-foreground">
-          Codex asks in its terminal if nobody answers here
-          {prompt.expires_at ? ` within ${Math.max(1, Math.round(prompt.expires_at - prompt.created_at))} seconds of asking` : ""}.
-        </p>
-      ) : (
-        <p className="text-[11px] text-muted-foreground">{refusal && refusal.replace(/\.?$/, ". ")}Or answer it in its terminal; the first answer counts.</p>
-      )}
+      <p className="text-[11px] text-muted-foreground">
+        {refusal && refusal.replace(/\.?$/, ". ")}{terminal ?? "Or answer it in its terminal; the first answer counts."}
+      </p>
     </div>
   );
 }

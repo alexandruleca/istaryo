@@ -592,6 +592,71 @@ class WaitTests(DataCase):
         self.assertEqual(len(self.records()), 1)
 
 
+class BackgroundSubagentTests(DataCase):
+    """Claude Code's terminal shows a background subagent's dialog only once
+    the hook has ended, and every other prompt's beside the hook (ADR 0685)."""
+
+    def payload(self, runs=None, **meta):
+        """A subagent's prompt, with what Claude Code 2.1.358 writes about how it runs."""
+        folder = self.root / 'c0nv1' / 'subagents'
+        folder.mkdir(parents=True, exist_ok=True)
+        if runs is not None:
+            (folder / 'agent-a1.meta.json').write_text(json.dumps(
+                {'agentType': 'general-purpose', 'spawnDepth': 1, 'requestShape': runs, **meta}), encoding='utf-8')
+        return bash_payload(self.transcript, agent_id='a1', agent_type='general-purpose')
+
+    def recorded(self, payload, entrypoint='cli'):
+        """The record the hook leaves for a prompt as it begins to wait."""
+        found = []
+
+        def stop(path, record):
+            found.append(json.loads(path.read_text(encoding='utf-8')))
+            raise pp._Stopped
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': entrypoint}), patch.object(pp, '_notify', side_effect=stop):
+            self.assertIsNone(pp.wait(payload, self.data))
+        [record] = found
+        return bool(record.get('terminal_waits')), round(record['expires_at'] - record['created_at'])
+
+    def test_a_background_subagents_prompt_waits_only_seconds(self):
+        self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+
+    def test_the_main_conversation_and_a_foreground_subagent_wait_beside_the_dialog(self):
+        self.assertEqual(self.recorded(bash_payload(self.transcript)), (False, pp.WAIT_SECONDS))
+        self.assertEqual(self.recorded(bash_payload(self.transcript, agent_type='reviewer')), (False, pp.WAIT_SECONDS))  # --agent
+        self.assertEqual(self.recorded(self.payload('foreground')), (False, pp.WAIT_SECONDS))
+
+    def test_the_editor_extension_asks_beside_the_hook_for_every_subagent(self):
+        self.assertEqual(self.recorded(self.payload('background'), 'claude-vscode'), (False, pp.WAIT_SECONDS))
+
+    def test_a_subagent_that_does_not_say_how_it_runs_waits_only_seconds(self):
+        self.assertEqual(self.recorded(self.payload()), (True, 15))
+        self.assertEqual(self.recorded(self.payload('foreground'), ''), (False, pp.WAIT_SECONDS))
+        self.assertEqual(self.recorded(self.payload('something new')), (True, 15))
+        (self.root / 'c0nv1' / 'subagents' / 'agent-a1.meta.json').write_text('{"requestSh', encoding='utf-8')
+        self.assertEqual(self.recorded(bash_payload(self.transcript, agent_id='a1')), (True, 15))
+        self.assertEqual(self.recorded({**bash_payload(), 'agent_id': 'a1'}), (True, 15))
+
+    def test_the_time_being_up_answers_nothing_and_leaves_nothing(self):
+        with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.2), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(self.payload('background'), self.data, poll=0.02))
+        self.assertEqual(self.records(), [])
+
+    def test_it_is_answered_from_istaryo_while_it_waits(self):
+        def allow(path, record):
+            pp.answer(self.data, record['id'], {'decision': 'allow_always'}, settle=0)
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}), patch.object(pp, '_notify', side_effect=allow):
+            out = pp.wait(self.payload('background'), self.data, poll=0.02)
+        self.assertEqual(out['hookSpecificOutput']['decision'], {'behavior': 'allow', 'updatedPermissions': [SUGGESTION]})
+
+    def test_its_card_says_the_terminal_asks_once_it_closes(self):
+        prompt = {**pp.describe(self.payload('background')), 'terminal_waits': True}
+        _, doing = agents_live._prompted({'kind': 'running', 'label': 'Running', 'detail': ''}, prompt)
+        self.assertEqual(doing['hint'], 'Answer it here; its terminal asks once this closes')
+        self.assertTrue(doing['prompt']['terminal_waits'])
+        _, beside = agents_live._prompted({'kind': 'running', 'label': 'Running', 'detail': ''}, {**prompt, 'terminal_waits': False})
+        self.assertEqual(beside['hint'], 'Answer it here or in its terminal')
+
+
 class HookProcessTests(DataCase):
     def run_hook(self, payload, env, answer_with=None):
         environment = {**{k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE_CODE_', 'IMPRINT_'))}, **env}
