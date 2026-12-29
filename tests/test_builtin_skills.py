@@ -507,6 +507,25 @@ class ShippedBuiltinTests(unittest.TestCase):
                 self.assertIn('commit="<full kit landing SHA>"', body)
                 self.assertIn('commit_missing', body)
 
+    def test_the_board_skills_keep_another_projects_names_out_of_the_repository(self):
+        # ADR 0682. A Dispatched session follows its own skill alone, so each says it.
+        for name in ('imprint-tasks', 'imprint-dispatch'):
+            body = (registry.BUILTINS / name / 'SKILL.md').read_text(encoding='utf-8')
+            [rule] = [line for line in body.splitlines() if line.startswith("- **Publish only this project's names.**")]
+            for needed in ('Commits, branch names, ', 'docs, ADRs, code and tests', 'nothing of another project',
+                           'no repository, branch, commit, pull request, Task, company, person or folder',
+                           'neutral example', 'keep the real case on the Board'):
+                with self.subTest(skill=name, needed=needed):
+                    self.assertIn(needed, rule)
+
+    def test_a_review_returns_a_branch_that_names_another_project(self):
+        body = (registry.BUILTINS / 'imprint-dispatch' / 'SKILL.md').read_text(encoding='utf-8')
+        judged = body.split('4. **Judge whether the branch can land.**')[1].split('5. **Judge ADR numbering')[0]
+        self.assertIn('**A name of another project is a finding too, and stops landing**', judged)
+        for place in ('the diff', 'the commit messages', 'the branch name'):
+            with self.subTest(place):
+                self.assertIn(place, judged)
+
     def test_every_tool_call_in_a_built_in_names_a_tool_and_arguments_the_server_has(self):
         import asyncio
         import re

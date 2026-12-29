@@ -389,6 +389,8 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Prompt injection.** Stored text can try to steer an agent that reads it.
   Istaryo labels where each result comes from and keeps the person's approvals out of agents' reach, but it cannot stop a model from following text it reads.
   Review what agents change, and keep Land's review step on.
+- **A private project's names in a public repository.** Agents are told to keep them out, and reviews look for them ([ADR 0682](adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+  Nothing checks the text, and a branch is pushed before its review.
 - **An Artifact's page in a browser that ignores `Connection-Allowlist`.** A prompt-injected agent can put what it read into a page, and that page can send it out over WebRTC once you open it there ([the sandbox](artifacts.md#the-sandbox)).
 - **The relay's view of traffic.** It sees IP addresses, room IDs, message sizes and timing. Run your own relay if that matters.
 - **Network listeners you expose yourself.** An external Qdrant (`qdrant.no_spawn`) or a relay published beyond loopback must be secured by whoever runs it.

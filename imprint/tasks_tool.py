@@ -698,12 +698,14 @@ def with_platform_note(state: dict, workspace: str | None = None) -> dict:
 
 
 def detail(state: dict, *, guide: bool = False, workspace: str | None = None) -> str:
+    from .tasks import origins
     from .tasks.branch_guide import instructions
     from .tasks.feature_trials import lines as branch_warnings
     lines = [f"{state['id']} · {one_line(state['title'])}",
              f"Status: {STATUS_LABELS[state['status']]} · Priority: {state['priority']} · Project: {state['project']}"]
     if guide:
         lines.extend(instructions(state, workspace))
+        lines.extend(origins.notice(state['id'], workspace))
     if state.get('platform'):
         lines.append(f"Platform: {tasks.platform_label(state['platform'])}")
         if state.get('platform_board_off'):

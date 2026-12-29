@@ -98,6 +98,19 @@ Both then show **Possible duplicate** with a link to the other.
 Nothing is merged or deleted; the mark goes when you cancel one.
 [ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md) has the reasons.
 
+### Work that comes from another project
+
+An agent that works in one project can file a Task for another project's repository, and the Task then describes a case from the first one.
+That repository may be public.
+Whoever works such a Task is told which project it comes from, and to keep its names out of what the repository publishes: commits, the branch, pull requests, docs, decision records and tests ([ADR 0682](adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+The line is in the reply to a claim, in the Task's detail and Handoff for agents, and in the prompt of a Dispatched session.
+
+A Task counts as coming from another project when the session that filed it had last claimed a Task there, or when its title, description or criteria name a Task there.
+Istaryo reads this from the Board and does not ask a host whether a repository is public.
+
+The skills `imprint-tasks` and `imprint-dispatch` hold the rule for every Task, and a review sends back a branch that breaks it.
+Nothing checks the text itself, so read what you publish.
+
 ## Features
 
 A Feature groups Tasks and does not nest.

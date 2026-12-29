@@ -30,7 +30,7 @@ import time
 import uuid
 
 from .. import OWN_ENV, dashboard_auth, git_isolation, processes, task_budgets, tasks
-from ..tasks import asks, refinement, settlements
+from ..tasks import asks, origins, refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
 from ..tasks.text import indented, one_line
@@ -581,6 +581,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
         '',
         task_line,
         *(f"- {_line(warning)}" for warning in branch_warnings(state)),
+        *(f'- {told}' for told in (origins.notice(state['id'], workspace) if state.get('id') else ())),
         f'- Workspace: {workspace}: pass workspace="{workspace}" on every Istaryo call',
         f'- Project: {project}: pass project="{project}" for Tasks in this repository',
         where,
