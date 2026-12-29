@@ -348,6 +348,38 @@ test('a guideline is made from recorded core memories, one or several, and lists
   await expect(covers).toContainText(second.text);
 });
 
+test('a proposal shows the decisions behind it, and a guideline starts from what the person said', async ({ page }) => {
+  const asked = 'Which package manager should this project use?';
+  const decided: Core = { ...record, id: 'd1', scope: 'shop', origin: 'organize', kind: 'preference',
+    text: `Chose “pnpm” against the recommendation — in answer to: “${asked}”`,
+    evidence: [{ decision: '4f2a/0', at: '2026-12-03T09:30:00+00:00', project: 'shop', asked, recommended: 'npm', chose: 'pnpm' }] };
+  const refused: Core = { ...decided, id: 'd2', text: 'Refused a request, saying “use pnpm here” — in answer to: “Bash: npm install left-pad”',
+    evidence: [{ decision: '5b1c', at: '2026-12-08T15:00:00+00:00', project: 'shop', asked: 'Bash: npm install left-pad', chose: 'Refused a request', quote: 'use pnpm here' }] };
+  const state = await mockCore(page, [{ ...proposal, text: 'Use pnpm to install packages', scope: 'shop', evidence: [], covers: ['d1', 'd2'] }, decided, refused]);
+  await page.goto('/core/');
+  const row = page.getByRole('listitem', { name: 'Use pnpm to install packages' });
+  await row.getByRole('button', { name: 'Generalises 2 recorded' }).click();
+  const covers = row.getByRole('group', { name: 'Recorded core memories it generalises' });
+  const [first, second] = [covers.getByRole('list', { name: 'Decisions it comes from' }).first(), covers.getByRole('list', { name: 'Decisions it comes from' }).last()];
+  await expect(first).toContainText(`An agent asked: “${asked}” and recommended “npm”`);
+  await expect(first).toContainText('You: pnpm');
+  await expect(first).toContainText('2026');
+  await expect(second).toContainText('You: Refused a request “use pnpm here”');
+
+  // Recorded shows them too, and a guideline made there leaves the agent's question out.
+  await page.keyboard.press('4');
+  const recorded = page.getByRole('listitem', { name: decided.text });
+  await recorded.focus();
+  await page.keyboard.press('Enter');
+  await expect(recorded.getByRole('list', { name: 'Decisions it comes from' })).toContainText('You: pnpm');
+  await recorded.getByRole('button', { name: 'Make a guideline' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: 'New guideline' })).toHaveValue('Chose “pnpm” against the recommendation');
+  await dialog.getByRole('textbox', { name: 'New guideline' }).fill('Use pnpm');
+  await dialog.getByRole('button', { name: 'Add guideline' }).click();
+  await expect.poll(() => state.posts).toEqual([{ text: 'Use pnpm', kind: 'preference', scope: 'shop', covers: ['d1'] }]);
+});
+
 test('a guideline written by hand is active at once', async ({ page }) => {
   const state = await mockCore(page, [{ ...proposal }]);
   await page.goto('/core/');

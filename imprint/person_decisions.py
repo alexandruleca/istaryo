@@ -9,7 +9,8 @@ Claude Code's own dialog from the transcript (ADR 0684), and ``answered_in``
 says which it was. An answer automode gave is not theirs and is not kept.
 
 A kept decision says what the person chose once. It allows nothing: no
-prompt is answered from it.
+prompt is answered from it. Organize reads them for core memory records
+(``decision_records``, ADR 0696).
 
 Stdlib only, as ``permission_prompts`` is: a client's hook imports it. The
 text is redacted by the rules before it comes here.
@@ -89,6 +90,15 @@ def listing(data_dir, *, before: float | None = None, before_seq: int | None = N
                             'ORDER BY at DESC, rowid DESC LIMIT :limit',
                             {'at': before, 'seq': before_seq, 'limit': limit}).fetchall()
     return [{**dict(row), **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
+
+
+def version(data_dir) -> tuple:
+    """Another value once a decision is kept or deleted; empty without any."""
+    if not (Path(data_dir) / FILE).exists():
+        return ()
+    with closing(_open(data_dir, 10)) as conn:
+        count, latest = conn.execute('SELECT COUNT(*), MAX(at) FROM decisions').fetchone()
+    return (count, latest) if count else ()
 
 
 def forget(data_dir, decision_id: str) -> bool:

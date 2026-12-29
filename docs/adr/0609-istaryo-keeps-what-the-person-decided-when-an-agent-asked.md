@@ -6,7 +6,9 @@ description: Each answer the person gives from Istaryo to a permission prompt or
 - Status: Amended
 - Date: 2026-12-23
 - Amends: [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — the person's answer is kept after the prompt's record goes
-- Amended by: [ADR 0684](0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md) — answers given in Claude Code's own dialog are kept too, and each decision says where it was given
+- Amended by:
+  - [ADR 0684](0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md) — answers given in Claude Code's own dialog are kept too, and each decision says where it was given
+  - [ADR 0696](0696-what-the-person-decides-becomes-records-that-name-their-decisions.md) — Organize reads the kept decisions, and excerpts of them leave the device as records
 - Related: [ADR 0060](0060-redact-secrets-before-memories-are-stored.md), [ADR 0143](0143-agents-receive-generalised-guidelines-core-memories-are-kept-as-records.md), [ADR 0256](0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md), [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [ADR 0497](0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md), [ADR 0554](0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)
 
 ## Context

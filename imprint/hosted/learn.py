@@ -78,7 +78,8 @@ def index(session_id: str, project: str, path: Path, *, workspace: str | None = 
     if not path.is_file():
         return 0
     from .. import source_memory, tagger, vectorstore as vs
-    from ..cli_conversations import LEARNER_VERSION, classify
+    from ..classifier import authorizes, classify
+    from ..cli_conversations import LEARNER_VERSION
     from ..long_events import chunk_spans
     from ..source_state import fingerprint
     from ..tag_backlog import marking
@@ -98,7 +99,8 @@ def index(session_id: str, project: str, path: Path, *, workspace: str | None = 
         tags = tagger.build_payload_tags(record['content'], llm=False)
         tags.pop('_llm_type', None)
         tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
-        mem_type, confidence = classify(record['content'])
+        mem_type, confidence = (('preference', 1.0) if authorizes(prepared['text'], record, relevant)
+                                else classify(record['content']))
         record.update(**{key: value for key, value in before.items() if key != 'source_mtime'},
                       project=project or 'unassigned', source=source, source_type='conversation', source_mtime=0.0,
                       type=mem_type if confidence >= 0.2 else 'finding', tags=tags, event_roles=roles,
