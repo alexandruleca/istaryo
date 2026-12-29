@@ -143,6 +143,57 @@ class PersonTests(UncheckedCase):
         self.assertTrue(self.with_person())
 
 
+class WorkerTests(UncheckedCase):
+    """Work on a Task that came back to Ready after a review could not run its tests."""
+
+    def returned(self, client='codex'):
+        """``client`` could not run the tests, and another review found something to fix."""
+        self.review(client=client)
+        self.review('return', client='claude-code')
+        self.assertEqual(tasks.get(self.task)['status'], 'ready')
+
+    def workers(self):
+        return [state['client'] for state in loop.candidates('default')]
+
+    def test_work_goes_to_a_client_that_can_run_the_tests(self):
+        self.returned()
+        for last in ('claude-code', 'codex'):  # whoever's turn it is
+            store.rotated('default', '', last)
+            self.assertEqual(self.workers(), ['claude-code'])
+        store.set_role_client('default', 'work', 'codex')
+        self.assertEqual(self.workers(), ['claude-code'])
+        self.assertEqual(dispatched.run(self.task)['client'], 'claude-code')
+
+    def test_the_client_the_task_is_assigned_to_works_it_all_the_same(self):
+        self.returned()
+        tasks.assign(self.task, add=['codex'], actor=tasks.USER)
+        self.assertEqual(self.workers(), ['codex'])
+
+    def test_with_none_left_one_works_it_and_the_person_then_hears_the_reason_once(self):
+        self.review()
+        self.review('unchecked-finding')
+        self.assertEqual((tasks.get(self.task)['status'], self.with_person()), ('ready', False))
+        self.assertEqual(len(self.workers()), 1)
+        self.assertEqual(dispatched.run(self.task)['outcome'], 'review')
+        for _ in range(2):
+            unchecked.leave_all('default', loop._Places('default'))
+        self.assertTrue(self.with_person())
+        self.assertEqual((self.workers(), self.reviewers()), ([], []))
+        [comment] = [c for c in tasks.user_inbox(mark=False) if c['task'] == self.task]
+        self.assertIn('No client that may review this Task could run the tests', comment['text'])
+
+    def test_another_device_with_work_on_gets_its_turn_first(self):
+        self.review()
+        self.review('unchecked-finding')
+        tasks.announce_dispatching(ELSEWHERE, 'buildbox', True, workspace='default', roles=['work'])
+        self.assertEqual(self.workers(), [])
+        with patch.object(unchecked.time, 'time', return_value=time.time() + unchecked.OTHERS_WAIT + 1):
+            self.assertEqual(len(self.workers()), 1)
+        # Nor is one waited for that leaves this device's Tasks alone (ADR 0272).
+        tasks.set_keep_to_device(True, workspace='default')
+        self.assertEqual(len(self.workers()), 1)
+
+
 class OtherDevicesTests(UncheckedCase):
     def reviews_there(self, on=True):
         tasks.announce_dispatching(ELSEWHERE, 'buildbox', on, workspace='default', roles=['review'] if on else [])

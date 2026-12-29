@@ -19,6 +19,9 @@ A client that failed on another device with the same operating system is tried l
 When no client or device is left, or after `dispatch.review_rounds` such reviews, the Task is assigned to you with that reason.
 Unassign yourself to let every client try again.
 A review that also found a defect sends the Task back to Ready as usual.
+Work on such a Task goes to a client that has not failed at its tests, or for up to two hours to another paired device with Work on.
+When there is none, a client that cannot run the tests does what is left, and you get the Task in Review with the reason.
+A client you assign the Task to always works it.
 The review's prompt and instructions ask for this; Istaryo does not itself check which tests ran.
 See [which clients run Git-backed tests](clients.md#git-backed-tests).
 

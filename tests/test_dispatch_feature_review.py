@@ -1,10 +1,11 @@
 """One read-only review and full CI on the same Feature commit."""
 import json
 import os
+import time
 from unittest.mock import patch
 
 from imprint import needs_you, tasks, tasks_tool
-from imprint.dispatch import feature_ci, feature_review, git, guards, loop, status, store
+from imprint.dispatch import clients, feature_ci, feature_review, git, guards, loop, status, store, unchecked
 from test_dispatch_deploy import DeployCase, _git
 
 
@@ -193,6 +194,72 @@ class CombinedReviewTests(CombinedCase):
             self.settle()
         self.assertEqual(store.get(run['id'])['outcome'], 'failed')
         self.assertEqual(guards.failures_in_a_row(), 1)
+
+    def unchecked_review(self, findings=(), refusal='test_shop: git push was refused'):
+        state, = loop.reviews('default')
+        said = json.dumps({'head': self.remote(self.branch), 'findings': list(findings), 'unchecked': refusal})
+        with patch.dict(os.environ, {'FAKE_MODE': 'combined', 'FAKE_VERDICT': said}):
+            run = self.dispatcher._start(state, 'default')
+            self.settle()
+        return store.get(run['id'])
+
+    def reviewers(self):
+        """Who would review the Feature if this device could start two clients."""
+        return [state['client'] for state in loop.reviews('default', choices=['claude-code', 'codex'])]
+
+    def test_a_review_that_could_not_run_its_checks_is_no_failure_and_goes_to_another_client(self):
+        self.merged()
+        with patch.object(clients, 'allowed', return_value=['claude-code', 'codex']), \
+                patch.object(guards, 'worker_client', return_value='codex'):
+            run = self.unchecked_review()
+        self.assertEqual((run['client'], run['outcome']), ('claude-code', 'unchecked'), run['detail'])
+        self.assertEqual(guards.failures_in_a_row(), 0)
+        self.assertFalse(tasks.get(self.task)['holder'])
+        self.assertEqual((self.entry()['landing'], self.entry()['verification']['rounds']), ('review', 0))
+        self.assertEqual(self.reviewers(), ['codex'])
+        self.assertEqual(loop.reviews('default', choices=['claude-code']), [])
+        self.move_base('base.txt', 'Update dev')  # a new commit to review, in the same sandbox
+        feature_review.refresh('default')
+        self.assertEqual(self.reviewers(), ['codex'])
+        self.assertIn('"unchecked"', self.recorded()['prompt'])
+
+    def test_a_feature_nobody_can_check_goes_to_the_person_once(self):
+        self.merged()
+        self.assertEqual(self.unchecked_review()['outcome'], 'unchecked')
+        for _ in range(2):
+            self.dispatcher.dispatch()
+            feature_review.refresh('default')
+        self.assertEqual(loop.running_runs(), [])
+        self.assertEqual(self.entry()['verification']['review'], 'needs_user')
+        held, = tasks.listing(feature=self.feature, status='backlog', assignee='user')
+        self.assertIn('Claude Code on ', held['description'])
+        self.assertIn('test_shop: git push was refused', held['description'])
+        self.assertIn(held['id'], [row['task'] for row in needs_you._task_rows('default')])
+        # Once the person is done with it, every client may try again.
+        tasks.move(held['id'], 'done', actor=tasks.USER)
+        feature_review.refresh('default')
+        self.assertEqual(self.review()['outcome'], 'passed')
+
+    def test_a_paired_device_that_reviews_gets_its_turn_first(self):
+        self.merged()
+        tasks.announce_dispatching('device-b', 'buildbox', True, workspace='default', roles=['review'])
+        self.unchecked_review()
+        self.assertEqual(unchecked.leave_all('default', loop._Places('default')), [])
+        self.assertEqual(self.entry()['verification']['review'], 'pending')
+        with patch.object(unchecked.time, 'time', return_value=time.time() + unchecked.OTHERS_WAIT + 1):
+            self.assertEqual(unchecked.leave_all('default', loop._Places('default')), [self.feature])
+
+    def test_findings_beside_unchecked_tests_still_return_the_feature(self):
+        self.merged()
+        run = self.unchecked_review([{'file': 'shop.py', 'reason': 'Checkout calls the old API.'}])
+        self.assertEqual(run['outcome'], 'returned')
+        self.assertEqual(len(tasks.listing(feature=self.feature, status='ready')), 1)
+
+    def test_whatever_stands_under_unchecked_is_no_pass(self):
+        for said in ('refused', ['test_shop: refused'], {'test_shop': 'refused'}, True):
+            self.assertTrue(feature_review._refusal(json.dumps({'head': 'abc', 'findings': [], 'unchecked': said})), said)
+        for said in ('', None, [], False):
+            self.assertEqual(feature_review._refusal(json.dumps({'head': 'abc', 'findings': [], 'unchecked': said})), '')
 
     def test_normal_pass_reviews_the_published_tip_once_and_drops_the_old_pass_after_a_push(self):
         head = self.merged()

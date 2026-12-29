@@ -11,7 +11,7 @@ import re
 import sys
 
 from .. import tasks
-from . import feature_ci, feature_pr, feature_work, folders, git, guards, prs
+from . import feature_ci, feature_pr, feature_work, folders, git, guards, prs, unchecked
 
 _OBJECT = re.compile(r'^[ \t]*(?=\{)', re.M)
 
@@ -146,6 +146,8 @@ def _observe(feature: dict, entry: dict, group: list, workspace: str) -> None:
             result['requested'] = True
     if previous.get('attempts') and previous.get('base') == latest and previous.get('members') == inputs['members']:
         result['attempts'] = previous['attempts']
+    if previous.get('unchecked') and not waiting:  # a new commit changes no sandbox (ADR 0688)
+        result['unchecked'] = previous['unchecked']
     if conflict:
         result.update(repair='conflict', review='waiting', detail=f'Merge conflict bringing {base} into {branch}.')
     elif complete and ci['ci'] == 'red':
@@ -189,6 +191,7 @@ def candidates(workspace: str, where, busy: set) -> list:
         workers.pop(None, None)
         principal = workers.most_common(1)[0][0] if workers else None
         options, place = where.choices_for(anchor['project'])
+        options = unchecked.able(options, evidence.get('unchecked') or [], place)
         client = guards.choose_reviewer(principal, options, workspace, place)
         if client:
             plan = {key: evidence[key] for key in ('head', 'base', 'members')}
@@ -224,7 +227,10 @@ def prompt(feature: dict, group: list, plan: dict) -> str:
             "Istaryo records findings. Return a single JSON object as the final message. "
             f'Use {{"head":"{plan["head"]}","findings":[]}} on a pass. '
             'For each concrete defect include {"file":"relative/path","reason":"what breaks and why"} '
-            'in findings. If you cannot complete the review, explain why without returning a pass.\n'
+            'in findings. If you found nothing to fix but a check you need could not run here, because the sandbox '
+            'refused it or its tests errored in setup, that is no pass: add "unchecked" to the object, a string that '
+            'names each check and the refusal, and Istaryo gives the review to another client. '
+            'If you cannot complete the review for another reason, explain why without returning a pass.\n'
             + json.dumps(context, ensure_ascii=False))
 
 
@@ -265,9 +271,39 @@ def _findings(text: str, head: str) -> list:
     return found
 
 
+def _refusal(text: str) -> str:
+    """What kept the reviewer from running the tests, as its verdict says, or ''."""
+    said = _verdict(text).get('unchecked')
+    return (said if isinstance(said, str) else json.dumps(said, ensure_ascii=False)).strip()[:1000] if said else ''
+
+
+def leave_unchecked(workspace: str, where) -> list[str]:
+    """Give the person each Feature whose combined review nobody can run the
+    tests for (``unchecked.nobody``), as one Task under Needs you, like the
+    findings at the round limit; the Features they got."""
+    given = []
+    for feature, entry, group in _groups(workspace):
+        project, proof = group[0]['project'], entry.get('verification') or {}
+        seen = proof.get('unchecked')
+        if not seen or proof.get('review') != 'pending' or not _complete(group) or any(t.get('holder') for t in group):
+            continue
+        choices, place = where.choices_for(project)
+        if not unchecked.nobody(feature, seen, choices, workspace, place):
+            continue
+        reason = (f"No client that may review {feature['id']} could run the tests that cover it: not "
+                  f"{unchecked.tried(seen, workspace)}. The last one said: {seen[-1]['why']}\n"
+                  f"Run them on {entry['branch']} where they can run. When they pass, merge that branch into "
+                  f"{entry['base']} yourself and move this Task to Done. When one fails, say so here and give this Task "
+                  'back to agents. Or move it to Done once a client can run them, to let agents review the Feature again.')
+        tasks.feature_branches.verification(feature, project, 'returned', dict(proof, review='needs_user', detail=reason),
+                                            workspace=workspace, findings=[('the tests no client could run', reason)])
+        given.append(feature['id'])
+    return given
+
+
 def finish(plan: dict, run: dict, text: str) -> tuple[str, str]:
     workspace, project = run['workspace'], plan['project']
-    findings = _findings(text, plan['head'])
+    findings, refusal = _findings(text, plan['head']), _refusal(text)
     folder = folders.resolve(project, workspace)
     if not folder['ok']:
         raise LookupError(folder['reason'])
@@ -277,9 +313,14 @@ def finish(plan: dict, run: dict, text: str) -> tuple[str, str]:
         result['rounds'] += 1
         limit = result['rounds'] >= max(1, guards.limit('dispatch.review_rounds'))
         result['review'] = 'needs_user' if limit else 'returned'
-    else:
+    elif not refusal:
         result['review'] = 'passed'
+    if refusal:
+        seen = result.get('unchecked') or []
+        result['unchecked'] = [*seen, {**unchecked.entry(run, seen), 'why': refusal}]
     tasks.feature_branches.verification(feature, project, _standing(result), result, workspace=workspace,
                                         claim=(run['task'], run['session']),
                                         findings=findings)
+    if refusal and not findings:
+        return unchecked.OUTCOME, f"could not run the tests of {feature['id']} here and left its review to another client"
     return ('returned' if findings else 'passed'), f"Combined review of {feature['id']} {result['review']}"

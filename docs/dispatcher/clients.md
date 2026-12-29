@@ -137,7 +137,7 @@ The client list and predicted session starts use the locations whose checks fini
 
 Some tests make Git repositories in a temporary folder, push between them, rename branches or move worktrees.
 Each of these moves files from one folder to another, or writes inside a new `.git` folder, and a client's sandbox can refuse that while it allows ordinary writes.
-A review there cannot run those tests, so [the next review goes to another client](roles.md) ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+A review there cannot run those tests, so [the next review goes to another client](roles.md), and so does later work on that Task while another client is left ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
 
 This is what sessions and checks have shown so far.
 A client's next version can change it, so Istaryo goes by what each review reports, not by this table:

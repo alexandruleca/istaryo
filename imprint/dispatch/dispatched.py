@@ -1228,6 +1228,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         choices = clients.allowed(where=distro)
         pin_role = {landing_session.ROLE: 'land', 'shepherd': 'review'}.get(role, role)
         client = (guards.reviewer(state, choices, workspace, distro) if role == 'review'
+                  else unchecked.worker(state, choices, workspace, distro) if role == 'work'
                   else clients.for_task(state, choices, tasks.device_name(), workspace=workspace, place=distro,
                                        role=pin_role))
         if client is None:
