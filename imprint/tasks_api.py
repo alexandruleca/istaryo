@@ -10,8 +10,9 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from . import config, tasks, tasks_tool
+from . import config, decision_diary, tasks, tasks_tool
 from .page_reading import page_reading
+from .tasks import decided
 from .worker_json import WorkerJSONRoute
 
 router = APIRouter(prefix="/api/tasks", route_class=WorkerJSONRoute)
@@ -40,6 +41,16 @@ def _list(body: dict, key: str) -> list:
     if not isinstance(value, list):
         raise ValueError(f"{key} must be a list")
     return value
+
+
+def _keep_why(workspace, question: str, why: str) -> bool:
+    """Keep the person's reason beside their answer. The answer is given by
+    now, so a failure is said, not raised."""
+    try:
+        return not why or decided.explain(str(workspace or '') or None, question, why, answering=True) is not None
+    except Exception as error:  # noqa: BLE001 - the answer matters more than its reason
+        print(f'Istaryo could not keep the reason for an answer: {type(error).__name__}: {error}', file=sys.stderr)
+        return False
 
 
 @router.get("/board")
@@ -487,12 +498,15 @@ async def change(task_id: str, action: str, request: Request):
             else:
                 state = tasks.block(task_id, str(body.get('reason') or ''))
         elif action == 'answer':
-            # The person's answer to its Question (ADR 0256), from Needs you or the Task.
+            # The person's answer to its Question (ADR 0256), from Needs you or the Task. Their reason, if
+            # they gave one, is kept with the decision on this device and reaches no agent (ADR 0705).
+            why = decision_diary.reason(body.get('why'))
             option = body.get('option')
             done = tasks.answer(task_id, str(body.get('text') or ''), option=option,
                                 question=str(body.get('question') or '') or None,
                                 workspace=str(body.get('workspace') or '') or None)
-            return {'task': done['task'], 'reopened': done['reopened'], 'follow_up': done['follow_up']}
+            return {'task': done['task'], 'reopened': done['reopened'], 'follow_up': done['follow_up'],
+                    'decision': done['question'], 'why_kept': _keep_why(body.get('workspace'), done['question'], why)}
         elif action == 'unblock':
             state = tasks.unblock(task_id)
         elif action == 'release':

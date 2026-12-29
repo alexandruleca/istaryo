@@ -200,6 +200,17 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    id: "/decisions", page: "/decisions",
+    steps: [
+      { target: "page-header", title: "Decisions",
+        body: "What you decided when an agent asked you, day by day: what you allowed or refused, the questions you answered, and what you changed after Mend." },
+      { target: "decisions-list", optional: true, title: "Why, and what was learned",
+        body: "Open a decision to see all that was asked. You can add why at any time, and under it stands what Istaryo learned from it. Nothing here allows an agent anything." },
+      { target: "decisions-filters", optional: true, title: "Find a decision",
+        body: "Show only where you did not take the recommendation, where you said why, or what something was learned from." },
+    ],
+  },
+  {
     id: "/skills", page: "/skills",
     steps: [
       { target: "page-header", title: "Skills",

@@ -1535,14 +1535,18 @@ export type AgentPrompt = {
   /** Its client's own choices, by name and kind (`allow_once`, `allow_always`, `reject_once`). */
   options?: { name: string; kind: string }[] | null;
 };
-export type PromptAnswer =
+export type PromptAnswer = (
   | { decision: "allow" | "allow_always" }
   | { decision: "deny"; message?: string }
   | { decision: "answer"; answers: { options: number[]; text?: string }[] }
   /** Cursor's: let its own prompt ask in the terminal at once. */
   | { decision: "terminal" }
   /** A hosted session's question, left unanswered: its client goes on without the answers. */
-  | { decision: "skip" };
+  | { decision: "skip" }
+) & {
+  /** Why, kept with the decision on this device (ADR 0705). The agent reads it only when it is refused. */
+  why?: string;
+};
 /** Claude Code's prompts, Cursor's calls about to be asked and hosted sessions' requests, waiting on this device. */
 export const getAgentPrompts = () => fetchAPI<{ prompts: AgentPrompt[] }>("/api/agents/prompts");
 /** Answer one; its hook gives it to Claude Code (`delivered`), or will on its next look (`sent`). 409 when another answer already won or the terminal answered first. */
@@ -1551,6 +1555,49 @@ export function answerAgentPrompt(id: string, answer: PromptAnswer, remote?: { f
   return fetchAPI<{ state: "delivered" | "sent" }>(`/api/agents/prompts/${encodeURIComponent(id)}/answer`, {
     method: "POST", body: JSON.stringify(answer),
   });
+}
+
+/** A question as a decision holds it: its options and, by their place, the recommended ones, those the person chose
+ * and the one Mend had chosen; `said` is what they typed. */
+export type DecisionQuestion = {
+  question: string; options: { label: string; detail: string }[]; recommended: number[]; chose: number[]; said: string; mend: number | null;
+};
+/** What the person decided (ADR 0705): an agent's request or question, a Question on the Board, or a change to what Mend decided. */
+export type Decision = {
+  id: string; at: number; source: "request" | "question" | "board" | "mend";
+  outcome: "allow" | "allow_session" | "allow_always" | "deny" | "answer" | "skip" | "undo" | "take" | "follow_up";
+  client: string; project: string; workspace: string; task: { id: string; title: string } | null;
+  /** What the agent said of its request, or what Mend had decided; `command` is the call itself. */
+  asked: string; command: string; tool: string; questions: DecisionQuestion[];
+  /** What they wanted instead of what Mend had decided. */
+  said: string;
+  /** Their reason; `why_at` is when they gave or changed it afterwards, null when they said it with the decision. */
+  why: string; why_at: number | null;
+  /** They chose something else than what was recommended, or than Mend. */
+  against: boolean;
+  /** An allow that says nothing about the person. */
+  routine: boolean;
+  answered_in: "istaryo" | "terminal" | ""; answered_from: string;
+  /** The guideline, or else the recorded core memory, made from it; `times`: how many decisions that record is of. */
+  learned: { state: "active" | "proposed" | "recorded"; id: string; text: string; times: number } | null;
+};
+export type DecisionKind = "against" | "why" | "learned";
+export type DecisionPage = {
+  entries: Decision[]; counts: Record<"all" | DecisionKind, number>; total: number; projects: string[]; next: string | null;
+};
+/** The person's decisions kept on this device, newest first; `before` is the `next` of an earlier page. */
+export function getDecisions(filters: { before?: string; q?: string; project?: string; show?: DecisionKind | "" } = {}) {
+  const qs = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => !!entry[1]));
+  return fetchAPI<DecisionPage>(`/api/agents/decisions${qs.size ? `?${qs}` : ""}`);
+}
+/** Give, change or, with "", take away the reason for a decision. Answers with the reason as it is kept, redacted. */
+export function explainDecision(id: string, why: string) {
+  return fetchAPI<{ id: string; why: string; why_at: number | null }>(`/api/agents/decisions/${encodeURIComponent(id)}/why`, {
+    method: "PUT", body: JSON.stringify({ why }),
+  });
+}
+export function deleteDecision(id: string) {
+  return fetchAPI<{ deleted: string }>(`/api/agents/decisions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 export type LiveAction = { kind: LiveActivity["kind"]; label: string; detail: string; at: number | null; running: boolean };
 export type LiveTokens = {
@@ -2315,9 +2362,10 @@ export function changeTask(id: string, action: TaskAction, body: Record<string, 
 export function readyForPickup(id: string) {
   return fetchAPI<{ task: BoardTask; read: number }>(`/api/tasks/${encodeURIComponent(id)}/pickup`, { method: "POST" });
 }
-/** Answer a Task's Question (ADR 0256): an option by its number from 1, or the person's own words. */
-export function answerQuestion(id: string, answer: { option?: number; text?: string; question?: string; workspace?: string }) {
-  return fetchAPI<{ task: BoardTask; reopened: boolean; follow_up: string | null }>(
+/** Answer a Task's Question (ADR 0256): an option by its number from 1, or the person's own words. `why` stays with
+ * the decision on this device; `why_kept` is false when it could not be kept (ADR 0705). */
+export function answerQuestion(id: string, answer: { option?: number; text?: string; question?: string; workspace?: string; why?: string }) {
+  return fetchAPI<{ task: BoardTask; reopened: boolean; follow_up: string | null; decision?: string; why_kept?: boolean }>(
     `/api/tasks/${encodeURIComponent(id)}/answer`, { method: "POST", body: JSON.stringify(answer) });
 }
 export function deleteTask(id: string) {

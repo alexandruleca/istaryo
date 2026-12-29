@@ -3,10 +3,11 @@
 import { useId, useState } from "react";
 import { Check, CheckCheck, SquareTerminal, X } from "lucide-react";
 import { toast } from "sonner";
+import { useAddWhy, useWhy } from "@/components/decisions/why-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AgentPrompt, PromptAnswer as Answer } from "@/lib/api";
-import { useApi } from "@/lib/data-source";
+import { useApi, useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { clientName } from "./format";
 
@@ -42,6 +43,10 @@ function asksLater(client: string, { created_at, expires_at, remote_control }: A
  * its client's own choices, once, always and not. Cursor's always is labelled
  * with the allowlist entry it adds for every session; Grok's and OpenCode's
  * ends with the session. Its question takes only its options, or Skip.
+ *
+ * "Why?" after the buttons takes a reason with any of them (ADR 0705). It is
+ * kept with the decision on this device, so not for another device's prompt,
+ * and the agent reads it only when it is refused and its client can say so.
  */
 export function PromptAnswer({ prompt, onAnswered, className, quiet = false, remote, refusal, confirmAnswer }: {
   prompt: AgentPrompt; onAnswered?: () => void; className?: string;
@@ -64,14 +69,23 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
   const client = prompt.client ? clientName(prompt.client) : "Claude Code";
   const hosted = !!prompt.hosted;
   const terminal = prompt.client === "codex" || prompt.terminal_waits ? asksLater(client, prompt) : null;
+  const keptHere = useLocalData() === null && !remote && !confirmAnswer;
+  const reasoned = useWhy({ disabled: busy, hint: hosted ? `Kept with your decision. ${client} is not told.`
+    : `Kept with your decision. If you ${prompt.kind === "question" ? "decline" : "deny"}, ${client} reads it too.` });
+  const addWhy = useAddWhy();
 
-  async function send(answer: Answer, said: string) {
+  async function send(choice: Answer, said: string) {
     if (busy) return;
+    const answer: Answer = keptHere && reasoned.why ? { ...choice, why: reasoned.why } : choice;
     setSending(true);
     try {
       const { state } = await (confirmAnswer ? confirmAnswer(answer) : api.answerAgentPrompt(prompt.id, answer, remote));
       setDone(true);
-      if (!quiet) toast.success(said, { description: state === "delivered" ? `${client} has it.` : `${client} takes it within a moment.` });
+      // Once its hook has the answer the decision is kept, and can be explained, unless they said something with it.
+      const explained = !!answer.why || (answer.decision === "deny" && !!answer.message)
+        || (answer.decision === "answer" && answer.answers.some((given) => given.text));
+      const later = keptHere && state === "delivered" && !explained ? addWhy(prompt.id) : undefined;
+      if (!quiet) toast.success(said, { description: state === "delivered" ? `${client} has it.` : `${client} takes it within a moment.`, ...later });
       onAnswered?.();
     } catch (e) {
       toast.error("Not answered", { description: e instanceof Error ? e.message : String(e) });
@@ -83,6 +97,11 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
   if (done || prompt.answered) return <p className={cn("text-xs text-muted-foreground", className)} data-testid="prompt-answered">
     Answered{prompt.answered_from && ` from ${prompt.answered_from}`} · waiting for {client} to go on.
   </p>;
+
+  /** Refuse at once with the reason that is open; without one, ask for it first. */
+  const refuse = (said: string) => (reasoned.open ? void send({ decision: "deny" }, said) : setDenying(true));
+  const word = keptHere && !denying && reasoned.word;
+  const field = keptHere && !denying && reasoned.field;
 
   const deny = denying ? (
     <form className="flex gap-2" onSubmit={(e) => {
@@ -143,15 +162,18 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
           {hosted ? (
             <>
               <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void send({ decision: "skip" }, "Skipped")}>Skip</Button>
+              {word}
               {!refusal && <span className="text-[11px] text-muted-foreground">Skip leaves them unanswered; {client} goes on without them.</span>}
             </>
           ) : (
             <>
-              {!denying && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setDenying(true)}>Decline</Button>}
+              {!denying && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => refuse("Declined")}>Decline</Button>}
+              {word}
               <span className="text-[11px] text-muted-foreground">{terminal ?? "Or answer it in its terminal."}</span>
             </>
           )}
         </div>
+        {field}
         {refusal && <p className="text-xs text-muted-foreground">{refusal}</p>}
         {deny}
       </form>
@@ -199,7 +221,9 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
             <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy}
               onClick={() => void send({ decision: "deny" }, "Rejected")}><X aria-hidden /> {reject.name}</Button>
           )}
+          {word}
         </div>
+        {field}
         {refusal && <p className="text-xs text-muted-foreground">{refusal}</p>}
         {always && !prompt.always && entries.length === 0 && (
           <p className="text-[11px] text-muted-foreground">
@@ -252,11 +276,13 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
           </Button>
         )}
         {!denying && (
-          <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setDenying(true)}>
+          <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => refuse("Denied")}>
             <X aria-hidden /> Deny
           </Button>
         )}
+        {word}
       </div>
+      {field}
       {prompt.suggestions.length > 0 && (
         <p className="text-[11px] text-muted-foreground">Allow always: {prompt.suggestions.join("; ")}.</p>
       )}

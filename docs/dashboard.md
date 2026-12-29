@@ -17,7 +17,7 @@ Beside it are three tabs, **Imprint**, **Forge** and **Artifacts**; on the right
 
 | Opened from | Advanced pages | Simple names |
 | --- | --- | --- |
-| Imprint | Search, Notes, Projects, Sources, Core memories, Organize, Topics, Graph | Search, Notes, Library, About you |
+| Imprint | Search, Notes, Projects, Sources, Core memories, Decisions, Organize, Topics, Graph | Search, Notes, Library, About you, Decisions |
 | Forge | Live, Needs you, Board, Features, History, Mend, Skills | Live, Needs you, Board, Features, Skills |
 | Artifacts | Artifacts | Artifacts |
 | Echo | Chat, Voice, Reminders, Recordings | Chat, Voice, Reminders, Recordings |
@@ -269,7 +269,7 @@ Statements about you, in two layers ([ADR 0129](adr/0129-core-memories-are-user-
 Organize finds them in memories of type `preference`; a learned conversation has that type where you say what an agent may do without asking you, such as "push to dev without asking".
 Organize also records what you decide when an agent asks you ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)): a choice against the recommendation, an answer or a reason in your own words, a change to what Mend decided, and the same choice made three times in a row.
 It reads the prompts and questions you answered on this device and the Questions you answered on every workspace's Board.
-A single **Allow** and an answer that took the recommendation are not recorded, and nothing recorded allows a request, answers a Question or tells Mend what it may decide.
+A single **Allow** and an answer that took the recommendation are not recorded unless you say why, and nothing recorded allows a request, answers a Question or tells Mend what it may decide.
 **Guidelines** generalise them: Organize drafts them from groups of alike records and you approve them, or you write one.
 Records of one project are drafted together and only for that project.
 Every agent session receives the active guidelines, through the MCP server's handshake instructions, the dashboard's chat and Echo.
@@ -288,13 +288,49 @@ A guideline that arrives active without your approval stamp waits under **Propos
   Each can be edited, given another kind or scope, approved or rejected.
 - **Recorded** lists the records: edit or retire one, or **Make a guideline** from one or several selected (`g`).
   Open one made from your decisions to see which they were, when, what the agent asked and recommended, and what you chose or said; a guideline shows the same for each record it generalises.
-  Retiring such a record keeps it from being made again from the same decisions; deleting a decision leaves the record it already made.
+  Retiring such a record keeps it from being made again from the same decisions; deleting a decision on the [Decisions](#decisions) page leaves the record it already made.
   A record a guideline already covers says so, and one with an open conflict is marked.
 - **Retired** lists retired and rejected guidelines and records, labelled by layer; restore any.
 - The lists work like Organize's: search, filters, 20 rows a page, select several for bulk actions, and **Undo** in the toast or `z`.
   Undoing an approval or a rejection returns the guideline to the proposals ([ADR 0136](adr/0136-review-pages-use-paged-tabs-and-decisions-reopen.md)); undoing a settlement reopens the conflict and restores what it retired.
 - Approving or restoring applies only to the version on screen: one that changed since, for example a draft Organize revised on a paired device, stays as it was and comes back with its new text and the reason, and **Retry** decides on the new version ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
   `/core/#conflicts`, `#guidelines`, `#proposed`, `#recorded` and `#retired` link to a tab; `1`–`5` switch.
+
+### Decisions
+
+[`decision_diary.py`](../imprint/decision_diary.py) joins the answers kept in `data/person-decisions.sqlite3` with what you decided on every workspace's Board ([`decided.py`](../imprint/tasks/decided.py)).
+
+What you decided when an agent asked you, day by day, newest first ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)):
+
+- requests you allowed or denied, and questions you answered, declined or skipped, from Istaryo or in Claude Code's terminal ([which answers are kept](agents/live.md));
+- your answers to the Board's Questions, but not what Istaryo assumed or Mend settled;
+- what you changed after Mend had decided.
+
+Each is a sentence, with your reason and what was learned from it under it.
+Click it for all that was asked: the whole command, or every option with the recommended one and yours marked, who asked, and the Task.
+A day's plain allows are one line, **3 routine allows**, which opens to them all.
+
+- **Add why** gives a decision a reason, and the pencil changes it: Enter saves, Escape leaves it as it was, and an empty one takes it away.
+  Your reason is redacted before it is kept, and no agent is told of one you add here.
+- A reason you add later counts as if you had given it at the time.
+  The next [Organize](#organize) pass records it as a core memory, or puts it into the one this decision already made, unless you edited or retired that one.
+  Taking a reason away leaves what was already recorded.
+- **Delete** asks first.
+  A prompt's answer is deleted with what was asked and your reason.
+  An answer on the Board leaves this page and is no longer learned from, while its Task keeps it.
+  What was already learned from a decision stays under Core memories, where you can retire it.
+- **Not as recommended**, **With why** and **Learned from** show only those, **Project** one project's, and **Find a decision** searches what was asked, your answer and your reason.
+  **Show older** reads on.
+
+You never have to say why.
+**Why?** beside the buttons that answer an agent opens a field for it below them, on [Live](agents/live.md) and [Needs you](agents/needs-you.md).
+After an answer without a reason, the notice offers **Add why**, which opens the decision here.
+
+Decisions and reasons stay on the device that kept them: they are not synced, not sent over the live link and not in Istaryo Ranyar.
+A core memory made from one does reach your paired devices, and quotes your reason.
+Two devices that share a Board each show its answers, with the reasons given and the deletions made on that device.
+Nothing on this page allows an agent anything; an **Allow always** is a rule its own client keeps, and deleting the decision does not end it.
+The page opens only in your own dashboard, not in a browser tab that has lost its access ([ADR 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)).
 
 ### Organize
 

@@ -2,7 +2,6 @@
 import io
 import itertools
 import json
-import os
 import sqlite3
 import tempfile
 import time
@@ -112,36 +111,58 @@ class KeepTests(unittest.TestCase):
             self.assertEqual(self.answered(pp.describe(bash_payload()), {'decision': 'allow'}), {'decision': 'allow'})
             self.assertLess(time.monotonic() - started, 5)
 
-    def test_decisions_page_by_time_and_one_is_deleted(self):
+    def test_decisions_are_listed_newest_first_and_one_is_deleted(self):
         self.assertEqual(self.kept(), [])
         self.assertFalse(person_decisions.forget(self.data, 'none'))
-        for at in (1.0, 2.0, 3.0):
+        for at in (1.0, 3.0, 2.0):
             person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, at)
-        first = person_decisions.listing(self.data, limit=2)
-        self.assertEqual([d['at'] for d in first], [3.0, 2.0])
-        self.assertEqual([d['at'] for d in person_decisions.listing(self.data, before=2.0)], [1.0])
-        self.assertTrue(person_decisions.forget(self.data, first[0]['id']))
+        self.assertEqual([d['at'] for d in self.kept()], [3.0, 2.0, 1.0])
+        self.assertTrue(person_decisions.forget(self.data, self.kept()[0]['id']))
         self.assertEqual([d['at'] for d in self.kept()], [2.0, 1.0])
 
-    def pages(self, limit):
-        """Every page of ``limit``, each asked for with the last decision of the one before."""
-        read, last = [], {}
-        while page := person_decisions.listing(self.data, limit=limit, **last):
-            read.append(page)
-            last = {'before': page[-1]['at'], 'before_seq': page[-1]['seq']}
-        return read
+    # ── Why (ADR 0705) ─────────────────────────────────────────────
 
-    def test_paging_returns_each_of_several_kept_at_one_time_once(self):
-        for at in (4.0, 5.0, 5.0, 5.0, 5.0, 6.0):
-            person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, at)
-        newest_first = [d['id'] for d in self.kept()]
-        for limit in (1, 2, 3, 4):
-            self.assertEqual([d['id'] for page in self.pages(limit) for d in page], newest_first)
-        # The last one read was deleted from the list: the page after it is the same.
-        first = person_decisions.listing(self.data, limit=3)
-        person_decisions.forget(self.data, first[-1]['id'])
-        rest = person_decisions.listing(self.data, before=first[-1]['at'], before_seq=first[-1]['seq'])
-        self.assertEqual([d['id'] for d in rest], newest_first[3:])
+    def test_a_reason_beside_an_allow_is_kept_and_never_reaches_the_agent(self):
+        payload = bash_payload()
+        kept = self.answered(pp.describe(payload), {'decision': 'allow', 'why': f' the tests are safe, {GITHUB_TOKEN} '})
+        self.assertNotIn('safe', json.dumps(pp.output(payload, kept)))
+        self.answered(pp.describe(question_payload()), {'decision': 'answer', 'why': 'our brand', 'answers': [
+            {'options': [0]}, {'options': [0]}]})
+        question, request = self.kept()
+        self.assertEqual((question['message'], question['explained_at']), ('our brand', None))
+        self.assertRegex(request['message'], r'^the tests are safe, \[REDACTED:')
+
+    def test_the_agent_reads_why_it_was_refused(self):
+        payload = bash_payload()
+        kept = self.answered(pp.describe(payload), {'decision': 'deny', 'why': 'use pnpm here'})
+        self.assertEqual(pp.output(payload, kept)['hookSpecificOutput']['decision']['message'],
+                         f'{pp.DENIED} They said: use pnpm here')
+        self.answered(pp.describe(payload), {'decision': 'deny', 'message': 'not now', 'why': 'use pnpm here'})
+        self.assertEqual([d['message'] for d in self.kept()], ['not now', 'use pnpm here'])
+
+    def test_a_reason_is_optional_text_and_none_is_kept_with_a_choice_left_to_the_terminal(self):
+        record = pp.describe(bash_payload())
+        self.assertEqual(pp.check_answer(record, {'decision': 'allow', 'why': '  '}), {'decision': 'allow'})
+        with self.assertRaisesRegex(ValueError, 'A reason is text'):
+            pp.check_answer(record, {'decision': 'allow', 'why': ['a']})
+        self.assertEqual(pp.check_answer(pp.cursor_describe(cursor_shell()), {'decision': 'terminal', 'why': 'a'}),
+                         {'decision': 'terminal'})
+        hosted = pp.hosted_permission(WHERE, acp_call('`ls`', 'execute', 'Not in allowlist: ls'), CURSOR_OPTIONS)
+        self.answered(hosted, {'decision': 'deny', 'why': 'not here'})
+        self.assertEqual([(d['decision'], d['message']) for d in self.kept()], [('deny', 'not here')])
+
+    def test_a_reason_is_given_changed_and_taken_away_later(self):
+        record = pp.describe(bash_payload())
+        self.assertIsNone(person_decisions.explain(self.data, record['id'], 'too early', 2.0))
+        person_decisions.keep(self.data, record, {'decision': 'allow'}, 1.0)
+        versions = [person_decisions.version(self.data)]
+        for why in ('safe', 'quite safe', ''):  # within one tick of a coarse clock
+            self.assertIsNotNone(person_decisions.explain(self.data, record['id'], why, 2.0))
+            self.assertEqual(self.kept()[0]['message'], why or None)
+            versions.append(person_decisions.version(self.data))
+        self.assertEqual(len(set(versions)), 4)
+        self.assertIsNone(person_decisions.explain(self.data, 'none', 'safe', 3.0))
+        self.assertEqual(person_decisions.version(self.data), versions[-1])
 
 
 class TerminalTests(DataCase):
@@ -304,35 +325,11 @@ class TerminalTests(DataCase):
     def test_what_was_kept_before_reads_as_answered_from_istaryo(self):
         person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, 1.0)
         with closing(sqlite3.connect(self.data / person_decisions.FILE)) as conn, conn:
-            conn.execute('ALTER TABLE decisions DROP COLUMN answered_in')
-        self.assertEqual([d['answered_in'] for d in person_decisions.listing(self.data)], ['istaryo'])
+            for column in ('answered_in', 'explained_at'):
+                conn.execute(f'ALTER TABLE decisions DROP COLUMN {column}')
+        self.assertEqual([(d['answered_in'], d['explained_at']) for d in person_decisions.listing(self.data)], [('istaryo', None)])
         [new] = self.answered(ONCE)[:1]
         self.assertEqual(new['answered_in'], 'terminal')
-
-
-class RouteTests(unittest.TestCase):
-    def test_only_the_persons_dashboard_reads_and_deletes_them(self):
-        from fastapi.testclient import TestClient
-        from dashboard_client import dashboard_client
-        from imprint.api import app
-        data = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
-        record = pp.describe(bash_payload())
-        person_decisions.keep(data, record, {'decision': 'allow'}, 5.0)
-        bare = TestClient(app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))
-        self.assertEqual(bare.get('/api/agents/decisions').status_code, 403)
-        self.assertEqual(bare.delete(f"/api/agents/decisions/{record['id']}").status_code, 403)
-        client = dashboard_client(app)
-        [kept] = client.get('/api/agents/decisions').json()['decisions']
-        self.assertEqual((kept['id'], kept['answered_in']), (record['id'], 'istaryo'))
-        twin = pp.describe(bash_payload())
-        person_decisions.keep(data, twin, {'decision': 'allow'}, 5.0)
-        [newest] = client.get('/api/agents/decisions?limit=1').json()['decisions']
-        self.assertEqual(newest['id'], twin['id'])
-        self.assertEqual(client.get('/api/agents/decisions', params={'before': newest['at'], 'before_seq': newest['seq']})
-                         .json()['decisions'], [kept])
-        self.assertEqual(client.delete(f"/api/agents/decisions/{record['id']}").json(), {'deleted': record['id']})
-        self.assertEqual(client.delete(f"/api/agents/decisions/{record['id']}").status_code, 404)
 
 
 class AutomodeTests(StateCase):

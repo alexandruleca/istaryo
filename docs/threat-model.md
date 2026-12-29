@@ -107,6 +107,9 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   Neither is an authorization: what allows a permission request, answers a Question or limits what Mend may decide reads neither.
   An agent wrote what was asked, so the local model that drafts a guideline is given only what the person chose and said.
   The option or command they chose is still an agent's wording, which is one more reason their approval is needed.
+- The decisions themselves, with the person's reasons and what they deleted, are not sent to a paired device or over the live link ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  Only the person's dashboard may list, explain or delete them.
+  A reason given beside an answer reaches an agent only when it refuses that agent's request; one for a Board Question reaches none.
 - Where a rule says *newest*, it compares the devices' clocks.
   A device whose clock is far off orders its changes wrongly against its peers, so keep clocks synchronised.
   Where a time a device takes from another meets its own clock, it counts as at most a day ahead, and the Board's clock never moves past that for an imported event, so a clock far ahead cannot keep a deletion past its retention, keep a copy from later deletions, advance a claim's progress past its renewal or push the Board's timestamps out of the format peers read ([ADR 0384](adr/0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md)).

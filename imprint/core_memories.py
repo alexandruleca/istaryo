@@ -40,7 +40,7 @@ SESSION_BUDGET = 3000
 CHARS_PER_TOKEN = 4
 MAX_COVERS = 500
 EVIDENCE_ITEMS = 5
-_QUOTE = 300
+QUOTE = 300
 # A record made from a decision (ADR 0696) names it, when it was, what was
 # asked and recommended (an agent's words) and what the person chose; their
 # own words are its ``quote``.
@@ -171,7 +171,7 @@ def _evidence(items) -> list[dict]:
     kept = []
     for item in list(items or [])[:EVIDENCE_ITEMS]:
         if isinstance(item, dict):
-            entry = {key: str(item[key])[:_QUOTE] for key in _EVIDENCE if item.get(key)}
+            entry = {key: str(item[key])[:QUOTE] for key in _EVIDENCE if item.get(key)}
             if entry:
                 kept.append(entry)
     return kept
@@ -277,14 +277,15 @@ class Changed(Exception):
         self.current = current
 
 
-def update(memory_id: str, *, text=None, kind=None, scope=None, state=None, covers=None,
+def update(memory_id: str, *, text=None, kind=None, scope=None, state=None, covers=None, evidence=None,
            version: float | None = None) -> dict:
     """Edit, approve (state ``active``), retire or restore a core memory.
     A guideline an agent or Organize proposed can return to ``proposed``,
     which is how the dashboard undoes an approval or a rejection (ADR 0136);
     one the user wrote never was a proposal, and a record never is one.
     Approving a rewrite retires the guideline it amends, and undoing that
-    approval restores it (ADR 0143). Each change is stamped after the last,
+    approval restores it (ADR 0143). ``evidence`` replaces what a record was
+    made from (ADR 0705). Each change is stamped after the last,
     even within one tick of a coarse clock, so paired devices take it.
     ``version`` is the ``updated_at`` the change was decided on: given, the
     change is made only to that version, and ``Changed`` is raised, with
@@ -298,6 +299,8 @@ def update(memory_id: str, *, text=None, kind=None, scope=None, state=None, cove
         changes['scope'] = _scope(scope)
     if covers is not None:
         changes['covers'] = json.dumps(_covers(covers))
+    if evidence is not None:
+        changes['evidence'] = json.dumps(_evidence(evidence))
     if state is not None:
         if state not in STATES:
             raise ValueError(f'state must be one of {", ".join(STATES)}')
@@ -342,8 +345,9 @@ def update(memory_id: str, *, text=None, kind=None, scope=None, state=None, cove
                 conn.execute('UPDATE core SET state=?, updated_at=?, device=? WHERE id=?',
                              (to, max(now, float(amended['updated_at']) + 0.001), changes['device'], record['amends']))
         record.update(changes)
-        if 'covers' in changes:
-            record['covers'] = json.loads(changes['covers'])
+        for listed in ('covers', 'evidence'):
+            if listed in changes:
+                record[listed] = json.loads(changes[listed])
     return record
 
 

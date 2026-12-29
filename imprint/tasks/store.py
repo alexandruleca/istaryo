@@ -91,6 +91,14 @@ CREATE TABLE IF NOT EXISTS settings (
     value      TEXT NOT NULL,
     updated_at REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS decision_notes (
+    id           TEXT PRIMARY KEY,
+    task         TEXT NOT NULL,
+    why          TEXT NOT NULL,
+    explained_at REAL,
+    changed_at   REAL NOT NULL,
+    deleted      INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS clock (
     one     INTEGER PRIMARY KEY CHECK (one = 1),
     wall    INTEGER NOT NULL,
@@ -308,9 +316,12 @@ def _events_of(conn: sqlite3.Connection, tasks, kinds=None) -> dict[str, list[di
 
 def _project(conn: sqlite3.Connection, task: str) -> dict:
     """Recompute one Task's state from its events and keep it; a deleted
-    Task leaves the projection."""
+    Task leaves the projection, with the person's reasons kept beside it
+    (``decided``)."""
     state = _fold(_events(conn, task))
     if state.get('deleted'):
+        conn.execute('PRAGMA secure_delete = ON')
+        conn.execute('DELETE FROM decision_notes WHERE task = ?', (task,))
         conn.execute('DELETE FROM tasks WHERE uid = ?', (task,))
         return state
     conn.execute('INSERT INTO tasks (uid, id, state) VALUES (?, ?, ?) '

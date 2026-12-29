@@ -249,7 +249,7 @@ test('until the mode is known the row of pages is empty and keeps its place, so 
   await expect(row(page, 'Imprint').getByRole('link')).toHaveCount(0);
   const before = (await page.locator('main').boundingBox())!.y;
   answer();
-  await expect(row(page, 'Imprint').getByRole('link')).toHaveText(['Search', 'Notes', 'Library', 'About you']);
+  await expect(row(page, 'Imprint').getByRole('link')).toHaveText(['Search', 'Notes', 'Library', 'About you', 'Decisions']);
   expect((await page.locator('main').boundingBox())!.y).toBe(before);
 });
 
