@@ -260,6 +260,10 @@ A controller is a browser the person pairs with one device; it acts for the pers
   Turning the switch on exposes that session only to controllers the person has already paired, and Live says the agent turned it on.
   Pairing a controller, and granting starts on a device, are the person's acts alone.
   What is left: an injected agent can show its own conversation to the person's controllers, or turn its switch off; it cannot give anyone else access.
+- **A switch that ends up on another conversation.** A Claude Code window goes on in another conversation after `/clear`, `/branch` or `/resume`, and its switch goes with it ([ADR 0699](adr/0699-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
+  The step counts only when the hook that reports it ran right below the Claude Code process that started the server, the same process by its start time, so another window, a later process or a client started inside the window moves nothing.
+  The switch goes off, and the terminal says so, when the conversation is another project's, when another running session has it open, or when Istaryo did not see where the window came from.
+  What is left: `/resume` to another conversation of the same project shows that one to the person's controllers while the switch is on; and a program that runs as the person can write such a report, as it can write the switch itself.
 - **Remote approval of commands.** Allowing a prompt from a controller or a paired device runs a command on the device.
   The device checks every request itself: the controller is not revoked or expired, it holds `approve`, the session is switched on and in scope, the prompt still waits, and the passkey's signature is valid.
   A paired device needs ADR 0252's grant instead ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)); a request forwarded to another device needs that device's grant to the forwarding device too, and names both.

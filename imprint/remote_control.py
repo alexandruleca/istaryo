@@ -125,6 +125,20 @@ def _set(conn: sqlite3.Connection, row, action: str, who: str) -> dict:
     return state
 
 
+def turn_off(conn: sqlite3.Connection, session_id: str) -> None:
+    """Turn off what this session has on, because its window went somewhere the person did not choose it for (ADR 0699)."""
+    conn.execute('UPDATE agent_remote_control SET enabled_by = NULL, enabled_at = NULL WHERE session_id = ?', (session_id,))
+
+
+def any_on(conversation: str | None = None) -> bool:
+    """Whether a running session has its switch on: of this conversation, or any session at all."""
+    with agent_activity.connection() as conn:
+        rows = conn.execute('SELECT s.pid FROM agent_remote_control r JOIN agent_sessions s ON s.id = r.session_id'
+                            ' WHERE r.enabled_by IS NOT NULL AND s.ended_at IS NULL AND (? IS NULL OR r.conversation = ?)',
+                            (conversation, conversation)).fetchall()
+    return bool(agent_activity.alive(row['pid'] for row in rows))
+
+
 def for_caller(action: str) -> bool:
     """The MCP caller supplies only an action, never an identity."""
     if os.environ.get('IMPRINT_DISPATCH_RUN'):

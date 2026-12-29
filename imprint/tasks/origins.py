@@ -13,6 +13,7 @@ import json
 import re
 import sqlite3
 
+from .sessions import known_as
 from .store import ID_ALPHABET, ID_LENGTH, _reading, _state, _uid
 from .text import one_line
 from .work import project_source
@@ -32,8 +33,10 @@ def _worked_by_its_creator(conn: sqlite3.Connection, uid: str) -> str | None:
     session = run if isinstance(run, str) and run else made['session']
     if not session:
         return None  # the person filed it
-    claimed = conn.execute("SELECT task FROM events WHERE kind = 'claimed' AND session = ? AND (hlc, id) < (?, ?) "
-                           'ORDER BY hlc DESC, id DESC LIMIT 1', (session, made['hlc'], made['id'])).fetchone()
+    names = json.dumps(list(known_as(session)))  # also what its agent claimed before /clear (ADR 0699)
+    claimed = conn.execute("SELECT task FROM events WHERE kind = 'claimed' AND session IN (SELECT value FROM json_each(?)) "
+                           'AND (hlc, id) < (?, ?) ORDER BY hlc DESC, id DESC LIMIT 1',
+                           (names, made['hlc'], made['id'])).fetchone()
     return claimed['task'] if claimed else None
 
 

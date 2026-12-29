@@ -36,6 +36,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
   The switch lasts until the session ends and never appears for a paired device's agents.
+  In Claude Code it stays on its window through `/clear`, and goes off where Istaryo cannot be sure of the window ([below](#clear-resume-and-compaction-in-claude-code)).
   Turning it on lets the browser controllers you paired on Devices and sync see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
   `istaryo rc on|off` sets it from a terminal, the agent sets its own with `remote_control` or `/istaryo-rc`, and `remote.sessions` and `remote.dispatched` turn it on for new sessions ([configuration](../configuration.md#all-settings)).
 - A session that announced which files it plans to change shows them on its card ([ADR 0666](../adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
@@ -92,7 +93,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Claude Code does not tell when you answer there, so they say it until the call has ended.
   To answer such requests from elsewhere, turn on **Remote control** for the session, or ask its agent to.
   They then wait here for up to an hour, and the terminal shows nothing of them meanwhile, so turn it off when you are back: the terminal asks within seconds.
-  Remote control that `remote.sessions` turned on for every session does not change the wait, and after `/clear` neither does the session's own.
+  Remote control that `remote.sessions` turned on for every session does not change the wait.
   The editor extension asks at once for every subagent, so there the request waits here as the others do.
   The conversation panel shows the same controls below the conversation.
   What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
@@ -251,6 +252,38 @@ A card and a row of History say who started the session, as its client reports i
 - The relation is only shown.
   It gives no control over a session and moves no claim.
 - [`session_children.py`](../../imprint/session_children.py) answers it from `data/usage.sqlite3`, which [`usage_collect.py`](../../imprint/usage_collect.py) fills from new bytes of the transcripts once a minute, with [`usage_log.py`](../../imprint/usage_log.py) for each client's format.
+
+## Clear, resume and compaction in Claude Code
+
+A Claude Code window can go on in another conversation without a new process.
+Its session then stays on Live as one card, under the new conversation and its transcript, and takes messages there ([ADR 0699](../adr/0699-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
+
+What Claude Code 2.1.358 does, seen in a terminal on Linux:
+
+| In the window | Conversation id | What its hooks are told |
+| --- | --- | --- |
+| `/clear` | a new one, with a new transcript file | SessionEnd for the old id (`clear`), then SessionStart for the new one (`clear`) |
+| `/branch` | a new one | SessionEnd for the old id (`resume`), then SessionStart for the new one (`fork`) |
+| `/resume` | the one you choose | SessionEnd for the old id (`resume`), then SessionStart for the chosen one (`resume`) |
+| `/compact` | the same | PreCompact, SessionStart (`compact`), PostCompact |
+| `/fork` | the window keeps its own; the copy runs in a process of its own, with a new id | SessionStart for the copy (`fork`) |
+
+Compaction that Claude Code starts by itself has the same hooks as `/compact`, by its documentation.
+In each of the first three the process and its MCP servers go on, and the servers are not told: `CLAUDE_CODE_SESSION_ID` in their environment stays what it was as they started, while each hook gets the new id.
+A server started later, as by `/mcp` and **Reconnect**, gets the current id.
+So Istaryo's SessionStart hook leaves the new id for the window's own server, which takes it within about two seconds.
+The two find each other by the Claude Code process, which its hooks are told in `CLAUDE_PID` since Claude Code 2.1.214.
+
+- After `/clear` and `/branch`, and when you go back to a conversation the window was in before, the same agent goes on: its name, its claims on the Board, the messages and comments it has not heard, and the files it announced go along.
+- After `/resume` of any other conversation they stay with the one the window left, which its server still looks after for a day.
+  They also stay with the former conversation when another window has it open, since they may be that window's.
+- **Remote control** stays as it was on that window.
+  It goes off when the conversation belongs to another project, when another running session has it open, or when Istaryo cannot tell where the window came from, and the terminal says so.
+  `/istaryo-rc on` turns it on again.
+- Nothing is guessed from a folder or a time.
+  With an older Claude Code, or where the process cannot be told for certain, nothing moves, and the card stays under the conversation the server was started with.
+
+[`claude_window.py`](../../imprint/claude_window.py) holds the rules.
 
 ## What agents see of each other
 

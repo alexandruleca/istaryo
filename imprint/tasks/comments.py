@@ -11,6 +11,7 @@ from . import asks
 from .actors import _actor, _who
 from .changes import _change
 from .claims import take_unseen
+from .sessions import known_as
 from .store import _append, _event, _project, _reading, _state, _uid, _until_changed, _writing
 from .validation import ASSIGNEES, TEXT_CHARS, _redacted, _text
 from .view import _View, _view
@@ -265,9 +266,9 @@ def _unread(reader: str, wanted, mark: bool, workspace: str | None, limit: int |
     with _reading(workspace) as conn:
         if conn is None:
             return []
-        view = _view(conn)
+        view, own = _view(conn), known_as(reader)
         sent = [(event, state) for event, state in _comment_rows(conn, view, reader)
-                if event.get('session') != reader and wanted(event, state, view)]
+                if event['recorded_at'] > own.get(event.get('session'), 0) and wanted(event, state, view)]
         read = {row['key'] for row in fetch(
             conn, 'SELECT key FROM seen WHERE session = ? AND key IN (SELECT value FROM json_each(?))',
             (reader, json.dumps([f"read:{event['id']}" for event, _ in sent])))} if sent else set()
@@ -300,14 +301,14 @@ def open_asks(session: str, *, name: str | None = None, client: str | None = Non
     with _reading(workspace) as conn:
         if conn is None:
             return []
-        view = _view(conn)
+        view, own = _view(conn), known_as(session)
         found = []
         for state in view.by_uid.values():
             waiting = asks.open_in(state) if state['status'] not in ENDED else []
             holder = state['holder'] if waiting and not view.claim(state)[1] else None
             found += [{**{key: asked[key] for key in ('id', 'text', 'to', 'by', 'at')}, 'ask': True,
                        'task': state['id'], 'title': state['title'], 'project': state.get('project')}
-                      for asked in waiting if asked['by'].get('session') != session
+                      for asked in waiting if asked['at'] > own.get(asked['by'].get('session'), 0)
                       and _addressed(asked['to'], holder, session, name, client, device)]
     return sorted(found, key=lambda item: item['at'])
 

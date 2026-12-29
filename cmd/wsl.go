@@ -364,9 +364,9 @@ func wslLauncher(p wslProfile, bp backendPaths, name string, action ...string) s
 		"cwd=$(pwd -P)\n" +
 		"mounts=$(" + wslDriveMounts + ")\n" +
 		// Pass Claude Code's inbox and mode (ADRs 0245, 0249), the run marker
-		// for hooks (ADR 0277), the deadline for claim renewal (ADR 0376)
+		// for hooks (ADR 0277), the client's process for hooks (ADR 0699), the deadline for claim renewal (ADR 0376)
 		// and the workspace and client Grok's entry names (ADR 0446).
-		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"\n" +
+		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:CLAUDE_PID:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"\n" +
 		// The bridge finds Cursor's command line through this process's
 		// ancestors (ADR 0277) and the hooks identify the client by its PID (ADR 0475).
 		"exec \"$python\" " + shellQuote(wslBridge(bp.ProjectDir)) +
@@ -669,6 +669,7 @@ func wslLayoutOf(p wslProfile, target, dir, data string) wslLayout {
 			hooks: path.Join(dir, "settings.json"), permission: true, prompt: path.Join(dir, wslPromptName),
 			// After a failed tool call too, which Claude Code reports apart (ADR 0475).
 			promptHooks: append(notices, wslHook{"PostToolUseFailure", "", "PostToolUseFailure", 5, false}), hookSet: append(lifecycle,
+				wslHook{"SessionStart", claudeGoesOn, "session-start", 10, false},
 				wslHook{"PreCompact", "", "pre-compact", 90, false},
 				wslHook{"PostToolUse", "mcp__imprint__search", "post-search", 10, true},
 				wslHook{"PreToolUse", "Read|Grep|Glob", "pre-read", 10, false},

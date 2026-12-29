@@ -224,6 +224,17 @@ def _until(session: dict) -> float:
     return float('inf') if ended is None or session.get('connected') else ended + ROUNDING
 
 
+def _named(session: dict) -> str | None:
+    """The conversation of a Claude Code session, whose transcript is named after it."""
+    from .tasks.sessions import conversation_id
+    return conversation_id(session.get('board_session')) if _client(session.get('client')) == 'claude-code' else None
+
+
+def _left(session: dict, path: str) -> bool:
+    """Whether ``path`` is another conversation's than the one this running Claude Code session is in."""
+    return session.get('ended_at') is None and _named(session) not in (None, _stem(path))
+
+
 def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict], now: float, *,
              known: Iterable[dict] = (), taken: Iterable[str] = (), discover: bool = True) -> dict[str, str]:
     """Each session's transcript, one transcript per session: by Claude
@@ -246,6 +257,9 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     for session in others:
         conversation = conversation_id(session.get('board_session'))
         path = session.get('transcript') or _found.get(session['id'])
+        if path and _left(session, path):
+            path = None  # after /clear the session goes on in another file (ADR 0699)
+            _found.pop(session['id'], None)
         if not path and conversation:
             path = recorded[conversation]['path'] if conversation in recorded else (
                 _claude_path(session.get('directory'), conversation) if _client(session.get('client')) == 'claude-code' else None)
@@ -256,7 +270,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     taken.update(found.values())
     pairs = []
     for session in others:
-        if session['id'] in found:
+        if session['id'] in found or _named(session):
             continue
         if discover and now - _looked.get(session['id'], 0) < RESCAN:
             continue
@@ -544,14 +558,13 @@ def transcript_for(session_id: str) -> tuple[str, str] | None:
     (:func:`_reader`), for its conversation panel (ADRs 0244, 0276); None
     while none is found."""
     stored = live_stores.shown(session_id)
-    if not stored and session_id not in _found:
+    session = _server_session(session_id)
+    kept = _found.get(session_id)
+    if not stored and (kept is None or session is not None and _left(session, kept)):
         live()  # finds and keeps every running session's transcript
         stored = live_stores.shown(session_id)
     path = stored or _found.get(session_id)
-    if not path:
-        return None
-    session = _server_session(session_id)
-    if session is None:
+    if not path or session is None:
         return None
     return path, _reader(_client(session.get('client')))
 
@@ -611,8 +624,9 @@ def _conversation_page(session_id: str, found: tuple[str, str] | None, board_ses
     if shown:
         agent_messages.mark_seen(shown)
         sent = agent_messages.messages(board_session)
-    # A panel starts over when this changes: Grok's /new and OpenCode's server go on with another conversation.
-    name = live_stores.name_of(session_id)
+    # A panel starts over when this changes: Grok's /new, Claude Code's /clear and OpenCode's server go on with
+    # another conversation.
+    name = live_stores.name_of(session_id) or (_stem(path) if client == 'claude' else None)
     which = {'conversation': name} if name else {}
     return {**part, **which, 'client': client, 'messages': sent, 'transcript': True, **audit}
 
@@ -893,23 +907,25 @@ def past_days(days: list[str], now: float) -> list[token_days.Day]:
     stored = live_stores.find(sessions, now, hooks=hooks, runs=_runs, patience=5.0)
     paths.update(stored.paths)
     totals = [token_days.Day(day) for day in days]
+    earlier = agent_activity.earlier_transcripts([s['board_session'] for s in sessions if s.get('board_session')])
     for session in [*sessions, *stored.further]:
-        path = paths.get(session['id']) or session.get('transcript')
-        if not path:
+        own = paths.get(session['id']) or session.get('transcript')
+        if not own:
             continue
         first = date.fromtimestamp(session['started_at']).isoformat()
         last = date.fromtimestamp(session['ended_at'] or session['last_seen']).isoformat()
-        touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
-        if not touched:
-            continue
         client = _client(session.get('client'))
-        try:
-            state = (live_transcripts.read(path, _reader(client)) if session['connected']
-                     else live_transcripts.Tail(path, _reader(client)).read())
-        except OSError:
-            continue  # a transcript removed during the seed
-        for day in touched:
-            day.include(path, state, session, client)
+        for path in (own, *earlier.get(session.get('board_session') or '', ())):  # also what its window left (ADR 0699)
+            touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
+            if not touched:
+                continue
+            try:
+                state = (live_transcripts.read(path, _reader(client)) if session['connected']
+                         else live_transcripts.Tail(path, _reader(client)).read())
+            except OSError:
+                continue  # a transcript removed during the seed
+            for day in touched:
+                day.include(path, state, session, client)
     return totals
 
 
@@ -977,6 +993,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
     takes_files = chat_attachments.capabilities(True) if full else None
     sent = agent_messages.recent([s['board_session'] for s in sessions]) if full else {}
     today = token_days.Day(date.fromtimestamp(now).isoformat())
+    earlier = agent_activity.earlier_transcripts([s['board_session'] for s in sessions if s.get('board_session')]) if tokens else {}
     agents = []
     for session in sessions:
         held = _holding(session, boards) if full and session['connected'] else None
@@ -994,6 +1011,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
         state = live_transcripts.read(path, _reader(client)) if path and not (answers_only and own) else None
         if state is not None and tokens and client not in TOKENLESS:
             today.include(path, state, session, client)
+            for left in earlier.get(session.get('board_session') or '', ()):  # its window's before /clear (ADR 0699)
+                today.include(left, live_transcripts.read(left, _reader(client)), session, client)
         if not session['connected']:
             continue  # ended today: counted in today's tokens only
         status, doing = activity(state, session, now)
