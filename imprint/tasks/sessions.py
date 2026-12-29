@@ -19,3 +19,11 @@ def process(process_id: object) -> str:
 def conversation_id(session: str | None) -> str | None:
     """The client's conversation id a session names, or None for a process."""
     return session[len(CONVERSATION):] if session and session.startswith(CONVERSATION) else None
+
+
+def known_as(session: str) -> dict[str, float]:
+    """``session`` and the names its agent had before it, when its client went
+    on in another conversation (ADR 0697), each with the time until which what
+    is addressed to it, or done by it, is this agent's."""
+    from .. import agent_activity
+    return {session: float('inf'), **agent_activity.formers(session)}

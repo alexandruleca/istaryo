@@ -165,6 +165,7 @@ The command refuses an active Feature, a different name, a default branch or a b
 An agent takes a Task by **claiming** it, which moves a Backlog or Ready Task to In progress.
 The claim belongs to the agent's session: the client's own conversation when the client says which one it is (Claude Code does), otherwise the Istaryo server process serving it.
 Claiming returns a **claim token** the agent keeps in its conversation; after a restart it takes the claim back with it.
+After `/clear` in Claude Code the same agent goes on in a new conversation, and its claims, its name and what it has not heard yet go along by themselves ([what `/clear` and `/resume` do](agents/live.md#clear-resume-and-compaction-in-claude-code)).
 
 While the agent's session runs, its Istaryo server renews the claim's **lease** every minute.
 The holder records **checkpoints** as it works: what is done, what comes next, its task branch (`task/<id>-<slug>`, or `task/<id>-work` for [work from another project](#work-that-comes-from-another-project)) and last commit, and the files it touched.
@@ -558,7 +559,7 @@ The session's Istaryo server keeps what it would announce in `data/prompt-notice
 The client's hook prints that file and removes it, without starting Python, and leaves a stamp each time it runs; a reply carries a notice only when no new stamp has appeared since the session's last Istaryo call.
 With nothing waiting, the hook adds about 10 ms to a tool call in WSL and about 70 ms in Git Bash on Windows, most of it the shell's own start.
 
-Each client names its conversation differently ([`client_session.py`](../imprint/client_session.py)): Claude Code in the server's environment, Codex and OpenCode in each call's metadata.
+Each client names its conversation differently ([`client_session.py`](../imprint/client_session.py)): Claude Code in the server's environment, and after `/clear` to its SessionStart hook alone, which tells the server; Codex and OpenCode in each call's metadata.
 Cursor and Grok tell only their hooks, so a second hook, before a call of one of Istaryo's tools, tells the server.
 A subagent acts as the session that started it: it may checkpoint that session's Task.
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a subagent may need to retry a claim or checkpoint after its first tool call, once Cursor supplies the transcript path that identifies its parent.

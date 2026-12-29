@@ -9,6 +9,7 @@ import uuid
 from .actors import _actor
 from .closes import refusal
 from .external import CLOSED, matching, parse, with_id
+from .sessions import known_as
 from .state import _set_changes
 from .store import _append, _draw_id, _project, _state, _states, _uid, _writing
 from .validation import ASSIGNEES, CRITERION_CHARS, TAGS, TEXT_CHARS, TITLE_CHARS, _assignees, _criteria, _limit, _platform, _priority, _project_name, _question, _redacted, STATUS_LABELS, status_ref, _tags, _text
@@ -294,7 +295,7 @@ def move(task: str, status: str, *, position: float | None = None, actor: dict |
             # A Dispatched reviewer holds a Task in Review while it checks it (ADR 0221).
             if (state['holder'] or {}).get('session') == actor['session'] and state['status'] != 'review':
                 raise PermissionError('Move it to Review first: another session or the user marks it Done')
-            if actor['session'] in (state['worked_by'], state.get('submitted_by')):
+            if not {state['worked_by'], state.get('submitted_by')}.isdisjoint(known_as(actor['session'])):
                 raise PermissionError('The session that did the work does not mark it Done: '
                                       'another session or the user does')
         if status in ('in_progress', 'review', 'done'):

@@ -3,8 +3,9 @@ title: ADR 0527 — Remote control is a switch on each agent session
 description: Each agent session has a remote-control switch, kept on its device and never synced, which the person sets from Live or `istaryo rc` and the agent may set for its own session through a new core MCP tool that returns no secret; a controller sees only sessions with it on, paired devices keep today's view, and the switch ends with its session.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
+- Amended by: [ADR 0697](0697-a-claude-code-window-keeps-its-session-in-its-next-conversation.md) — a Claude Code window keeps its switch in its next conversation, and it goes off where Istaryo is not sure of that conversation
 - Related: [ADR 0117](0117-the-dashboard-shows-each-agent-session-and-its-calls.md) (each session records itself in `agent_activity.sqlite3`), [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) (Live), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) and [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (what paired devices see and do, unchanged), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (Dispatched sessions), [ADR 0393](0393-coding-client-mcp-sessions-can-use-a-core-tool-profile.md), [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) and [ADR 0410](0410-agents-publish-artifacts-through-two-core-mcp-tools.md) (the core tool profile), [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (controllers), [ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md) (remote-ready sessions), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context

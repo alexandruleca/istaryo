@@ -3,9 +3,10 @@ title: ADR 0692 — Claude Code's terminal asks soon for a subagent in the backg
 description: Claude Code shows a background subagent's permission dialog only once the PermissionRequest hook has ended, so for such a prompt in a terminal the hook offers it to the dashboard and paired devices for 15 s and then steps aside, or for an hour while remote control was turned on for that session; every other prompt keeps waiting beside its dialog.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-29
 - Amends: [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — a background subagent's prompt in a terminal is held for 15 s instead of an hour, because its dialog does not show beside the hook, unless remote control was turned on for the session
+- Amended by: [ADR 0697](0697-a-claude-code-window-keeps-its-session-in-its-next-conversation.md) — the switch counts for a background subagent's prompt after `/clear` too
 - Related: [ADR 0246](0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md), [ADR 0684](0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)
 
 ## Context

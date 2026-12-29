@@ -229,3 +229,64 @@ func TestClaudeCodeHooksOfferPermissionPromptsToTheDashboard(t *testing.T) {
 		t.Fatalf("settings: %s", data)
 	}
 }
+
+// A Claude Code window that goes on in another conversation (/clear, /branch)
+// tells only its hooks. An installation from before that hook gains it beside
+// the one it has, and its own hooks stay (ADR 0697).
+func TestClaudeCodeHooksFollowAWindowToItsNextConversation(t *testing.T) {
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	bp := backendPaths{ProjectDir: "/opt/imprint", VenvPython: "/opt/imprint/python", DataDir: "/data"}
+	command := hooks.SessionStartCommand(hooks.Paths{ProjectDir: bp.ProjectDir, VenvPython: bp.VenvPython, DataDir: bp.DataDir})
+	hook := func(command string) map[string]any { return map[string]any{"type": "command", "command": command} }
+	before, err := json.Marshal(map[string]any{"hooks": map[string]any{"SessionStart": []any{
+		map[string]any{"matcher": "startup|resume", "hooks": []any{hook(command), hook("my-own-hook")}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeClaudeCodeHooks(settings, bp, true)
+	writeClaudeCodeHooks(settings, bp, true)
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct{ Command string }
+		}
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string][]string{}
+	for _, group := range file.Hooks["SessionStart"] {
+		for _, h := range group.Hooks {
+			found[group.Matcher] = append(found[group.Matcher], h.Command)
+		}
+	}
+	if len(found) != 2 || len(found["clear|fork"]) != 1 || found["clear|fork"][0] != command ||
+		strings.Count(strings.Join(found["startup|resume"], "\n"), command) != 1 ||
+		!strings.Contains(strings.Join(found["startup|resume"], "\n"), "my-own-hook") {
+		t.Fatalf("SessionStart hooks: %+v", found)
+	}
+}
+
+// The same in a WSL profile, where the launcher answers the hook. Codex has no
+// such window to follow.
+func TestWSLClaudeCodeHooksFollowAWindowToItsNextConversation(t *testing.T) {
+	p := wslProfile{Distribution: "Ubuntu", Home: "/home/test"}
+	for target, want := range map[string]string{"claude-code": "startup|resume clear|fork", "codex": "startup|resume"} {
+		var matchers []string
+		for _, h := range wslLayoutOf(p, target, "/home/test/."+target, `C:\data`).hookSet {
+			if h.event == "SessionStart" && h.action == "session-start" {
+				matchers = append(matchers, h.matcher)
+			}
+		}
+		if got := strings.Join(matchers, " "); got != want {
+			t.Errorf("%s: SessionStart hooks for %q, want %q", target, got, want)
+		}
+	}
+}

@@ -4,8 +4,11 @@ client's hooks tell it what waits (ADRs 0210, 0275, 0475).
 Claims, comments and notices belong to a conversation, and a client's hooks
 name the same one. How this server learns it depends on the client:
 
-- Claude Code, and a Dispatched session that gets one from the Dispatcher:
-  the server's environment, for as long as it runs;
+- a Dispatched session that gets one from the Dispatcher: the server's
+  environment, for as long as it runs;
+- Claude Code: the same, until its window goes on in another conversation
+  (``/clear``, ``/branch``, ``/resume``), which only its hooks are told.
+  They leave it for this server (``claude_window``, ADR 0697);
 - Codex: its session id in each call's ``_meta``. The first one stays: it is
   the root thread's, which its subagents share;
 - OpenCode: its session id in each call's ``_meta``, under a key of its own.
@@ -44,7 +47,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import cursor_call, notices
+from . import claude_window, cursor_call, notices
 
 OPENCODE_KEY = 'ai.opencode/sessionID'
 CODEX_KEYS = ('sessionId', 'threadId')
@@ -65,14 +68,39 @@ RECENT_SECONDS = 600.0
 # None outside a call.
 _called: ContextVar[str | None] = ContextVar('imprint_conversation', default=None)
 _served: dict[str | None, float] = {}  # conversation, or None for this process -> its last call
-_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': '', 'several': False}
+_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': '', 'several': False,
+                'watch': None, 'window': None}
 
 
 def fixed() -> str | None:
-    """The conversation this server's environment names for its whole life."""
+    """The conversation this server's environment names, or the one its Claude
+    Code window has gone on in since."""
     if cursor_host():
         return None
-    return os.environ.get('CLAUDE_CODE_SESSION_ID') or os.environ.get('IMPRINT_CLIENT_SESSION') or None
+    return (_state['window'] or os.environ.get('CLAUDE_CODE_SESSION_ID') or os.environ.get('IMPRINT_CLIENT_SESSION')
+            or None)
+
+
+def window_moved() -> claude_window.Move | None:
+    """The step this server's Claude Code window made to another conversation
+    since the last time this was asked, if any. The calls are that one's from
+    now on. The one it left is still looked after, until ``left_for_good``."""
+    own = fixed()
+    if own is None or os.environ.get('IMPRINT_DISPATCH_RUN') or os.environ.get('IMPRINT_HOSTED_SESSION'):
+        return None
+    if _state['watch'] is None:
+        _state['watch'] = claude_window.Watch()
+    move = _state['watch'].look(own)
+    if move is not None and move.now != own:
+        _state['window'] = move.now
+        _served.pop(move.now, None)
+        _served[own] = time.time()
+    return move
+
+
+def left_for_good(name: str) -> None:
+    """Nothing is left to look after under this name: its agent goes on under another."""
+    _served.pop(name, None)
 
 
 def conversation() -> str | None:
@@ -81,19 +109,21 @@ def conversation() -> str | None:
     called = _called.get()
     if cursor_host():
         return called or None
-    return fixed() or (_state['last'] if called is None else called) or None
+    if own := fixed():
+        return called or own
+    return (_state['last'] if called is None else called) or None
 
 
 def served() -> list[str | None]:
     """The conversations whose claims and notices this server looks after;
     None stands for its process, which calls that named no conversation
     belong to."""
-    if fixed():
-        return [fixed()]
     now = time.time()
     for name, at in list(_served.items()):
         if now - at > KEEP_SECONDS and name != _state['last']:
             _retire(name)
+    if own := fixed():
+        return [own, *_served]  # and those its window left
     return list(_served) or ([] if cursor_host() else [None])
 
 
@@ -173,7 +203,7 @@ def forget() -> None:
     _called.set(None)
     _served.clear()
     _hearing.clear()
-    _state.update(last=None, key=None, named_by_hook=False, host='', several=False)
+    _state.update(last=None, key=None, named_by_hook=False, host='', several=False, watch=None, window=None)
 
 
 # ── Whether the hook after a call tells what waits ───────────────
@@ -320,6 +350,8 @@ def announce() -> None:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError:
         return  # Its notices then come with the replies.
+    if _state['watch'] is not None:
+        _state['watch'].keep()
     known, key = _state['key'], _state['key'] or client_key()
     if fixed() or key is None:
         return

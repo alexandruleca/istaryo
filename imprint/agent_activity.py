@@ -136,6 +136,15 @@ def _connect() -> sqlite3.Connection:
             recorded_at  REAL NOT NULL
         );
 
+        -- The conversation a Claude Code window left for another, and whether the same agent went on (ADR 0697).
+        CREATE TABLE IF NOT EXISTS conversation_moves (
+            conversation TEXT NOT NULL,
+            former       TEXT NOT NULL,
+            left_at      REAL NOT NULL,
+            same_agent   INTEGER NOT NULL,
+            PRIMARY KEY (conversation, former)
+        );
+
         -- The person's messages to an agent session, kept with it on this device (ADR 0245).
         CREATE TABLE IF NOT EXISTS agent_messages (
             id            TEXT PRIMARY KEY,
@@ -245,6 +254,7 @@ def _forget(before: float) -> None:
             conn.execute(f"DELETE FROM agent_transcripts WHERE recorded_at < ? AND 'conversation:' || conversation NOT IN ({waiting})",
                          (before,))
             conn.execute('DELETE FROM agent_messages WHERE sent_at < ? AND files IS NULL', (before,))
+            conn.execute('DELETE FROM conversation_moves WHERE left_at < ?', (before,))
     except (sqlite3.Error, OSError):
         pass
 
@@ -317,6 +327,86 @@ def set_board(board_session: str, name: str | None = None) -> None:
 def rename(board_session: str, name: str) -> None:
     """Show ``name`` for every session of this Board session."""
     _write("UPDATE agent_sessions SET agent_name = ? WHERE board_session = ?", (name, board_session))
+
+
+# ── A Claude Code window in its next conversation (ADR 0697) ──────────────
+
+def record_move(former: str, now: str, *, same_agent: bool) -> None:
+    """A window went on from the Board session ``former`` as ``now``. Raises when it cannot be written."""
+    with connection() as conn, conn:
+        conn.execute('INSERT OR REPLACE INTO conversation_moves (conversation, former, left_at, same_agent) VALUES (?, ?, ?, ?)',
+                     (now, former, time.time(), int(same_agent)))
+
+
+def formers(board_session: str) -> dict[str, float]:
+    """The Board sessions the agent of ``board_session`` went by before in its
+    window, each with the time it left it: what came later under that name is
+    not its own, since another window may have opened that conversation again."""
+    if not board_session.startswith('conversation:') or not _db_path().exists():
+        return {}
+    with connection() as conn:
+        rows = fetch(conn, 'SELECT * FROM conversation_moves WHERE same_agent')
+    return _before(board_session, rows)
+
+
+def _before(board_session: str, moves: list[dict]) -> dict[str, float]:
+    """The sessions that ``moves`` lead from to ``board_session``, and when each was left last."""
+    found: dict[str, float] = {}
+    waiting = [(board_session, float('inf'))]
+    while waiting:
+        name, until = waiting.pop()
+        for move in moves:
+            former, left = move['former'], move['left_at']
+            if move['conversation'] == name and left <= until and former != board_session and left > found.get(former, 0):
+                found[former] = left
+                waiting.append((former, left))
+    return found
+
+
+def earlier_transcripts(board_sessions: list[str]) -> dict[str, list[str]]:
+    """Per session, the transcripts of the conversations its window was in
+    before, whoever's they are: their tokens were used in it too."""
+    if not _db_path().exists():
+        return {}
+    with connection() as conn:
+        moves = fetch(conn, 'SELECT * FROM conversation_moves')
+    before = {name: _before(name, moves) for name in board_sessions} if moves else {}
+    paths = {f"conversation:{t['conversation']}": t['path'] for t in transcripts(
+        [name.partition(':')[2] for name in {former for left in before.values() for former in left}])}
+    return {name: [paths[former] for former in left if paths.get(former)] for name, left in before.items() if left}
+
+
+def others_of(board_session: str) -> bool:
+    """Whether another running session than this process's is ``board_session``."""
+    with connection() as conn:
+        rows = conn.execute('SELECT pid FROM agent_sessions WHERE board_session = ? AND ended_at IS NULL AND id IS NOT ?',
+                            (board_session, _session_id)).fetchall()
+    return bool(alive(row['pid'] for row in rows))
+
+
+def move_on(former: str, now: str, *, name: str | None, same_agent: bool, remote_off: bool) -> bool:
+    """Put this process's session under ``now``, the conversation its window
+    is in after ``former``, with its Remote control, which ``remote_off``
+    turns off. With ``same_agent`` what waits for ``former``, and the files it
+    announced, are for ``now`` too, unless another running session is
+    ``former`` as well: then they may be that one's. Returns whether they
+    went along. All of it or nothing: raises when the store cannot be written,
+    and may be asked again."""
+    from . import remote_control
+    from .tasks.sessions import conversation_id
+    with connection() as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')  # Of two servers of one window, the last to leave takes them along.
+        same_agent = same_agent and former != now and not others_of(former)
+        conn.execute('UPDATE agent_sessions SET board_session = ?, agent_name = COALESCE(?, CASE WHEN ? THEN agent_name END)'
+                     ' WHERE id = ? AND hosted_run IS NULL', (now, name, same_agent or former == now, _session_id))
+        if conn.execute('SELECT 1 FROM agent_sessions WHERE id = ? AND hosted_run IS NULL AND ended_at IS NULL', (_session_id,)).fetchone():
+            remote_control.identify(conn, _session_id, conversation_id(now))
+            if remote_off:
+                remote_control.turn_off(conn, _session_id)
+        if same_agent:
+            conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ? AND state != 'delivered'", (now, former))
+            conn.execute('UPDATE OR REPLACE checkout_edits SET session = ? WHERE session = ?', (now, former))
+    return same_agent
 
 
 def record_transcript(conversation: str, client: str | None, cwd: str | None, path: str) -> None:

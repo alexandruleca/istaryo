@@ -221,6 +221,25 @@ def remember_transcript(payload):
         pass
 
 
+def follow_window(payload):
+    """Leave the conversation a Claude Code window is in now for its MCP
+    server, which is not told of ``/clear`` (ADR 0697). Returns what to tell
+    the person about it, if anything. It never fails the hook: the server then
+    stays with the conversation it knows."""
+    if _client_of(payload) != 'claude-code':
+        return None
+    try:
+        from imprint import agent_activity, claude_window
+        from imprint.wsl_paths import native_path
+        transcript = payload.get('transcript_path')
+        told = claude_window.begun({**payload, 'transcript_path': native_path(transcript) if isinstance(transcript, str) else None})
+        agent_activity.close()
+        return told
+    except Exception as error:  # noqa: BLE001 - the session's reminder matters more
+        print(f'Istaryo could not follow this window: {error}', file=sys.stderr)
+        return None
+
+
 def session_context(payload):
     """The session-start reminder, with the session's workspace or the
     question the agent should ask the user about it. A payload that names no
@@ -302,15 +321,18 @@ def main():
         return 0
     hosted = bool(os.environ.get(HOSTED))
     if action in {'session-start', 'copilot-session-start'}:
+        told = None
         if isinstance(payload, dict) and not hosted:
             remember_transcript(payload)
+            told = follow_window(payload)
         context = session_context(payload if isinstance(payload, dict) else {})
         # Claude Code and Codex read the context from hookSpecificOutput;
         # GitHub Copilot reads only a top-level additionalContext.
         if action == 'copilot-session-start':
             print(json.dumps({'additionalContext': context}))
         else:
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': context}}))
+            print(json.dumps({**({'systemMessage': told} if told else {}),
+                              'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': context}}))
         return 0
     if not isinstance(payload, dict):
         return 0

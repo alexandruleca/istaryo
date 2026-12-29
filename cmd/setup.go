@@ -1197,6 +1197,11 @@ type hookSpec struct {
 	async   bool
 }
 
+// claudeGoesOn matches the SessionStart hooks of a Claude Code window that goes
+// on in another conversation: /clear, and /branch (fork). Only its hooks are
+// told, not its MCP servers (ADR 0697).
+const claudeGoesOn = "clear|fork"
+
 // claudeCodeHooks are the hooks Imprint registers with Claude Code; the
 // notice hooks, on each prompt and after each tool call, only where a shell
 // runs them (ADRs 0212, 0240, 0475).
@@ -1205,6 +1210,8 @@ func claudeCodeHooks(hp hooks.Paths, promptHook bool) []hookSpec {
 		{"Stop", "", hooks.StopCommand(hp), 120, true},
 		{"PreCompact", "", hooks.PreCompactCommand(hp), 90, false},
 		{"SessionStart", "startup|resume", hooks.SessionStartCommand(hp), 10, false},
+		// A group of its own: a changed matcher would leave the one an earlier setup wrote beside it.
+		{"SessionStart", claudeGoesOn, hooks.SessionStartCommand(hp), 10, false},
 		{"PostToolUse", "mcp__imprint__search", hooks.PostSearchSentinelCommand(hp), 10, true},
 		{"PreToolUse", "Read|Grep|Glob", hooks.PreReadGateCommand(hp), 10, false},
 		{"PermissionRequest", "", hooks.PermissionRequestCommand(hp), hooks.PermissionRequestTimeout, false},

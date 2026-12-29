@@ -14,6 +14,7 @@ from . import actors
 from .actors import _actor
 from .closes import refusal
 from .names import _name
+from .sessions import known_as
 from .store import _append, _project, _reading, _state, _states, _uid, _writing
 from .validation import TEXT_CHARS, TITLE_CHARS, _redacted, status_ref, _text
 from .view import _view
@@ -303,21 +304,57 @@ def renew(session: str, *, pid: int | None = None, active_at: float | None = Non
     return renewed
 
 
+def hand_over(former: str, session: str, *, until: float) -> None:
+    """Give ``session`` the claims that ``former`` holds on this device's
+    Boards, the name it goes by and what it was told: they are one agent,
+    whose client went on in another conversation (ADR 0697). Only claims it
+    made by ``until``, when it left that conversation. Each passes on as a
+    claim taken back with its token does, so nobody is told that it was taken,
+    on another device neither. A Stale one stays where it is. Asking again
+    does no harm."""
+    device = actors._device()
+    for workspace in config.get_known_workspaces():
+        with _reading(workspace) as conn:
+            if conn is None or not (conn.execute('SELECT 1 FROM names WHERE session = ?', (former,)).fetchone()
+                                    or conn.execute('SELECT 1 FROM seen WHERE session = ?', (former,)).fetchone()
+                                    or any((s.get('holder') or {}).get('session') == former for s in _states(conn))):
+                continue
+        with _writing(workspace) as conn:
+            view = _view(conn)
+            for uid, state in view.by_uid.items():
+                holder = state.get('holder')
+                if (not holder or holder['session'] != former or holder.get('device') != device
+                        or holder['since'] > until or view.claim(state)[1]):
+                    continue
+                data = {'token_hash': holder.get('token_hash'), 'replaces': holder['claim'],
+                        **({'landing': True} if holder.get('landing') else {})}
+                actor = actors.agent(session, name=holder.get('name'), client=holder.get('client'), device=device)
+                event = _append(conn, uid, 'claimed', data, actor)
+                _lease(conn, event['id'], event['recorded_at'], os.getpid(), device, event['recorded_at'])
+                _project(conn, uid)
+            conn.execute('UPDATE OR REPLACE names SET session = ? WHERE session = ?', (session, former))
+            conn.execute('INSERT OR IGNORE INTO seen (session, key) SELECT ?, key FROM seen WHERE session = ?', (session, former))
+
+
 def lost_claims(session: str, workspace: str | None = None) -> list[dict]:
     """The claims ``session`` made that another, earlier claim beat."""
+    own = known_as(session)
     with _reading(workspace) as conn:
         states = _states(conn)
     return [{'task': s['id'], 'title': s['title'], 'to': lost['to'], 'at': lost['at'], 'claim': lost['claim']}
-            for s in states for lost in s.get('lost_claims', []) if lost['session'] == session]
+            for s in states for lost in s.get('lost_claims', [])
+            if lost['at'] <= own.get(lost['session'], 0) and lost['to']['session'] not in own]
 
 
 def taken_over(session: str, workspace: str | None = None) -> list[dict]:
     """The Stale claims ``session`` held that another session took over (ADR 0317)."""
+    own = known_as(session)
     with _reading(workspace) as conn:
         states = _states(conn)
     return [{'task': s['id'], 'title': s['title'], 'by': taken['by'], 'at': taken['at'], 'why': taken.get('why'),
              'claim': taken['claim']}
-            for s in states for taken in s.get('taken_over', []) if taken['session'] == session]
+            for s in states for taken in s.get('taken_over', [])
+            if taken['at'] <= own.get(taken['session'], 0) and taken['by']['session'] not in own]
 
 
 def unseen(session: str, keys: list[str], workspace: str | None = None) -> list[str]:
