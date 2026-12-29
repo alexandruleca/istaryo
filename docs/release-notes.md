@@ -30,6 +30,7 @@ description: Changes to expect when upgrading Istaryo.
 
 ### Connectors
 
+- **Let agents ask to change something in a connector**, such as writing a draft or moving an event. It is off until you turn on the switch under that connector in **Settings → Connectors**. You then see each change in full, in Needs you or in Ranyar, and approve it once. Automode and "always allow" never answer for you, and agents still cannot send mail or delete events ([how it works](connectors.md#let-agents-ask-to-change-things)).
 - **Use a connector from your other computers.** Sign in to Gmail, Google Calendar or an MCP server on one computer and turn on **Let `<device>` use my connectors** there, under **Devices**. Agents on that paired computer can then read through it, while your sign-in stays where you made it ([how it works](connectors.md#use-a-connector-from-another-device)).
 
 ### Dispatcher
