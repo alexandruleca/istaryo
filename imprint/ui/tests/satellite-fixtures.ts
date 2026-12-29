@@ -184,7 +184,7 @@ export async function androidBack(page: Page) {
   };
   page.on('dialog', async dialog => {
     if (dialog.message() === 'back') host.goes = dialog.defaultValue() === 'on';
-    await dialog.accept('');
+    await dialog.accept('').catch(() => {});  // the page may tell it once more as the test ends
   });
   await page.evaluate(() => { document.documentElement.dataset.ranyarBars = ''; dispatchEvent(new Event('ranyar-bars')); });
   return host;
