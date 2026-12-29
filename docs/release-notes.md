@@ -50,6 +50,7 @@ description: Changes to expect when upgrading Istaryo.
 - Steps folded into one line in Chat say how many of them failed.
 - Notices can be read in the dark theme, and the answer field in **Needs you** fits a phone.
 - The simple dashboard says what Echo did when it wrote a Note, read a skill or prepared a copy, instead of "Looked something up".
+- **Fixed: when you add a controller,** the name it suggests no longer comes back after you cleared it to type your own.
 - A Public link whose owner is offline says that it opens again once a computer that serves it is back.
 
 ### Privacy and security
