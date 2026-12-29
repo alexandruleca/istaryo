@@ -273,7 +273,7 @@ class Session:
         self.conn.start()
         _write(folder() / f'{self.id}.json', self.meta())
         # Asked again once its record says that it runs: a delete takes the workspace off the list
-        # and then looks for running sessions, so one of the two always sees the other (ADR 0703).
+        # and then looks for running sessions, so one of the two always sees the other (ADR 0704).
         _standing(self.workspace)
         self._save()
         threading.Thread(target=self._watch, name=f'hosted-{self.id}-watch', daemon=True).start()
@@ -1435,7 +1435,7 @@ def tidy(now: float | None = None) -> None:
             print(f"[imprint] the folder of hosted session {meta['id']} was not put away: {error}", file=sys.stderr, flush=True)
 
 
-# ── A workspace that is being deleted (ADR 0703) ──────────────────────
+# ── A workspace that is being deleted (ADR 0704) ──────────────────────
 
 def in_workspace(workspace: str) -> dict[str, dict]:
     """What is recorded of a workspace's sessions, by their ids."""

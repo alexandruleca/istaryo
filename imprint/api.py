@@ -655,7 +655,7 @@ def api_workspaces():
 
 @app.get("/api/workspace/held")
 def api_workspace_held(workspace: str = ""):
-    """What deleting a workspace takes and no wipe does, for the dialog that asks (ADR 0703)."""
+    """What deleting a workspace takes and no wipe does, for the dialog that asks (ADR 0704)."""
     from . import workspace_removal
     if workspace not in config.get_known_workspaces():
         return JSONResponse({"error": "No such workspace"}, status_code=404)

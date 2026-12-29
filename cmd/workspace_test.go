@@ -150,7 +150,7 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 	}
 }
 
-// Deleting a workspace takes its chats too, which cannot be undone (ADR 0703).
+// Deleting a workspace takes its chats too, which cannot be undone (ADR 0704).
 func TestADeleteSaysWhatGoesAndAsksForTheWorkspacesName(t *testing.T) {
 	if data := os.Getenv("IMPRINT_TEST_DELETE_ASKS"); data != "" {
 		t.Setenv("IMPRINT_FAKE_TOOL_LOG", filepath.Join(data, "calls"))

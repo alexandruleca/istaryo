@@ -196,7 +196,7 @@ CLI ingestion captures its workspace before waiting/queueing.
 
 ## Deleting a workspace
 
-`istaryo workspace delete <name>`, and **Delete** under **Manage workspaces**, remove a workspace for good, so that a later one with the same name starts empty ([ADR 0703](adr/0703-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
+`istaryo workspace delete <name>`, and **Delete** under **Manage workspaces**, remove a workspace for good, so that a later one with the same name starts empty ([ADR 0704](adr/0704-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
 Both say first what goes, with the number of chats and of sessions on the Agents page, and ask for the workspace's name.
 Without a terminal to ask on, the command deletes nothing unless you add `--force`.
 
@@ -276,7 +276,7 @@ These stay:
 | What agents, the Dispatcher and jobs did, their messages and token use | `agent_activity.sqlite3`, `usage.sqlite3`, `dispatch.sqlite3`, `dispatch`, `queue.sqlite3`, `queue_logs`, `prompts` | The history of this device. Shortened calls and job logs in it can quote a memory |
 
 Keys, logs, downloaded models and programs stay too.
-To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md), [ADR 0703](adr/0703-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
+To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md), [ADR 0704](adr/0704-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
 
 ## Workspace per project
 

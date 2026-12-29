@@ -631,7 +631,7 @@ class RemovalTests(FilesCase):
         self.nothing_is_left()
 
     def test_a_deleted_workspaces_messages_go_with_their_files(self):
-        """ADR 0703. A wipe leaves them, as it leaves chats."""
+        """ADR 0704. A wipe leaves them, as it leaves chats."""
         self.post(self.session(), upload('notes.txt', b'made-up notes'), text='Read this')
         with aa.connection() as conn, conn:
             [(workspace,)] = conn.execute('SELECT DISTINCT workspace FROM agent_messages').fetchall()

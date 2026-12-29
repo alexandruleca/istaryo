@@ -768,7 +768,7 @@ class LiveHistoryIdleTests(HostedCase):
 
 
 class DeletedWorkspaceTests(HostedCase):
-    """A deleted workspace's sessions go with it, and one that runs keeps it (ADR 0703)."""
+    """A deleted workspace's sessions go with it, and one that runs keeps it (ADR 0704)."""
 
     def setUp(self):
         super().setUp()

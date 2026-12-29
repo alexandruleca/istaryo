@@ -6,7 +6,7 @@ conversations survive dashboard restart. A session's ``kind`` says where it
 started: ``chat`` on the Chat page, ``voice`` in Echo (ADR 0146).
 
 They go with their workspace when it is deleted, and stay when it is wiped
-(ADR 0703). A reply or a conversation still going on then is written to no
+(ADR 0704). A reply or a conversation still going on then is written to no
 file of that name again: ``WorkspaceGone``.
 """
 

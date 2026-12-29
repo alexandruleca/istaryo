@@ -1,5 +1,5 @@
 ---
-title: ADR 0703 — Deleting a workspace deletes its chats, and a wipe keeps them
+title: ADR 0704 — Deleting a workspace deletes its chats, and a wipe keeps them
 description: Deleting a workspace removes its chats, their files and everything else a later workspace of its name would find, and leaves it listed until all of it is gone; a wipe keeps every chat.
 ---
 

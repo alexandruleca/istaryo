@@ -393,7 +393,7 @@ func parseWorkspaceDelete(args []string) (name string, force bool, err error) {
 }
 
 // workspaceDelete deletes a workspace with everything a later one of its
-// name would find, its chats with it (ADR 0703). It leaves the list last.
+// name would find, its chats with it (ADR 0704). It leaves the list last.
 func workspaceDelete(projectDir, dataDir, name string, force bool, in io.Reader) {
 	if name == "default" {
 		output.Fail("cannot delete the default workspace — use 'istaryo wipe' instead")

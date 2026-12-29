@@ -1,4 +1,4 @@
-"""What deleting a workspace takes and what a wipe leaves (ADR 0703): its
+"""What deleting a workspace takes and what a wipe leaves (ADR 0704): its
 chats with the files attached to them, what shared stores hold of it, and
 stores another process has open (T-stetq). A refused unlink stands in for
 Windows, where such a file stays. All of it on made-up data."""

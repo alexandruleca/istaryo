@@ -5,7 +5,7 @@ description: istaryo wipe --all removes every store made of memories or of the p
 
 - Status: Amended
 - Date: 2026-12-29
-- Amended by: [ADR 0703](0703-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md) — `wipe --all` also drops the pairings, approved folders, exclusions and settings of the workspaces it takes off the list, and wiping one workspace drops its proposals and project links
+- Amended by: [ADR 0704](0704-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md) — `wipe --all` also drops the pairings, approved folders, exclusions and settings of the workspaces it takes off the list, and wiping one workspace drops its proposals and project links
 - Related: [ADR 0040](0040-documents-with-nothing-to-index.md), [ADR 0176](0176-deletions-reach-paired-devices-that-hold-the-memory.md), [ADR 0441](0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md), [ADR 0609](0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md), [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md)
 
 ## Context

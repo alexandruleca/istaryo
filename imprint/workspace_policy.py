@@ -775,7 +775,7 @@ def assigned_workspaces():
 def remove_workspace(workspace):
     """Drop what the stores that hold every workspace keep for one that goes
     off the list: its folders and exclusions, who and what can reach it, what
-    was set for it, and what waits for the person in it (ADR 0703)."""
+    was set for it, and what waits for the person in it (ADR 0704)."""
     from . import (browser_capture, config_schema, organize, project_associations, remote_controllers, source_snapshots,
                    sync_deletions, workspace_access, workspace_copies)
     from .connectors import changes

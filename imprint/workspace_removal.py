@@ -1,5 +1,5 @@
 """What `istaryo workspace delete` and `istaryo wipe` do to what this device
-keeps for a workspace, besides its memories (ADR 0703).
+keeps for a workspace, besides its memories (ADR 0704).
 
 Deleting a workspace takes everything that a later one of its name would
 find, its chats and the files attached to them with it. A wipe keeps those;
