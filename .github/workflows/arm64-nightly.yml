@@ -61,7 +61,9 @@ jobs:
       matrix:
         tag: ${{ fromJSON(needs.pending.outputs.tags) }}
     uses: ./.github/workflows/arm64-release.yml
+    # The most any of its jobs asks for; each takes only its own part.
     permissions:
       contents: write
+      actions: write
     with:
       tag: ${{ matrix.tag }}
