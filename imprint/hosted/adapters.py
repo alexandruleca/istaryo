@@ -20,10 +20,12 @@ it is in one is ended (:mod:`.sessions`).
 
 from __future__ import annotations
 
+import glob
 import os
 import posixpath
 import re
 import shutil
+import sys
 from pathlib import Path
 
 from .. import offline
@@ -59,37 +61,170 @@ NOTICE = ('No sandbox: it runs as in your terminal, with its own checks, and ask
           'your {client} settings do not allow')
 CODEX_NOTICE = ("In Codex's own sandbox: it writes only in this project, and asks you before it writes elsewhere or "
                 'uses the network')
-_VERSION = re.compile(r'^v(\d+)\.')
+_VERSION = re.compile(r'^v?(\d+)\.(\d+)\.(\d+)')
+# The version folder of a Node that nvm installed: ``~/.nvm/versions/node/v22.23.4/bin/node``.
+_NVM_INSTALL = re.compile(r'/\.nvm/versions/node/v(\d+)\.(\d+)\.(\d+)/bin/node$')
+# What nvm's ``default`` alias may name once its chain of aliases is followed: a version or its prefix
+# (``22``, ``v22.23``), or the newest install (``node``, ``stable``). Anything else picks nothing.
+_NVM_WANTED = re.compile(r'v?(\d+(?:\.\d+){0,2})')
+NVM_NEWEST = ('node', 'stable')
+NVM_HOPS = 3  # aliases followed from ``default``: ``lts/*`` names ``lts/jod``, which names ``v22.23.4``
 # ``sh -c START sh <folder of node> <VAR=value>... <npx> --yes <adapter>``: npx and the adapter's own
 # ``#!/usr/bin/env node`` find that node first.
 START = 'PATH="$1:$PATH"; shift; exec env "$@"'
 
 
 def node(distro: str | None) -> tuple[str, str]:
-    """(node, npx) of Node 22 or later at the session's place, as its login
-    shell's PATH or a user folder has them; LookupError otherwise. The place
-    is POSIX: no client runs natively on Windows (``unsupported``)."""
-    from ..dispatch import clients as dispatch_clients
+    """(node, npx) of Node 22 or later at the session's place; LookupError
+    otherwise. The place is POSIX: no client runs natively on Windows
+    (``unsupported``).
+
+    Every Node there is a candidate, tried in this order (:func:`_ordered`):
+    the login shell's PATH, nvm's default, then Homebrew's folders on a Mac and
+    the folders under the home where installers put one, nvm's newest install
+    first. The first that is 22 or later is used, so an older one met first
+    (a system Node, or nvm's oldest install where the app's short PATH has
+    none) no longer stops the search. In WSL one call to the distribution
+    lists them with their versions."""
     where = f' in {distro}' if distro else ' on this device'
     if distro:
-        from ..dispatch import wsl
-        found = wsl.find(distro, 'node', runners.USER_BINS)
+        on_path, found, alias, said = _in_wsl(distro)
+        version_of = said.get
     else:
-        home = Path.home()
-        found = shutil.which('node') or next(
-            (str(path) for folder in runners.USER_BINS for path in sorted(home.glob(f'{folder}/node'))
-             if os.access(path, os.X_OK)), None)
-    if not found:
+        on_path, found, alias = _here()
+        version_of = _local_version
+    order = _ordered(on_path, found, _nvm_wanted(alias))
+    if not order:
         raise LookupError(f'Node.js {NODE_MAJOR} or later was not found{where}: its ACP adapter runs on it')
+    seen: list[tuple[tuple[int, ...], str, str]] = []
+    for path in order:
+        text = (version_of(path) or '').strip()
+        version = _version(text)
+        if version and version[0] >= NODE_MAJOR:
+            return path, posixpath.join(posixpath.dirname(path), 'npx')
+        seen.append((version or (), path, text))
+    _, newest, text = max(seen)
+    raise LookupError(f'Node.js {NODE_MAJOR} or later is needed{where}, for its ACP adapter: the newest found, {newest}, '
+                      f'is {text[:40] or "of no version it says"}')
+
+
+def _version(said: str) -> tuple[int, int, int] | None:
+    """``(22, 23, 4)`` of what ``node --version`` printed, or None."""
+    match = _VERSION.match(said.strip())
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+def _nvm_install(path: str) -> tuple[int, int, int] | None:
+    """The version of a Node nvm installed, by its folder, or None for any other."""
+    match = _NVM_INSTALL.search(path.replace('\\', '/'))
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+def _nvm_wanted(alias: str | None) -> tuple[int, ...] | None:
+    """The version prefix nvm's default alias asks for: ``(22,)`` for ``22``,
+    ``()`` for the newest install, None when it names none."""
+    alias = (alias or '').strip()
+    if alias in NVM_NEWEST:
+        return ()
+    match = _NVM_WANTED.fullmatch(alias)
+    return tuple(int(part) for part in match[1].split('.')) if match else None
+
+
+def _ordered(on_path: str | None, found: list[str], wanted: tuple[int, ...] | None) -> list[str]:
+    """The candidates in the order :func:`node` tries them: PATH's, then the
+    installs nvm's default names (newest first), then the others as found,
+    with nvm's installs last and newest first. Versions compare as numbers,
+    so v9 comes before v18. Each path once."""
+    nvm = sorted((path for path in found if _nvm_install(path)), key=_nvm_install, reverse=True)
+    default = [path for path in nvm if wanted is not None and _nvm_install(path)[:len(wanted)] == wanted]
+    others = [path for path in found if not _nvm_install(path)]
+    return list(dict.fromkeys([*([on_path] if on_path else []), *default, *others, *nvm]))
+
+
+def _nvm_dir() -> Path:
+    return Path(os.environ.get('NVM_DIR') or Path.home() / '.nvm')
+
+
+def _nvm_alias(read) -> str | None:
+    """nvm's ``default`` alias with its chain followed: ``read(name)`` gives
+    the text of the alias file ``name`` or None. nvm's own aliases name each
+    other (``lts/*``, then ``lts/jod``); a version ends the chain."""
+    alias = read('default')
+    for _ in range(NVM_HOPS):
+        if alias is None or _nvm_wanted(alias) is not None:
+            break
+        following = read(alias.strip())
+        if following is None:
+            break
+        alias = following
+    return alias
+
+
+def _read_alias(name: str) -> str | None:
+    """An alias file of nvm on this device, or None. A name is a path under
+    ``alias``: nothing above it is read."""
+    if not name or '..' in name.split('/') or name.startswith('/'):
+        return None
     try:
-        code, said = dispatch_clients._call([found, '--version'], distro)
-    except (OSError, RuntimeError) as error:
-        raise LookupError(f'Node.js{where} did not say its version: {error}') from None
-    version = _VERSION.match(said.strip()) if code == 0 else None
-    if not version or int(version[1]) < NODE_MAJOR:
-        raise LookupError(f'Node.js {NODE_MAJOR} or later is needed{where}, for its ACP adapter: {found} is '
-                          f'{said.strip()[:40] or "of no version it says"}')
-    return found, posixpath.join(posixpath.dirname(found), 'npx')
+        return (_nvm_dir() / 'alias' / name).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+
+
+def _here() -> tuple[str | None, list[str], str | None]:
+    """This device's candidates: PATH's node, every other executable one in
+    Homebrew's folders (a Mac's app has none on PATH) and the user folders,
+    and nvm's default alias."""
+    folders = [*(runners.HOMEBREW_BINS if sys.platform == 'darwin' else ()),
+               *(str(Path.home() / folder) for folder in runners.USER_BINS)]
+    found = [path for folder in folders for path in sorted(glob.glob(os.path.join(folder, 'node')))
+             if os.path.isfile(path) and os.access(path, os.X_OK)]
+    return shutil.which('node'), found, _nvm_alias(_read_alias)
+
+
+def _local_version(path: str) -> str | None:
+    """What ``path --version`` printed, or None when it said nothing usable."""
+    from ..dispatch import clients as dispatch_clients
+    try:
+        code, said = dispatch_clients._call([path, '--version'])
+    except (OSError, RuntimeError):
+        return None
+    return said if code == 0 else None
+
+
+# One call lists a WSL distribution's candidates, each with its version: ``alias\t<text>``, then ``path\t<node>
+# \t<version>`` for the login shell's (a Windows program WSL puts on PATH is none of the distribution's) and
+# ``found\t<node>\t<version>`` for each in the user folders.
+_WSL_NODES = r'''d="${NVM_DIR:-$HOME/.nvm}"; a=$(cat "$d/alias/default" 2>/dev/null); i=0
+while [ "$i" -lt %(hops)d ] && [ -n "$a" ] && [ -f "$d/alias/$a" ]; do a=$(cat "$d/alias/$a"); i=$((i+1)); done
+printf 'alias\t%%s\n' "$a"
+p=$(command -v node); case $p in /mnt/[a-z]/*|'') ;; /*) printf 'path\t%%s\t%%s\n' "$p" "$("$p" --version 2>/dev/null)" ;; esac
+for f in %(look)s; do if [ -f "$f" ] && [ -x "$f" ]; then printf 'found\t%%s\t%%s\n' "$f" "$("$f" --version 2>/dev/null)"; fi; done; true'''
+
+
+def _in_wsl(distro: str) -> tuple[str | None, list[str], str | None, dict[str, str]]:
+    """``distro``'s candidates, nvm's default alias and each candidate's version, in one call."""
+    from ..dispatch import wsl
+    look = ' '.join(f'"$HOME"/{folder}/node' for folder in runners.USER_BINS)
+    try:
+        listed = wsl.run(distro, ['sh', '-lc', _WSL_NODES % {'hops': NVM_HOPS, 'look': look}])
+    except RuntimeError:
+        return None, [], None, {}
+    on_path, found, alias, said = None, [], None, {}
+    for line in listed.splitlines():
+        kind, _, rest = line.partition('\t')
+        if kind == 'alias':
+            alias = rest
+            continue
+        path, _, version = rest.partition('\t')
+        if kind not in ('path', 'found') or not path.startswith('/'):
+            continue
+        said[path] = version
+        if kind == 'path':
+            on_path = path
+        else:
+            found.append(path)
+    return on_path, found, alias, said
 
 
 def _form_option(option: dict) -> dict | None:
