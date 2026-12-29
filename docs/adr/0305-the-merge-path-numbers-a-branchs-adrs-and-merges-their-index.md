@@ -6,7 +6,9 @@ description: Whoever merges a branch, Land or a person with scripts/land-adrs.py
 - Status: Amended
 - Date: 2026-12-01
 - Amends: [ADR 0292](0292-land-prepares-stacked-and-conflicting-work-in-a-dispatched-session.md) — a conflict in the ADR index alone no longer starts a landing session
-- Amended by: [ADR 0321](0321-land-integrates-adrs-before-publication.md) — apply ADR integration to PR heads and stacked commits, and combine independent amendment links
+- Amended by:
+  - [ADR 0321](0321-land-integrates-adrs-before-publication.md) — apply ADR integration to PR heads and stacked commits, and combine independent amendment links
+  - [ADR 0681](0681-a-branch-that-took-its-base-in-is-numbered-from-its-own-earlier-commits.md) — number a record also when its branch already holds the base's record with the same number
 - Related: [ADR 0001](0001-record-significant-decisions.md), [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md), [ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md), [How to write and maintain ADRs](README.md#how-to-write-and-maintain-adrs)
 
 ## Context

@@ -414,6 +414,45 @@ class DeployTests(DeployCase):
         self.assertIn('- [ADR 0003](0003-mine.md) **Mine.**', index)
         self.assertIn('0002 → 0003', self.notes('deployed')[0])
 
+    def test_a_branch_whose_review_took_the_base_in_is_numbered_and_not_fast_forwarded(self):
+        """The merge kept both records 0002 and the base has not moved since, so a
+        fast-forward would publish them. Land numbers the Task's first (ADR 0681)."""
+        first = {1: ('first', 'First')}
+        self.adr_base(first, [1])
+        mine = {**first, 2: ('mine', 'Mine')}
+        work = {'docs/adr/README.md': adr_index(mine, [1, 2]), 'docs/adr/0002-mine.md': adr_record(2, 'Mine'),
+                'docs/mine.md': 'Mine (ADR 0002).\n'}
+        with patch.dict(os.environ, {'FAKE_WRITE': json.dumps(work)}):
+            handoff = self.passed()
+        theirs = {**first, 2: ('theirs', 'Theirs')}
+        moved = self.adr_base(theirs, [1, 2])
+        _git(self.other, 'fetch', '-q', 'origin', handoff['branch'])
+        _git(self.other, 'checkout', '-q', '-b', 'review', 'FETCH_HEAD')
+        with self.assertRaises(subprocess.CalledProcessError):  # both sides changed the index
+            _git(self.other, 'merge', '-q', '--no-edit', 'dev')
+        index = adr_index(theirs, [1, 2]) \
+            .replace(entry(2, *theirs[2]), f'{entry(2, *theirs[2])}\n{entry(2, *mine[2])}') \
+            .replace(row(2, *theirs[2]), f'{row(2, *theirs[2])}\n{row(2, *mine[2])}')
+        (self.other / 'docs/adr/README.md').write_text(index, encoding='utf-8', newline='\n')
+        _git(self.other, 'add', '-A')
+        _git(self.other, 'commit', '-q', '--no-edit')
+        tip = _out('-C', str(self.other), 'rev-parse', 'HEAD')
+        _git(self.other, 'push', '-q', 'origin', f'HEAD:{handoff["branch"]}')
+        _git(self.repo, 'fetch', '-q', 'origin')
+        tasks.system_checkpoint(self.task, 'took dev in', branch=handoff['branch'], commit=tip)
+
+        started = Mock(side_effect=AssertionError('no landing session for an ADR number'))
+        with patch.object(self.dispatcher, '_start_landing', started):
+            run = self.dispatcher.land()
+        self.assertEqual((run['role'], run['outcome']), ('land', 'deployed'))
+        head = self.remote('refs/heads/dev')
+        self.assertEqual(_out('--git-dir', str(self.bare), 'rev-parse', f'{head}^1'), moved)
+        self.assertTrue(self.in_remote_dev(tip))
+        files = _out('--git-dir', str(self.bare), 'ls-tree', '--name-only', f'{head}:docs/adr').split('\n')
+        self.assertEqual(files, ['0001-first.md', '0002-theirs.md', '0003-mine.md', 'README.md'])
+        self.assertEqual(_out('--git-dir', str(self.bare), 'show', f'{head}:docs/mine.md'), 'Mine (ADR 0003).')
+        self.assertIn('0002 → 0003', self.notes('deployed')[0])
+
     def test_land_uses_project_signing_for_adr_commits_in_the_vault(self):
         first = {1: ('first', 'First')}
         self.adr_base(first, [1])
