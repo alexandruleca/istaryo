@@ -211,6 +211,23 @@ test.describe('on a landscape tablet', () => {
     await expect(sidebar.getByRole('button', { name: /Schema move/ })).toHaveAttribute('aria-current', 'page');
   });
 
+  for (const [when, hour, minute] of [['just after midnight', 0, 20], ['in the afternoon', 15, 0]] as const) {
+    test(`History ${when} gives the time alone for today and the day with it before`, async ({ page }) => {
+      const at = new Date(now * 1000);
+      at.setHours(hour, minute, 0, 0);
+      await page.clock.setFixedTime(at);
+      const ended = (id: string, title: string, minutesAgo: number) => ({ id, fingerprint: 'ws', device: 'Workstation', client: 'codex',
+        name: 'Bo', project: 'harbor', title, hosted: false, task: null, started_at: at.getTime() / 1000 - 90_000,
+        seen_at: at.getTime() / 1000 - minutesAgo * 60 });
+      await open(page, TABLET, { history: [ended('today', 'Fix the upload test', 10), ended('before', 'Sort the labels', hour * 60 + minute + 45)] });
+      await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+      const history = page.getByRole('region', { name: 'History' });
+      await expect(history.getByRole('listitem').filter({ hasText: 'Fix the upload test' })).toContainText(/Ended \d{1,2}:\d{2}/);
+      // 45 minutes before midnight was yesterday, however short ago that is.
+      await expect(history.getByRole('listitem').filter({ hasText: 'Sort the labels' })).toContainText(/Ended [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} 11:15/);
+    });
+  }
+
   test('dictation writes in an agent\'s message box, which sends nothing by itself and stops with the session', async ({ page }) => {
     const { data } = await open(page, TABLET);
     const payloads: unknown[] = [];
