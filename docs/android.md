@@ -777,7 +777,7 @@ Turn it off with **Turn off** in that notification or in **Settings**.
 ## Reminders
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
-Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
+Each alert is a notification with **Done** and **Snooze** (ten minutes), which shows only while the phone is unlocked; the lock screen reads "Reminder" ([what the lock screen shows](#what-the-lock-screen-shows)).
 When an agent set it, the alert says which one ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
 An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
@@ -800,9 +800,26 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 - **With neither**, the phone checks with your laptops every 15 minutes or more.
 
 After the first unlock, the app asks for permission to show notifications.
-On the lock screen a notification reads only "Something needs you"; tapping it once the app is unlocked opens an agent's session at its request, or the Board at that Task.
+On the lock screen it reads only "Something needs you".
+Tapping it opens an agent's session at its request, or the Board at that Task, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**.
 **Settings → Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
+
+### What the lock screen shows
+
+While the phone or tablet is locked, Ranyar's notifications show no text of yours, whatever Android's own setting for sensitive notifications says ([ADR 0682](adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
+
+- **Locked, one line for each kind:** "Something needs you" for whatever waits for you, and "Reminder" for reminders and timers.
+  It says neither what waits nor how much.
+- **Unlocked, one group for each kind,** under the name Ranyar: that line first, then each notification with its text and buttons.
+  Open the group to reach a reminder's **Done** and **Snooze**.
+- **When the device locks again,** the lock screen goes back to the short line.
+  Android itself does that, so it does not depend on Ranyar still running.
+- **Swiping the line away on the lock screen** leaves the full notifications for when you unlock.
+  Swiping the closed group away clears all of that kind from Android's notifications; they stay in **Needs you** and **Reminders**.
+- **A device without a PIN, pattern or password** is never locked in this sense, and its lock screen is no protection.
+
+Ranyar's other notifications say only what it does, such as recording a meeting or listening for "Listen Echo", and never what it is about.
 
 ## Updates
 

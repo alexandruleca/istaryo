@@ -95,6 +95,7 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
+        <receiver android:name=".NoticeReceiver" android:exported="false" />
         <!-- Only the system sends these. -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

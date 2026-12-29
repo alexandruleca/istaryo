@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UPDATE, false)) {
             if (web != null && !pickerLocked) Updates.offer(this) else offerUpdate = true
         }
+        // Also after a tap on the short line, which stood for it (ADR 0682).
+        if (intent.hasExtra(NOTICE)) app.needs.cancel(setOf(NoticeId(Push.NOTICE, intent.getIntExtra(NOTICE, 0))))
+        intent.removeExtra(NOTICE)
         intent.removeExtra(OPEN)
         intent.removeExtra(UPDATE)
     }
@@ -659,6 +662,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN = "open"
         const val UPDATE = "update"
+        /** The notification that opened Ranyar, which goes with that. */
+        const val NOTICE = "notice"
         /** A page that ends twice within this time would only end again. */
         private const val REOPEN_MS = 30_000L
     }

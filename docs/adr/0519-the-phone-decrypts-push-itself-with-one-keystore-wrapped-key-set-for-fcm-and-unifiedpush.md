@@ -3,9 +3,10 @@ title: ADR 0519 — The phone decrypts push itself with one Keystore-wrapped key
 description: The Android app keeps one RFC 8291 key set sealed by the Android Keystore, registers through FCM when its build carries the Firebase configuration and Google Play services are present and through a UnifiedPush distributor otherwise, decrypts each message itself and shows a notification that opens the page it names.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
 - Scope: The Android satellite app
+- Amended by: [ADR 0682](0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md) — what a locked device shows of a notification
 - Related: [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (the laptop side and the gateway), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (the Firebase configuration), [sync](../sync.md#on-the-android-phone)
 
 ## Context

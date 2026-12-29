@@ -54,7 +54,7 @@ class OrbService : Service() {
 
     private val receiver = object : BroadcastReceiver() {
         // The home button and the screen going off leave the app under the ring, so they close it as well.
-        override fun onReceive(context: Context, intent: Intent) = if (intent.action == RECOUNT) recount() else closeRing()
+        override fun onReceive(context: Context, intent: Intent) = closeRing()
     }
 
     private val hands = object : OrbView.Hands {
@@ -98,10 +98,9 @@ class OrbService : Service() {
             .createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         windows = screen.getSystemService(WindowManager::class.java)
         screen.registerComponentCallbacks(turning)
-        val filter = IntentFilter(RECOUNT).apply {
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             @Suppress("DEPRECATION") // Apps may no longer send it; Android still does when the person goes home.
             addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
-            addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(receiver, filter)
         getSystemService(AppOpsManager::class.java)
@@ -274,7 +273,6 @@ class OrbService : Service() {
         private const val ID = 4
         private const val CHANNEL = "floating-button"
         private const val OFF = "com.istaryo.satellite.ORB_OFF"
-        private const val RECOUNT = "com.istaryo.satellite.ORB_RECOUNT"
 
         private val main = Handler(Looper.getMainLooper())
         private var running: OrbService? = null
@@ -288,9 +286,5 @@ class OrbService : Service() {
         fun refresh() {
             main.post { running?.recount() }
         }
-
-        /** For a notification the person swipes away. */
-        fun dismissed(context: Context): PendingIntent = PendingIntent.getBroadcast(context, 0,
-            Intent(RECOUNT).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE)
     }
 }

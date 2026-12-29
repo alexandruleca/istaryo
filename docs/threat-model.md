@@ -136,7 +136,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Each data request needs the local origin and a fresh per-unlock credential.
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
   A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
-  Any app can start Ranyar, which then asks for the PIN and opens Home, or the agent request or Task a notification would name.
+  Any app can start Ranyar, which then asks for the PIN and opens Home, Needs you, or the agent request or Task a notification would name.
   Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
@@ -218,6 +218,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
   Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.
   The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
+  A locked phone shows none of its text, nor a reminder's, whatever Android's own settings allow ([ADR 0682](adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
 - **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
 
 ## Remote control

@@ -482,7 +482,7 @@ The [Android app](../android/README.md#push-notifications) registers at each unl
 With Google Play services, and an APK built with the Firebase configuration ([ADR 0520](adr/0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), it asks the gateway to seal its FCM token.
 Otherwise it registers with a UnifiedPush distributor such as ntfy, and failing that it relies on WorkManager polling.
 One key set, sealed by the Android Keystore, serves both transports.
-The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you".
+The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you", whatever Android's own settings allow there ([ADR 0682](adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
 Tapping it unlocks the app and opens Needs you at the agent's prompt, or the Board at the Task. A short sync then brings the details over the pair.
 Devices names the push host and, for a host other than `push.quentistaryo.com`, the `sync.push_hosts` command to run on each laptop.
 
