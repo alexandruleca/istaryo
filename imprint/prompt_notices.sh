@@ -110,10 +110,14 @@ case "$id" in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
 # In Cursor and Grok a subagent has a conversation of its own, whose transcript
 # lies in its main conversation's folder. It acts as that one.
 own=$id
-if [ "$client" = grok ]; then
+# Cutting at a key that is not there takes the shell seconds in a long error,
+# and a payload of Grok's need not name its transcript: ask for the key first.
+case "$client$input" in
+grok*'"transcriptPath":"'*)
 	transcript=${input#*\"transcriptPath\":\"}
 	transcript=${transcript%%\"*}
-fi
+	;;
+esac
 case "$transcript" in
 */agent-transcripts/*/subagents/*)
 	id=${transcript##*/agent-transcripts/}

@@ -570,6 +570,18 @@ class ScriptTests(Served):
                     with patch.object(self, 'payload', return_value={**stopped, field: False}):
                         self.assertIn('new', self.run_hook(client, 'PostToolUseFailure', shell))
 
+    def test_a_long_error_without_a_transcripts_path_is_read_at_once(self):
+        """Looking for a missing key took the shell over 15 s at Grok's limit of 128 KiB, and the hook has 5 s."""
+        for shell in ('sh', 'bash'):
+            with self.subTest(shell=shell):
+                self.ready()
+                payload = {**self.payload('grok', 'PostToolUseFailure'), 'error': 'line "x"\n' * 11_000}
+                del payload['transcriptPath']
+                began = time.monotonic()
+                with patch.object(self, 'payload', return_value=payload):
+                    self.assertIn('new', self.run_hook('grok', 'PostToolUseFailure', shell))
+                self.assertLess(time.monotonic() - began, slack(3))
+
     def test_every_run_after_a_tool_leaves_a_new_stamp(self):
         stamps = []
         for client in ('claude', 'cursor', 'grok'):
