@@ -105,22 +105,18 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
         private val ID = Regex("[A-Za-z0-9._:-]{1,80}")
         /** A visitor commented on an Artifact through a Public link (ADR 0700). */
         private const val VISITOR = "visitor"
-        private val KINDS = setOf("agent", "question", "review", "comment", VISITOR)
+        private val KINDS = setOf("agent", "change", "question", "review", "comment", VISITOR)
 
         fun parse(plaintext: ByteArray): PushNotice? = try {
             val json = JSONObject(plaintext.decodeToString(throwOnInvalidSequence = true))
             val kind = json.getString("kind")
-            // What the page opens, and the field that names it.
-            val (opens, field) = when (kind) {
-                "agent" -> "agent" to "prompt"
-                VISITOR -> "artifact" to "artifact"
-                else -> "task" to "task"
-            }
-            val target = json.getString(field)
+            val target = json.getString(when (kind) { "agent" -> "prompt"; "change" -> "event"; VISITOR -> "artifact"; else -> "task" })
             val title = json.getString("title").filter { it >= ' ' }.trim().take(200)
             val event = json.optString("event", target).ifEmpty { target }
+            // What the page opens.
+            val open = when (kind) { "agent" -> "agent:$target"; "change" -> ALL; VISITOR -> "artifact:$target"; else -> "task:$target" }
             if (kind !in KINDS || !ID.matches(target) || !ID.matches(event) || title.isEmpty()) null
-            else PushNotice(kind, title, "$opens:$target", event)
+            else PushNotice(kind, title, open, event)
         } catch (_: Exception) {
             null
         }
@@ -148,7 +144,7 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
 
     val heading: String
         get() = when (kind) {
-            "agent" -> title
+            "agent", "change" -> title
             "question" -> "A Task asks you"
             "review" -> "Ready for your review"
             VISITOR -> "A visitor commented"
@@ -156,7 +152,11 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
         }
 
     val text: String
-        get() = if (kind == "agent") "Open its session to answer" else title
+        get() = when (kind) {
+            "agent" -> "Open its session to answer"
+            "change" -> "Open Needs you to look at it"
+            else -> title
+        }
 }
 
 /** This phone's Web Push key set, one for FCM and UnifiedPush alike. The

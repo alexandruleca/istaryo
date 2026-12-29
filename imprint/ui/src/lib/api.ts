@@ -1035,11 +1035,19 @@ export type Connector = {
   open: boolean;
   /** Agents can read it. */
   ready: boolean;
+  /** Agents may ask the person to change things in it (ADR 0702), and what that could be. */
+  writes: boolean; changes: string;
+  /** What to suggest asking the service for so that they can, and what the sign-in there is allows beyond reading. */
+  adds: string[]; wider: string[];
+  /** Whose sign-in it is, where the service said so. */
+  account: string;
   kept_in: "" | "keychain" | "file"; signed_in_at: number | null;
   /** Why it must be signed in to again. */
   problem: string;
   /** A sign-in waits for the browser; `error` is what went wrong with the last one. */
   waiting: boolean; error: string;
+  /** That sign-in is one that lets agents ask to change things. */
+  asks_changes: boolean;
 };
 export type Connectors = {
   /** The open workspace, and how many there are. */
@@ -1076,6 +1084,10 @@ export async function shareConnector(id: string, shared: boolean, workspace: str
 /** Begins a sign-in; `url` is the service's page for it. */
 export async function startSignIn(id: string, scopes?: string[]) {
   return fetchAPI<{ url: string }>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "POST", body: JSON.stringify({ scopes }) });
+}
+/** Whether agents may ask to change things in it. `url` is the page of the sign-in that takes, "" when it is done. */
+export async function letConnectorChange(id: string, on: boolean, scopes?: string[]) {
+  return fetchAPI<Connectors & { url: string }>(`/api/connectors/${encodeURIComponent(id)}/changes`, { method: "PUT", body: JSON.stringify({ on, scopes }) });
 }
 export async function cancelSignIn(id: string) {
   return fetchAPI<Connectors>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "DELETE" });
@@ -2097,7 +2109,7 @@ export type TaskQuestion = {
   why?: string | null;
 };
 export type NeedsYouRow = {
-  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace" | "copy";
+  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace" | "copy" | "change";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
   /** The paired device whose agent or device-only row waits here (ADR 0566). */
   device?: { fingerprint: string; name: string };
@@ -2123,6 +2135,8 @@ export type NeedsYouRow = {
   approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** A copy to another workspace that an agent prepared, approved or declined here (ADR 0678). */
   copy?: WorkspaceCopy;
+  /** A change an agent asks to make in a connector, approved or declined here (ADR 0702). */
+  change?: ConnectorChange;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -2163,6 +2177,31 @@ export type WorkspaceCopy = {
   counts: { memories: number; existing: number; sources: number; projects: [string, number][]; facts: number; notes: number; artifacts: number };
   result: { memories?: number; facts?: number; notes?: number; artifacts?: number; left?: string[]; error?: string };
   client: string | null; session: string | null; changed_at: number; job: string | null; job_status: string | null;
+};
+/** An argument of a change, as it is sent. A number is text already, since a browser would round a long one. */
+export type ShownArgument = { text: string } | { value: string } | { list: ShownArgument[] } | { fields: [string, ShownArgument][] };
+export type ConnectorChangeState = {
+  id: string;
+  /** `failed`: the service answered with an error. `lost`: it was sent and no answer came back. */
+  state: "waiting" | "doing" | "done" | "failed" | "not done" | "lost" | "declined" | "ended";
+  workspace: string; tool: string; client: string; asked_at: number; changed_at: number;
+  /** Why it was not made. */
+  why?: string;
+};
+/** A change an agent asks to make in a connector, while it waits for the person (ADR 0702). */
+export type ConnectorChange = ConnectorChangeState & {
+  /** Names this very change: an approval counts for no other. */
+  seal: string; until: number;
+  connector: string; service: string; account: string;
+  /** Of a server the person added; "" for a service Istaryo knows. */
+  address: string; host: string;
+  /** What the server says of the tool, whether it says it may delete or overwrite, and what Istaryo knows of it. */
+  says: string; destructive: boolean | null; note: string;
+  arguments: [string, ShownArgument][];
+  /** What the tool takes and was not given, each with the server's own default. */
+  left_out: [string, string | null][];
+  /** What became of the same change when it was last asked for, and when. */
+  before: [string, number] | null;
 };
 export type MendDigest = {
   day: string;
@@ -2224,6 +2263,14 @@ export function approveWorkspaceCopy(id: string, seal: string, leaveOut: number[
 }
 export function declineWorkspaceCopy(id: string) {
   return fetchAPI<WorkspaceCopy>(`${workspaceCopy(id)}/decline`, { method: "POST", body: "{}" });
+}
+
+/** Make the change that `seal` names, once (ADR 0702). */
+export function approveConnectorChange(id: string, seal: string) {
+  return fetchAPI<ConnectorChangeState>(`/api/connectors/changes/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ seal }) });
+}
+export function declineConnectorChange(id: string) {
+  return fetchAPI<ConnectorChangeState>(`/api/connectors/changes/${encodeURIComponent(id)}/decline`, { method: "POST", body: "{}" });
 }
 
 /** The workspace's Board by status, filtered, with what every filter offers. */

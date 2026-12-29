@@ -16,6 +16,8 @@ interface Grant {
   /** What a closed list calls it. */
   short: string;
   detail: string;
+  /** What a phone or tablet running Ranyar can do with it besides. */
+  onRanyar?: string;
   failure: string;
   /** Only a phone or tablet running Ranyar uses it, and only beside "answer". */
   ranyar?: boolean;
@@ -29,6 +31,7 @@ const GRANTS: Grant[] = [
   // ADR 0252
   { action: "lets_peer_answer", icon: MessageSquareReply, label: (host) => `Let ${host} answer my agents`, short: "answer",
     detail: "It can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs.",
+    onRanyar: "It can also approve the changes they ask to make in your connectors, and the copies to another workspace they prepare.", // ADRs 0702, 0678
     failure: "Could not change agent access" },
   // ADR 0531
   { action: "lets_peer_start", icon: SquarePlus, label: (host) => `Let ${host} start sessions here`, short: "start sessions",
@@ -111,7 +114,7 @@ function GrantRow({ peers, grant, onChanged }: { peers: PairedDevice[]; grant: G
         <div className="min-w-0 space-y-0.5">
           <p id={`${id}-title`} className="text-sm font-medium">{grant.label(peers[0].peer.hostname)}</p>
           <div id={`${id}-detail`} className="max-w-prose space-y-0.5 text-xs text-muted-foreground">
-            <p>{grant.detail}</p>
+            <p>{grant.detail}{grant.onRanyar && peers.some((peer) => peer.peer_satellite) && ` ${grant.onRanyar}`}</p>
             {waiting.length > 0 && (
               <p>{blockedBy(waiting[0], grant)}{several && <> in <span className="font-mono">{waiting.map((peer) => peer.workspace).join(", ")}</span></>}.</p>
             )}

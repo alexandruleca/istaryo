@@ -97,6 +97,9 @@ def _own(workspace: str, id: str) -> store.Connector:
 
 def _read(found: store.Connector, action: str, tool: str, arguments: dict) -> dict:
     if action == "call":
+        if any(row["name"] == tool for row in calls.changing(found.id)):
+            raise ConnectorError(f"{tool} changes something in {found.name}, and another device only reads through it. "
+                                 "Ask the person to make the change here, or an agent on this device")
         return {"text": calls.call(found.id, tool, arguments)}
     rows = calls.tools(found.id)
     if tool:

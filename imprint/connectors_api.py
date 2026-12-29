@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 
 from . import config
 from .connections_api import _answer
-from .connectors import catalog, paired, sign_in, store
+from .connectors import catalog, changes, paired, sign_in, store
 from .worker_json import WorkerJSONRoute
 
 router = APIRouter(prefix="/api/connectors", route_class=WorkerJSONRoute)
@@ -25,9 +25,10 @@ def _listed(**more) -> dict:
     """The open workspace's connectors and the shared ones; of the others only
     whose they are, since their names are taken too."""
     workspace, known = config.get_active_workspace(), config.get_known_workspaces()
+    waits = {found.id: sign_in.state(found.id) for found in store.every()}  # first, so that what a sign-in that ended did is in the list
     everything = store.every()
     return {**more, "workspace": workspace, "workspaces": len(known),
-            "connectors": [{**store.public(found), **sign_in.state(found.id)} for found in everything if found.workspace in ("", workspace)],
+            "connectors": [{**store.public(found), **(waits.get(found.id) or sign_in.state(found.id))} for found in everything if found.workspace in ("", workspace)],
             "elsewhere": [{"name": found.name, "workspace": found.workspace} for found in everything if found.workspace not in ("", workspace)],
             "paired": _paired(workspace), "lent_to": _lent_to(workspace),
             "services": [{"id": id, "title": service.title, "reads": service.reads} for id, service in catalog.SERVICES.items()],
@@ -61,10 +62,20 @@ async def add(request: Request):
 
 
 @router.put("/{id}/shared")
-async def share(id: str, request: Request):  # before the next route, for a connector named Google
+async def share(id: str, request: Request):  # this and the next before the one after, for a connector named Google
     def change(fields: dict) -> dict:
         store.share(id, fields.get("shared"), fields.get("workspace"))
         return _listed()
+    return await _answer(request, change)
+
+
+@router.put("/{id}/changes")
+async def let_change(id: str, request: Request):
+    """Whether agents may ask to change things in it. Turning it on answers
+    with the page of the sign-in that takes, "" when none is needed (ADR 0702)."""
+    def change(fields: dict) -> dict:
+        url = sign_in.let_change(id, fields.get("on"), fields.get("scopes"))
+        return _listed(url=url)
     return await _answer(request, change)
 
 
@@ -74,6 +85,26 @@ async def google(client_id: str, request: Request):
         store.change_google_client(client_id, fields.get("client_id"), fields.get("client_secret"))
         return _listed()
     return await _answer(request, change)
+
+
+@router.get("/changes/{change}")
+async def asked_change(change: str):
+    """One change an agent asked for, as the person decides on it, and how it went."""
+    return await _answer(None, lambda _: changes.public(changes.get(change)))
+
+
+@router.post("/changes/{change}/{decision}")
+async def decide(change: str, decision: str, request: Request):
+    """The person's answer. ``approve`` makes the change that ``seal`` names,
+    once: 409 when it is not the one they were shown, 404 when it no longer waits."""
+    def answer(fields: dict) -> dict:
+        if decision not in ("approve", "decline"):
+            raise KeyError("decision must be approve or decline")
+        return changes.public(changes.approve(change, fields.get("seal")) if decision == "approve" else changes.decline(change))
+    try:
+        return await _answer(request, answer, keep=(changes.Changed,))
+    except changes.Changed as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
 
 
 @router.post("/{id}/sign-in")

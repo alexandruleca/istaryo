@@ -216,8 +216,15 @@ class LinkOpTests(LinkHarness):
             self.assertEqual([row['name'] for row in (await self.ask(other, action='tools', tool=''))['tools']], ['find_notes', 'broken', 'long'])
 
             for tool in ('delete_note', 'unmarked', 'gone'):
-                with self.subTest(tool), self.assertRaisesRegex(Refused, f'Notes has no reading tool named {tool}. Connectors only read'):
+                with self.subTest(tool), self.assertRaisesRegex(Refused, f'Notes has no reading tool named {tool}'):
                     await self.ask(other, tool=tool, arguments={'id': '1'})
+            # The person lets the agents here change things (ADR 0702): the other device's still only read.
+            store._put(connector('Notes', self.server_there.url, writes=True))
+            for tool in ('delete_note', 'unmarked'):
+                with self.subTest(tool), self.assertRaisesRegex(Refused, f'{tool} changes something in Notes, and another device only reads'):
+                    await self.ask(other, tool=tool, arguments={'id': '1'})
+            self.assertEqual([row['name'] for row in (await self.ask(other, action='tools', tool=''))['tools']], ['find_notes', 'broken', 'long'])
+            store._put(connector('Notes', self.server_there.url))
             # One of a workspace the pair does not cover is answered like one that does not exist.
             said = set()
             for id in ('private', 'gone'):

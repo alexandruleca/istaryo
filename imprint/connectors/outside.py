@@ -5,6 +5,9 @@ import re
 import secrets
 
 _MARK = re.compile(r"\[Istaryo connector answer [0-9a-f]{12}: ")
+# What a learned session says in their place.
+RETURNED = "[what a connector returned is not learned]"
+ASKED = "[what an agent asked to change in a connector is not learned]"
 
 
 def wrap(name: str, text: str) -> str:
@@ -20,3 +23,10 @@ def holds(text: str) -> bool:
     not learn those: the person's mail and calendar are theirs to keep or
     delete at the service, not in a memory that every device copies."""
     return _MARK.search(text) is not None
+
+
+def asks(tool: str, text: str) -> bool:
+    """Whether a tool call asks for a change in a connector, which quotes the
+    same mail and calendar. Some clients call every MCP tool through one of
+    their own, with the name among its arguments, or put more in the title."""
+    return "connector_change" in tool or '"connector_change"' in text

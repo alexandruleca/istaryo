@@ -52,7 +52,9 @@ def prepare(path: str) -> dict:
             return
         text = hidden(text)
         if role == 'tool' and outside.holds(text):
-            text = '[what a connector returned is not learned]'
+            text = outside.RETURNED
+        if kind == 'tool_call' and outside.asks(metadata['tool'], text):
+            text = f"{metadata['tool']}\n{outside.ASKED}"
         if role == 'user' and kind == 'message':
             turn += 1
         meta = {'event': len(events), 'role': role, 'kind': kind, 'turn': turn}

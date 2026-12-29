@@ -169,6 +169,7 @@ var wipedStores = []dataStore{
 	{"Organize's proposals, and what it has read", []string{"organize.sqlite3*"}},
 	{"lists of memories to copy to another workspace", []string{"workspace-copies.sqlite3*"}},
 	{"your answers to agents' prompts and questions", []string{"person-decisions.sqlite3*"}},
+	{"changes agents asked to make in a connector", []string{"connector-changes.sqlite3*"}},
 	{"workspace config, with the connectors of every workspace but default", []string{"workspace.json"}},
 }
 

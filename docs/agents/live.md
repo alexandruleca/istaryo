@@ -177,6 +177,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The switch applies to the workspace named beside it.
     Live only names the devices you let act on this one, with a link there.
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
+    A phone or tablet running Ranyar can also approve the [changes your agents ask to make in a connector](../connectors.md#let-agents-ask-to-change-things) ([ADR 0702](../adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)) and the copies to another workspace they prepare.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source and its outcome in the trail, and its source in the stop reason and the Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
@@ -202,6 +203,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Let `<device>` use my connectors** is a switch of its own, off by default, which a phone or tablet running Ranyar does not have ([ADR 0685](../adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
     That device's agents can then read through the [connectors](../connectors.md#use-a-connector-from-another-device) of that workspace and those shared with all, such as your mail.
     This device makes each request, and the sign-ins stay on it.
+    It is for reading: that device's agents cannot ask to change anything there.
     Turning it off refuses the next request.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
     The phone can then turn on automode here for 1, 8 or 24 hours.

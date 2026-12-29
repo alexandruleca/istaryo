@@ -1,22 +1,22 @@
 ---
 title: Connectors
-description: Sign in to Gmail, Google Calendar or an MCP server once, and your agents on this computer, and on the paired devices you allow, can read from it.
+description: Sign in to Gmail, Google Calendar or an MCP server once, and your agents on this computer, and on the paired devices you allow, can read from it. Let them ask to change things too, and you approve each change.
 ---
 
 A **connector** is a service you sign in to once, so that your agents can read from it through Istaryo.
 Every client that runs [Istaryo's MCP server](mcp.md) gets it, Claude Desktop and ChatGPT desktop included, without a connector of its own.
 Istaryo connects from your computer, so a connector also works for a server that only your computer can reach, such as one on your own network or behind a VPN.
 
-Agents can only read.
-They cannot send, change or delete anything through a connector.
+Agents can only read, until you [let them ask to change things](#let-agents-ask-to-change-things) in a connector.
+Even then they change nothing by themselves: you see each change in full and approve or decline it.
 
 You can connect:
 
-| Service | What agents can read |
-| --- | --- |
-| Gmail | Mail, drafts, labels and filters |
-| Google Calendar | Calendars and events, and free times |
-| An MCP server, by its address | The tools the server marks as reading |
+| Service | What agents can read | What they can ask to change, once you allow it |
+| --- | --- | --- |
+| Gmail | Mail, drafts, labels and filters | Write drafts, change labels, move mail to spam or the trash |
+| Google Calendar | Calendars and events, and free times | Create and change events, answer invitations |
+| An MCP server, by its address | The tools the server marks as reading | Every other tool it has |
 
 ## Add a connector
 
@@ -61,7 +61,7 @@ It belongs to you, and no one else's mail or quota depends on it.
 For the second service of that account, choose it under **Google account**, and there is nothing to copy.
 For another account choose **Another Google account** and repeat the steps with it: Google lets a client for personal use sign in only the account that made it.
 
-Istaryo asks for reading alone: `gmail.readonly` for Gmail and `calendar.readonly` for Google Calendar.
+Istaryo asks for reading alone, `gmail.readonly` for Gmail and `calendar.readonly` for Google Calendar, until you [let agents ask to change things](#let-agents-ask-to-change-things).
 The two are separate sign-ins, so you can have one without the other.
 Google may end a sign-in after six months without use, or for Gmail when you change your password.
 
@@ -79,7 +79,7 @@ A server that describes no sign-in and answers without one is connected at once.
 A server that accepts only a fixed key cannot be connected yet.
 
 When the server offers several permissions, the dialog lists them.
-Those whose names sound like changing things start unticked, because agents only read.
+Those whose names sound like changing things start unticked, because this sign-in is for reading.
 
 ## Use a connector
 
@@ -91,8 +91,66 @@ An app that works in no project, such as Claude Desktop, uses the default worksp
 [Dispatched sessions](dispatcher/sessions.md), which run without you, cannot use connectors.
 
 A tool counts as reading when its server marks it so (`readOnlyHint`).
-For Gmail and Google Calendar the sign-in itself allows nothing else.
-For a server you added, the mark is that server's word, so add only servers you trust and leave out permissions that allow changes.
+For Gmail and Google Calendar the sign-in itself allows nothing else; once it allows more, only the tools Istaryo knows to read count as reading.
+For a server you added, the mark is that server's word, so add only servers you trust, and leave out permissions that allow changes unless you want them.
+
+## Let agents ask to change things
+
+Under each connector that is connected is a switch, off at first: **Agents only read**.
+Turn it on, and an agent can ask you to change something there, such as writing a draft, moving an event or adding an entry in your own app.
+
+1. Open **Settings → Connectors** and turn the switch on.
+2. The dialog says what agents can then ask for and what the service's page will ask of you.
+   For a server that offers permissions, tick those that changes need.
+3. Choose **Open the sign-in page** and allow it there.
+   When your sign-in allows it already, or the server needs none, choose **Let them ask**: there is no page.
+
+If you do not allow it on the page, or close it, nothing changes: the switch stays off, and agents go on reading with the sign-in you had.
+No agent can turn the switch on, and you cannot do it from another device.
+
+### You approve each change
+
+When an agent asks, a **Change to approve** entry appears in [Needs you](agents/needs-you.md) on Home, and your phone or tablet is notified if you [let it answer your agents](guides/answer-from-your-phone.md).
+It shows which connector and which account, which tool, and every detail that would be sent: each recipient, date and id, in full.
+What the agent left out is listed as well, because the service then decides it, such as whether guests are emailed.
+A character that does not show, which could hide a second address, is spelled out, for example as `U+200B`.
+When there is a lot, open all of it first; **Approve this once** works only then.
+
+- **Approve this once** makes exactly that change, once.
+  The agent hears how it went.
+- **Decline** changes nothing, and the agent is told not to ask for the same again.
+- Unanswered, it is refused after an hour.
+- An agent that asks for the same again asks you again, and the entry says what became of it the last time.
+
+Nothing answers for you: not automode, not a client's "always allow", not a guideline Istaryo learned, not [Mend](tasks.md#deciding-for-you) and not a "yes" you type to the agent.
+A yes to the agent's own client does not count either; that client may ask you first whether the agent may use the tool at all.
+[Dispatched sessions](dispatcher/sessions.md) cannot ask, because nobody is there to answer.
+
+On your phone or tablet you decide in Ranyar's **Needs you**, with your PIN as for an agent's request.
+The notification says only that an agent asks, not what.
+
+**When no answer comes back**, for example because the connection broke, nobody here can know whether the change was made.
+Istaryo does not send it again.
+You and the agent are told to look in the service first.
+
+### What agents still cannot do
+
+- **Send, reply to or forward mail.** They write a draft, and you send it in Gmail.
+- **Delete an event, or a mail for good.** Gmail empties its trash after 30 days.
+- **Make mail filters.**
+
+For these Google asks you itself, through the program that calls it, or wants a permission that Istaryo does not ask for.
+Google has no smaller permission for drafts and labels, so its page asks to "read, compose, and send" mail; Istaryo has no tool that sends.
+Google may email the guests of an event an agent creates or changes: the entry says so.
+
+### Turn it off
+
+Turn the switch off, and from then on agents only read; what waits for you is refused.
+The service itself still allows changes with the sign-in you have, and the row says so.
+To give that up there too, **sign out** and sign in again, which asks for reading alone.
+
+Signing out, or a sign-in that ends, turns the switch off as well.
+
 
 ## Use a connector from another device
 
@@ -109,6 +167,7 @@ They find them in the same list as their own, with the device in the id, such as
 The sign-in stays where you made it.
 Each request goes to that computer over the encrypted [live link](sync.md#live-link-between-paired-devices), which asks the service and sends the answer back.
 So Istaryo must be running on both, and paired both ways.
+An agent on the other device cannot ask to change anything, also when an agent here can: it is told to have it done on the computer that signed in.
 When the computer that signed in is asleep, runs an earlier Istaryo or no longer allows it, the agent is told which device it is and what to ask you.
 
 The other device learns the name of each connector, which service it is and whether it is signed in.
@@ -121,6 +180,10 @@ Istaryo Ranyar, the Android app, runs no agents and gets no connectors.
 
 ## Your data
 
+- **What an agent asks to change** is kept on this computer until you decide, an hour at most, and then erased.
+  What the service answers to it can be read by your agents for an hour, and is erased within minutes after that while Istaryo runs.
+  Until the next day Istaryo remembers which tool it was and how it ended, without the details.
+  It is not learned, nor synced; a phone or tablet you let answer your agents shows it while it waits.
 - **What a connector returns is not learned.** Istaryo leaves it out when it learns a session, so your mail and calendar do not end up in search or on your paired devices.
   An agent's own replies are learned as usual, including what it tells you from them.
   A client that saves a long answer to a file and reads that file again gets past this.
@@ -140,4 +203,4 @@ Google ends every sign-in of a client at once, so while another connector still 
 A Google client goes with the last connector that uses it.
 [Uninstalling](installation.md#uninstall) Istaryo removes all of them.
 
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces, and [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) those for other devices.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces, [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) those for other devices, and [ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md) those for changes.

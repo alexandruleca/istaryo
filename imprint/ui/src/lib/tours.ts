@@ -231,7 +231,7 @@ export const TOURS: Tour[] = [
       { target: "connectors-new", title: "Add a connector",
         body: "Choose a service, or give the address of an MCP server. Its own page then opens in your browser to ask you." },
       { target: "connectors-list", optional: true, title: "What agents can read",
-        body: "Each one says whether it is connected. Sign out or remove it here at any time." },
+        body: "Each one says whether it is connected, and has a switch to let agents ask to change things in it: you approve each change. Sign out or remove it here at any time." },
     ],
   },
   {

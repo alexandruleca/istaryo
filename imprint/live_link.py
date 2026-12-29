@@ -161,6 +161,7 @@ class Scope:
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
     words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0629)
+    changes: frozenset[str] = frozenset()      # where a phone with answers also decides on changes in connectors (ADR 0702)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -223,6 +224,9 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                       # Only a phone's app asks for the PIN that confirms: any other device's claim counts for nothing.
                       words=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
                                       and r.get('takes_peer_words') is True and satellite.paired_with(r)),
+                      # A computer runs agents, and one of them could answer there: only a phone's PIN stands for the person.
+                      changes=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
+                                        and satellite.paired_with(r)),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
@@ -235,11 +239,12 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
     return found
 
 
-def shared(report: dict, workspaces: frozenset) -> dict:
+def shared(report: dict, workspaces: frozenset, changes: frozenset = frozenset()) -> dict:
     """What this device's Live report shows a paired device: its Needs-you
     rows and agents in the shared workspaces, counted again. Never the Board holders
     of other devices, prompts of sessions Live does not show, or today's
-    totals, which count every workspace."""
+    totals, which count every workspace, nor a change in a connector, which
+    quotes the person's mail, but where that device may decide on it (``changes``)."""
     # The switch belongs only to the host. Pairing shares the same agents
     # and actions regardless of their switch (ADR 0527).
     agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
@@ -261,6 +266,8 @@ def shared(report: dict, workspaces: frozenset) -> dict:
         out['needs_you'] = []
         room = FRAME_LIMIT - 1024 - len(_compact(out))
         for row in _within(report['needs_you'], workspaces)[:LINK_ROWS]:
+            if row.get('kind') == 'change' and row['workspace'] not in changes:
+                continue
             size = len(_compact(row)) + 1
             if size <= room:
                 out['needs_you'].append(row)
@@ -321,9 +328,10 @@ def _upload(message: dict, size: int) -> bool:
             and (size < MAX_REQUEST or len(_compact(body)) < MAX_REQUEST))
 
 
-def _report(workspaces: frozenset | None = None) -> dict:
+def _report(workspaces: frozenset | None = None, changes: frozenset = frozenset()) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
-    Trail, action and controller checks read just the agents."""
+    Trail, action and controller checks read just the agents. ``changes``: the
+    workspaces whose changes in connectors the person may decide on that device."""
     from . import agents_live, shared_reads, token_days
     def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0601)
         return {**report, 'agents': hidden_in(report.get('agents') or [])}
@@ -332,7 +340,7 @@ def _report(workspaces: frozenset | None = None) -> dict:
     report = shared(shared_reads.shared('live', agents_live.live))
     from . import needs_you
     try:
-        rows = needs_you.device_rows(workspaces)
+        rows = needs_you.device_rows(workspaces, changes)
     except Exception as error:  # Keep Live and prompt answers available if the Dispatcher cannot be read.
         print(f'[imprint] live link could not read Needs you: {error}', file=sys.stderr, flush=True)
         rows = []
@@ -752,6 +760,36 @@ def _decide_copy(link: 'Link', channel, body: dict) -> dict:
     now = (workspace_copies.approve(held['id'], body.get('seal'), body.get('leave_out'), device=device) if body['approve']
            else workspace_copies.decline(held['id'], device=device))
     return {'state': now['state']}
+
+
+def _decides(link: 'Link', scope: Scope, theirs: dict | None) -> frozenset:
+    if not link.peer_satellite or theirs is None:  # as it says of itself now, besides what its pair remembers
+        return frozenset()
+    return frozenset(here for pair, here in scope.sends if pair in scope.changes and pair in theirs['receives'])
+
+
+@handler('connector_change')
+async def _connector_change(link: 'Link', body: dict):
+    """The person approves or declines, on their phone, a change an agent
+    here asks to make in a connector (ADR 0702): only where this device lets
+    that phone answer its agents, and only the change it was shown."""
+    try:
+        return await asyncio.to_thread(_decide_change, link, link._channel, body)
+    except (LookupError, ValueError) as error:
+        raise LinkError(str(error)) from error
+
+
+def _decide_change(link: 'Link', channel, body: dict) -> dict:
+    from .connectors import changes
+    if type(body.get('approve')) is not bool:
+        raise LinkError('Malformed decision on a change')
+    theirs, scope = _scope_now(link, channel)
+    asked = changes.get(body.get('change'))
+    if asked['workspace'] not in _decides(link, scope, theirs):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} decide on this change")
+    device = link.plan.hostname
+    now = changes.approve(asked['id'], body.get('seal'), device=device) if body['approve'] else changes.decline(asked['id'], device=device)
+    return changes.public(now)
 
 
 @handler('message')
@@ -1221,6 +1259,11 @@ class Link:
         return frozenset(workspace for pair, workspace in self.scope.sends if pair in theirs)
 
     @property
+    def decides(self) -> frozenset:
+        """Of those, where the person may decide on that phone about changes in connectors (ADR 0702)."""
+        return _decides(self, self.scope, self.theirs)
+
+    @property
     def received(self) -> frozenset:
         """The other device's workspaces this device takes: those of its pairs
         that receive and that the other device sends by."""
@@ -1235,7 +1278,7 @@ class Link:
         """Read locally. The wire path checks the scope again at send time."""
         if self._report is not None:  # a satellite supplies its own report
             return await asyncio.to_thread(self._report)
-        return await asyncio.to_thread(_report, self.workspaces if for_peer else None)
+        return await asyncio.to_thread(_report, *(self.workspaces, self.decides) if for_peer else ())
 
     def set_scope(self, scope: Scope) -> None:
         """This device's pairs with the other one changed (a pause, a resume):
@@ -1555,7 +1598,7 @@ class Link:
         async with self._send_lock:
             # A pair may be paused while this report waits behind another frame.
             # Scope, serialize and seal without yielding before the socket write.
-            report = {**shared(message['body'], self.workspaces), 'automode': _automode_of(self.plan.fingerprint)}
+            report = {**shared(message['body'], self.workspaces, self.decides), 'automode': _automode_of(self.plan.fingerprint)}
             await self._write_bytes(_compact({**message, 'body': report}).encode())
 
     async def _send_scoped(self, message: dict, workspace: str,

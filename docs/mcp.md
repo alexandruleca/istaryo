@@ -6,6 +6,7 @@ description: The full and core MCP tool profiles Istaryo exposes to coding agent
 
 Coding-client MCP sessions expose **seventeen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors`, `workspace_copy`, `take_note`, `reminders` and `remote_control`, with shorter schemas.
 Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 32 tools documented on this page.
+[`connector_change`](#changes-in-a-connector) joins either list while the person lets agents ask to change things in a connector.
 `IMPRINT_MCP_TOOLS=full` also selects the full profile for a new process.
 Dispatched sessions keep the full tools their prompts need.
 When [Board work on this device](tasks.md#board-work-on-this-device) is off, both profiles omit `tasks` and `task_edit`.
@@ -80,10 +81,27 @@ It also gets those of a paired device that [lets this one use them](connectors.m
 A call to one goes through the dashboard server, so the dashboard must run here, and the device that signed in must be on.
 Unlike the other tools, this one refuses a session in a project that passes another workspace than its own; one outside any project, such as a desktop app's, may name any.
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a conversation without an approved workspace is refused, unless this device has only one.
-A tool that its server does not mark as reading is refused.
+A tool that its server does not mark as reading is refused; `action="tools"` lists those the session may [ask for](#changes-in-a-connector) apart.
 When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
 Dispatched runs are refused.
 [ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) the workspaces and [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) other devices.
+
+#### Changes in a connector
+
+`connector_change` asks the person to change something in a connector ([how they decide](connectors.md#let-agents-ask-to-change-things)).
+It is listed only while a connector of this device has that switch on, and clients that are connected hear of it when the switch moves.
+
+| Call | Answer |
+|------|---------|
+| `connector_change(action="ask", connector="<id>", tool="<name>", arguments={…})` | How it went, when the person decides within 40 seconds; otherwise the change's id. Nothing is sent before they approve. |
+| `connector_change(action="result", id="X-…")` | How it went, waiting up to 40 seconds more. |
+
+Each call asks again, whatever was approved before; the same change asked for twice while it waits is one entry.
+Arguments the tool does not know, or needs and did not get, are refused before the person is asked, and so are more than 32 KiB of them or an eleventh change that waits.
+The answer says whether the change was made, failed, was not made, was declined or was refused, or that the service's answer got lost: then it may have been made, and it is not sent again.
+What the service says is marked as data from outside.
+Dispatched runs and connectors of a paired device are refused.
+[ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md) records the design.
 
 ### Search & retrieval
 

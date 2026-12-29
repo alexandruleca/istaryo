@@ -347,6 +347,29 @@ test('a copy an agent prepared on a laptop is trimmed and approved through the n
   expect(phone.laptop).toEqual([]);
 });
 
+test('a change an agent asks for in a laptop\'s connector is approved through the native confirmation', async ({ page }) => {
+  const change = { id: 'X-0123456789ab', seal: 's'.repeat(32), state: 'waiting', workspace: 'team', tool: 'create_draft', client: 'claude-code',
+    asked_at: now - 60, changed_at: now - 60, until: now + 3500, connector: 'Work mail', service: 'Gmail', account: 'ada@example.org', address: '', host: 'gmailmcp.googleapis.com',
+    says: 'Creates a draft.', destructive: false, note: 'Only a draft is written. No mail is sent until you send it in Gmail',
+    arguments: [['to', { list: [{ text: 'grace@example.org' }] }], ['subject', { text: 'Minutes of Tuesday' }]], left_out: [], before: null };
+  const waits = { kind: 'change', id: `change:${change.id}`, task: null, title: 'create_draft in Work mail',
+    reason: 'Claude Code asks to change something in Work mail. Nothing happens until you approve it.', workspace: 'team', since: now - 60, change };
+  const [peer, other] = phoneWaitingAgents();
+  const phone = await open(page, 'phone', { live: [{ ...peer, answer_workspaces: ['team'], report: { agents: [], needs_you: [waits] } }, { ...other, report: { agents: [], needs_you: [] } }] });
+  const payloads = native(page, () => ({ ...change, state: 'done' }));
+  await reachNeeds(page);
+  const entry = page.locator(`[data-entry="change:${change.id}"]`);
+  await expect(entry).toContainText('In Work mail, Gmail of ada@example.org, with the tool create_draft.');
+  await expect(entry).toContainText('grace@example.org');
+  await expect(entry.getByRole('button', { name: /^Dismiss/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+  await entry.getByRole('button', { name: 'Approve this once' }).click();
+  await expect(entry).toContainText('Work mail says it is done.');
+  expect(payloads).toEqual([{ op: 'connector_change', fingerprint: peer.fingerprint, body: { change: change.id, approve: true, seal: change.seal } }]);
+  expect(phone.writes).toEqual([]);
+  expect(phone.laptop).toEqual([]);
+});
+
 test('on a tablet a Task opens in the Board\'s drawer and a waiting agent in its session', async ({ page }) => {
   const phone = await open(page, 'tablet');
   await reachNeeds(page);

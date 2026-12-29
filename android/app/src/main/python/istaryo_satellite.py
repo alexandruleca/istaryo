@@ -451,7 +451,8 @@ class Pairing:
 # its answer, a message, a Dispatched run's stop, and for a session that
 # device hosts, a prompt and the running turn's stop (ADRs 0530, 0539); and a
 # new session on a device that lets this phone start one there (ADR 0542).
-AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode', 'copy')  # automode: ADR 0554, copy: ADR 0678
+AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode', 'copy',  # automode: ADR 0554, copy: ADR 0678
+             'connector_change')  # ADR 0702
 
 
 # What the person writes to an agent, which the laptop may take as their own words (ADR 0629).
