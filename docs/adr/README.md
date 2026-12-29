@@ -773,6 +773,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0111](0111-intel-macs-are-not-supported.md) **Intel Macs are not supported.** No Intel macOS release builds, packages, wheels, pins or CI runner; `install.sh` and `imprint update` refuse an Intel Mac with a clear message.
 - [ADR 0543](0543-a-stable-release-moves-the-public-relays-instances-one-at-a-time-over-a-forced-command-key.md) **A stable release moves the public relay's instances one at a time over a forced-command key.** `deploy-relay` runs one fixed script on the relay's node over SSH, which updates relay-a, relay-b and relay-c in turn and checks that each joins the other two. Amended by [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) (certificates renew on the node; the key also answers `status`).
 - [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) **The public relay renews its peer certificates every day from a CA kept on its own node.** A daily timer on the node gives an instance a new 90-day certificate once fewer than 30 days are left, from a CA made there, and moves trust between CAs one safe step at a time; a weekly workflow reads its status over the deploy key. Amends ADR 0543.
+- [ADR 0708](0708-a-stable-release-publishes-the-public-link-viewer-when-it-changed.md) **A stable release publishes the Public link viewer when it changed.** `viewer.yml` compares the released commit with the live viewer, tests a new one on staging in a browser and replaces the live one, or puts the previous one back when the public site does not answer rightly. The storage key stays on the relay's node behind a forced command, and the Cloudflare token stays off it.
 - [ADR 0545](0545-cloudflare-checks-the-public-relays-origin-certificate-in-full-strict-mode.md) **Cloudflare checks the public relay's origin certificate in Full (strict) mode.** Traefik serves a 15-year Cloudflare Origin CA certificate for quentistaryo.com and its subdomains, so Cloudflare verifies the server it forwards to.
 
 ## Open proposals
@@ -1496,6 +1497,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0705](0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md) | 2026-12-29 | Accepted | The person sees, explains and deletes their decisions on one page |
 | [0706](0706-ranyars-release-apk-may-take-58-mib.md) | 2026-12-29 | Amended by [ADR 0707](0707-ranyars-apk-leaves-out-python-the-phone-cannot-reach.md) | Ranyar's release APK may take 58 MiB |
 | [0707](0707-ranyars-apk-leaves-out-python-the-phone-cannot-reach.md) | 2026-12-29 | Accepted | Ranyar's APK leaves out Python the phone cannot reach |
+| [0708](0708-a-stable-release-publishes-the-public-link-viewer-when-it-changed.md) | 2026-12-29 | Accepted | A stable release publishes the Public link viewer when it changed |
 
 ## How to write and maintain ADRs
 

@@ -1,121 +1,190 @@
-name: Independent Public link viewer
+name: Publish the Public link viewer
+
+# After a stable release that changes the viewer (ADR 0708). The jobs that hold a
+# credential install no packages; the browser job installs them and holds none.
 on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
-      previous:
-        description: "Prior release to retain (blank for the first release)"
-        required: false
-        type: string
-      checksum:
-        description: "Trusted SHA256 of the previous manifest if retained"
-        required: false
-        type: string
+      force:
+        description: "Publish a new release even when the live viewer has the same files"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
-concurrency: independent-viewer
+
+concurrency:
+  group: public-link-viewer
+  cancel-in-progress: false
+
 env:
-  VERSION: v2-${{ github.sha }}
-  HETZNER_REGION: ${{ vars.VIEWER_REGION }}
-  VIEWER_BUCKET: ${{ vars.VIEWER_BUCKET }}
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, viewer]
-    permissions:
-      contents: read
-      attestations: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Export pinned assets and verify addresses, roles and cache isolation
-        env:
-          PREVIOUS: ${{ inputs.previous }}
-          CHECKSUM: ${{ inputs.checksum }}
-        run: |
-          set -eu
-          args=()
-          if [[ -n "$PREVIOUS" ]]; then
-            [[ "$PREVIOUS" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$ && "$CHECKSUM" =~ ^[a-f0-9]{64}$ ]]
-            curl -fsS "https://$VIEWER_BUCKET.$HETZNER_REGION.your-objectstorage.com/releases/$PREVIOUS/manifest.json" -o old.json
-            echo "$CHECKSUM  old.json" | sha256sum -c -
-            args=(--retain old.json)
-          fi
-          python3 scripts/viewer-dist.py --release "$VERSION" "${args[@]}"
-          node --test cmd/share/testdata/*.test.mjs viewer/gateway.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs viewer/remote/start.test.mjs
-          (cd dist/viewer && sha256sum -c SHA256SUMS)
-      - name: Exercise the packaged Worker in workerd
-        run: |
-          npm install --prefix "$RUNNER_TEMP/edge" --ignore-scripts --no-audit --no-fund miniflare@4.20260730.0
-          NODE_PATH="$RUNNER_TEMP/edge/node_modules" node viewer/workerd.cjs
-      - uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: dist/istaryo-viewer-*.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: viewer
-          path: dist/istaryo-viewer-*.tar.gz
-  upload:
-    needs: build
-    runs-on: [self-hosted, linux, x64, viewer]
-    environment: viewer-storage
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: viewer
-      - run: mkdir -p dist/viewer && tar xzf "istaryo-viewer-$VERSION.tar.gz" -C dist/viewer
-      - run: python3 viewer/upload.py
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.VIEWER_S3_ACCESS }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.VIEWER_S3_SECRET }}
   staging:
-    needs: upload
-    runs-on: [self-hosted, linux, x64, viewer]
-    environment: viewer-staging
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
+    runs-on: [self-hosted, linux, x64]
+    environment: viewer
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      release: ${{ steps.plan.outputs.release }}
+      worker: ${{ steps.build.outputs.worker }}
+    env:
+      VIEWER_ACCOUNT: ${{ vars.VIEWER_ACCOUNT }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: viewer
-      - run: |
-          tar xzf "istaryo-viewer-$VERSION.tar.gz"
-          sha256sum -c SHA256SUMS
-          wrangler deploy --env staging --var "BUCKET_ORIGIN:https://$VIEWER_BUCKET.$HETZNER_REGION.your-objectstorage.com"
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare with the live viewer
+        id: plan
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.VIEWER_ACCOUNT }}
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: python viewer/publish.py plan --commit "$COMMIT" --retain "$RUNNER_TEMP/retain" $FORCE
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          node-version: '22'
+      - name: Build and test the release
+        id: build
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+        run: |
+          set -euo pipefail
+          python viewer/publish.py build --release "$RELEASE" --retain "$RUNNER_TEMP/retain"
+          (cd dist/viewer && sha256sum -c --quiet SHA256SUMS)
+          node --test cmd/share/testdata/*.test.mjs viewer/gateway.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs viewer/remote/start.test.mjs
+      # The key runs one script on the node that holds the storage key, and that
+      # script only adds files (docker/relay-host/viewer-publish.py).
+      - name: Store the release's files
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          SSH_KEY: ${{ secrets.VIEWER_PUBLISH_SSH_KEY }}
+          SSH_TARGET: ${{ secrets.RELAY_DEPLOY_SSH_TARGET }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY" || { echo "VIEWER_PUBLISH_SSH_KEY is not set"; exit 1; }
+          test -n "$SSH_TARGET" || { echo "RELAY_DEPLOY_SSH_TARGET is not set"; exit 1; }
+          test -n "$KNOWN_HOSTS" || { echo "RELAY_DEPLOY_KNOWN_HOSTS is not set"; exit 1; }
+          dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/viewer-publish.XXXXXX")
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          chmod 600 "$dir/key"
+          cd "dist/viewer/releases/$RELEASE"
+          tar --format=ustar -cf - -- * | ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$SSH_TARGET" "publish $RELEASE"
+      - name: Deploy to staging
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+          RELEASE: ${{ steps.plan.outputs.release }}
+          WORKER: ${{ steps.build.outputs.worker }}
+        run: |
+          set -euo pipefail
+          python viewer/publish.py stored --release "$RELEASE"
+          python viewer/publish.py deploy staging --worker "$WORKER"
+
   browser:
     needs: staging
-    runs-on: [self-hosted, linux, x64, viewer]
+    if: needs.staging.outputs.publish == 'true'
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 75
+    env:
+      RELEASE: ${{ needs.staging.outputs.release }}
+      PYTHON: python
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.COMMIT }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: viewer
-      - name: Require this release on both staging hosts before production review
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: python -m pip install --require-hashes -r requirements/base.lock.txt
+      - run: npm ci --ignore-scripts
+        working-directory: imprint/ui
+      - run: npx playwright install --with-deps chromium
+        timeout-minutes: 60
+        working-directory: imprint/ui
+      - name: Run the packaged Worker in workerd
         run: |
-          mkdir -p dist/viewer
-          tar xzf "istaryo-viewer-$VERSION.tar.gz" -C dist/viewer
-          go build -o build/imprint .
-          LIVE_VIEWER=1 node viewer/browser.mjs
-  production:
-    needs: browser
-    runs-on: [self-hosted, linux, x64, viewer]
-    environment: viewer-production
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: viewer
-      - run: |
-          tar xzf "istaryo-viewer-$VERSION.tar.gz"
-          sha256sum -c SHA256SUMS
-          wrangler deploy --env production --var "BUCKET_ORIGIN:https://$VIEWER_BUCKET.$HETZNER_REGION.your-objectstorage.com"
+          set -euo pipefail
+          python scripts/viewer-dist.py --release "$RELEASE"
+          npm install --prefix "$RUNNER_TEMP/edge" --ignore-scripts --no-audit --no-fund miniflare@4.20260730.0
+          NODE_PATH="$RUNNER_TEMP/edge/node_modules" node viewer/workerd.cjs
+      # Staging has a route for the two names this test makes on its default port only.
+      - name: Open links on staging in Chromium
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.VIEWER_ACCOUNT }}
+          LIVE_VIEWER: '1'
+        run: |
+          set -euo pipefail
+          go build -o build/imprint .
+          host=$(node viewer/browser.mjs --hosts | cut -d' ' -f1)
+          python viewer/publish.py wait --release "$RELEASE" "https://$host/.imprint/viewer/$RELEASE/viewer.js"
+          node viewer/browser.mjs
+          node viewer/browser.mjs --without-credentialless
+
+  production:
+    needs: [staging, browser]
+    runs-on: [self-hosted, linux, x64]
+    environment: viewer
+    timeout-minutes: 20
+    env:
+      VIEWER_ACCOUNT: ${{ vars.VIEWER_ACCOUNT }}
+      RELEASE: ${{ needs.staging.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Built again rather than passed on: the same commit and the same live
+      # releases give the same bytes, and any other Worker is refused.
+      - name: Build the tested release again
+        env:
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+        run: |
+          set -euo pipefail
+          python viewer/publish.py plan --commit "$COMMIT" --retain "$RUNNER_TEMP/retain" --force
+          python viewer/publish.py build --release "$RELEASE" --retain "$RUNNER_TEMP/retain"
+      - name: Deploy to production
+        id: deploy
+        env:
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+          WORKER: ${{ needs.staging.outputs.worker }}
+        run: python viewer/publish.py deploy production --worker "$WORKER"
+      - name: Check the public site
+        env:
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+        run: python viewer/publish.py check --release "$RELEASE"
+      - name: Put the previous viewer back
+        if: ${{ failure() && steps.deploy.outputs.previous != '' }}
+        env:
+          VIEWER_CF_TOKEN: ${{ secrets.VIEWER_CF_TOKEN }}
+          PREVIOUS: ${{ steps.deploy.outputs.previous }}
+        run: python viewer/publish.py restore --version "$PREVIOUS"
