@@ -419,6 +419,8 @@ export interface QueueResponse {
   background?: BackgroundTagging;
   /** Clients whose conversations keep failing to be learned after their turns. */
   learning?: LearningProblem[];
+  /** When an agent's prompt last came or went: Needs you reads its list again (`revalidateOnPrompts`). */
+  prompts?: number;
 }
 
 export interface LearningProblem {

@@ -384,6 +384,15 @@ def _expired(record: dict, now: float) -> bool:
     return (record.get('expires_at') or 0) < now
 
 
+def changed_at(data_dir) -> float:
+    """When a prompt last came, was answered or went, by the folder's own
+    time; 0 without one. One look, for a page that asks every 2 seconds."""
+    try:
+        return folder(data_dir).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def pending(data_dir, now: float | None = None, alive=None) -> list[dict]:
     """The prompts waiting for an answer, oldest first. A record whose hook
     is gone or past its time is removed (``alive(pid)`` tells, when given),

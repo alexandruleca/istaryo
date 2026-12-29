@@ -7,6 +7,7 @@ title: Agents Needs you
 When several agents wait on one Task, its entry shows the first pending prompt from each agent.
 Answer them in any order, including on Home and the Board.
 If an agent has another prompt, it appears after you answer the first.
+The list refreshes every 15 seconds, and within about 2 seconds of a prompt on this device that comes or goes, since Codex's wait only 15 seconds and Cursor's 10.
 An agent without a Task has its own entry.
 
 Needs you reads pending client prompts and the latest records from known session transcripts.

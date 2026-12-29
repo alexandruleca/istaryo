@@ -1685,9 +1685,10 @@ def _described(job: dict | None) -> dict | None:
 def api_queue(recent_limit: int = 20):
     data = job_queue.list_queue(recent_limit=recent_limit)
     background = _background_state()
-    from . import learning_health
+    from . import config, learning_health, permission_prompts
     return {
         "learning": learning_health.repeated(),
+        "prompts": permission_prompts.changed_at(config.get_data_dir()),
         "active": _described(_active_from_any_source()),
         "queued": [_described(job) for job in data["queued"]],
         "recent": [_described(job) for job in data["recent"]],
