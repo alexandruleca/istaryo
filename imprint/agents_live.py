@@ -625,7 +625,8 @@ def _imprint_activity(tool: str | None) -> dict:
 
 
 ANSWER_HINTS = {'choice': 'Answer it in its terminal', 'permission': 'May be waiting for your permission in its terminal',
-                'question': 'Asked you something'}
+                'question': 'Asked you something',
+                'subagent': 'Answer it in its terminal; it stays here until the call has ended'}
 PROMPT_FIELDS = ('id', 'tool', 'kind', 'description', 'preview', 'questions', 'suggestions', 'created_at', 'expires_at',
                  'answered', 'answered_from', 'client', 'terminal_allow', 'terminal_waits', 'remote_control', 'hosted', 'project',
                  'allowlist', 'always', 'options')
@@ -678,9 +679,39 @@ def _prompted(current: dict, prompt: dict) -> tuple[str, dict]:
 
 
 
+def _left_to_terminal(started: float, conversation: str | None, path: str | None) -> dict | None:
+    """What a background subagent of this session, whose server started at
+    ``started``, asks in Claude Code's own terminal, once the dashboard could
+    not answer it any more (ADR 0692). Claude Code records no answer given
+    there until the call has its result, so it stands until then."""
+    from . import config, permission_prompts
+    data_dir = config.get_data_dir()
+    for prompt in permission_prompts.left_to_terminal(data_dir):
+        if prompt['created_at'] < started or not (prompt['session'] == conversation or _same_path(prompt.get('transcript'), path)):
+            continue
+        # By the session's transcript as this device reaches it: the hook may have run in WSL.
+        asking = permission_prompts.subagent_transcript(path or prompt['transcript'], prompt['agent'])
+        if not asking.is_file():
+            continue
+        pending = live_transcripts.read(str(asking), _reader('claude-code')).pending
+        if any(call in pending for call in prompt['calls']):
+            return prompt
+        permission_prompts.forget_left(data_dir, prompt['id'])
+    return None
+
+
+def _asks_in_terminal(current: dict, prompt: dict) -> tuple[str, dict]:
+    """The session waits for the person at its terminal, for one of its subagents."""
+    said = (prompt['questions'][0]['question'] if prompt.get('questions')
+            else f"{prompt['tool']}: {prompt.get('description') or prompt.get('preview') or ''}")
+    return _needs_answer({**current, 'options': []}, prompt['created_at'], 'subagent',
+                         f'A subagent in the background waits in the terminal: {said}')
+
+
 def _needs_answer(current: dict, since: float, rule: str, question: str | None) -> tuple[str, dict]:
     """The session waits for the person's answer, by one of ADR 0246's rules."""
-    labels = {'choice': 'Asks you to choose', 'permission': 'May need your permission', 'question': 'Asked you something'}
+    labels = {'choice': 'Asks you to choose', 'permission': 'May need your permission', 'question': 'Asked you something',
+              'subagent': 'A subagent asks you'}
     return 'needs_answer', {**{k: current.get(k) for k in ('kind', 'label', 'detail')}, 'label': labels[rule],
                             'since': since, 'long': rule == 'permission', 'rule': rule, 'hint': ANSWER_HINTS[rule],
                             'question': question, 'options': current.get('options') or []}
@@ -975,6 +1006,9 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             _bounded(doing, actions, session, now)
         if own:
             status, doing = _prompted(doing, own[0])
+        elif client == 'claude-code' and status != 'needs_answer' and (
+                left := _left_to_terminal(session['started_at'], conversation, path)):
+            status, doing = _asks_in_terminal(doing, left)
         if answers_only and status != 'needs_answer':
             continue
         agent = {

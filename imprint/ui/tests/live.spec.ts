@@ -1364,6 +1364,19 @@ test('a background subagent\'s request says that its terminal waits while remote
   await expect(asking).not.toContainText('seconds');
 });
 
+test('a background subagent left to the terminal is said to wait there, with nothing to answer here', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const question = 'A subagent in the background waits in the terminal: Bash: Run the tests';
+  const hint = 'Answer it in its terminal; it stays here until the call has ended';
+  await mockLive(page, report([agent({ id: 'p4', state: 'needs_answer', question, activity: { kind: 'running', label: 'A subagent asks you', detail: '',
+    since: now - 40, long: false, rule: 'subagent', question, options: [], hint } })]));
+  await page.goto('/agents/#live');
+  const card = page.locator('li[data-agent="p4"]');
+  await expect(card).toContainText(question);
+  await expect(card).toContainText(hint);
+  await expect(card.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0);
+});
+
 test('Allow always applies Claude Code\'s suggestion, and a failed answer says why', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockLive(page, report([prompted('p1', permission)]));

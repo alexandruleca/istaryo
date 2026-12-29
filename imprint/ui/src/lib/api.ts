@@ -1481,8 +1481,9 @@ export type LiveActivity = {
   label: string; detail: string; since: number;
   /** A call without a result for a minute: it may be waiting for approval. */
   long: boolean;
-  /** When it needs the person's answer (ADR 0246): by which rule, what it asks, its choices and where to answer. */
-  rule?: "choice" | "permission" | "question"; question?: string | null; options?: string[]; hint?: string;
+  /** When it needs the person's answer (ADR 0246): by which rule, what it asks, its choices and where to answer.
+   * `subagent`: one in the background, which only the terminal can answer now (ADR 0692). */
+  rule?: "choice" | "permission" | "question" | "subagent"; question?: string | null; options?: string[]; hint?: string;
   /** The prompt its client shows, which the dashboard can answer (ADR 0249). */
   prompt?: AgentPrompt;
 };

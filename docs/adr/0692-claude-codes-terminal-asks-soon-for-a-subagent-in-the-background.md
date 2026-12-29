@@ -1,12 +1,14 @@
 ---
 title: ADR 0692 — Claude Code's terminal asks soon for a subagent in the background
-description: Claude Code shows a background subagent's permission dialog only once the PermissionRequest hook has ended, so for such a prompt in a terminal the hook offers it to the dashboard and paired devices for 15 s and then steps aside, or for an hour while remote control was turned on for that session; every other prompt keeps waiting beside its dialog.
+description: Claude Code shows a background subagent's permission dialog only once the PermissionRequest hook has ended, so for such a prompt in a terminal the hook offers it to the dashboard and paired devices for 15 s and then steps aside, or for an hour while remote control was turned on for that session; every other prompt keeps waiting beside its dialog. Live then says that the subagent waits in the terminal until its call has a result.
 ---
 
 - Status: Accepted
 - Date: 2026-12-29
-- Amends: [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — a background subagent's prompt in a terminal is held for 15 s instead of an hour, because its dialog does not show beside the hook, unless remote control was turned on for the session
-- Related: [ADR 0246](0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md), [ADR 0684](0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)
+- Amends:
+  - [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — a background subagent's prompt in a terminal is held for 15 s instead of an hour, because its dialog does not show beside the hook, unless remote control was turned on for the session
+  - [ADR 0246](0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md) — a fourth rule: a background subagent's prompt was left to the terminal and its call has no result yet
+- Related: [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md), [ADR 0684](0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)
 
 ## Context
 
@@ -50,11 +52,18 @@ When the time is up the hook prints nothing: nothing is allowed or denied, and C
 The wait is Codex's (ADR 0533), for the same reason: the terminal can show nothing meanwhile.
 Live shows a new prompt within 3 s, which leaves about 12 s to answer it, and a person at the terminal pays the wait for each prompt of a background subagent.
 
+**Live then says that a subagent waits in the terminal.**
+As the hook steps aside it leaves a small file with the prompt, redacted as before, the subagent and the call's id.
+While that call has no result in the transcript, the session needs the person's answer (ADR 0246), with what the subagent asks and that only the terminal can answer it.
+Needs you lists it for as long.
+Claude Code writes nothing when the person chooses **Yes**, so the card goes only when the call has ended, and it says so.
+
 ## Rejected alternatives
 
 - **Letting the dialog show at once with an `async` hook.** Claude Code ignored the hook's later answer, for a background subagent and for the main conversation, so Istaryo could not answer at all.
 - **Telling the subagents apart by the main conversation's transcript.** Its line for a started subagent is missing for forked skills and for a subagent's own subagents.
 - **A longer wait while somebody watches Istaryo.** No cheap sign says so for certain: every open page, the desktop orb, automode and linked devices read the waiting prompts whether or not anyone looks.
+- **Reading every subagent's transcript for calls without a result**, as Live does for the main conversation. Most of them run without asking, and nothing there tells a prompt from a long command.
 - **15 s for everyone.** Somebody away from the terminal would have 15 s to answer and their phone would say nothing, for the usual kind of subagent.
 - **A longer wait also when the setting turned remote control on.** With `remote.sessions` set to `all`, every terminal would hide these dialogs for an hour, for people who never chose that for the session they sit at.
 - **A longer wait when the person's latest message came from Istaryo.** Istaryo keeps when it was sent, and the transcript marks a prompt typed in the terminal, but the last one can be hours of an agent's work back in the file.
@@ -68,7 +77,10 @@ Live shows a new prompt within 3 s, which leaves about 12 s to answer it, and a 
 - Without the switch, someone away from the terminal has 15 s to answer from Istaryo, and only the terminal can answer after that. A phone is not told about such a prompt, since it is told only of one that still waits after 15 s (ADR 0513).
 - With `remote.sessions` set to `all`, a person who wants the long wait turns the session's switch off and on again, because a repeated **on** keeps who turned it on first.
 - After `/clear`, Claude Code goes on under a new session id while Istaryo's server and its switch stay with the former one, so the switch no longer counts here.
-- Once the time is up Live does not show that the subagent waits: its rules (ADR 0246) read the main conversation's transcript, where the call that started the subagent already has its result.
+- A call that runs long after **Yes** still shows as waiting until it ends.
+- A subagent that was stopped while its dialog was open shows as waiting until its session ends, or for a day, unless Claude Code writes the stop into its transcript.
+- Live cannot say it when the call was not found in the subagent's transcript, or for a session that has no Istaryo server of its own.
+- A phone or a remote controller is not told again: it heard of the prompt while it could be answered there, or not at all as above.
 - What the person then answers in the terminal is not kept (ADR 0684), since the hook that would read it has ended.
 - Another program that shows Claude Code's prompts itself gets the short wait for subagents until it is known to ask beside the hook.
 
@@ -93,8 +105,13 @@ Run on Linux (WSL2) with Claude Code 2.1.358 in a pty, a throwaway configuration
 - **The editor extension's protocol:** with a background subagent the client was asked at once, and an Allow from Istaryo 18 s later ran the call and withdrew the client's own question.
 
 `BackgroundSubagentTests` in `tests/test_permission_prompts.py` covers which prompts wait how long, a file that is missing or broken, who turned remote control on and for which session, turning it off meanwhile, the time being up, an answer while it waits, and the card's hint.
-In `imprint/ui/tests/live.spec.ts`, two tests cover what the card says for each wait, with a mocked API.
+In `imprint/ui/tests/live.spec.ts`, three tests cover what the card says for each wait and once the terminal asks, with a mocked API.
 In `tests/test_web_push.py`, `test_a_background_subagents_prompt_is_announced_only_while_it_waits_long` covers the phone's notice, with a stand-in for the push service.
+
+In `tests/test_agents_live.py`, four tests cover what Live and Needs you say once the terminal asks: until the call has its result, after a question of the main conversation, for a transcript that the hook names by another path, and not for an earlier run of the conversation.
+`test_a_subagents_request_left_to_the_terminal_is_not_told_a_second_time` in `tests/test_remote_push.py` covers the remote controller's notice.
+These use transcripts written by the tests.
+In the transcript of a real background subagent, the same reader found the call that was running then, without a result; a dialog left open in a real terminal was not tried with it.
 
 Not verified: Windows, macOS, the editor extension itself, a paired device answering such a prompt, a real phone's notice for one, and versions of Claude Code other than 2.1.358.
 In real transcripts on one computer, `requestShape` was there from 2.1.332 on.
