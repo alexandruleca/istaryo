@@ -15,7 +15,10 @@ class IstaryoApp : Application() {
     internal val lights by lazy { Lights.of(this) }
 
     /** What Echo's windows over other apps were about, while the PIN counts (ADR 0668). */
-    internal val echoTalk by lazy { EchoTalk(shows = { pin.openForEcho() }) }
+    internal val echoTalk by lazy { EchoTalk(shows = { pin.openForEcho() }, pause = { pin.minutes * 60_000L }) }
+
+    /** Whether Ranyar's page shows with no lock over it. The PIN may count for nothing by then (ADR 0681). */
+    internal var pageOpen = false
 
     /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }

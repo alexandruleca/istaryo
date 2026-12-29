@@ -35,13 +35,20 @@ The app updates only to an APK signed with the same certificate as the installed
 Ranyar opens with a PIN of its own, of 4 to 12 digits, which you enter on its lock screen ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 The first time, Android asks for your device's screen lock, and then you choose the PIN and enter it twice.
 It asks each time you come to it: when you open it, come back from another app or the home screen, or unlock the device with Ranyar on it ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
-While Ranyar stays on screen, what you do on an agent asks at most once every half hour.
+While Ranyar stays on screen, one PIN covers what you do on agents for half an hour.
+**How long one PIN counts**, under **Settings → PIN**, changes that to 5 or 15 minutes, 1, 2 or 4 hours, or **Ask every time** ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
+A longer time takes your PIN before it counts; a shorter one counts at once, also for the PIN you entered last.
+Ranyar keeps the choice on the device: no page, agent or paired device can change it, and it does not sync.
+Whatever you choose, opening Ranyar, coming back to it and each share ask as before.
+A message that is to count as [your own words](threat-model.md#a-message-that-counts-as-approval) takes a PIN from the last 30 minutes, since your laptop takes no older one: with a longer time, Ranyar asks for the PIN again before it sends such a message.
+Every other message goes without asking for as long as your PIN counts.
 An action that asks says on the lock screen what it is about to send, with **Cancel** beside it, and the page stays open behind it.
 The scanner for a share code is part of Ranyar, so coming back from it does not ask.
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
 **Change PIN**, under **Settings → PIN**, asks for the old one first.
-A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps) for half an hour.
+A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps), for as long as it counts.
+With **Ask every time**, Echo asks for each question, and coming back from the scanner asks too.
 Fingerprints and faces do not open Ranyar.
 While it is locked, Ranyar shows Istaryo's mark with its arches running outward, and the keypad.
 In a low, wide window the keypad stands beside the mark; an attached keyboard works too.
@@ -178,7 +185,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   You can decide here on a [copy to another workspace](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject) that an agent of a laptop prepared: untick what does not belong, then approve or decline, with your PIN as for an agent's request ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
   The laptop must let this phone answer its agents; a copy into a workspace the phone does not share is decided on the laptop.
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
-  An agent's request is answered in place, with [your PIN](#unlock) if you entered it more than half an hour ago, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  An agent's request is answered in place, with [your PIN](#unlock) if the last one no longer counts, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
   When several agents wait on one Task, you can answer each agent's first prompt in any order here, on Home or in the tablet Board's strip.
   An agent's next prompt appears once you answer its first.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
@@ -201,16 +208,16 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   When the laptop goes out of reach, write on: a text you send then waits above the box and goes by itself once the laptop is back, in order and only once ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
   Until it goes you can change or remove it there, and **Agents** lists all that waits.
-  It counts as your own words for half an hour from your PIN, and the agent reads when you wrote it. After a day it no longer goes by itself.
+  It counts as your own words for as long as your PIN does and for half an hour from it at most, and the agent reads when you wrote it. After a day it no longer goes by itself.
   Answers to permission requests, **Stop** and files need the laptop there.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, open **What `<phone>` may do here** under **Paired devices** in the laptop's **Devices and sync**, and turn on **Let … answer my agents** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a live connection, and your PIN if you entered it more than half an hour ago ([Unlock](#unlock)).
+  Each action needs a live connection, and your PIN if the last one no longer counts ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.
   **Extend** opens **+1 h**, **+8 h** and **+24 h**, which add time, up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
-  Each takes your PIN if you entered it more than half an hour ago.
+  Each takes your PIN if the last one no longer counts.
   If automode ends before the device gets your extension, it starts again for the hours you chose.
   An older laptop that knows only **1 h** and **8 h** refuses **24 h** and counts an extension from now, which can shorten the time left.
   Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
@@ -618,8 +625,8 @@ Choose how it shows in **Settings → Echo**, under **Echo over other apps**:
 | Stage | On the whole screen, with the words like subtitles. |
 
 - **Lights, heating and timers need no PIN.** For anything else, music included, tap **Enter PIN**, and Echo answers the question you asked.
-- **One PIN lasts half an hour,** wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
-- **Echo goes on where you left off.** Its next window joins the same conversation and shows its last words, for half an hour after them and while the PIN counts. Say "start over" for a new conversation; locking the device begins one too ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
+- **One PIN lasts half an hour,** or [as long as you chose](#unlock), wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
+- **Echo goes on where you left off.** Its next window joins the same conversation and shows its last words, for as long after them as a PIN counts and while yours does. Say "start over" for a new conversation; locking the device begins one too ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **Your laptops are called as Echo comes.** The first question may take a few seconds: Echo gives an online laptop up to eight to answer before it says that none is reachable.
 - **The keyboard button** opens **Ask** in Ranyar, to type instead.
 - **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word.

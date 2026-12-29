@@ -12,7 +12,8 @@ after it until the person takes it back.
   does nothing twice. A laptop from an earlier release does not read the key,
   so there the person decides (``unsure``).
 - That a PIN confirmed it is known to this process only, as the PIN itself is
-  (ADR 0623), and counts for half an hour from the PIN: the laptop gets the
+  (ADR 0623). It counts for as long as the person lets a PIN count and for half
+  an hour at most, which is what a laptop takes (ADR 0681): the laptop gets the
   PIN's age and how long the message waited. After that, or a restart, it
   goes as a message from this device, which approves nothing.
 - One that waited a day does not go by itself any more.
@@ -43,7 +44,7 @@ WAITING, SENDING, UNSURE, REFUSED, OLD = 'waiting', 'sending', 'unsure', 'refuse
 
 _lock = threading.Lock()
 _loaded: dict[str, list[dict]] = {}          # by data folder, in the order written
-_confirmed: dict[str, float] = {}            # by message: when its PIN was entered, by _clock
+_confirmed: dict[str, tuple[float, float]] = {}  # by message: when its PIN was entered and until when it counts, by _clock
 _written: dict[str, float] = {}              # by message: when it was written, by _clock
 _going: set[tuple[str, str]] = set()         # the agents a message is on its way to
 
@@ -91,11 +92,22 @@ def _waited(item: dict) -> float:
     return max(0.0, _clock() - written if written is not None else time.time() - item['at'])
 
 
-def _pin_age(item: dict) -> float | None:
-    """How long ago the PIN that confirmed it was entered, while that counts."""
-    entered = _confirmed.get(item['id'])
-    age = None if entered is None else _clock() - entered
-    return age if age is not None and age <= person_words.PIN_SECONDS else None
+def _pin_age(item: dict, *, first: bool = False) -> float | None:
+    """How long ago the PIN that confirmed it was entered, while that counts.
+    ``first``: Android has just said that it does, also where it asks every time."""
+    if item['id'] not in _confirmed:
+        return None
+    entered, until = _confirmed[item['id']]
+    now = _clock()
+    return now - entered if first or now <= until else None
+
+
+def pin_counts(seconds: float) -> None:
+    """The person chose how long a PIN counts: a shorter time ends the waiting
+    messages' sooner, and a longer one revives none."""
+    with _lock:
+        for message, (entered, until) in list(_confirmed.items()):
+            _confirmed[message] = entered, min(until, entered + seconds)
 
 
 def _forget(item: dict) -> None:
@@ -129,17 +141,19 @@ def take_back(item_id) -> dict:
     return {'taken': True}
 
 
-def send(op: str, fingerprint: str, body: dict, title: str, pin_age: float | None) -> dict:
+def send(op: str, fingerprint: str, body: dict, title: str, pin_age: float | None, pin_counts: float) -> dict:
     """Send a message the person just confirmed, or keep it until its laptop
     is back: that device's answer, or ``{waiting: id}``. ``pin_age``: seconds
-    since the PIN that confirmed it. Raises what the laptop refuses."""
+    since the PIN that confirmed it, and ``pin_counts`` how many it counts for.
+    Raises what the laptop refuses."""
     peer = _peer(fingerprint)
     now = _clock()
     item = {'id': secrets.token_hex(12), 'op': op, 'fingerprint': fingerprint, 'agent': body['agent'],
             'text': body['text'], 'title': title, 'at': time.time(), 'state': WAITING, 'tried': False, 'error': None}
     _written[item['id']] = now
     if pin_age is not None:
-        _confirmed[item['id']] = now - pin_age
+        entered = now - pin_age
+        _confirmed[item['id']] = entered, entered + min(pin_counts, person_words.PIN_SECONDS)
     queue = fingerprint, item['agent']
     with _lock:
         behind = queue in _going or any((other['fingerprint'], other['agent']) == queue for other in _items())
@@ -185,7 +199,7 @@ def _peer(fingerprint: str) -> dict | None:
 def _body(item: dict, peer: dict | None, *, first: bool = False) -> dict:
     body = {'agent': item['agent'], 'text': item['text'], 'key': item['id']}
     reads = bool((peer or {}).get('waiting'))
-    age = _pin_age(item)
+    age = _pin_age(item, first=first)
     if reads and not first:
         body['waited'] = _waited(item)
     elif not first and _waited(item) > person_words.NOTICED:

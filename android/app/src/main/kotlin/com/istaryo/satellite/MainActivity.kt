@@ -39,6 +39,7 @@ import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -246,12 +247,14 @@ class MainActivity : ComponentActivity() {
 
     private fun showLock(state: LockScreen.State) {
         door.lock.show(state)
+        app.pageOpen = false
         reachPage(false)
         showBars(null)
     }
 
     private fun hideLock() {
         door.lock.hide()
+        app.pageOpen = true
         reachPage(true)
         showBars(pageDark)
     }
@@ -287,9 +290,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** An action on a laptop's agent, which can run commands there: at once while the last PIN counts. */
-    private fun confirm(title: String, allowed: () -> Unit, denied: () -> Unit) =
-        if (door.open) allowed() else askOverPage(title, false, allowed, denied)
+    /** An action on a laptop's agent, which can run commands there: at once while the last PIN counts. [words]: it is to
+     * count there as the person's own, which takes a newer PIN than one that a longer time still covers (ADR 0681).
+     * [allowed] gets how long ago the PIN was entered. */
+    private fun confirm(title: String, words: Boolean, allowed: (Long?) -> Unit, denied: () -> Unit) {
+        if (door.covers(words)) return allowed(door.age)
+        val reason = if (door.open) title + "\n" + getString(R.string.words_pin) else title
+        askOverPage(reason, false, { allowed(0) }, denied)
+    }
 
     /** Sync while Ranyar shows. Not startForegroundService: Android ends the app when a service started that
      * way is stopped before it is up, as leaving right after the unlock does. The app is on screen here, so it may start it plainly. */
@@ -418,8 +426,7 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "update") {
                         update(value, result)
                     } else if (message == "pin") {
-                        result.confirm(JSONObject().put("minutes", AppPin.OPEN_MS / 60_000).toString())
-                        if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
+                        result.confirm(pinCard(value))
                     } else if (message == "floating-button") {
                         result.confirm(floatingButton(value))
                     } else if (message == "lights") {
@@ -517,18 +524,20 @@ class MainActivity : ComponentActivity() {
      * confirms and the action runs; its reply reaches the page under that token (ADR 0594). */
     private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
+        // The page can only make Android ask sooner by it: what the laptop takes as the person's own goes by the PIN's age.
+        val words = runCatching { JSONObject(payload).getBoolean("own") }.getOrDefault(false)
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         // It says how many files go with a message (ADR 0602).
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
         result.confirm(token)
-        confirm(title, {
+        confirm(title, words, { pinAge ->
             replies.confirmed(token)
-            // Read here, not from the page: only this says that a PIN counts for what is sent (ADR 0629).
-            val pinAge = door.age
+            val lasts = app.pin.minutes * 60_000L
             val act = Runnable {
                 val response = try {
-                    Satellite.python(this).callAttr("confirmed_action", payload, pinAge).toString()
+                    // The PIN's age comes from here, never from the page: only it says that a PIN counts (ADR 0629).
+                    Satellite.python(this).callAttr("confirmed_action", payload, pinAge, lasts).toString()
                 } catch (_: Exception) {
                     """{"error":"Could not reach this agent."}"""
                 }
@@ -559,6 +568,22 @@ class MainActivity : ComponentActivity() {
     private fun refreshAlarms() {
         val app = applicationContext
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
+    }
+
+    /** The PIN card in Settings: has Android change it, or choose how many minutes one entry counts. The page only asks:
+     * [AppPin] keeps the choice, and a longer one waits for the PIN, which `asking` tells the page to wait for. */
+    private fun pinCard(action: String?): String {
+        if (action == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
+        action?.toIntOrNull()?.let { minutes ->
+            app.pin.choose(minutes) { then -> askOverPage(getString(R.string.longer_pin, TimerOrder(minutes * 60).spoken()), false, then, {}) }
+            val lasts = app.pin.minutes * 60_000L
+            Satellite.executor.execute {
+                // A message that waits for its laptop is no longer covered than the PIN it was sent under.
+                runCatching { Satellite.python(this).callAttr("pin_counts", lasts) }
+                    .onFailure { Log.w("Istaryo", "Waiting messages did not hear how long a PIN counts (${it.javaClass.simpleName})") }
+            }
+        }
+        return JSONObject().put("minutes", app.pin.minutes).put("choices", JSONArray(AppPin.CHOICES)).put("asking", door.asks).toString()
     }
 
     /** The Floating button card in Settings: turns it on or off, and says whether Android lets it show. */

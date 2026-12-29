@@ -99,15 +99,35 @@ export function Appearance({ theme, chooseTheme, size, chooseSize }: Look) {
   </PageCard>;
 }
 
-export type PinState = { minutes: number };
+/** How many minutes one entry of the PIN counts, 0 to ask every time, and what may be chosen. `asking`: Ranyar's keypad
+ * is over the page, so a longer time may still come. */
+export type PinState = { minutes: number; choices: number[]; asking: boolean };
 
-/** Ranyar's own PIN (ADR 0622). Android keeps it, and the page never sees it. "change" opens its keypad over the page. */
-export function Unlocking({ state, act }: Setting<PinState, "change">) {
+/** "30 minutes", "1 hour", "4 hours". */
+export const pinTime = (minutes: number) => minutes < 60 ? `${minutes} minutes` : minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
+
+/** How old a PIN a laptop still takes for the person's own words (ADR 0629), whatever they chose here. */
+const OWN_WORDS = 30;
+
+/** Ranyar's own PIN (ADR 0622) and how long one entry counts (ADR 0681). Android keeps both, and the page never sees the
+ * PIN. "change" opens its keypad over the page, and a longer time does too before it counts. */
+export function Unlocking({ state, act }: Setting<PinState, string>) {
+  const { minutes } = state;
   return <PageCard role="article">
     <p>
-      Ranyar asks for its PIN each time you open it or come back to it, and for each share. While it stays open, what
-      you do on an agent asks at most once every {state.minutes} minutes. Echo may answer over other apps
-      for {state.minutes} minutes after a PIN, until you lock the device.
+      Ranyar asks for its PIN each time you open it or come back to it, and for each share. {minutes
+        ? <>While it stays open, one PIN covers what you do on agents for {pinTime(minutes)}. It lets Echo answer over other apps for as long, until you lock the device.</>
+        : <>It also asks for each thing you do on an agent, and for each question to Echo over other apps.</>}
+    </p>
+    <label className="grid gap-1">
+      <span className={hint}>How long one PIN counts</span>
+      <select className="h-11 rounded-lg border bg-background px-2" value={minutes} onChange={e => act(e.target.value)}>
+        {state.choices.map(choice => <option key={choice} value={choice}>{choice ? pinTime(choice) : "Ask every time"}</option>)}
+      </select>
+    </label>
+    <p className={hint}>
+      A longer time takes your PIN first. A shorter one counts at once, also for the PIN you entered last.
+      {minutes > OWN_WORDS && <> A message that is to count as your own words still takes a PIN from the last {pinTime(OWN_WORDS)}.</>}
     </p>
     <div><Button className="min-h-11" variant="outline" onClick={() => act("change")}>Change PIN</Button></div>
     <p className={hint}>If you forget it, tap <b>Forgot PIN?</b> on the lock screen. Android&apos;s own screen lock then lets you choose a new one.</p>
@@ -211,7 +231,7 @@ const PLACES: { value: Place; label: string; says: string }[] = [
 ];
 
 /** How Echo shows while another app is open (ADR 0652). */
-export function EchoOverApps({ state, act }: Setting<EchoPlaceState, Place>) {
+export function EchoOverApps({ state, act, pin }: Setting<EchoPlaceState, Place> & { /** How many minutes a PIN counts. */ pin?: number }) {
   return <PageCard role="article">
     <h3 className="font-semibold">Echo over other apps</h3>
     <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
@@ -225,7 +245,8 @@ export function EchoOverApps({ state, act }: Setting<EchoPlaceState, Place>) {
     </fieldset>
     <p className={hint}>
       Echo comes when you hold the button of Android&apos;s assistant, once Ranyar is that assistant, or when it hears its phrase.
-      It asks for your PIN before it answers from your memory, and then not again for 30 minutes unless you lock the device.
+      It asks for your PIN before it answers from your memory{pin === undefined ? "." : pin
+        ? `, and then not again for ${pinTime(pin)} unless you lock the device.` : ", each time."}
     </p>
   </PageCard>;
 }

@@ -531,6 +531,7 @@ It carries another device's agents, token use and what waits for you there, clai
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **Own words.** A phone adds `confirmed: {"pin_age": seconds}` to a `message` or `prompt` sent while Ranyar's PIN counts ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.
+  That limit does not follow the time the person lets a PIN count on the phone, and Ranyar sends no older age ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
   Right before it the phone asks for a mark, op `mark`, which answers `{mark}`, and sends it in `confirmed` as `mark`.
   With both switches on, a confirmation whose mark is missing, used, or older than the phone waits for its answer has the whole message refused, so a relay cannot let one out later.
 - **A message that waited.** `waiting: true` in the hello says that a device reads two more fields of a `message` or `prompt` ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).

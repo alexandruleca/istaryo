@@ -126,7 +126,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   It holds no synchronized memories, facts or source snapshots.
   The UI requires the app's own PIN and closes when the Activity stops.
   It asks for it each time it comes to the screen, so someone who takes the phone unlocked meets the PIN unless Ranyar is on screen at that moment ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
-  Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry, or for as long as the person chose, 4 hours at most ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  A longer time takes the PIN before it counts, and only native code keeps it, so neither who holds the open phone, nor the page, nor a paired device can lengthen it ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
   Wrong PINs wait, up to 30 minutes each, and the PIN is kept only as an HMAC under a Keystore key.
   Someone who knows the device's screen lock can choose a new PIN.
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
@@ -172,18 +173,18 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **"Listen Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
-  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, unless one was entered in the last half hour and the screen is unlocked, and is then sent to Chat as the person's question.
+  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, unless the last one still counts and the screen is unlocked, and is then sent to Chat as the person's question.
   The assistant role lets an app ask Android for the text and a picture of the screen. Ranyar turns both off and asks for neither, and it declares none of the other permissions Android gives an assistant except showing over other apps.
   The question is handed to the page inside Ranyar's process: another app that starts Ranyar cannot put one there.
 - **Echo over other apps** ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
   It comes only on an unlocked screen, when the person makes the assistant's gesture or the device hears the phrase.
   Its page is part of the app, has no server, no credential and no way to the network, and gets only the words of the conversation.
   Before the PIN it changes lights and heating and sets timers.
-  A PIN lets it answer for half an hour, until the device locks ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
+  A PIN lets it answer for half an hour, or for as long as the person chose, until the device locks ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
   In that time whoever takes the unlocked device, or speaks near it, can have chats and memories read aloud, have a speaker play music, and add a Note, a reminder or a Task.
   They still cannot open Ranyar, share into the person's memory or act on an agent.
   Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
-  While that half hour counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
+  While that PIN counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
   The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
@@ -204,9 +205,9 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
 - **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
-  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone sends an answer, message or stop request only within 30 minutes of the person's PIN, or asks for it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone sends an answer, message or stop request only while the person's PIN counts, 30 minutes unless they chose another time, or asks for it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 - **Automode.** The laptop allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-  Turning it on and each extension need the phone's PIN, entered within the last 30 minutes, and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  Turning it on and each extension need the phone's PIN, entered within the time it counts, and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The laptop takes it only from a phone it lets both answer its agents and turn on automode, two switches off by default and set only there, reads them again at every request, and ends automode when either goes off.
   It allows each request once, never Allow always, and never a question, a plan, a switch of mode or a Cursor CLI call; each answer names the phone with "(automode)".
   A stolen unlocked phone can therefore approve every permission request in those workspaces until it ends: **Turn off** on the laptop's Live page, or either switch, ends it at once, and no automatic answer is written once that has returned.
@@ -263,7 +264,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
   The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
   A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
   No agent can start one.
-  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only within 30 minutes of the person's PIN, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only while the person's PIN counts, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow, and takes the peer's own start on the pairing alone, since what confirmed it on the phone is not visible there.
 - **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
   The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.
@@ -309,6 +310,7 @@ What could forge a confirmed message, and what stops it:
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 
 - Whoever holds the phone with Ranyar on screen within 30 minutes of the PIN can approve.
+  A longer time chosen on the phone does not widen that: the laptop refuses an older PIN for this, and Ranyar asks for a new one ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
 - A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
 - Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 

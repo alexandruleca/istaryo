@@ -458,14 +458,16 @@ AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode
 WORDS_OPS = ('message', 'prompt')
 
 
-def confirmed_action(payload, pin_age=None):
+def confirmed_action(payload, pin_age=None, pin_counts=None):
     """Native-only entry point after a fresh authentication for this payload.
     A message's files come from the page's staged ones, which go now (ADR 0602).
     ``pin_age`` is how long ago the PIN that counts was entered, in ms: a
-    message or prompt says so to the laptop. Only this says it, so what the
-    page wrote under that name goes. A text whose body has ``waits``, with the
+    message or prompt says so to the laptop, unless it is older than any the
+    laptop takes for the person's own words (ADR 0681). Only this says it, so
+    what the page wrote under that name goes. ``pin_counts`` is how long the
+    person lets a PIN count, in ms. A text whose body has ``waits``, with the
     session's title, waits on the phone when its laptop is out of reach (ADR 0669)."""
-    from imprint import live_link
+    from imprint import live_link, person_words
     import satellite_agents, satellite_outbox, satellite_staged
     request = json.loads(payload)
     op = request['op']
@@ -473,14 +475,16 @@ def confirmed_action(payload, pin_age=None):
         raise ValueError('Unknown agent action')
     asked = {key: value for key, value in request['body'].items() if key not in ('confirmed', 'waits', 'waited', 'key')}
     waits = request['body'].get('waits')
+    longest = person_words.PIN_SECONDS
+    age = None if pin_age is None or pin_age > longest * 1000 else pin_age / 1000
     if op in WORDS_OPS and isinstance(waits, dict) and 'staged' not in asked and 'attachments' not in asked:
         try:
             return json.dumps(satellite_outbox.send(op, request['fingerprint'], asked, str(waits.get('title') or '')[:200],
-                                                    None if pin_age is None else pin_age / 1000))
+                                                    age, longest if pin_counts is None else pin_counts / 1000))
         except (live_link.LinkError, ValueError) as error:
             return json.dumps({'error': str(error)})
-    if op in WORDS_OPS and pin_age is not None:
-        asked['confirmed'] = {'pin_age': pin_age / 1000}
+    if op in WORDS_OPS and age is not None:
+        asked['confirmed'] = {'pin_age': age}
     try:
         body = satellite_staged.attached(op, asked)
     except ValueError as error:
@@ -491,6 +495,12 @@ def confirmed_action(payload, pin_age=None):
         return json.dumps(live_link.call(request['fingerprint'], op, body, wait))
     except (live_link.LinkError, TimeoutError) as error:
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
+
+
+def pin_counts(milliseconds):
+    """Native-only: the person chose in Settings how long a PIN counts (ADR 0681)."""
+    import satellite_outbox
+    satellite_outbox.pin_counts(milliseconds / 1000)
 
 
 def share(text, seconds=20):

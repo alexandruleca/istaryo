@@ -139,7 +139,7 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
   return rendered();
 }
 
-export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown> };
+export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown>; own?: true };
 let tokens = 0;
 
 /** Answers one agent action's prompt as Ranyar does (ADR 0594): a token at once,

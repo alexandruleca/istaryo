@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable
 
 FOLDER = 'person-words'
-PIN_SECONDS = 30 * 60       # what one entry of Ranyar's PIN covers (AppPin.OPEN_MS, ADR 0623)
+PIN_SECONDS = 30 * 60       # the oldest PIN taken here, however long one counts on the phone (ADR 0681)
 JUST_NOW = 5.0              # a PIN entered this shortly before was entered for the message
 TAKE_SECONDS = 10.0         # for the mod to see the bell and its helper to start, in WSL through Windows
 SUBMIT_SECONDS = 30.0       # for an idle session to start its turn on it

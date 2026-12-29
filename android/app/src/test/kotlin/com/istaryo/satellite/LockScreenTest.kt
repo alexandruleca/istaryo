@@ -111,10 +111,14 @@ class LockScreenTest {
     @Test fun everyUnlockActionAndShareGoesThroughThePin() {
         val main = sources.getValue("MainActivity.kt")
         assertTrue("if (door.open) return opens()" in main)
-        assertTrue("if (door.open) allowed() else askOverPage(title, false, allowed, denied)" in main)
+        assertTrue("if (door.covers(words)) return allowed(door.age)" in main)
+        assertTrue("askOverPage(reason, false, { allowed(0) }, denied)" in main)
         val act = main.substringAfter("private fun confirmAction(").substringBefore("/** Runs a reply's script")
-        assertTrue(act.indexOf("confirm(title, {") in 0 until act.indexOf("confirmed_action"))
+        assertTrue(act.indexOf("confirm(title, words, { pinAge ->") in 0 until act.indexOf("confirmed_action"))
         assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also while the last entry counts.
+        // A longer time is kept by what the right PIN runs, and nothing else of the app chooses one.
+        assertTrue(Regex("""pin\.choose\(minutes\) \{ then -> askOverPage\(.+, false, then, \{}\) }""").containsMatchIn(main))
+        assertEquals(1, sources.values.sumOf { Regex("""\bpin\.choose\(""").findAll(it).count() })
         val share = sources.getValue("ShareActivity.kt")
         assertTrue("button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }" in share)
         val asked = share.substringAfter("cancel = true) { passed ->").substringBefore("\n        }\n")
