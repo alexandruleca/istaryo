@@ -18,7 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useNow } from "@/components/timestamp";
+import { Timestamp, useNow } from "@/components/timestamp";
 import {
   continueHosted, getHostedClients, getHostedConversation, getHostedModels, getHostedOptions, getHostedSessions, sendHostedMessage,
   startHosted, stopHosted,
@@ -33,7 +33,7 @@ import {
 } from "@/components/conversation";
 import { AsksCard, rows } from "./conversation";
 import { hostedAttach, useMessageDraft } from "./files";
-import { clientName, hostedClient } from "./format";
+import { clientName, folderName, hostedClient } from "./format";
 import { PromptAnswer } from "./prompt-answer";
 
 /** How often the list of hosted sessions is read. */
@@ -155,11 +155,13 @@ export function HostedSessions({ now, controls }: { now: Date; controls: Readonl
   );
 }
 
-/** New session as `istaryo rc start` filled it in (ADR 0530), for components/agents/hosted-start-requests.tsx. */
-export function AskedHostedSession(props: {
-  asked: HostedStartRequest; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (session: HostedSession) => void;
+/** New session as `istaryo rc start` filled it in (ADR 0530), or Continue on the conversation `istaryo rc take` chose
+ * (ADR 0688), for components/agents/hosted-start-requests.tsx. */
+export function AskedHostedSession({ asked, ...props }: {
+  asked: HostedStartRequest; open: boolean; onOpenChange: (open: boolean) => void; onStarted: () => void;
 }) {
-  return <NewHostedSession {...props} />;
+  if (!asked.continue) return <NewHostedSession asked={asked} {...props} />;
+  return <ContinueHosted asked={asked} session={asked.continue.id} client={asked.client} folder={folderName(asked.cwd)} {...props} />;
 }
 
 /** Ask before stopping: it ends the client and everything it started. */
@@ -213,7 +215,6 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
   const [remote, setRemote] = useState(asked?.remote_control ?? false);
   const [busy, setBusy] = useState(false);
   const textId = useId();
-  const remoteId = useId();
 
   // A Task's project, or the one a terminal asked for: shown, with the reason, even where it cannot run.
   const taskProject = task?.project ?? asked?.project ?? null;
@@ -389,15 +390,7 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
                   maxLength={task ? 4000 : 20000} placeholder={task ? "Optional: sent after the Task" : "What should it do?"}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }} />
               </div>
-              {!task && (
-                <div className="grid gap-1">
-                  <label className="flex w-fit items-center gap-2 text-sm font-medium">
-                    <Switch checked={remote} onCheckedChange={setRemote} aria-describedby={remoteId} />
-                    Remote control
-                  </label>
-                  <p id={remoteId} className="text-[11px] text-muted-foreground">Lets your browser controllers drive this session.</p>
-                </div>
-              )}
+              {!task && <RemoteControl on={remote} onChange={setRemote} />}
               {notice && <Confinement text={notice} sandbox={!!chosenClient?.sandbox} />}
               {busy && chosenClient?.sandbox && (
                 <p className="text-xs text-muted-foreground" role="status">Preparing {clientLabel} for this project takes some seconds…</p>
@@ -416,20 +409,40 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
   );
 }
 
-/** History's "Continue in a hosted session": an ended terminal Claude Code conversation opens again in the folder it ran in,
- * and the person's message goes on from it (ADR 0530). */
-export function ContinueHosted({ session, folder, open, onOpenChange, onStarted }: {
-  session: string; folder: string; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (id: string) => void;
+/** Whether a session starts with its remote-control switch on (ADR 0527). */
+function RemoteControl({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="grid gap-1">
+      <label className="flex w-fit items-center gap-2 text-sm font-medium">
+        <Switch checked={on} onCheckedChange={onChange} aria-describedby={id} />
+        Remote control
+      </label>
+      <p id={id} className="text-[11px] text-muted-foreground">Lets your browser controllers drive this session.</p>
+    </div>
+  );
+}
+
+/** "Continue in a hosted session", from History or as `istaryo rc take` asked: an ended terminal conversation of Claude Code
+ * or Codex opens again in the folder it ran in, and the person's message goes on from it (ADRs 0530, 0688). */
+export function ContinueHosted({ session, client, folder, asked = null, open, onOpenChange, onStarted }: {
+  session: string; client: string | null; folder: string; open: boolean; onOpenChange: (open: boolean) => void;
+  onStarted: (id: string) => void;
+  /** What `istaryo rc take` chose, which the person has not seen a row of. */
+  asked?: HostedStartRequest | null;
 }) {
   const textId = useId();
+  const now = useNow();
   const [text, setText] = useState("");
+  const [remote, setRemote] = useState(asked?.remote_control ?? false);
   const [busy, setBusy] = useState(false);
+  const taken = asked?.continue;
 
   async function start() {
     if (busy || !text.trim()) return;
     setBusy(true);
     try {
-      const { session: started } = await continueHosted(session, text);
+      const { session: started } = await continueHosted(session, text, remote);
       setText("");
       onOpenChange(false);
       onStarted(started.id);
@@ -446,18 +459,32 @@ export function ContinueHosted({ session, folder, open, onOpenChange, onStarted 
         <DialogHeader>
           <DialogTitle>Continue in a hosted session</DialogTitle>
           <DialogDescription>
-            Istaryo opens this Claude Code conversation again in {folder}, so it knows what was said in the terminal, and sends your
+            Istaryo opens this {clientName(client)} conversation again in {folder}, so it knows what was said in the terminal, and sends your
             message. It keeps running while this page is closed, until you stop it. Resuming it in a terminal meanwhile would split it.
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-3.5" aria-label="Continue in a hosted session"
           onSubmit={(e) => { e.preventDefault(); void start(); }}>
+          {taken && (
+            <div className="grid gap-1.5" data-testid="hosted-taken">
+              <p className="text-xs text-muted-foreground">
+                Chosen from a terminal with <code>istaryo rc take</code>. Nothing goes on until you write the next message and press Continue.
+              </p>
+              <div className="rounded-md border px-3 py-2 text-sm">
+                <p className="font-medium">{[clientName(client), taken.agent_name].filter(Boolean).join(", ")}</p>
+                <p className="text-xs text-muted-foreground">
+                  Ended <Timestamp seconds={taken.ended_at ?? taken.started_at} now={now} />, in <span className="break-all">{asked.cwd}</span>
+                </p>
+              </div>
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor={textId}>Your next message</Label>
             <Textarea id={textId} value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={20000}
               placeholder="What should it do next?"
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }} />
           </div>
+          <RemoteControl on={remote} onChange={setRemote} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || !text.trim()}>

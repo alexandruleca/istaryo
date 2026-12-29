@@ -1842,8 +1842,13 @@ export function startHosted(body: ({ project: string; task?: never; remote_contr
 }) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", { method: "POST", body: JSON.stringify(body) });
 }
-/** What `istaryo rc start` asked for (ADR 0530): New session to show filled in. It starts nothing and carries no message. */
-export type HostedStartRequest = { id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number };
+/** What `istaryo rc start` asked for (ADR 0530): New session to show filled in; or, with `continue`, `istaryo rc take`:
+ * Continue on that ended terminal conversation (ADR 0688). It starts nothing and carries no message. */
+export type HostedStartRequest = {
+  id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number;
+  /** The agent session it continues. */
+  continue?: { id: string; agent_name: string | null; started_at: number; ended_at: number | null };
+};
 export function getHostedStartRequest() {
   return fetchAPI<{ request: HostedStartRequest | null }>("/api/agents/hosted/request");
 }
@@ -1869,10 +1874,11 @@ export function stopHosted(id: string) {
 export function reopenHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/reopen`, { method: "POST" });
 }
-/** Continue an ended terminal Claude Code conversation as a hosted session, `text` its next message (ADR 0530). */
-export function continueHosted(agentSession: string, text: string) {
+/** Continue an ended terminal conversation of Claude Code or Codex as a hosted session, `text` its next message
+ * (ADRs 0530, 0688). */
+export function continueHosted(agentSession: string, text: string, remote = false) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", {
-    method: "POST", body: JSON.stringify({ continue: agentSession, text }) });
+    method: "POST", body: JSON.stringify({ continue: agentSession, text, ...(remote ? { remote_control: true } : {}) }) });
 }
 
 export function getAgents({ limit = 50, before, client, q, project, agent, substantial }: {

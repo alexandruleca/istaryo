@@ -1314,7 +1314,7 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
         session['tasks'] = claims.get(board, [])
         session['outcome'] = (run or {}).get('outcome')
         session['dispatched_role'] = (run or {}).get('role')
-        # An ended terminal Claude Code conversation can go on as a hosted one (ADR 0530).
+        # An ended terminal conversation of Claude Code or Codex can go on as a hosted one (ADRs 0530, 0688).
         session['continuable'] = hosted_sessions.continuable(session)
         if hosted:
             # History opens the panel from Imprint's record; no transcript totals.

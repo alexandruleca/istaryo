@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestParseRCAcceptsListOnOffAndStart(t *testing.T) {
+func TestParseRCAcceptsListOnOffStartAndTake(t *testing.T) {
 	ok := [][]string{
 		nil,
 		{},
@@ -18,6 +18,8 @@ func TestParseRCAcceptsListOnOffAndStart(t *testing.T) {
 		{"start", "cursor"},
 		{"start", "grok", "/work/app"},
 		{"start", "opencode", "."},
+		{"take"},
+		{"take", "0b6f2c1e-9d4a-4e51-8f3b-2a7c6d5e4f10"},
 		{"pair"},
 		{"pair", "--relay", "wss://relay.example"},
 		{"controllers"},
@@ -43,6 +45,8 @@ func TestParseRCRefusesUnknownAndExtraArguments(t *testing.T) {
 		{"off", "a", "b"},
 		{"start"},
 		{"start", "cursor", "/tmp", "extra"},
+		{"take", ""},
+		{"take", "abc", "extra"},
 		{"list"},
 		{"--help", "now"},
 	}

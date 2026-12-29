@@ -661,6 +661,50 @@ test('a filled-in New session never swaps the client it asked for for another', 
     .toEqual({ project: 'shop', client: 'cursor', text: 'Fix the tax rounding', model: null, mode: 'agent', remote_control: true });
 });
 
+// ── `istaryo rc take`: Continue on an ended terminal conversation (ADR 0688) ──
+
+const TAKEN = { id: 'fedcba9876543210', client: 'claude-code', project: 'shop', cwd: '/home/a/code/shop', remote_control: true, at: now,
+  continue: { id: 'term-1', agent_name: 'thora', started_at: now - 7200, ended_at: now - 600 } };
+
+for (const width of [1440, 390]) {
+  test(`at ${width}px: istaryo rc take opens Continue on any page, and only Continue goes on`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await base(page, { mode: 'advanced', tutorials: false });
+    const asked = await mockHosted(page, { startRequest: { ...TAKEN } });
+    await page.goto('/');
+    const dialog = page.getByRole('dialog', { name: 'Continue in a hosted session' });
+    await expect(dialog).toContainText('opens this Claude Code conversation again in shop');
+    await expect(dialog.getByTestId('hosted-taken')).toContainText('istaryo rc take');
+    await expect(dialog.getByTestId('hosted-taken')).toContainText('Claude Code, thora');
+    await expect(dialog.getByTestId('hosted-taken')).toContainText('Ended 10 min ago, in /home/a/code/shop');
+    await expect(dialog.getByRole('switch', { name: 'Remote control' })).toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await dialog.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    const go = dialog.getByRole('button', { name: 'Continue' });
+    await expect(go).toBeDisabled();
+    expect(asked.some(a => a.method === 'POST')).toBe(false);
+    await dialog.getByLabel('Your next message').fill('Finish the tests');
+    await go.click();
+    await expect.poll(() => asked.find(a => a.method === 'POST')?.body)
+      .toEqual({ continue: 'term-1', text: 'Finish the tests', remote_control: true });
+    await expect.poll(() => asked.some(a => a.method === 'DELETE' && a.path === `/api/agents/hosted/request/${TAKEN.id}`)).toBe(true);
+    await expect(page).toHaveURL(/\/agents\/?#live$/);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+test('closing Continue ends its request, and the conversation does not go on', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const asked = await mockHosted(page, { startRequest: { ...TAKEN, client: 'codex' } });
+  await page.goto('/');
+  const dialog = page.getByRole('dialog', { name: 'Continue in a hosted session' });
+  await expect(dialog).toContainText('opens this Codex conversation again');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => asked.some(a => a.method === 'DELETE' && a.path === `/api/agents/hosted/request/${TAKEN.id}`)).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  expect(asked.some(a => a.method === 'POST')).toBe(false);
+});
+
 test('a page that cannot act for the person never asks for a start request', async ({ page }) => {
   await base(page);  // no launch secret: read-only (ADR 0330)
   const asked = await mockHosted(page, { startRequest: { ...RC_REQUEST } });

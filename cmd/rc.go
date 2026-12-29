@@ -12,18 +12,21 @@ import (
 const rcUsage = `Usage: istaryo rc
        istaryo rc on|off [session]
        istaryo rc start <client> [folder]
+       istaryo rc take [session]
        istaryo rc pair [--relay <url>]
        istaryo rc controllers
        istaryo rc revoke <controller>
   Lists this folder's sessions and their remote-control switches, turns one on or off,
   or opens New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
   this folder and remote control filled in, for you to start.
+  take opens Continue there on a Claude Code or Codex conversation that ended in a terminal: the last one
+  in this folder, or the one with that id. You write the next message.
   pair shows a QR code for a phone's browser and asks for the code it shows: that browser
   then controls this device. controllers lists them; revoke ends one at once.`
 
 // parseRC checks `istaryo rc` arguments before Python runs.
 // A bare `rc` lists; on and off take an optional session; start takes a client and an optional folder;
-// pair takes an optional --relay; controllers takes nothing; revoke takes a controller.
+// take an optional session; pair takes an optional --relay; controllers takes nothing; revoke takes a controller.
 func parseRC(args []string) error {
 	if len(args) == 0 {
 		return nil
@@ -41,6 +44,11 @@ func parseRC(args []string) error {
 		return nil
 	case "start":
 		if len(args) < 2 || len(args) > 3 {
+			return fmt.Errorf("%s", rcUsage)
+		}
+		return nil
+	case "take":
+		if len(args) > 2 || (len(args) == 2 && args[1] == "") {
 			return fmt.Errorf("%s", rcUsage)
 		}
 		return nil
@@ -65,8 +73,9 @@ func parseRC(args []string) error {
 }
 
 // RC lists and sets each session's remote-control switch (ADR 0527), fills in
-// New session on the person's dashboard for them to start (ADR 0530), and
-// pairs, lists and revokes the browsers that control this device (ADR 0528).
+// New session on the person's dashboard for them to start (ADR 0530), leaves
+// Continue on an ended conversation there for them (ADR 0688), and pairs,
+// lists and revokes the browsers that control this device (ADR 0528).
 // Implemented by imprint.cli_rc.
 func RC(args []string) {
 	if err := parseRC(args); err != nil {

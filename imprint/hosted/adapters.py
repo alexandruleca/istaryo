@@ -264,6 +264,13 @@ class Codex(Adapter):
                         ('session/set_config_option', {'sessionId': session, 'configId': 'collaboration_mode',
                                                        'value': self.COLLABORATION[mode]})]
 
+    def held(self, error):
+        """Codex's terminal shows what a server of Codex's runs in the
+        background, which keeps a conversation until it was idle for a minute
+        (``thread_unload_delay_secs``), whether its terminal is open or not;
+        nobody else may load it before. Checked with Codex 0.178.0 (ADR 0688)."""
+        return 'in use by another Codex client' in str(error)
+
     def mode_of(self, update):
         if update.get('sessionUpdate') != 'config_option_update':
             return None

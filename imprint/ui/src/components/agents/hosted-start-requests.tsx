@@ -11,8 +11,8 @@ const AskedHostedSession = dynamic(() => import("./hosted").then((m) => m.AskedH
 
 const noSubscription = () => () => {};
 
-/** `istaryo rc start` asks for New session filled in (ADR 0530). A window that acts for the person shows it on any
- * page; only its Start starts a session. Starting or closing the form ends the request; a read-only page ignores it.
+/** `istaryo rc start` asks for New session filled in (ADR 0530), and `istaryo rc take` for Continue on an ended terminal
+ * conversation (ADR 0688). A window that acts for the person shows it on any page; only its Start or Continue starts a session. Starting or closing the form ends the request; a read-only page ignores it.
  * The form stays until the person closes it or starts: the request ending meanwhile (its ten minutes, or any local
  * process deleting it) must not take away the message they are writing. */
 export function HostedStartRequests() {

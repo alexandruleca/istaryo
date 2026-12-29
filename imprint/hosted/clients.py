@@ -114,6 +114,11 @@ class HostedClient:
             return []
         return [('session/set_mode', {'sessionId': session, 'modeId': mode})]
 
+    def held(self, error: Exception) -> bool:
+        """Whether ``session/load`` failed because the client still holds the
+        conversation elsewhere, for a moment after that one was closed."""
+        return False
+
     def mode_of(self, update: dict) -> str | None:
         """The mode a session update says it is in now, or None."""
         mode = update.get('currentModeId') if update.get('sessionUpdate') == 'current_mode_update' else None

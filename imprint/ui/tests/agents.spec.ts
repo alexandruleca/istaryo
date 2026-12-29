@@ -239,7 +239,7 @@ test.describe('session history', () => {
     await page.clock.setFixedTime(noon * 1000);
     await mockApi(page, [
       ended('term', noon - 100, { directory: '/code/shop', continuable: true }),
-      ended('other', noon - 200, { directory: '/code/blip', client: 'codex' }),
+      ended('other', noon - 200, { directory: '/code/blip', client: 'grok' }),
     ]);
     const posts: unknown[] = [];
     let refuse = true;
@@ -255,6 +255,8 @@ test.describe('session history', () => {
     await row(/^shop/).getByRole('button', { name: 'Continue in a hosted session' }).click();
     const dialog = page.getByRole('dialog', { name: 'Continue in a hosted session' });
     await expect(dialog).toContainText('opens this Claude Code conversation again in shop');
+    await expect(dialog.getByTestId('hosted-taken')).toHaveCount(0);  // the person just clicked its row
+    await expect(dialog.getByRole('switch', { name: 'Remote control' })).not.toBeChecked();
     const go = dialog.getByRole('button', { name: 'Continue' });
     await expect(go).toBeDisabled();  // it goes on with the person's message
     await dialog.getByLabel('Your next message').fill('Finish the tests');
