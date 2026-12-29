@@ -222,25 +222,44 @@ class HookTests(RequiredFixture):
             self.assertEqual(hook_entry.main(), 0)
         words.assert_called_once_with(json.loads(asked), str(self.data))
 
+    def payload(self, client, folder):
+        """What ``client`` tells its hook after a call, in its own order (ADR 0475). The call itself names an assigned folder."""
+        call = {'cwd': str(self.garden), 'workspace_roots': [str(self.garden)]}
+        if client == 'cursor':
+            return {'conversation_id': SESSION, 'tool_name': 'Shell', 'tool_input': call, 'tool_output': json.dumps(call), 'session_id': SESSION,
+                    'cursor_version': '2026.12.15', 'workspace_roots': [str(folder), str(self.garden)] if folder else [], 'transcript_path': None}
+        if client == 'grok':
+            return {'hookEventName': 'x', 'sessionId': SESSION, **({'cwd': str(folder), 'workspaceRoot': str(folder)} if folder else {}),
+                    'toolName': 'run_terminal_command', 'toolInput': call, 'session_id': SESSION}
+        return {'session_id': SESSION, 'tool_name': 'Bash', 'tool_input': call}
+
     @unittest.skipUnless('sh' in SHELLS, 'needs sh, or Git Bash on Windows')
     def test_the_notice_script_leaves_no_stamp_outside_a_project_file(self):
         from imprint import notices
         (self.garden / 'src').mkdir()
 
-        def stamped(folder):
+        def stamped(client, folder, event='PostToolUse'):
             stamp = notices.folder() / f'{SESSION}.hook'
             stamp.unlink(missing_ok=True)
-            subprocess.run([SHELLS['sh'], str(SCRIPT), str(self.data), 'PostToolUse'], cwd=folder, check=True, timeout=slack(30),
-                           input=json.dumps({'session_id': SESSION, 'tool_name': 'Bash'}), text=True, capture_output=True)
+            # Cursor runs its hooks in its own configuration folder: only the payload tells where the session is.
+            at = folder if client == 'claude-code' else self.garden if folder in (self.client, self.plain) else self.home
+            subprocess.run([SHELLS['sh'], str(SCRIPT), str(self.data), event], cwd=at, check=True, timeout=slack(30), text=True,
+                           encoding='utf-8', input=json.dumps(self.payload(client, folder), separators=(',', ':')), capture_output=True,
+                           env={**os.environ, **({'CURSOR_VERSION': '2026.12.15'} if client == 'cursor' else {})})
             return stamp.exists()
 
         notices.folder().mkdir(parents=True)
+        folders = (self.garden, self.garden / 'src', self.client, self.plain)
         for required, elsewhere in (('true', False), ('false', True)):
             config_schema.set_value('workspace.required', required)
             notices.tell_required()
-            with self.subTest(required):
-                self.assertEqual([stamped(folder) for folder in (self.garden, self.garden / 'src', self.client, self.plain)],
-                                 [True, True, elsewhere, elsewhere])
+            for client in ('claude-code', 'cursor', 'grok'):
+                with self.subTest(client, required=required):
+                    self.assertEqual([stamped(client, folder) for folder in folders], [True, True, elsewhere, elsewhere])
+                    if client != 'claude-code':  # A payload that names no folder counts as one without a workspace.
+                        self.assertEqual(stamped(client, None), elsewhere)
+            with self.subTest('a failed call', required=required):
+                self.assertEqual([stamped('grok', folder, 'PostToolUseFailure') for folder in folders], [True, True, elsewhere, elsewhere])
 
 
 class LearningTests(RequiredFixture):

@@ -614,6 +614,18 @@ class StackedTests(PullRequestCase):
         self.assertIn(f"(cherry picked from commit {work['b']})",
                       _out('--git-dir', str(self.bare), 'log', '-1', '--format=%B', land))
 
+    def test_the_resolution_of_work_from_another_project_stays_on_the_board(self):
+        other = tasks.create('Fix the till', project='till')['id']
+        tasks.append(self.task, f'Found in {other}.')
+        self.stacked(touches='a.txt')
+        self.prepare_landing()
+        self.assertEqual(self.dispatcher.land()['outcome'], 'pull-request')
+        [pr] = self.github.prs
+        self.assertEqual(pr['title'], f'{self.task}: details on the Board')
+        self.assertNotIn('Landing resolutions', pr['body'])
+        self.assertNotIn('Resolved the integrated changes', pr['body'])
+        self.assertIn('## Left out', pr['body'])
+
     def blocked_by_this(self) -> str:
         """A Ready Task of the project that this Task blocks."""
         tasks.set_autonomy('ready', workspace='default')

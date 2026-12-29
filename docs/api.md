@@ -117,6 +117,7 @@ These include prompt answers, hosted session controls and messages, and every re
 The secret also guards every Board write, core memory and Organize decisions, skill changes, pairing and sync, settings other than `desktop.*`, updates, the person's messages to running sessions and ending a phone's automode ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
 New and retried queued commands require it when they change settings, pairing or sync, wipe, migrate or switch workspaces, change WSL profiles or connect clients ([ADR 0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)).
 So do the export download ([ADR 0367](adr/0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md)), approving or declining an agent's `use_workspace` request and adding, removing or restoring a workspace's roots ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
+Every change to a reminder, timer, scheduled job or question needs it too ([ADR 0686](adr/0686-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)).
 The desktop app re-attaches the fragment on reload so those writes keep working there; a browser tab that lost it stays readable and says how to reopen ([ADR 0330](adr/0330-desktop-reload-restores-person-acting-browser-tabs-stay-read-only.md)). The WIP `/api/browser/*` router additionally admits an explicitly paired Chrome extension with workspace-bound credentials; it does not change general dashboard access. The supported launcher disables proxy-header interpretation. Container mode explicitly permits NAT peers and relies on host ports published on `127.0.0.1` plus a trusted container network. Host/Origin headers can be forged by a remote HTTP client, so they do not replace network isolation. TLS alone does not add authentication.
 :::
 
@@ -301,6 +302,7 @@ The active workspace's [Tasks](tasks.md) ([ADRs 0208-0212](adr/0208-agents-track
 ### Reminders, timers and scheduled jobs
 
 Entries the dashboard API's scheduler fires ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)); they sync to paired devices, and a job or question runs only on the device that created it ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)). Refused requests answer 400 (409 for done or snooze with nothing waiting) with `{error}` saying why.
+The `POST` and `PATCH` routes need the dashboard's per-launch secret and answer 403 without it ([ADR 0686](adr/0686-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)); the `GET` routes do not.
 
 For `kind=reminder`, both `GET /api/schedule` and Ranyar's `read/schedule` include `creator_name` alongside the channel in `created_by`.
 When `created_on` is this device's ID or empty, `creator_name` is this device's name.

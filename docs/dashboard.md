@@ -555,6 +555,8 @@ They can also be set in Chat, by voice with Echo, or by a connected agent (remin
   Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
   One that an agent set also names the agent, in both lists and in its alert ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
   Agents can take back only what agents set, and one you change is yours from then on.
+- Setting, changing, snoozing or finishing one needs the dashboard that the desktop app or `istaryo ui open` opens.
+  A page opened at its plain address shows what rang, and says how to reopen it ([ADR 0686](adr/0686-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)).
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).

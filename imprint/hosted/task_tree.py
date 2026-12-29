@@ -8,6 +8,7 @@ import sys
 
 from .. import tasks
 from ..dispatch import folders, git, guards, worktrees
+from ..tasks import origins
 
 
 def _entry(folder, path):
@@ -42,7 +43,8 @@ def open_tree(place: dict, task: dict, workspace: str, session: str, previous: d
         handoff = tasks.handoff(ref, workspace=workspace)
         prior = tasks.clean_branch(handoff.get('branch')) or ''
         branch = ((previous or {}).get('branch') or (prior if prior.startswith(prefix) else None)
-                  or worktrees._task_branch(folder, ref) or worktrees.branch_name(ref, task['title']))
+                  or worktrees._task_branch(folder, ref)
+                  or worktrees.branch_name(ref, origins.public_title(task, workspace)))
         if not branch.startswith(prefix) or not tasks.clean_branch(branch):
             raise LookupError(f'Cannot verify the branch of {ref}')
         base = guards.recorded_base(ref, workspace) or guards.project_base(folder, workspace)

@@ -22,6 +22,7 @@ projection), ``state`` (folding events into a Task's state), ``view``
 ``asks`` (Peer questions between agents, ADR 0664), ``pickup`` (the person's hand-back,
 ADR 0266), ``questions`` (Questions to the person, ADR 0256), ``work`` (what to take next, handoffs),
 ``generations`` (how far dispatched work is from the person's, ADR 0259),
+``origins`` (the work in other projects a Task comes from, ADR 0687),
 ``platforms`` (where a Task's work can be done, ADR 0438),
 ``feature_branches`` (a Feature's branch and landing state per repository) and
 ``merge`` (events from another device). Callers use the names below.

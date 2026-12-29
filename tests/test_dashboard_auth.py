@@ -64,6 +64,10 @@ class RouteMatchTests(unittest.TestCase):
                 # ADR 0386: the person's answer to an agent's request to approve a project folder.
                 ('POST', '/api/workspace/requests/0123abcd/approve'),
                 ('POST', '/api/workspace/requests/0123abcd/decline'), ('POST', '/api/workspace/roots'),
+                # ADR 0686: the person's reminders, timers, scheduled jobs and questions.
+                ('POST', '/api/schedule'), ('POST', '/api/schedule/'), ('PATCH', '/api/schedule/0123abcd'),
+                ('POST', '/api/schedule/0123abcd/snooze'), ('POST', '/api/schedule/0123abcd/done'),
+                ('POST', '/api/schedule/0123abcd/cancel'),
                 ('GET', '/api/remote/controllers'), ('DELETE', '/api/remote/controllers/c-abc234'),
                 ('GET', '/api/remote/pairings/p-abc234')):
             with self.subTest(method=method, path=path):
@@ -74,7 +78,9 @@ class RouteMatchTests(unittest.TestCase):
                 ('POST', '/api/skills/apply'), ('PUT', '/api/config/desktop.floating_orb'),
                 ('GET', '/api/config/desktop.notify_waiting'), ('POST', '/api/commands/ingest'),
                 ('POST', '/api/restart'), ('GET', '/api/settings/simple'), ('POST', '/api/tasksx'),
-                ('GET', '/api/agents/conv-1/messages'), ('GET', '/api/workspace/roots')):
+                ('GET', '/api/agents/conv-1/messages'), ('GET', '/api/workspace/roots'),
+                ('GET', '/api/schedule'), ('GET', '/api/schedule/alerts'), ('GET', '/api/schedule/options'),
+                ('GET', '/api/schedule/0123abcd'), ('POST', '/api/schedulex')):
             with self.subTest(method=method, path=path):
                 self.assertFalse(dashboard_auth.person_action(method, path))
 
