@@ -159,6 +159,15 @@ def qdrant_stats(port: int, data_dir: Path, collections: list[str]) -> dict:
     return stats
 
 
+def distractor_pools(sizes: list[int], chat_dataset: Path | None) -> tuple[list[dict], list[dict]]:
+    """The engineering and chat pools ``corpus.build`` draws from. Size 0 draws nothing, so it needs
+    neither: the pinned commit is missing from CI's checkout, which holds one commit."""
+    from evals.memory import corpus
+    if not any(sizes):
+        return [], []
+    return corpus.engineering_pool(REPO), corpus.chat_pool(chat_dataset)
+
+
 def replay(data: dict, size: int, pools: tuple, tokens: Tokens, out, live_query, latency_repeats: int,
            floors: tuple = ()) -> dict:
     from imprint import server, vectorstore as vs
@@ -307,14 +316,14 @@ def run(args) -> Path:
     from evals.longmemeval.harness import own_qdrant
     if not own_qdrant(args.data_dir, args.qdrant_port):
         raise SystemExit(2)
-    from evals.memory import corpus, dataset, vectors
+    from evals.memory import dataset, vectors
     from imprint import embeddings, qdrant_runner
     data = dataset.load(args.dataset)
     run_dir = Path(args.run_dir or REPO / 'evals' / 'memory' / 'runs' /
                    (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ') + (f'-{args.label}' if args.label else '')))
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / 'config.json').write_text(json.dumps(provenance(args), indent=2))
-    pools = (corpus.engineering_pool(REPO), corpus.chat_pool(args.chat_dataset))
+    pools = distractor_pools(args.sizes, args.chat_dataset)
     tokens = Tokens()
     live = live_embedder(embeddings._embed_raw)
     collected: set = set()

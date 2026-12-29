@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from emulation import git_budget
 from imprint import landing, needs_you, tasks
 from imprint.dispatch import folders, git, guards, status, store
 
@@ -489,6 +490,7 @@ class LandingNeedsYou(NeedsYouCase):
         self.assertFalse(row.get('escalated'))
 
     def test_checkpoint_from_another_repository(self):
+        self.enterContext(git_budget())
         base = 'stable/development'
         _git(self.repo, 'branch', '-m', base)
         _git(self.root, 'init', '-q', '--bare', 'remote.git')

@@ -51,6 +51,8 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
     private var token: String? = null
     // The question that waits for the PIN.
     private var kept: String? = null
+    // The one it was entered for: answered also where the PIN is asked every time, so that no entry outlasts it.
+    private var passed: String? = null
     // The page wanted to close while the person entered it.
     private var late = false
     // Nobody finds an answer, or a PIN that still counts, on a screen that was dark. Android may show its lock screen only later.
@@ -111,6 +113,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         context.unregisterReceiver(dark)
         token = null
         kept = null
+        passed = null
         conversation.end(null)
         voice.close()
         answers.close()
@@ -119,7 +122,7 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         frame.removeView(view)
         view.destroy()
         if (app.screen.visible) return
-        // As when the person leaves Ranyar (ADR 0623). Echo's own half hour goes on (ADR 0659).
+        // As when the person leaves Ranyar (ADR 0623). For Echo the PIN goes on counting (ADR 0659).
         app.pin.leave()
         OrbService.follow(ranyarShows = false)
         Satellite.background.execute { app.model.close() }
@@ -153,7 +156,17 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
             app.echoTalk.clear()
             return then("All right, a new conversation.")
         }
-        app.lights.hear(text, unlocked = door.openForEcho, begins) { said -> then(said ?: TimerOrder.of(text)?.set(context)) }
+        app.lights.hear(text, unlocked = mayAnswer(text), begins) { said ->
+            val done = said ?: TimerOrder.of(text)?.set(context)
+            if (done != null) passed = null
+            then(done)
+        }
+    }
+
+    /** Whether the PIN counts, or was just entered for this [question]. */
+    private fun mayAnswer(question: String): Boolean {
+        if (question != passed) passed = null
+        return door.openForEcho || passed != null
     }
 
     private fun openRanyar(action: QuickAction) {
@@ -215,11 +228,13 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
                 conversation.say(it.getInt("number"), it.getString("text"), it.getBoolean("last"))
             }
             "echo-ask" -> JSONObject(value ?: return null).let {
-                if (!door.openForEcho) {
-                    kept = it.getString("question")
+                val question = it.getString("question")
+                if (!mayAnswer(question)) {
+                    kept = question
                     return "locked"
                 }
-                answers.ask(it.getInt("number"), it.getString("question"))
+                passed = null
+                answers.ask(it.getInt("number"), question)
             }
             "echo-stop" -> answers.stop()
             "echo-unlock" -> main.post(::unlock)
@@ -254,15 +269,19 @@ internal class EchoSession(context: Context) : VoiceInteractionSession(context) 
         val muted = conversation.muted
         conversation.mute(true)
         web?.visibility = View.INVISIBLE
-        door.ask(context.getString(R.string.echo_pin), cancel = true) { passed ->
-            if (late && !passed) return@ask hide()
+        val minutes = app.pin.minutes
+        val why = if (minutes == 0) context.getString(R.string.echo_pin_once)
+            else context.getString(R.string.echo_pin, TimerOrder(minutes * 60).spoken())
+        door.ask(why, cancel = true) { right ->
+            if (late && !right) return@ask hide()
             late = false
             door.lock.hide()
             web?.visibility = View.VISIBLE
             conversation.mute(muted)
             val question = kept
-            if (passed && question != null) {
+            if (right && question != null) {
                 kept = null
+                passed = question
                 conversation.ask(question)
             }
         }

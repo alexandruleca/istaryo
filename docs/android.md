@@ -35,13 +35,20 @@ The app updates only to an APK signed with the same certificate as the installed
 Ranyar opens with a PIN of its own, of 4 to 12 digits, which you enter on its lock screen ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 The first time, Android asks for your device's screen lock, and then you choose the PIN and enter it twice.
 It asks each time you come to it: when you open it, come back from another app or the home screen, or unlock the device with Ranyar on it ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
-While Ranyar stays on screen, what you do on an agent asks at most once every half hour.
+While Ranyar stays on screen, one PIN covers what you do on agents for half an hour.
+**How long one PIN counts**, under **Settings → PIN**, changes that to 5 or 15 minutes, 1, 2 or 4 hours, or **Ask every time** ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
+A longer time takes your PIN before it counts; a shorter one counts at once, also for the PIN you entered last.
+Ranyar keeps the choice on the device: no page, agent or paired device can change it, and it does not sync.
+Whatever you choose, opening Ranyar, coming back to it and each share ask as before.
+A message that is to count as [your own words](threat-model.md#a-message-that-counts-as-approval) takes a PIN from the last 30 minutes, since your laptop takes no older one: with a longer time, Ranyar asks for the PIN again before it sends such a message.
+Every other message goes without asking for as long as your PIN counts.
 An action that asks says on the lock screen what it is about to send, with **Cancel** beside it, and the page stays open behind it.
 The scanner for a share code is part of Ranyar, so coming back from it does not ask.
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
 **Change PIN**, under **Settings → PIN**, asks for the old one first.
-A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps) for half an hour.
+A PIN you enter also lets [Echo answer over other apps](#echo-over-other-apps), for as long as it counts.
+With **Ask every time**, Echo asks for each question, and coming back from the scanner asks too.
 Fingerprints and faces do not open Ranyar.
 While it is locked, Ranyar shows Istaryo's mark with its arches running outward, and the keypad.
 In a low, wide window the keypad stands beside the mark; an attached keyboard works too.
@@ -125,6 +132,11 @@ Pickers of projects, workspaces, devices, clients and Versions open in a searcha
 That keeps the list in view above the on-screen keyboard.
 Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
+**Android's Back,** the gesture or the button, goes back inside Ranyar first ([ADR 0695](adr/0695-androids-back-runs-the-pages-own-back-before-it-leaves-ranyar.md)).
+It closes the menu, sheet or dialog on top, then does what the **Back** you see does: out of a chat, an agent's session, a part of **Settings**, a note, a Task or an Artifact.
+A page that shows no **Back**, such as Home, **More** or the list of settings, leaves Ranyar, and only there does a newer Android preview the home screen while you swipe.
+Over a PIN that Ranyar asks for in between, such as for an action on an agent, Back is **Cancel**; at the PIN that opens Ranyar, it leaves.
+
 ### Page by page
 
 - **Home.**
@@ -167,7 +179,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Tap an agent's title to open its session or answer in the strip.
   If the device does not allow answers from this phone, the strip tells you where to turn them on.
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question.
-  Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
+  Editing a Task's fields, tags, assignees and links, and deleting it, stay on your laptop, so the drawer leaves them out; the laptops' Dispatchers are under **Agents**.
   Below 768 px the Board shows a list without the strip, one status at a time, and a Task opens as a page.
   On phones and tablets, **[Statistics](tasks.md#statistics)** shows the same four tiles as the dashboard, from the Board and landing answers synced to the device.
   It works offline and picks up confirmed manual merges on the next sync.
@@ -177,8 +189,9 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Approve or decline a folder on the device that asked.
   You can decide here on a [copy to another workspace](workspaces.md#ask-an-agent-for-a-workspace-about-a-subject) that an agent of a laptop prepared: untick what does not belong, then approve or decline, with your PIN as for an agent's request ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
   The laptop must let this phone answer its agents; a copy into a workspace the phone does not share is decided on the laptop.
+  You can also decide on a [change an agent asks to make in a connector](connectors.md#let-agents-ask-to-change-things) of that laptop, with your PIN: the entry shows all that would be sent, and the laptop sends it only to a phone it lets answer its agents ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
-  An agent's request is answered in place, with [your PIN](#unlock) if you entered it more than half an hour ago, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  An agent's request is answered in place, with [your PIN](#unlock) if the last one no longer counts, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
   When several agents wait on one Task, you can answer each agent's first prompt in any order here, on Home or in the tablet Board's strip.
   An agent's next prompt appears once you answer its first.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
@@ -201,21 +214,29 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   When the laptop goes out of reach, write on: a text you send then waits above the box and goes by itself once the laptop is back, in order and only once ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
   Until it goes you can change or remove it there, and **Agents** lists all that waits.
-  It counts as your own words for half an hour from your PIN, and the agent reads when you wrote it. After a day it no longer goes by itself.
+  It counts as your own words for as long as your PIN does and for half an hour from it at most, and the agent reads when you wrote it. After a day it no longer goes by itself.
   Answers to permission requests, **Stop** and files need the laptop there.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, open **What `<phone>` may do here** under **Paired devices** in the laptop's **Devices and sync**, and turn on **Let … answer my agents** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a live connection, and your PIN if you entered it more than half an hour ago ([Unlock](#unlock)).
+  Each action needs a live connection, and your PIN if the last one no longer counts ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.
   **Extend** opens **+1 h**, **+8 h** and **+24 h**, which add time, up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
-  Each takes your PIN if you entered it more than half an hour ago.
+  Each takes your PIN if the last one no longer counts.
   If automode ends before the device gets your extension, it starts again for the hours you chose.
   An older laptop that knows only **1 h** and **8 h** refuses **24 h** and counts an extension from now, which can shorten the time left.
   Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
+  **Dispatcher**, below it, has a row for each laptop, or one for each workspace you share with it ([ADR 0701](adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
+  Open one to switch its [roles](dispatcher/roles.md), pin their clients, tick **Decides for you**, keep it to its own Tasks and set its limits, with the dashboard's controls.
+  The roles are for the workspace the laptop shares with this phone; the limits hold for the whole laptop.
+  Switching something off or lowering a limit goes at once.
+  Turning something on, raising a limit, choosing another client or letting it take other devices' Tasks again takes your PIN if the last one no longer counts; Ranyar asks the laptop what the change does there, and the PIN screen names it.
+  The laptop must be online and have **Let … control this Dispatcher** on for this phone, in the same list as **Let … answer my agents**; an older laptop without that switch needs an update.
+  Otherwise the open row says why, and shows the roles the laptop last announced, closed.
+  Its running sessions, the clients it may start and temporary switches stay on the laptop.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Selecting and copying** work the same in **Ask** and in a session.
   Hold a word to select it, drag its handles to extend it, and tap **Copy** in Android's toolbar.
@@ -328,7 +349,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
   Pairing the same laptop again starts without the old summary.
-- It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
+- It runs no coding agents and no Dispatcher of its own, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
 - It listens for ["Listen Echo"](#listen-echo) only where you turned that on, and only while the device charges; otherwise the microphone opens when you tap.
@@ -618,8 +639,8 @@ Choose how it shows in **Settings → Echo**, under **Echo over other apps**:
 | Stage | On the whole screen, with the words like subtitles. |
 
 - **Lights, heating and timers need no PIN.** For anything else, music included, tap **Enter PIN**, and Echo answers the question you asked.
-- **One PIN lasts half an hour,** wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
-- **Echo goes on where you left off.** Its next window joins the same conversation and shows its last words, for half an hour after them and while the PIN counts. Say "start over" for a new conversation; locking the device begins one too ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
+- **One PIN lasts half an hour,** or [as long as you chose](#unlock), wherever you entered it, and however often Echo comes and goes. Locking the device ends it. Opening Ranyar and acting on agents ask as before ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
+- **Echo goes on where you left off.** Its next window joins the same conversation and shows its last words, for as long after them as a PIN counts and while yours does. Say "start over" for a new conversation; locking the device begins one too ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **Your laptops are called as Echo comes.** The first question may take a few seconds: Echo gives an online laptop up to eight to answer before it says that none is reachable.
 - **The keyboard button** opens **Ask** in Ranyar, to type instead.
 - **Close it** with the X, Back, "goodbye" or, for the card and the stage, a tap beside them. It also goes after ten seconds without a word.
@@ -694,7 +715,7 @@ The share waits up to 20 seconds for a laptop and says where it went; without on
 
 ## Dictate
 
-The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor.
+The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor, and at the end of the text when you have not placed one.
 It works like a voice recorder ([ADR 0628](adr/0628-ranyar-dictates-through-pauses-until-the-person-stops-it.md)):
 
 1. Tap **Start dictation** and speak once the button turns red.
@@ -770,7 +791,7 @@ Turn it off with **Turn off** in that notification or in **Settings**.
 ## Reminders
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
-Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
+Each alert is a notification with **Done** and **Snooze** (ten minutes), which shows only while the phone is unlocked; the lock screen reads "Reminder" ([what the lock screen shows](#what-the-lock-screen-shows)).
 When an agent set it, the alert says which one ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
 An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
@@ -782,6 +803,9 @@ One-time reminders and timers still ring at the same moment.
 ## Push notifications
 
 A laptop tells the phone when an agent has waited 15 seconds for your answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+It also tells the phone when a visitor of a [Public link](artifacts.md#comments-from-a-public-links-visitors) commented on an Artifact ([below](#a-visitors-comment)).
+It says nothing of a request that its terminal takes over by then: Codex's, Cursor's and that of a Claude Code subagent in the background.
+It does tell the phone of such a subagent's request while **Remote control** is on for the session, because it then waits for up to an hour ([Live](agents/live.md)).
 The laptop where it happens sends it, so several laptops do not notify for the same event.
 
 The message is encrypted on the laptop for keys only the phone holds, and the phone decrypts it itself ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0519](adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
@@ -793,9 +817,40 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 - **With neither**, the phone checks with your laptops every 15 minutes or more.
 
 After the first unlock, the app asks for permission to show notifications.
-On the lock screen a notification reads only "Something needs you"; tapping it once the app is unlocked opens an agent's session at its request, or the Board at that Task.
+On the lock screen it reads only "Something needs you".
+Tapping it opens an agent's session at its request, the Board at that Task, or the Artifact, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**, or **Artifacts** when all are about visitors' Comments.
 **Settings → Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
+
+### A visitor's Comment
+
+When a visitor comments on an Artifact through a Public link, the laptop that took the Comment tells the phone ([ADR 0700](adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+Your own Comments, what agents do with a Comment and new Versions send nothing.
+
+- **It reads "A visitor commented"** with the Artifact's title, and never what the visitor wrote or the name they gave.
+- **Tapping it opens the Artifact**, where the Comment is.
+- **One stands for each Artifact.**
+  While it does, more Comments on that Artifact neither add one nor sound; it goes when you tap it, swipe it away or open the Artifact in Ranyar.
+- **The laptop sends at most one message for each Artifact every 10 minutes**, however many visitors comment: the first at once, the others together when that time is over, if you have not resolved or deleted them by then.
+  So one more can come within 10 minutes about Comments you have just read in Ranyar.
+
+It follows the settings of the other notifications, and it needs a laptop and a Ranyar that both have it: an earlier Ranyar shows nothing for it, and an earlier laptop does not send it.
+
+### What the lock screen shows
+
+While the phone or tablet is locked, Ranyar's notifications show no text of yours, whatever Android's own setting for sensitive notifications says ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
+
+- **Locked, one line for each kind:** "Something needs you" for whatever waits for you, and "Reminder" for reminders and timers.
+  It says neither what waits nor how much.
+- **Unlocked, one group for each kind,** under the name Ranyar: that line first, then each notification with its text and buttons.
+  Open the group to reach a reminder's **Done** and **Snooze**.
+- **When the device locks again,** the lock screen goes back to the short line.
+  Android itself does that, so it does not depend on Ranyar still running.
+- **Swiping the line away on the lock screen** leaves the full notifications for when you unlock.
+  Swiping the closed group away clears all of that kind from Android's notifications; they stay in **Needs you** and **Reminders**.
+- **A device without a PIN, pattern or password** is never locked in this sense, and its lock screen is no protection.
+
+Ranyar's other notifications say only what it does, such as recording a meeting or listening for "Listen Echo", and never what it is about.
 
 ## Updates
 
@@ -811,3 +866,9 @@ It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
 Otherwise it deletes the file, and **Settings → Updates** shows "Refused *version*: *reason*".
 Installing asks you in the app ("Update Istaryo Ranyar to *version*?") and then in Android's installer; the first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may show "App scan recommended" for an APK it has not seen; you choose there whether Google scans it first or it installs without scanning.
+
+## If the page stays white
+
+On one tablet with Android 12, Ranyar's page stayed white when it was opened again after **Force stop** in Android's settings.
+Restart the device, and it opens as before.
+On Android 16 it opened every time after a force stop.

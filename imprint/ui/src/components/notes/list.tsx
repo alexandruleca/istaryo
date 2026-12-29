@@ -90,7 +90,7 @@ export function NotesList({ view, list, failed, draft, unsaved, query, project, 
     <div className="flex h-full min-h-0 flex-col" data-tour="notes-list">
       {trash ? (
         <div className="space-y-1 p-3 pb-2">
-          <Button id="notes-all" variant="ghost" size="sm" className={cn("-ml-1.5 text-muted-foreground", TOUCH)} onClick={() => onView("active")}><ArrowLeft /> All notes</Button>
+          <Button id="notes-all" data-back variant="ghost" size="sm" className={cn("-ml-1.5 text-muted-foreground", TOUCH)} onClick={() => onView("active")}><ArrowLeft /> All notes</Button>
           <Heading className={cn(heading, "px-1")}>Trash {list && <span className={count}>{all}</span>}</Heading>
           <p className="px-1 text-xs text-muted-foreground">Notes stay here for {list?.trash_days ?? 30} days, then they are deleted for good.</p>
         </div>

@@ -73,7 +73,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
    A new Task, comment or Note saved without a connection stays on the phone and syncs when both devices reconnect.
 5. For agent actions, allow the phone to answer agents on the laptop in **Devices and sync**.
    Open **Live** for agents or **Needs you** for pending prompts and Board requests.
-   Each answer, message and request to stop a Dispatched run needs the PIN entered in the last half hour, or asks for it.
+   Each answer, message and request to stop a Dispatched run needs a PIN that still counts, half an hour unless you chose another time in **Settings** › **PIN**, or asks for it.
    These actions need a live connection.
    **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; when Ranyar asks for the PIN, it says how many go ([what it takes](../docs/android.md#page-by-page)).
    They wait in the app's memory until then and leave the phone once sent, cancelled or locked ([ADR 0602](../docs/adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
@@ -184,7 +184,7 @@ The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](../docs/adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](../docs/adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Allow notifications when the app asks after unlocking.
 An alert due while the app's notifications or its Reminders channel are off keeps waiting, and is notified once they are allowed: at once from the app's prompt, otherwise by the next unlock.
-Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked.
+Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked, and the lock screen reads "Reminder".
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **More → Reminders** lists the alerts waiting and the reminders to come.
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
@@ -199,8 +199,8 @@ After the first unlock, the app asks for permission to show notifications (Andro
 With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Ranyar.
 **Settings** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
-A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
-The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, and tapping it opens Needs you or the Board at that item once the app is unlocked.
+A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, when a comment is addressed to you, and when a visitor comments on an Artifact through a Public link ([ADR 0700](../docs/adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0694](../docs/adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you, the Board or the Artifact at that item once the app is unlocked.
 With no push service at all, the phone checks with your laptops every 15 minutes or more.
 
 ## Updates
@@ -214,7 +214,7 @@ On a phone with the Play Store, Play Protect may then show "App scan recommended
 
 ## Check the app
 
-Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
+Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_dispatch test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
 Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/satellite-ask.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
 For dictation, speak several sentences into a Note with pauses of a few seconds and of a minute, type between them, and look for lost or repeated words and for a sound at each turn; then stop, lock the device while speaking, and try to dictate during a recording.

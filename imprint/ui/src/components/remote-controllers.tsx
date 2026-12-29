@@ -209,6 +209,8 @@ function AddControllerDialog({ list, onClose, onPaired }: {
   const done = useRef(false);
   // While the confirmation is on its way, its answer, not the next read, says how it ended.
   const confirming = useRef(false);
+  // The pairing whose suggested name was offered: once, so a name the person cleared to write their own stays cleared.
+  const offered = useRef<string | null>(null);
 
   const live = pairing?.state === "waiting" || pairing?.state === "arrived";
   const pairingId = pairing?.id ?? null;
@@ -264,7 +266,10 @@ function AddControllerDialog({ list, onClose, onPaired }: {
         setPollError("");
         setPairing((shown) => (shown && shown.id === next.id ? { ...shown, ...next } : shown));
         const suggested = next.suggested_name;
-        if (next.state === "arrived" && suggested) setChoices((current) => (current.name ? current : { ...current, name: suggested }));
+        if (next.state === "arrived" && suggested && offered.current !== next.id) {
+          offered.current = next.id;
+          setChoices((current) => (current.name ? current : { ...current, name: suggested }));
+        }
         if (next.state === "paired") finish(null);
       }, (error) => { if (!stopped) setPollError(message(error)); }).finally(() => { asking = false; });
     }, 1000);

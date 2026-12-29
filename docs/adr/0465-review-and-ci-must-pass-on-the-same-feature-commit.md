@@ -3,9 +3,10 @@ title: ADR 0465 — Review and CI must pass on the same Feature commit
 description: Land checks the full workflow on the published Feature branch and a single reviewer checks the combined change in a detached checkout before that revision can enter the queue.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: Repositories in Feature branch mode with the Feature enabled for dispatch
+- Amended by: [ADR 0688](0688-a-review-whose-tests-could-not-run-goes-to-another-client.md) — the combined review can also say that its checks could not run
 - Related: [ADR 0453](0453-a-features-tasks-land-on-its-own-branch-before-the-feature-lands-whole.md) (Feature branches), [ADR 0461](0461-a-feature-branch-conflict-returns-the-task-to-review.md) (Task integration), [landing](../dispatcher/landing.md#combined-review-and-ci)
 
 ## Context

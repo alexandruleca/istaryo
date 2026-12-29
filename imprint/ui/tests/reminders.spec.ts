@@ -126,6 +126,52 @@ test('renaming a timer keeps its deadline, and a new duration starts it again', 
   await expect.poll(() => changes).toEqual([{ title: 'green tea', timezone }, { title: 'tea', in: '40m', timezone }]);
 });
 
+test('every change carries the dashboard’s secret', async ({ page }) => {
+  await mockSchedule(page, {
+    upcoming: [entry({ id: ID('1') })],
+    alerts: [alert({}), alert({ id: ID('e'), entry_id: ID('2'), title: 'stretch' })],
+  });
+  const sent: [string, string | undefined][] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() !== 'GET' && url.pathname.startsWith('/api/schedule')) {
+      sent.push([`${request.method()} ${url.pathname.split('/').at(-1)}`, request.headers()['x-imprint-dashboard']]);
+    }
+  });
+  await page.route(/\/api\/schedule\/[a-f0-9]{32}$/, route => route.fulfill({ json: entry({ id: ID('1') }) }));
+  await page.goto('/reminders/#dashboard=unlock');
+  await page.getByRole('button', { name: 'Edit call Dan' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel call Dan' }).click();
+  await page.getByRole('button', { name: 'Snooze stretch 5 minutes' }).click();
+  await page.getByRole('region', { name: 'Now' }).getByRole('listitem', { name: 'stand up' }).getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('water plants');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect.poll(() => sent.toSorted()).toEqual([
+    [`PATCH ${ID('1')}`, 'unlock'], ['POST cancel', 'unlock'], ['POST done', 'unlock'], ['POST schedule', 'unlock'], ['POST snooze', 'unlock'],
+  ]);
+});
+
+test('a page opened without the secret shows what rang and says why it cannot put it away', async ({ page }) => {
+  await mockSchedule(page, { upcoming: [entry({ id: ID('1') })], alerts: [alert({})] });
+  await page.route(/\/api\/schedule(\/[a-f0-9]{32}(\/\w+)?)?$/, route => route.request().method() === 'GET' ? route.fallback()
+    : route.fulfill({ status: 403, json: { detail: 'Only the person\'s dashboard may do this' } }));
+  const closed = 'This page can only read. Reopen the dashboard from the desktop app or run istaryo ui open.';
+  const toasts = page.locator('[data-sonner-toast]');
+  await page.goto('/reminders/');
+  await expect(page.getByRole('listitem', { name: 'call Dan' })).toBeVisible();
+  await toasts.filter({ hasText: 'Reminder: stand up' }).getByRole('button', { name: 'Done' }).click();
+  await expect(toasts.filter({ hasText: 'Could not mark it done' })).toContainText(closed);
+  await page.getByRole('button', { name: 'Cancel call Dan' }).click();
+  await expect(toasts.filter({ hasText: 'Could not cancel it' })).toContainText(closed);
+  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('water plants');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(closed);
+});
+
 test('a refused job shows why and keeps the form open', async ({ page }) => {
   await mockSchedule(page);
   await page.route('**/api/schedule', route => route.fulfill({ status: 400, json: { error: '/elsewhere is not an approved folder of workspace \'default\'' } }));

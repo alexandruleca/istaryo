@@ -180,7 +180,7 @@ const contents = [
           </li>
           <li>
             <strong>Your Google Home.</strong> If you connect your Google Home in Ranyar, Echo reads the names and rooms of your lights, thermostats, speakers, plugs, blinds, household machines, sensors, locks, doors, gates and alarm systems from Google, with how they are and what they measure, and sends it each change you ask for and the words of the music you ask a speaker to play.
-            It tells how your locks, doors and alarm systems are only while Ranyar is unlocked or in the half hour after you entered its PIN, can lock, close or turn them on, and never unlocks, opens or turns one off.
+            It tells how your locks, doors and alarm systems are only while Ranyar is unlocked or its PIN counts (half an hour unless you chose another time), can lock, close or turn them on, and never unlocks, opens or turns one off.
             Ranyar never asks Google for your cameras or doorbells.
             Your words are matched to a device on your phone or tablet; only its speech recognizer, as above, may hear them online.
             Google’s library in Ranyar talks to Google directly, under Google’s privacy policy.
@@ -202,7 +202,9 @@ const contents = [
           <li>
             <strong>Connectors.</strong> When you sign in to Gmail, Google Calendar or an <abbr title="Model Context Protocol">MCP</abbr> server, your agents’ requests go from your computer straight to that service.
             The sign-in stays on that computer and never reaches us.
-            Istaryo does not save what the service returns, but the agent that asked sends it to its own model provider, and its replies are learned like any other.
+            Istaryo does not save what the service returns when an agent reads, but the agent that asked sends it to its own model provider, and its replies are learned like any other.
+            If you let agents ask to change something there, Istaryo keeps what they ask for on that computer until you decide, at most about an hour, and what the service answers to it for about an hour more.
+            The phone or tablet you let answer your agents shows it too.
           </li>
         </ul>
         <p>Your coding agent can also send files and memories it reads to its own model provider.</p>

@@ -4,16 +4,18 @@ import { createPortal } from "react-dom"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 import { usePortalContainer } from "@/components/ui/portal-container"
+import { useThemeChoice } from "@/lib/theme"
 
-// The dashboard has a single light theme (globals.css), so the toaster is
-// pinned to it instead of following a theme provider. The page has one
+// The notices follow the dashboard's theme: Sonner colours their second line
+// itself, by the theme it is given. The page has one
 // toaster: in the browser's own full screen it moves inside the element there,
 // where alone it shows, and the toasts still open come with it (ADR 0428).
 const Toaster = ({ ...props }: ToasterProps) => {
   const container = usePortalContainer()
+  const theme = useThemeChoice()
   const toaster = (
     <Sonner
-      theme="light"
+      theme={theme}
       className="toaster group"
       icons={{
         success: (

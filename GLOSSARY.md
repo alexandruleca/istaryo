@@ -51,7 +51,7 @@ An application an agent runs in and that connects to Istaryo, such as Claude Cod
 _Avoid_: harness, tool, app
 
 **Connector**:
-A service the person signs in to once on a device, such as Gmail or an MCP server by its address, so that agents in every Client can read from it through Istaryo. It belongs to one Workspace, or is shared with all of them.
+A service the person signs in to once on a device, such as Gmail or an MCP server by its address, so that agents in every Client can read from it through Istaryo. It belongs to one Workspace, or is shared with all of them. A paired device's agents can read through it too, once the person allows that device on the one that signed in.
 _Avoid_: integration, plugin, model connection (a server or company API that Chat, Echo or session recaps use as their model)
 
 **Agent session**:

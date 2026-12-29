@@ -1,4 +1,4 @@
-"""Integrate numbered ADRs into a landing tree (ADRs 0305 and 0321).
+"""Integrate numbered ADRs into a landing tree (ADRs 0305, 0321 and 0682).
 
 Number incoming records after the base's highest, rewrite their references,
 and merge the index by record. Combine additive amendments of an otherwise
@@ -8,6 +8,7 @@ the same tree integration without editing the project's checked-out files.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -27,6 +28,7 @@ LINK = re.compile(r'\[ADR (\d{4})\]\((\d{4}-[a-z0-9-]+\.md)\)')
 MENTION = re.compile(r'\bADRs?(?:\s|&nbsp;)+\d{4}\b(?!-[a-z])'
                      r'(?:(?:\s*[-–,/]\s*|\s+(?:and|or|to)\s+)\d{4}\b(?!-[a-z]))*')
 NUMBER_LINK = re.compile(r'\[\d{4}\](?=\((?:[^)\s]*/)?(\d{4}-[a-z0-9-]+\.md)[#)])')
+RECORD_LINK = re.compile(r'\[([^\]]*)\]\((?:[^)\s]*/)?(\d{4}-[a-z0-9-]+\.md)[#)]')
 NUMBER = re.compile(r'\b\d{4}\b')
 IN_FORCE = ('Accepted', 'Amended')
 TIMEOUT = 60
@@ -116,15 +118,25 @@ def land(path: str, target: str, work: str, message: str, *,
     base = _merge_base(path, target, work)
     if base and not _run(path, 'diff', '--name-only', base, work, '--', FOLDER).strip():
         return None
-    renumbered = numbering(path, target, work, base)
+    earlier = _before_the_base(path, base, work) if base else {}
+    renumbered = numbering(path, target, work, base, earlier)
     sign = _sign(path) if sign is None else sign
-    source = renumber(path, work, base, renumbered, sign=sign) if renumbered else work
+    source = renumber(path, work, base, renumbered, earlier, sign=sign) if renumbered else work
     landing = Landing(source=source, renumbered=renumbered)
     tree, landing.conflicts, landing.index = _merge_tree(path, target, source)
     if not landing.conflicts:
         landing.commit = _run(path, 'commit-tree', tree, '-p', target, '-p', source,
                               *sign, '-m', message).strip()
     return landing
+
+
+def renumbers(path: str, target: str, work: str) -> bool:
+    """Whether landing ``work`` on ``target`` gives any of its records another
+    number, so a fast-forward to ``work`` would publish the wrong one."""
+    if _blob(path, target, INDEX) is None:
+        return False
+    base = _merge_base(path, target, work)
+    return bool(numbering(path, target, work, base, _before_the_base(path, base, work) if base else {}))
 
 
 def _merge_tree(path: str, target: str, source: str, base: str | None = None,
@@ -209,14 +221,17 @@ def merge_amendments(base: str, ours: str, theirs: str) -> str | None:
         f'  - {combined[key]}\n' for key in sorted(combined)) + ours[first.end():]
 
 
-def numbering(path: str, target: str, work: str, base: str | None) -> dict[str, str]:
+def numbering(path: str, target: str, work: str, base: str | None,
+              earlier: dict[str, list[str]]) -> dict[str, str]:
     """{old filename: new filename} for ``work``'s new records, numbered from
     the one after ``target``'s highest in their own order. A record whose
-    number its own branch already had is left alone: its mentions are
-    ambiguous, and the branch's own checks fail on it."""
+    number the base has too is numbered when the branch had it first
+    (``earlier``, from ``_before_the_base``). One the branch gave a number its
+    base already had is left alone: its mentions are ambiguous, and the
+    branch's own checks fail on it."""
     before = _records(path, base) if base else []
     ours = _records(path, target)
-    used = {name[:4] for name in before}
+    used = {name[:4] for name in before} - earlier.keys()
     incoming = sorted(name for name in _records(path, work)
                       if name not in before and name not in ours and name[:4] not in used)
     following = max((int(name[:4]) for name in ours), default=0) + 1
@@ -228,44 +243,140 @@ def numbering(path: str, target: str, work: str, base: str | None) -> dict[str, 
     return mapping
 
 
-def rewrite(text: str, renumbered: dict[str, str]) -> str:
-    """``text`` with each renumbered record's filename and ``ADR NNNN`` mentions changed."""
+def _before_the_base(path: str, base: str, work: str) -> dict[str, list[str]]:
+    """The numbers that ``work`` and ``base``, which it holds, each gave a
+    record of their own, with the branch's commits from right before a merge
+    brought the base's record in: every mention of the number there is the
+    branch's. Empty for a branch that did not take in such a base."""
+    published = _records(path, base)
+    taken = {name[:4] for name in published}
+    own: dict[str, set[str]] = {}
+    for name in _records(path, work):
+        if name not in published and name[:4] in taken:
+            own.setdefault(name[:4], set()).add(name)
+    if not own:
+        return {}
+    history = [line.split() for line in _run(path, 'rev-list', '--parents', f'{base}..{work}').splitlines()]
+    commits = {commit for commit, *_ in history}
+    sides = {parent for _, *parents in history if len(parents) > 1 for parent in parents if parent in commits}
+    found: dict[str, list[str]] = {}
+    for side in sorted(sides):
+        records = _records(path, side)
+        for number, names in own.items():
+            there = {name for name in records if name[:4] == number}
+            if there and there <= names:
+                found.setdefault(number, []).append(side)
+    return found
+
+
+def rewrite(text: str, renumbered: dict[str, str], published: frozenset[int] = frozenset()) -> str:
+    """``text`` with each renumbered record's filename and ``ADR NNNN``
+    mentions changed, but for the numbers at the offsets ``published``."""
     if not renumbered:
         return text
-    # Resolve labels against the original targets before replacing filenames.
+    # Resolve mentions and labels against the original text before replacing filenames.
     # A branch may move 0448 to 0449 and 0449 to 0450 in the same pass.
+    numbers = {old[:4]: new[:4] for old, new in renumbered.items()}
+
+    def mention(match: re.Match) -> str:
+        return NUMBER.sub(lambda n: n[0] if match.start() + n.start() in published else numbers.get(n[0], n[0]),
+                          match[0])
+
     def label(match: re.Match) -> str:
         replacement = renumbered.get(match[1])
         return f'[{replacement[:4]}]' if replacement else match[0]
 
-    text = NUMBER_LINK.sub(label, text)
-    numbers = {old[:4]: new[:4] for old, new in renumbered.items()}
-    text = MENTION.sub(lambda match: NUMBER.sub(lambda n: numbers.get(n.group(0), n.group(0)), match.group(0)),
-                       text)
+    text = NUMBER_LINK.sub(label, MENTION.sub(mention, text))
     names = re.compile(r'(?<![\w-])(' + '|'.join(map(re.escape, renumbered)) + r')')
     return names.sub(lambda match: renumbered[match.group(1)], text)
 
 
-def renumber(path: str, work: str, base: str | None, renumbered: dict[str, str], *,
-             sign: tuple[str, ...] | None = None) -> str:
+def _mentions(text: str) -> list[tuple[int, str]]:
+    """(offset, number) of each number in ``text``'s ``ADR NNNN`` mentions."""
+    return [(run.start() + number.start(), number[0])
+            for run in MENTION.finditer(text) for number in NUMBER.finditer(run[0])]
+
+
+@dataclass
+class _Sides:
+    """What tells the branch's mentions from the base's, for each number both
+    gave a record: the changed files as the base has them, the lines that
+    mention the number there, and the branch's lines from before it took that
+    base in (ADR 0682)."""
+    renumbered: dict[str, str]
+    base: dict[str, str]
+    published: dict[str, set[str]]
+    own: dict[str, set[str]]
+
+    def of_the_base(self, name: str, text: str) -> frozenset[int]:
+        """Offsets in ``text``, the branch's ``name``, of the numbers that
+        mean the base's record. A link says which by its target. Elsewhere its
+        line does: one the base has is the base's, one the branch had before
+        is the branch's, and one written since is the base's only when it
+        moves or replaces a line of the base with that number."""
+        places = [(at, number) for at, number in _mentions(text) if number in self.own]
+        if not places:
+            return frozenset()
+        linked = {link.start(1) + number.start(): link[2]
+                  for link in RECORD_LINK.finditer(text) for number in NUMBER.finditer(link[1])}
+        lines, before = text.split('\n'), self.base.get(name, '').split('\n')
+        replaced: dict[int, str | None] = {}  # line: the base's lines in its place, None where they are the same
+        for kind, i, end, j, stop in difflib.SequenceMatcher(None, before, lines).get_opcodes():
+            for line in range(j, stop):
+                replaced[line] = None if kind == 'equal' else '\n'.join(before[i:end])
+        found = set()
+        for at, number in places:
+            target = linked.get(at, '')
+            if target[:4] == number:
+                theirs = target not in self.renumbered
+            else:
+                index = text.count('\n', 0, at)
+                line, old = lines[index].strip(), replaced[index]
+                theirs = old is None or line not in self.own[number] and (
+                    line in self.published[number] or number in (other for _, other in _mentions(old)))
+            if theirs:
+                found.add(at)
+        return frozenset(found)
+
+
+def _sides(path: str, base: str, work: str, renumbered: dict[str, str], earlier: dict[str, list[str]]) -> _Sides:
+    # A file the branch deleted counts: its lines may have moved to another.
+    changed = _run(path, 'diff', '--name-only', '-z', '--no-renames', base, work).rstrip('\0').split('\0')
+
+    def lines_with(texts: dict[str, str], number: str) -> set[str]:
+        return {line.strip() for text in texts.values() for line in text.split('\n') if number in line}
+
+    held = {commit: _texts(path, commit, changed) for commit in {c for commits in earlier.values() for c in commits}}
+    published = _texts(path, base, changed)
+    return _Sides(renumbered, published, {number: lines_with(published, number) for number in earlier},
+                  {number: set().union(*(lines_with(held[commit], number) for commit in commits))
+                   for number, commits in earlier.items()})
+
+
+def renumber(path: str, work: str, base: str | None, renumbered: dict[str, str],
+             earlier: dict[str, list[str]], *, sign: tuple[str, ...] | None = None) -> str:
     """A commit on top of ``work`` that gives its records their landing
     numbers. Only files ``work`` changed since ``base`` are rewritten: a
-    number new on the branch can be mentioned only by the branch's lines."""
+    number new on the branch can be mentioned only by the branch's lines. For
+    a number the base has as well (``earlier``) ``_Sides`` tells whose each
+    mention is."""
     changed = _run(path, 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', base, work).split('\0') \
         if base else _run(path, 'ls-tree', '-r', '--name-only', '-z', work).split('\0')
-    tree = _rewrite_tree(path, work, changed, renumbered)
+    sides = _sides(path, base, work, renumbered, earlier) if base and earlier else None
+    tree = _rewrite_tree(path, work, changed, renumbered, sides)
     moves = ', '.join(f'{old[:4]} → {new[:4]}' for old, new in renumbered.items())
     return _run(path, 'commit-tree', tree, '-p', work, *(_sign(path) if sign is None else sign), '-m',
                 f'docs(adr): number the records as they land ({moves})').strip()
 
 
-def _rewrite_tree(path: str, work: str, changed: list[str], renumbered: dict[str, str]) -> str:
+def _rewrite_tree(path: str, work: str, changed: list[str], renumbered: dict[str, str],
+                  sides: _Sides | None = None) -> str:
     edits: dict[str, tuple[str, str] | None] = {}
     for name in filter(None, changed):
         text = _blob(path, work, name)
         if text is None:
             continue  # binary, or not UTF-8
-        new = rewrite(text, renumbered)
+        new = rewrite(text, renumbered, sides.of_the_base(name, text) if sides else frozenset())
         folder, _, file = name.rpartition('/')
         if folder == FOLDER and file in renumbered:
             edits[name] = None
@@ -637,20 +748,31 @@ def _records(path: str, commit: str) -> list[str]:
 
 
 def _record_texts(path: str, commit: str) -> dict[str, str]:
-    """Every record's text at ``commit``, read with one ``git cat-file --batch``."""
+    """Every record's text at ``commit``."""
     names = _records(path, commit)
+    texts = _texts(path, commit, [f'{FOLDER}/{name}' for name in names])
+    if missing := [name for name in names if f'{FOLDER}/{name}' not in texts]:
+        raise _error(f'could not read {FOLDER}/{missing[0]}')
+    return {name: texts[f'{FOLDER}/{name}'] for name in names}
+
+
+def _texts(path: str, commit: str, names: list[str]) -> dict[str, str]:
+    """The text of each file of ``names`` that ``commit`` has, read with one ``git cat-file --batch``."""
+    names = [name for name in names if '\n' not in name]  # the batch takes one name a line
     if not names:
         return {}
-    out = _git(path, 'cat-file', '--batch', data=''.join(f'{commit}:{FOLDER}/{n}\n' for n in names).encode())[1]
+    out = _git(path, 'cat-file', '--batch', data=''.join(f'{commit}:{n}\n' for n in names).encode())[1]
     texts, at = {}, 0
     for name in names:
         newline = out.index(b'\n', at)
         header = out[at:newline].split()
-        if len(header) < 3 or header[1] != b'blob':
-            raise _error(f'could not read {FOLDER}/{name}')
+        at = newline + 1
+        if header[-1] in (b'missing', b'submodule'):
+            continue
         size = int(header[2])
-        texts[name] = out[newline + 1:newline + 1 + size].decode('utf-8', 'replace')
-        at = newline + 1 + size + 1
+        if header[1] == b'blob':
+            texts[name] = out[at:at + size].decode('utf-8', 'replace')
+        at += size + 1
     return texts
 
 

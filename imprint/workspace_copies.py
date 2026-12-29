@@ -569,11 +569,12 @@ def decline(copy: str, *, device: str = '') -> dict:
     return _read(copy)
 
 
-def forget_workspace(workspace: str) -> None:
-    """Drop the copies from and to a workspace that is being deleted."""
+def forget_workspace(workspace: str, *, target: bool = True) -> None:
+    """Drop the copies from and to a workspace that is being deleted; without
+    ``target``, only those from one that is being wiped."""
     if _path().exists():
         with _db() as conn:
-            conn.execute('DELETE FROM copies WHERE ? IN (origin, target)', (workspace,))
+            conn.execute(f"DELETE FROM copies WHERE ? IN ({'origin, target' if target else 'origin'})", (workspace,))
             _prune(conn)
 
 

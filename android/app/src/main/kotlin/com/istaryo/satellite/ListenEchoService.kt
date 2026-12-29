@@ -323,10 +323,9 @@ class ListenEchoService : VoiceInteractionService() {
 
     /** Ranyar answers it, once it is unlocked. */
     private fun open(question: String) {
-        val app = application as IstaryoApp
         ListenEcho.asked.keep(question)
         startActivity(QuickAction.intent(this, QuickAction.TALK))
-        if (!app.screen.visible || !app.pin.open()) voice.speak("Unlock Ranyar, and I will answer.")
+        if (!app.pageOpen) voice.speak("Unlock Ranyar, and I will answer.")
     }
 
     private fun notification(): Notification {

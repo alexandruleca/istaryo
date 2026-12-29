@@ -38,6 +38,9 @@ for (const mode of ['simple', 'advanced'] as const) {
       // stay on their loading skeleton when `{}` never becomes list data.
       await page.route('**/api/schedule**', route => route.fulfill({ json: { entries: [], total: 0, next: null } }));
       await page.route('**/api/core', route => route.fulfill({ json: { memories: [], budget: 3000, used: 0, kinds: ['preference'], max_text: 500 } }));
+      await page.route('**/api/agents/decisions', route => route.fulfill({
+        json: { entries: [], counts: { all: 0, against: 0, why: 0, learned: 0 }, total: 0, projects: [], next: null },
+      }));
       await page.route('**/api/graph?**', route => route.fulfill({ json: { scope: 'root', center: '', nodes: [], edges: [] } }));
       await page.route('**/api/agents?**', route => route.fulfill({ json: { running: [], sessions: [], next: null, total: 0, clients: [] } }));
       await page.route('**/api/recordings', route => route.fulfill({ json: { recordings: [], default_project: '' } }));

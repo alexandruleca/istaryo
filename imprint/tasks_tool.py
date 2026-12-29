@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def call_begins(client: str | None, meta: dict, tool: str) -> bool:
     claim or name anything for it. Returns whether the client's hook tells
     that session what waits, so the reply need not; ``client_session.ended``
     must follow."""
+    follow_window()
     known = client_session.conversation()
     if client_session.begin(tasks.client_id(client), meta, tool):
         _learned(client, first=known is None)
@@ -59,6 +61,42 @@ def _learned(client: str | None, first: bool) -> None:
     if first:  # Once the name is recorded: a message sent from now on goes to it (agent_messages.send).
         client = client or agent_activity.current().get('client')
         _hears_for(_process(), include_delivered=client_session.owns_process_history(client))
+
+
+_moving = threading.Lock()  # a call and the renewals may both notice
+_moves: list = []           # steps of the window not wholly taken yet, the oldest first
+
+
+def follow_window() -> None:
+    """Go where this server's Claude Code window has gone: after ``/clear``,
+    ``/branch`` or ``/resume`` it is in another conversation (ADR 0699).
+    Raises when a store is busy, and goes on from there the next time."""
+    with _moving:
+        if (move := client_session.window_moved()) is not None:
+            _moves.append(move)
+        while _moves:
+            _go_on(_moves[0])
+            _moves.pop(0)
+
+
+def _go_on(move) -> None:
+    """Put this server's session under the conversation its window is in now.
+    Where the same agent goes on there, what it holds and what waits for it go
+    along. They stay where they are when it is another agent's conversation,
+    or when another window has the one it left open, whose they may be."""
+    from . import agent_activity
+    from . import notices as registry
+    former, now = tasks.sessions.conversation(move.former), tasks.sessions.conversation(move.now)
+    left = tasks.sessions.known_as(now).get(former)
+    if left is not None:
+        with registry.deciding(registry.files(former)):
+            _settle_prompt_file(former, None)  # What a hook has printed is told; the rest is prepared again.
+    if agent_activity.move_on(former, now, name=tasks.name_of(now), same_agent=left is not None, remote_off=move.remote_off):
+        tasks.hand_over(former, now, until=left)
+        if former in _active_at:
+            _active_at[now] = _active_at.pop(former)
+        client_session.left_for_good(move.former)
+    refresh_prompt_notices()
 
 
 def _hears_for(former: str, *, include_delivered: bool = True) -> None:
@@ -170,12 +208,15 @@ def start_renewing(interval: float = 60) -> None:
     """Renew the leases of this server's sessions now and then every
     ``interval`` seconds, until ``stop_renewing``, and prepare a session's
     notices again within ``POKE_SECONDS`` of its poke (ADR 0240)."""
-    import threading
     stop = threading.Event()
 
     def loop():
         renewed = None
         while not stop.is_set():
+            try:
+                follow_window()
+            except Exception:  # A busy store: again at the next pass.
+                pass
             try:  # The person's messages go to Claude Code's inbox first, when it has one (ADR 0245).
                 from . import agent_messages
                 agent_messages.by_inbox(session())
@@ -564,8 +605,13 @@ def session_start(cwd: str, workspace: str, conversation: str | None, project_na
     lines = [f"Istaryo Board, workspace {workspace}, project {project_name}: {summary}."]
     lines += [f'- {line(state)}' for state in open_ones[:SESSION_START_LINES]]
     me = tasks.sessions.conversation(conversation) if conversation else None
-    name = tasks.name_of(me, workspace=workspace) if me else None
+    name = None
     if me:
+        # After /clear the agent goes on under a new name, which its server may not have given what was the former's yet.
+        known = tasks.sessions.known_as(me)
+        known = sorted(known, key=known.get, reverse=True)
+        me = next((one for one in known if tasks.name_of(one, workspace=workspace)), known[:2][-1])
+        name = tasks.name_of(me, workspace=workspace)
         unread = tasks.inbox(me, name=name, client=tasks.client_id(client), device=tasks.device_name(), mark=False,
                              workspace=workspace)
         if unread:
@@ -671,7 +717,8 @@ def question_note(state: dict, workspace: str | None = None) -> str:
         roles = ' or '.join(sorted(role.capitalize() for role in questions.assumers(asked)))
         return (f"It waits for the person's answer: no device's Dispatcher has {roles} on in this workspace, so "
                 'nothing assumes your recommendation. End your run, or work on what does not depend on it.')
-    return (f'If nobody answers within {hours:g} hours, Istaryo assumes your recommendation and offers the Task '
+    wait = 'an hour' if hours == 1 else f'{hours:g} hours'
+    return (f'If nobody answers within {wait}, Istaryo assumes your recommendation and offers the Task '
             'again; the session that takes it goes ahead and records it as an Assumption.')
 
 
@@ -698,12 +745,14 @@ def with_platform_note(state: dict, workspace: str | None = None) -> dict:
 
 
 def detail(state: dict, *, guide: bool = False, workspace: str | None = None) -> str:
+    from .tasks import origins
     from .tasks.branch_guide import instructions
     from .tasks.feature_trials import lines as branch_warnings
     lines = [f"{state['id']} · {one_line(state['title'])}",
              f"Status: {STATUS_LABELS[state['status']]} · Priority: {state['priority']} · Project: {state['project']}"]
     if guide:
         lines.extend(instructions(state, workspace))
+        lines.extend(origins.notice(state['id'], workspace))
     if state.get('platform'):
         lines.append(f"Platform: {tasks.platform_label(state['platform'])}")
         if state.get('platform_board_off'):

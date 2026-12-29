@@ -3,16 +3,20 @@ package cmd
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hunter/imprint/internal/output"
 	"github.com/hunter/imprint/internal/platform"
@@ -27,14 +31,36 @@ type workspaceConfig struct {
 }
 
 func readWorkspaceConfig(dataDir string) workspaceConfig {
-	path := filepath.Join(dataDir, "workspace.json")
-	raw, err := os.ReadFile(path)
+	cfg, err := loadWorkspaceConfig(dataDir)
 	if err != nil {
 		return workspaceConfig{Active: "default", Known: []string{"default"}}
 	}
+	return cfg
+}
+
+// workspacesForChange reads the workspaces for a change, which must not
+// overwrite a list Istaryo cannot read: that would drop every other
+// workspace from it.
+func workspacesForChange(dataDir string) workspaceConfig {
+	cfg, err := loadWorkspaceConfig(dataDir)
+	if err != nil {
+		output.Fail(err.Error() + ". Istaryo will not overwrite it, since that would drop your other workspaces from the list. Fix the file, or delete it and switch to each workspace by name again: their memories stay on disk")
+	}
+	return cfg
+}
+
+func loadWorkspaceConfig(dataDir string) (workspaceConfig, error) {
+	path := filepath.Join(dataDir, "workspace.json")
+	raw, err := readShared(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return workspaceConfig{Active: "default", Known: []string{"default"}}, nil
+	}
+	if err != nil {
+		return workspaceConfig{}, fmt.Errorf("cannot read %s: %w", path, err)
+	}
 	var cfg workspaceConfig
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return workspaceConfig{Active: "default", Known: []string{"default"}}
+		return workspaceConfig{}, fmt.Errorf("cannot read %s: %w", path, err)
 	}
 	if cfg.Active == "" {
 		cfg.Active = "default"
@@ -42,7 +68,53 @@ func readWorkspaceConfig(dataDir string) workspaceConfig {
 	if len(cfg.Known) == 0 {
 		cfg.Known = []string{"default"}
 	}
-	return cfg
+	return cfg, nil
+}
+
+// readShared reads a file that another process may be replacing. Windows
+// meanwhile refuses to open it, or finds no file by that name: neither says
+// anything about what it holds, so look again.
+func readShared(path string) ([]byte, error) {
+	until, missing := time.Now().Add(500*time.Millisecond), 0
+	for {
+		raw, err := os.ReadFile(path)
+		if err == nil || runtime.GOOS != "windows" {
+			return raw, err
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			if missing++; missing > 5 {
+				return nil, err
+			}
+			continue
+		}
+		if time.Now().After(until) {
+			return nil, err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// replaceShared puts content in the place of a file that others read, whole:
+// a reader sees the old list or the new one. Windows refuses while one of
+// them has it open, which lasts a moment.
+func replaceShared(path string, content []byte) error {
+	made, err := os.CreateTemp(filepath.Dir(path), "*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(made.Name())
+	_, err = made.Write(content)
+	if closed := made.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		return err
+	}
+	for until := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if err = os.Rename(made.Name(), path); err == nil || runtime.GOOS != "windows" || time.Now().After(until) {
+			return err
+		}
+	}
 }
 
 func writeWorkspaceConfig(dataDir string, cfg workspaceConfig) error {
@@ -51,7 +123,7 @@ func writeWorkspaceConfig(dataDir string, cfg workspaceConfig) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(raw, '\n'), 0644)
+	return replaceShared(path, append(raw, '\n'))
 }
 
 func validateWorkspaceName(name string) error {
@@ -80,7 +152,7 @@ func collectionName(workspace string) string {
 //	imprint workspace list         — list
 //	imprint workspace switch <n>   — switch (create if new)
 //	imprint workspace <n>          — switch to a workspace that exists
-//	imprint workspace delete <n>   — delete workspace data
+//	imprint workspace delete <n>   — delete a workspace with its chats (--force: without asking)
 //	imprint workspace use [<n>]    — this folder's workspace (ADR 0072)
 //	imprint workspace access       — which workspaces use which (ADR 0641)
 func Workspace(args []string) {
@@ -109,10 +181,11 @@ func Workspace(args []string) {
 	case "access":
 		workspaceAccess(projectDir, dataDir, args[1:])
 	case "delete":
-		if len(args) != 2 {
-			output.Fail("usage: istaryo workspace delete <name>")
+		name, force, err := parseWorkspaceDelete(args[1:])
+		if err != nil {
+			output.Fail(err.Error())
 		}
-		workspaceDelete(projectDir, dataDir, args[1])
+		workspaceDelete(projectDir, dataDir, name, force, os.Stdin)
 	default:
 		name, err := switchTarget(args, readWorkspaceConfig(dataDir).Known)
 		if err != nil {
@@ -164,7 +237,7 @@ func workspaceSwitch(dataDir string, name string) {
 		output.Fail("invalid workspace name: " + err.Error())
 	}
 
-	cfg := readWorkspaceConfig(dataDir)
+	cfg := workspacesForChange(dataDir)
 	cfg.Active = name
 
 	// Add to known if new
@@ -191,20 +264,27 @@ func workspaceSwitch(dataDir string, name string) {
 }
 
 // workspaceRemoval runs a step of imprint.workspace_removal and returns the
-// lines it printed. A step that fails ends the command.
-func workspaceRemoval(projectDir, dataDir, action, name string) []string {
+// lines it printed. A step that fails ends the command with what it said and
+// what that means.
+func workspaceRemoval(projectDir, dataDir, failed string, step ...string) []string {
 	out, err := runner.PythonOutput(platform.VenvPython(projectDir),
-		[]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, "-m", "imprint.workspace_removal", action, name)
+		[]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, append([]string{"-m", "imprint.workspace_removal"}, step...)...)
 	if err != nil {
 		if out != "" {
 			output.Info(out)
 		}
-		output.Fail("workspace '" + name + "' was not deleted completely: " + err.Error())
+		output.Fail(failed + ": " + err.Error())
 	}
 	if out == "" {
 		return nil
 	}
 	return strings.Split(out, "\n")
+}
+
+// stillThere is what a step of a delete that failed means: the workspace is
+// listed until all of it is gone, so that none of its name finds the rest.
+func stillThere(name string) string {
+	return "the workspace '" + name + "' was not deleted completely, and stays. Solve that, then run the command again"
 }
 
 // removeWorkspaceConnectors signs a workspace's connectors out before its data
@@ -213,31 +293,137 @@ func removeWorkspaceConnectors(projectDir, dataDir, name string) {
 	if !platform.FileExists(filepath.Join(dataDir, "connectors.json")) {
 		return
 	}
-	for _, connector := range workspaceRemoval(projectDir, dataDir, "connectors", name) {
+	for _, connector := range workspaceRemoval(projectDir, dataDir, stillThere(name), "connectors", name) {
 		output.Success("removed the connector " + connector)
 	}
 }
 
-func workspaceDelete(projectDir, dataDir, name string) {
+// deleteMemories deletes a workspace's collection and the redacted sources
+// kept for it. When they stay the command ends with why, and with failed.
+func deleteMemories(projectDir, dataDir, workspace, failed string) {
+	coll := collectionName(workspace)
+	output.Info("deleting collection: " + coll)
+	out, err := runner.PythonOutput(platform.VenvPython(projectDir), []string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir},
+		"-c", fmt.Sprintf(`
+from imprint import qdrant_runner, source_snapshots
+source_snapshots.remove(workspace=%q)
+c = qdrant_runner.client(timeout=60)
+if c.collection_exists(%q):
+    c.delete_collection(%q)
+`, workspace, coll, coll))
+	if err != nil {
+		why := out[strings.LastIndex(out, "\n")+1:] // the error itself, below its traceback
+		output.Fail(failed + ". Its memories could not be deleted: " + cmp.Or(why, err.Error()))
+	}
+	output.Success("removed collection " + coll)
+}
+
+// heldWorkspace is what a delete takes and no wipe does, and why the
+// workspace cannot be deleted now (imprint/workspace_removal.py held).
+type heldWorkspace struct {
+	Chats    *int   `json:"chats"`
+	Sessions int    `json:"sessions"`
+	Running  string `json:"running"`
+}
+
+// goes says what deleting the workspace takes and what stays.
+func (held heldWorkspace) goes(name string) string {
+	chats, files := "its chats", ", and the files attached to them"
+	if held.Chats != nil {
+		chats = counted(*held.Chats, "chat")
+		switch *held.Chats {
+		case 0:
+			files = ""
+		case 1:
+			files = ", and the files attached to it"
+		}
+	}
+	return "this permanently deletes the workspace '" + name + "' and what this device keeps for it:\n" +
+		"    its memories, facts, Board of Tasks, Notes and Artifacts\n" +
+		"    " + chats + files + "\n" +
+		"    " + counted(held.Sessions, "agent session") + " of the Agents page\n" +
+		"    the messages and files you sent to its agents\n" +
+		"    its connectors, which are signed out, its approved folders and its settings\n" +
+		"    its pairings: a paired device keeps its own copy of the workspace\n" +
+		"  It keeps your recordings, reminders, core memories, skills and answers to agents, and the history of agents and jobs."
+}
+
+func counted(n int, what string) string {
+	switch n {
+	case 0:
+		return "no " + what + "s"
+	case 1:
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}
+
+// confirmed asks for the workspace's name. No answer at all is a script
+// without --force, which must not take the workspace for deleted.
+func confirmed(name string, in io.Reader) bool {
+	fmt.Printf("type the workspace's name, %s, to delete it: ", name)
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	answer = strings.TrimSpace(answer)
+	if err != nil && answer == "" {
+		fmt.Println()
+		output.Fail("nothing was deleted: confirm it on a terminal, or add --force")
+	}
+	return answer == name
+}
+
+func parseWorkspaceDelete(args []string) (name string, force bool, err error) {
+	for _, arg := range args {
+		switch {
+		case arg == "--force" || arg == "-f":
+			force = true
+		case name != "" || strings.HasPrefix(arg, "-"):
+			return "", false, errors.New("usage: istaryo workspace delete <name> [--force]")
+		default:
+			name = arg
+		}
+	}
+	if name == "" {
+		return "", false, errors.New("usage: istaryo workspace delete <name> [--force]")
+	}
+	// The name becomes that of files and folders to delete.
+	if err := validateWorkspaceName(name); err != nil {
+		return "", false, fmt.Errorf("invalid workspace name: %w", err)
+	}
+	return name, force, nil
+}
+
+// workspaceDelete deletes a workspace with everything a later one of its
+// name would find, its chats with it (ADR 0704). It leaves the list last.
+func workspaceDelete(projectDir, dataDir, name string, force bool, in io.Reader) {
 	if name == "default" {
 		output.Fail("cannot delete the default workspace — use 'istaryo wipe' instead")
 	}
 
-	cfg := readWorkspaceConfig(dataDir)
+	cfg := workspacesForChange(dataDir)
 	if name == cfg.Active {
 		output.Fail("cannot delete the active workspace — switch to a different workspace first")
 	}
-
-	// Check if workspace is known
-	known := false
-	for _, ws := range cfg.Known {
-		if ws == name {
-			known = true
-			break
-		}
-	}
-	if !known {
+	if !slices.Contains(cfg.Known, name) {
 		output.Fail("workspace not found: " + name)
+	}
+	if !platform.FileExists(platform.VenvPython(projectDir)) {
+		output.Fail("cannot delete a workspace without the Python runtime; run istaryo bootstrap and retry")
+	}
+
+	var held heldWorkspace
+	said := workspaceRemoval(projectDir, dataDir, "could not look at the workspace, and nothing was deleted", "look", name)
+	if len(said) == 0 || json.Unmarshal([]byte(said[len(said)-1]), &held) != nil {
+		output.Fail("could not look at the workspace, and nothing was deleted: " + strings.Join(said, "\n"))
+	}
+	if held.Running != "" {
+		output.Fail("nothing was deleted: " + held.Running)
+	}
+	fmt.Println()
+	output.Warn(held.goes(name))
+	fmt.Println()
+	if !force && !confirmed(name, in) {
+		output.Info("aborted: nothing was deleted")
+		return
 	}
 
 	// The step the person may have to repeat comes first.
@@ -245,81 +431,14 @@ func workspaceDelete(projectDir, dataDir, name string) {
 
 	// Before any data goes: a sync of this workspace must not run meanwhile.
 	if platform.FileExists(filepath.Join(dataDir, "sync-pairs.sqlite3")) {
-		for _, host := range workspaceRemoval(projectDir, dataDir, "unpair", name) {
+		for _, host := range workspaceRemoval(projectDir, dataDir, stillThere(name), "unpair", name) {
 			output.Success("no longer syncs with " + host + ", which keeps its copy and drops the pairing when both next connect")
 		}
 	}
 
-	coll := collectionName(name)
-
-	// Delete Qdrant collection via Python
-	venvPython := platform.VenvPython(projectDir)
-	if platform.FileExists(filepath.Join(dataDir, "source-snapshots.sqlite3")) && !platform.FileExists(venvPython) {
-		output.Fail("cannot delete source snapshots without the Python runtime; run istaryo bootstrap and retry")
-	}
-	if platform.FileExists(venvPython) {
-		envVars := []string{
-			"PYTHONPATH=" + projectDir,
-			"IMPRINT_DATA_DIR=" + dataDir,
-		}
-		output.Info("deleting collection: " + coll)
-		out, err := runner.PythonOutput(venvPython, envVars,
-			"-c", fmt.Sprintf(`
-from imprint import qdrant_runner, source_snapshots
-source_snapshots.remove(workspace=%q)
-c = qdrant_runner.client(timeout=10)
-try:
-    c.delete_collection(%q)
-    print("deleted")
-except Exception as e:
-    print(f"skip: {e}")
-`, name, coll))
-		if err != nil {
-			output.Fail("workspace data cleanup failed: " + err.Error())
-		} else {
-			out = strings.TrimSpace(out)
-			if out == "deleted" {
-				output.Success("removed collection " + coll)
-			} else {
-				output.Info(out)
-			}
-		}
-	}
-
-	// Delete SQLite DB files: facts and the Board
-	if !removeWorkspaceDatabases(dataDir, name) && platform.FileExists(venvPython) {
-		if left := workspaceRemoval(projectDir, dataDir, "leave", name); len(left) > 0 {
-			output.Info("emptied " + strings.Join(left, ", ") + ", which Istaryo has open; the dashboard deletes it when it next starts")
-		}
-	}
-
-	// Delete WAL file
-	walPath := filepath.Join(dataDir, fmt.Sprintf("wal_%s.jsonl", name))
-	if platform.FileExists(walPath) {
-		if err := os.Remove(walPath); err != nil {
-			output.Warn("failed to remove WAL: " + err.Error())
-		} else {
-			output.Success("removed " + filepath.Base(walPath))
-		}
-	}
-
-	if platform.FileExists(venvPython) {
-		_, err := runner.PythonOutput(venvPython, []string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir},
-			"-c", fmt.Sprintf("from imprint.workspace_policy import remove_workspace; remove_workspace(%q)", name))
-		if err != nil {
-			output.Fail("Could not remove workspace policy: " + err.Error())
-		}
-	}
-	// Remove from known list
-	var newKnown []string
-	for _, ws := range cfg.Known {
-		if ws != name {
-			newKnown = append(newKnown, ws)
-		}
-	}
-	cfg.Known = newKnown
-	if err := writeWorkspaceConfig(dataDir, cfg); err != nil {
-		output.Warn("failed to update config: " + err.Error())
+	deleteMemories(projectDir, dataDir, name, stillThere(name))
+	for _, line := range workspaceRemoval(projectDir, dataDir, stillThere(name), "delete", name) {
+		output.Success(line)
 	}
 
 	fmt.Println()

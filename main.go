@@ -218,6 +218,8 @@ Usage:
                              Turn remote control on or off for one session in this folder
   istaryo rc start <client> [folder]
                              Open New session on your dashboard with remote control on (cursor, grok, opencode, claude or codex)
+  istaryo rc take [session]  Open Continue on your dashboard for a Claude Code or Codex conversation that ended in a terminal
+                             (the last one in this folder, or the one with that id)
   istaryo rc pair [--relay <url>]
                              Show a QR code that pairs a phone's browser as a controller
   istaryo rc controllers     List the browsers that control this device
@@ -231,7 +233,7 @@ Usage:
                              (--keep-data keeps data and keys)
   istaryo workspace          List workspaces and show active
   istaryo workspace switch <n>  Switch to workspace (create if new)
-  istaryo workspace delete <n>  Delete a workspace and its data
+  istaryo workspace delete <n>  Delete a workspace, its data and its chats (--force: don't ask)
   istaryo workspace use [<n>]   Make this project use a workspace: approve it, write .imprint/workspace.json
   istaryo workspace access [<n>]  Show which workspaces' sessions may use which, while workspaces are locked
   istaryo workspace access <n> [--to LIST] [--from LIST]
@@ -243,7 +245,7 @@ Usage:
   istaryo purge <path>       Preview file/directory cleanup (--apply deletes; --source matches source keys)
   istaryo move <project> <target> [--source KEY]...
                              Preview moving a project, or some of its sources, to another project (--apply moves)
-  istaryo wipe [--force]     Wipe active workspace (--all for everything)
+  istaryo wipe [--force]     Wipe active workspace (--all: the memories of all workspaces)
   istaryo update [--version vX.Y.Z] [--dev] [-y] [--check]
                              Upgrade in place. Preserves data/ and .venv/.
   istaryo version            Print version

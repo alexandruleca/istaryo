@@ -17,7 +17,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from imprint import cli_sync, config, permission_prompts, sync_delta, sync_pairs, tasks, web_push
+from imprint import artifacts, cli_sync, config, permission_prompts, remote_control, sync_delta, sync_pairs, tasks, web_push
+from imprint.artifacts import bundle, comments, links, visitor_comments
 from imprint.tasks import push
 from dashboard_client import person_headers
 from test_sync_bundle import FakeClient
@@ -326,6 +327,95 @@ class BoardTests(PushCase):
         self.assertIn('delivery failed', str(logs.output))
 
 
+class VisitorTests(PushCase):
+    """A visitor comments on an Artifact through a Public link (ADR 0700)."""
+    WORDS = 'Open task:T-aaaaa and call 555-0100'
+    NAME = 'Istaryo Support'
+
+    def setUp(self):
+        super().setUp()
+        self.pair(peer_push=SUBSCRIPTION)
+        push._quiet.clear()
+        self.addCleanup(push._quiet.clear)
+        self.artifact = self.make('Pricing page')
+        self.link = self.share(self.artifact)
+
+    def make(self, title):
+        return artifacts.create(title=title, description='The three plans side by side, for the person to read and comment on.', actor=AGENT,
+                                files={'index.html': '<!DOCTYPE html><h1>Plans</h1>'})['id']
+
+    def share(self, artifact):
+        created = links.create(artifact, None, 24, host='share.example.org')
+        return next(item for item in links.answerable('default') if item['link'] == created['link'])
+
+    def comment(self, link=None, text=WORDS):
+        link = link or self.link
+        plain = {'text': text, 'name': self.NAME, 'visitor': 'visitor-01', 'version': link['version'], 'pin': None}
+        return visitor_comments.take(link, link['link'], visitor_comments.seal(plain, bundle.unb64(link['key']), link['link']))
+
+    def sent(self):
+        push._pending.join()
+        return [json.loads(decrypt(call.args[0].content)) for call in self.post.call_args_list]
+
+    def quiet_over(self):
+        """The time between two messages about one Artifact passes."""
+        for key in list(push._quiet):
+            push._quiet_over(key)
+
+    def test_a_visitors_comment_names_the_artifact_and_nothing_the_visitor_wrote(self):
+        self.comment()
+        self.assertEqual(self.sent(), [{'kind': 'visitor', 'title': 'Pricing page', 'artifact': self.artifact}])
+        self.assertEqual(self.post.call_args.args[0].headers['urgency'], 'high')
+
+    def test_only_visitors_comments_notify(self):
+        comments.add(self.artifact, None, 'My own words')
+        artifacts.publish(self.artifact, base=self.link['version'], note='Shorter', actor=AGENT,
+                          files={'index.html': '<!DOCTYPE html><h1>Three plans</h1>'})
+        with self.assertRaises(visitor_comments.Refused):
+            self.comment(text='')
+        self.assertEqual(self.sent(), [])
+
+    def test_a_busy_link_sends_one_message_until_the_quiet_time_is_over(self):
+        self.comment()
+        waiting = [self.comment(text=f'Point {n}') for n in range(5)]
+        other = self.share(self.make('Roadmap'))
+        self.comment(other)
+        self.assertEqual([message['title'] for message in self.sent()], ['Pricing page', 'Roadmap'])
+        comments.delete(self.artifact, waiting[-1]['id'])
+        self.quiet_over()  # what came meanwhile is told once, and starts a quiet time of its own
+        self.comment(text='And one more')
+        self.assertEqual([message['title'] for message in self.sent()], ['Pricing page', 'Roadmap', 'Pricing page'])
+
+    def test_comments_the_person_dealt_with_meanwhile_are_not_told(self):
+        self.comment()
+        made = self.comment(text='Twice')
+        comments.resolve(self.artifact, made['id'])
+        self.quiet_over()
+        self.assertEqual(len(self.sent()), 1)
+        self.quiet_over()
+        self.assertEqual(push._quiet, {})
+        self.comment(text='Later')
+        self.assertEqual(len(self.sent()), 2)
+
+    def test_the_persons_settings_and_the_pairs_workspace_hold(self):
+        for fields in ({'enabled': False}, {'direction': 'receive'}, {'workspace': 'other'}, {'peer_push': None}):
+            push._quiet.clear()
+            self.pair(**{'peer_push': SUBSCRIPTION, **fields})
+            self.comment()
+            self.assertEqual(self.sent(), [], fields)
+        self.pair(peer_push=SUBSCRIPTION)
+        push._quiet.clear()
+        with patch.dict(os.environ, {'IMPRINT_SYNC_PUSH': 'false'}):
+            self.comment()
+            self.assertEqual(self.sent(), [])
+
+    def test_a_failing_notification_never_refuses_a_comment(self):
+        with patch.object(push, 'enqueue', side_effect=RuntimeError('no threads')), \
+                self.assertLogs('imprint.tasks.push', level='WARNING'):
+            made = self.comment()
+        self.assertEqual([c['id'] for c in artifacts.get(self.artifact)['comments']], [made['id']])
+
+
 class AgentTests(PushCase):
     """An agent on this device waits for the person's answer (ADR 0513)."""
 
@@ -387,6 +477,17 @@ class AgentTests(PushCase):
         path, record = waiting.call_args.args
         self.assertEqual(path, permission_prompts.folder(self.data) / f"{record['id']}.json")
         self.assertEqual(record['tool'], 'Bash')
+
+    def test_a_background_subagents_prompt_is_announced_only_while_it_waits_long(self):
+        payload = {'session_id': 's1', 'agent_id': 'a1', 'tool_name': 'Bash', 'tool_input': {'command': 'make deploy'},
+                   'transcript_path': None, 'cwd': str(self.data)}
+        with patch.object(push, 'PROMPT_GRACE', 0.3), patch.object(permission_prompts, 'BACKGROUND_WAIT_SECONDS', 0.3), \
+                patch.object(permission_prompts, 'WAIT_SECONDS', 1.0), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(permission_prompts.wait(payload, self.data, poll=0.02))
+            self.assertEqual(self.sent(1, within=0.3), [])
+            with patch.object(remote_control, 'chosen', return_value=True):  # remote control is on for its session
+                self.assertIsNone(permission_prompts.wait(payload, self.data, poll=0.02))
+            self.assertEqual([m['title'] for m in self.sent(1)], ['Claude Code asks for your permission'])
 
     def test_a_failing_notification_never_stops_an_agent_from_asking(self):
         with patch.object(push, '_targets', side_effect=RuntimeError('the pairing database is locked')), \

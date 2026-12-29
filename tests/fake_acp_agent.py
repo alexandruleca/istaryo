@@ -23,7 +23,10 @@ grandchild in a session of its own, as Cursor's worker-server and language
 server), whose pids it writes to ``FAKE_ACP_PIDS``, and it does not exit when
 its input closes. Every message it reads is appended to ``FAKE_ACP_LOG``.
 ``FAKE_ACP_EXIT`` makes it exit at once with that code, and ``FAKE_ACP_IMAGES``
-advertise that its prompts take images.
+advertise that its prompts take images. ``FAKE_ACP_HOLDS``,
+"<times>:<error>", refuses ``session/load`` that often first, as Codex does
+while it still holds a conversation. ``FAKE_ACP_REFUSED`` is what ``session/new``
+fails with, in the error's details as Cursor's.
 """
 
 import json
@@ -40,6 +43,7 @@ answered = threading.Condition()
 cancelled = threading.Event()
 next_id = [100]
 calls = [0]
+held_loads = [0]
 
 
 def log(entry):
@@ -197,6 +201,9 @@ def handle(message):
         send({'jsonrpc': '2.0', 'id': number, 'result': {'protocolVersion': 1, 'agentCapabilities': {
             'loadSession': True, 'promptCapabilities': {'image': bool(os.environ.get('FAKE_ACP_IMAGES'))}},
                                                          'authMethods': []}})
+    elif method == 'session/new' and os.environ.get('FAKE_ACP_REFUSED'):
+        send({'jsonrpc': '2.0', 'id': number, 'error': {'code': -32603, 'message': 'Internal error',
+                                                        'data': {'details': os.environ['FAKE_ACP_REFUSED']}}})
     elif method == 'session/new':
         log({'cwd': params.get('cwd'), 'env_workspace': os.environ.get('IMPRINT_WORKSPACE'),
              'dispatch_run': os.environ.get('IMPRINT_DISPATCH_RUN'), 'argv': sys.argv[1:], 'pwd': os.getcwd()})
@@ -204,6 +211,11 @@ def handle(message):
             'sessionId': 'fake-session', 'modes': {'currentModeId': 'agent', 'availableModes': []}}})
     elif method == 'session/load':
         # Replays the stored ACP session; Imprint keeps its own record, so we only reopen the id.
+        times, _, held = os.environ.get('FAKE_ACP_HOLDS', '').partition(':')
+        if held and held_loads[0] < int(times):
+            held_loads[0] += 1
+            send({'jsonrpc': '2.0', 'id': number, 'error': {'code': -32600, 'message': held}})
+            return
         log({'loaded': params.get('sessionId'), 'cwd': params.get('cwd'), 'pwd': os.getcwd()})
         sid = params.get('sessionId') or 'fake-session'
         update(sid, {'sessionUpdate': 'agent_message_chunk',

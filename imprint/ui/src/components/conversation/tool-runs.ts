@@ -48,10 +48,10 @@ export function agentToolKind(tool: string): string | undefined {
 /** Istaryo's memory tools, as Chat's replies call them, to a kind. */
 const MEMORY_KINDS: Record<string, string> = {
   search: "Search", conversation_history: "History", kg_query: "Facts", kg_add: "Facts", kg_invalidate: "Facts",
-  file_summary: "Read", file_chunks: "Read", read_source: "Read", get_memory: "Read", neighbors: "Search", graph_scope: "Sources",
+  file_summary: "Read", file_chunks: "Read", read_source: "Read", read_chat_section: "Read", get_memory: "Read", neighbors: "Search", graph_scope: "Sources",
   list_sources: "Sources", status: "Status", wake_up: "Context", store: "Save", ingest_url: "Web", ask_user: "Question",
   set_reminder: "Schedule", set_timer: "Schedule", schedule_job: "Schedule", schedule_prompt: "Schedule",
-  list_reminders: "Schedule", cancel_reminder: "Schedule",
+  list_reminders: "Schedule", cancel_reminder: "Schedule", take_note: "Notes", skills: "Skills", workspace_copy: "Copy",
 };
 
 /** The kind a summary counts a step under: Read, Edit, Shell, Search…, or the
@@ -63,7 +63,9 @@ export function stepKind(step: RunStep): string {
 }
 
 const isTool = (step: Step): step is RunStep => step.kind === "tool" || step.kind === "action";
-const failed = (step: RunStep) => (step.kind === "action" ? step.state : step.remote?.state) === "error";
+/** Whether a memory tool's call did not do what it is named for, on this device or on the one that ran it. */
+export const toolFailed = (step: ToolStep) => (step.remote ? step.remote.state === "error" : !!step.failed);
+const failed = (step: RunStep) => (step.kind === "action" ? step.state === "error" : toolFailed(step));
 
 /** Whether a memory tool's call still runs: until its result comes, or for
  * one another device ran (ToolStep.remote), until that device says it ended. */

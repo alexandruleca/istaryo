@@ -18,7 +18,7 @@ from starlette.datastructures import Headers
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from imprint import chat, chat_store, voice_api as voice, voice_runtime
+from imprint import chat, chat_store, config, voice_api as voice, voice_runtime
 from imprint.voice_memory import VoiceMemoryError
 from emulation import slack
 from test_chat_stream import call_chunk, remote_provider, text_chunk, tool
@@ -926,6 +926,25 @@ class VoiceRunsToCompletionTests(unittest.TestCase):
             ws.send_json({"type": "turn", "id": 2, "text": "second"})
             self.until(ws, lambda event: event["type"] == "done")
         self.assertEqual(self.saved(), [])
+        self.assertFalse(self.snapshot()["saving"])
+
+    def test_deleting_the_workspace_stops_saving_the_conversation(self):
+        from imprint import workspace_removal
+        self.fixtures({"first": ["One."], "second": ["Two."]})
+        config.register_workspace("trial")
+        config.switch_workspace("trial")
+        token, socket = self.connect()
+        with socket as ws:
+            self.open(ws, token)
+            ws.send_json({"type": "turn", "id": 1, "text": "first"})
+            self.until(ws, lambda event: event["type"] == "done")
+            self.assertEqual(len(chat_store.list_sessions("trial")), 1)
+            config.switch_workspace("default")
+            chat_store._close_all()
+            workspace_removal.delete("trial")
+            ws.send_json({"type": "turn", "id": 2, "text": "second"})
+            self.until(ws, lambda event: event["type"] == "done")
+        self.assertFalse(chat_store.places("trial")[0].exists())
         self.assertFalse(self.snapshot()["saving"])
 
     def test_what_counts_as_noise_an_echo_or_a_stop(self):

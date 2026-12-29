@@ -433,6 +433,14 @@ export interface CoreConflict {
   /** "" while open. */
   resolution: "" | CoreKeep;
 }
+/** Where a core memory came from. One made from what the person decided when
+ * an agent asked them names that decision: what was `asked` and `recommended`
+ * is the agent's, `chose` and the `quote` are theirs (ADR 0696). */
+export interface CoreEvidence {
+  memory_id?: string; source?: string; project?: string; quote?: string;
+  decision?: string; at?: string; asked?: string; recommended?: string; chose?: string;
+}
+
 export interface CoreMemory {
   id: string;
   text: string;
@@ -451,7 +459,7 @@ export interface CoreMemory {
    * entry is open while its resolution is ""; a proposed rewrite's (its id is
    * the guideline it amends) while the proposal is still proposed. */
   conflicts: CoreConflict[];
-  evidence: { memory_id?: string; source?: string; project?: string; quote?: string }[];
+  evidence: CoreEvidence[];
   /** "user", "agent" or "organize". */
   origin: string;
   created_at: number;
@@ -796,7 +804,15 @@ export function deleteWorkspace(
   name: string,
   onEvent: (ev: Record<string, unknown>) => void,
 ): AbortController {
-  return streamCommand("workspace", { action: "delete", name }, onEvent);
+  return streamCommand("workspace", { action: "delete", name, force: true }, onEvent);
+}
+
+/** What deleting a workspace takes and no wipe does. `chats` is null when they
+ * cannot be counted; `running` says why it cannot be deleted now. */
+export type WorkspaceHeld = { workspace: string; chats: number | null; sessions: number; running: string | null };
+
+export async function getWorkspaceHeld(name: string) {
+  return fetchAPI<WorkspaceHeld>(`/api/workspace/held?workspace=${encodeURIComponent(name)}`);
 }
 
 export function wipeWorkspace(
@@ -1027,11 +1043,19 @@ export type Connector = {
   open: boolean;
   /** Agents can read it. */
   ready: boolean;
+  /** Agents may ask the person to change things in it (ADR 0702), and what that could be. */
+  writes: boolean; changes: string;
+  /** What to suggest asking the service for so that they can, and what the sign-in there is allows beyond reading. */
+  adds: string[]; wider: string[];
+  /** Whose sign-in it is, where the service said so. */
+  account: string;
   kept_in: "" | "keychain" | "file"; signed_in_at: number | null;
   /** Why it must be signed in to again. */
   problem: string;
   /** A sign-in waits for the browser; `error` is what went wrong with the last one. */
   waiting: boolean; error: string;
+  /** That sign-in is one that lets agents ask to change things. */
+  asks_changes: boolean;
 };
 export type Connectors = {
   /** The open workspace, and how many there are. */
@@ -1040,6 +1064,10 @@ export type Connectors = {
   connectors: Connector[];
   /** Those of the other workspaces, whose names are taken as well. */
   elsewhere: { name: string; workspace: string }[];
+  /** Those the open workspace's agents read through a paired device that signed in, and whether it is linked now. */
+  paired: { id: string; name: string; kind: string; ready: boolean; device: string; online: boolean }[];
+  /** The paired devices whose agents may read `connectors` through this one. */
+  lent_to: string[];
   services: { id: string; title: string; reads: string }[];
   /** One for each Google account; `used_by` has the names of its connectors, in any workspace. */
   google_clients: { id: string; used_by: string[] }[];
@@ -1064,6 +1092,10 @@ export async function shareConnector(id: string, shared: boolean, workspace: str
 /** Begins a sign-in; `url` is the service's page for it. */
 export async function startSignIn(id: string, scopes?: string[]) {
   return fetchAPI<{ url: string }>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "POST", body: JSON.stringify({ scopes }) });
+}
+/** Whether agents may ask to change things in it. `url` is the page of the sign-in that takes, "" when it is done. */
+export async function letConnectorChange(id: string, on: boolean, scopes?: string[]) {
+  return fetchAPI<Connectors & { url: string }>(`/api/connectors/${encodeURIComponent(id)}/changes`, { method: "PUT", body: JSON.stringify({ on, scopes }) });
 }
 export async function cancelSignIn(id: string) {
   return fetchAPI<Connectors>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "DELETE" });
@@ -1469,8 +1501,9 @@ export type LiveActivity = {
   label: string; detail: string; since: number;
   /** A call without a result for a minute: it may be waiting for approval. */
   long: boolean;
-  /** When it needs the person's answer (ADR 0246): by which rule, what it asks, its choices and where to answer. */
-  rule?: "choice" | "permission" | "question"; question?: string | null; options?: string[]; hint?: string;
+  /** When it needs the person's answer (ADR 0246): by which rule, what it asks, its choices and where to answer.
+   * `subagent`: one in the background, which only the terminal can answer now (ADR 0692). */
+  rule?: "choice" | "permission" | "question" | "subagent"; question?: string | null; options?: string[]; hint?: string;
   /** The prompt its client shows, which the dashboard can answer (ADR 0249). */
   prompt?: AgentPrompt;
 };
@@ -1489,8 +1522,10 @@ export type AgentPrompt = {
   expires_at: number | null; answered?: boolean;
   session?: string; cwd?: string | null;
   /** Cursor's: Deny here, Allow only in its terminal, whose prompt shows once this closes (`expires_at`).
-   * Codex's: Allow or Deny here until it closes, then its terminal asks. */
-  client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; answered_from?: string | null;
+   * Codex's: Allow or Deny here until it closes, then its terminal asks.
+   * `terminal_waits`: so does Claude Code's for a subagent in the background (ADR 0692), and `remote_control`:
+   * it waits here for long, because remote control was turned on for its session. */
+  client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; terminal_waits?: boolean | null; remote_control?: boolean | null; answered_from?: string | null;
   /** The hosted session it belongs to (ADR 0281): answered with its client's own choices, a question with Skip. */
   hosted?: string | null; project?: string | null;
   /** The entries Cursor adds to its allowlist when Allow always is chosen, as it names them (`Shell(echo)`). */
@@ -1500,14 +1535,18 @@ export type AgentPrompt = {
   /** Its client's own choices, by name and kind (`allow_once`, `allow_always`, `reject_once`). */
   options?: { name: string; kind: string }[] | null;
 };
-export type PromptAnswer =
+export type PromptAnswer = (
   | { decision: "allow" | "allow_always" }
   | { decision: "deny"; message?: string }
   | { decision: "answer"; answers: { options: number[]; text?: string }[] }
   /** Cursor's: let its own prompt ask in the terminal at once. */
   | { decision: "terminal" }
   /** A hosted session's question, left unanswered: its client goes on without the answers. */
-  | { decision: "skip" };
+  | { decision: "skip" }
+) & {
+  /** Why, kept with the decision on this device (ADR 0705). The agent reads it only when it is refused. */
+  why?: string;
+};
 /** Claude Code's prompts, Cursor's calls about to be asked and hosted sessions' requests, waiting on this device. */
 export const getAgentPrompts = () => fetchAPI<{ prompts: AgentPrompt[] }>("/api/agents/prompts");
 /** Answer one; its hook gives it to Claude Code (`delivered`), or will on its next look (`sent`). 409 when another answer already won or the terminal answered first. */
@@ -1516,6 +1555,49 @@ export function answerAgentPrompt(id: string, answer: PromptAnswer, remote?: { f
   return fetchAPI<{ state: "delivered" | "sent" }>(`/api/agents/prompts/${encodeURIComponent(id)}/answer`, {
     method: "POST", body: JSON.stringify(answer),
   });
+}
+
+/** A question as a decision holds it: its options and, by their place, the recommended ones, those the person chose
+ * and the one Mend had chosen; `said` is what they typed. */
+export type DecisionQuestion = {
+  question: string; options: { label: string; detail: string }[]; recommended: number[]; chose: number[]; said: string; mend: number | null;
+};
+/** What the person decided (ADR 0705): an agent's request or question, a Question on the Board, or a change to what Mend decided. */
+export type Decision = {
+  id: string; at: number; source: "request" | "question" | "board" | "mend";
+  outcome: "allow" | "allow_session" | "allow_always" | "deny" | "answer" | "skip" | "undo" | "take" | "follow_up";
+  client: string; project: string; workspace: string; task: { id: string; title: string } | null;
+  /** What the agent said of its request, or what Mend had decided; `command` is the call itself. */
+  asked: string; command: string; tool: string; questions: DecisionQuestion[];
+  /** What they wanted instead of what Mend had decided. */
+  said: string;
+  /** Their reason; `why_at` is when they gave or changed it afterwards, null when they said it with the decision. */
+  why: string; why_at: number | null;
+  /** They chose something else than what was recommended, or than Mend. */
+  against: boolean;
+  /** An allow that says nothing about the person. */
+  routine: boolean;
+  answered_in: "istaryo" | "terminal" | ""; answered_from: string;
+  /** The guideline, or else the recorded core memory, made from it; `times`: how many decisions that record is of. */
+  learned: { state: "active" | "proposed" | "recorded"; id: string; text: string; times: number } | null;
+};
+export type DecisionKind = "against" | "why" | "learned";
+export type DecisionPage = {
+  entries: Decision[]; counts: Record<"all" | DecisionKind, number>; total: number; projects: string[]; next: string | null;
+};
+/** The person's decisions kept on this device, newest first; `before` is the `next` of an earlier page. */
+export function getDecisions(filters: { before?: string; q?: string; project?: string; show?: DecisionKind | "" } = {}) {
+  const qs = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => !!entry[1]));
+  return fetchAPI<DecisionPage>(`/api/agents/decisions${qs.size ? `?${qs}` : ""}`);
+}
+/** Give, change or, with "", take away the reason for a decision. Answers with the reason as it is kept, redacted. */
+export function explainDecision(id: string, why: string) {
+  return fetchAPI<{ id: string; why: string; why_at: number | null }>(`/api/agents/decisions/${encodeURIComponent(id)}/why`, {
+    method: "PUT", body: JSON.stringify({ why }),
+  });
+}
+export function deleteDecision(id: string) {
+  return fetchAPI<{ deleted: string }>(`/api/agents/decisions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 export type LiveAction = { kind: LiveActivity["kind"]; label: string; detail: string; at: number | null; running: boolean };
 export type LiveTokens = {
@@ -1657,6 +1739,9 @@ export type LiveDevice = {
   words_workspaces?: string[];
   /** It takes files with a message to its agents (ADR 0596); false for an earlier release, which would drop them. */
   attachments?: boolean;
+  /** Whether the person may start a session there from here, and why not (ADR 0698); null for a phone. `keys`: a start
+   * sent to it again under its key starts nothing twice. */
+  start?: { state: "ready" | "refused" | "offline"; why: string | null; keys: boolean } | null;
   /** When its report came; null until one has. */
   report_at: number | null; agents: LiveAgent[];
   counts: { needs_answer: number; waiting: number; working: number; idle: number };
@@ -1681,6 +1766,32 @@ export type Automode = { fingerprint: string; device: string; since: number; unt
 export function endAutomode(fingerprint?: string) {
   return fetchAPI<{ automode: Automode[] }>("/api/agents/automode/off", {
     method: "POST", body: JSON.stringify(fingerprint ? { fingerprint } : {}),
+  });
+}
+
+/** What a device lets another one start on it, as its `start_options` gives it (imprint/remote_start.py). */
+export type StartOptions = {
+  workspaces: string[];
+  projects: { workspace: string; project: string; place: string; available: boolean; reason: string | null }[];
+  /** By place: "" for that device itself, else a WSL distribution there. */
+  clients: Record<string, { client: string; label: string; modes: string[]; available: boolean; reason: string | null }[]>;
+  ideas: { dir: string; place: string; reason?: string };
+  max: number; running: number;
+};
+/** A start as the device that runs it checks it: a project or an idea, and the first message. */
+export type StartRequest = {
+  workspace: string; project: string; idea: string; client: string; model: string; mode: string; text: string;
+};
+const startThere = (fingerprint: string) => `/api/agents/remote/${encodeURIComponent(fingerprint)}`;
+/** Ask a linked device what the person may start on it from here (ADR 0698). It takes the launch secret, as a start does. */
+export function getStartOptions(fingerprint: string) {
+  return fetchAPI<StartOptions>(`${startThere(fingerprint)}/start-options`);
+}
+/** Start a session on it; the answer may take 90 seconds. An ApiError whose body says `unanswered` leaves open whether it
+ * started. `key` is this start's own: sent again, a device whose `start.keys` is true answers with the first one. */
+export function startOnDevice(fingerprint: string, request: StartRequest, key: string) {
+  return fetchAPI<{ session: HostedSession }>(`${startThere(fingerprint)}/start`, {
+    method: "POST", body: JSON.stringify({ request, key }),
   });
 }
 
@@ -1838,8 +1949,13 @@ export function startHosted(body: ({ project: string; task?: never; remote_contr
 }) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", { method: "POST", body: JSON.stringify(body) });
 }
-/** What `istaryo rc start` asked for (ADR 0530): New session to show filled in. It starts nothing and carries no message. */
-export type HostedStartRequest = { id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number };
+/** What `istaryo rc start` asked for (ADR 0530): New session to show filled in; or, with `continue`, `istaryo rc take`:
+ * Continue on that ended terminal conversation (ADR 0697). It starts nothing and carries no message. */
+export type HostedStartRequest = {
+  id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number;
+  /** The agent session it continues. */
+  continue?: { id: string; agent_name: string | null; started_at: number; ended_at: number | null };
+};
 export function getHostedStartRequest() {
   return fetchAPI<{ request: HostedStartRequest | null }>("/api/agents/hosted/request");
 }
@@ -1865,10 +1981,11 @@ export function stopHosted(id: string) {
 export function reopenHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/reopen`, { method: "POST" });
 }
-/** Continue an ended terminal Claude Code conversation as a hosted session, `text` its next message (ADR 0530). */
-export function continueHosted(agentSession: string, text: string) {
+/** Continue an ended terminal conversation of Claude Code or Codex as a hosted session, `text` its next message
+ * (ADRs 0530, 0697). */
+export function continueHosted(agentSession: string, text: string, remote = false) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", {
-    method: "POST", body: JSON.stringify({ continue: agentSession, text }) });
+    method: "POST", body: JSON.stringify({ continue: agentSession, text, ...(remote ? { remote_control: true } : {}) }) });
 }
 
 export function getAgents({ limit = 50, before, client, q, project, agent, substantial }: {
@@ -2047,7 +2164,7 @@ export type TaskQuestion = {
   why?: string | null;
 };
 export type NeedsYouRow = {
-  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace" | "copy";
+  kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace" | "copy" | "change";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
   /** The paired device whose agent or device-only row waits here (ADR 0566). */
   device?: { fingerprint: string; name: string };
@@ -2073,6 +2190,8 @@ export type NeedsYouRow = {
   approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** A copy to another workspace that an agent prepared, approved or declined here (ADR 0678). */
   copy?: WorkspaceCopy;
+  /** A change an agent asks to make in a connector, approved or declined here (ADR 0702). */
+  change?: ConnectorChange;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -2113,6 +2232,31 @@ export type WorkspaceCopy = {
   counts: { memories: number; existing: number; sources: number; projects: [string, number][]; facts: number; notes: number; artifacts: number };
   result: { memories?: number; facts?: number; notes?: number; artifacts?: number; left?: string[]; error?: string };
   client: string | null; session: string | null; changed_at: number; job: string | null; job_status: string | null;
+};
+/** An argument of a change, as it is sent. A number is text already, since a browser would round a long one. */
+export type ShownArgument = { text: string } | { value: string } | { list: ShownArgument[] } | { fields: [string, ShownArgument][] };
+export type ConnectorChangeState = {
+  id: string;
+  /** `failed`: the service answered with an error. `lost`: it was sent and no answer came back. */
+  state: "waiting" | "doing" | "done" | "failed" | "not done" | "lost" | "declined" | "ended";
+  workspace: string; tool: string; client: string; asked_at: number; changed_at: number;
+  /** Why it was not made. */
+  why?: string;
+};
+/** A change an agent asks to make in a connector, while it waits for the person (ADR 0702). */
+export type ConnectorChange = ConnectorChangeState & {
+  /** Names this very change: an approval counts for no other. */
+  seal: string; until: number;
+  connector: string; service: string; account: string;
+  /** Of a server the person added; "" for a service Istaryo knows. */
+  address: string; host: string;
+  /** What the server says of the tool, whether it says it may delete or overwrite, and what Istaryo knows of it. */
+  says: string; destructive: boolean | null; note: string;
+  arguments: [string, ShownArgument][];
+  /** What the tool takes and was not given, each with the server's own default. */
+  left_out: [string, string | null][];
+  /** What became of the same change when it was last asked for, and when. */
+  before: [string, number] | null;
 };
 export type MendDigest = {
   day: string;
@@ -2176,6 +2320,14 @@ export function declineWorkspaceCopy(id: string) {
   return fetchAPI<WorkspaceCopy>(`${workspaceCopy(id)}/decline`, { method: "POST", body: "{}" });
 }
 
+/** Make the change that `seal` names, once (ADR 0702). */
+export function approveConnectorChange(id: string, seal: string) {
+  return fetchAPI<ConnectorChangeState>(`/api/connectors/changes/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ seal }) });
+}
+export function declineConnectorChange(id: string) {
+  return fetchAPI<ConnectorChangeState>(`/api/connectors/changes/${encodeURIComponent(id)}/decline`, { method: "POST", body: "{}" });
+}
+
 /** The workspace's Board by status, filtered, with what every filter offers. */
 export function getBoard(filters: BoardFilters = {}) {
   const qs = new URLSearchParams();
@@ -2210,9 +2362,10 @@ export function changeTask(id: string, action: TaskAction, body: Record<string, 
 export function readyForPickup(id: string) {
   return fetchAPI<{ task: BoardTask; read: number }>(`/api/tasks/${encodeURIComponent(id)}/pickup`, { method: "POST" });
 }
-/** Answer a Task's Question (ADR 0256): an option by its number from 1, or the person's own words. */
-export function answerQuestion(id: string, answer: { option?: number; text?: string; question?: string; workspace?: string }) {
-  return fetchAPI<{ task: BoardTask; reopened: boolean; follow_up: string | null }>(
+/** Answer a Task's Question (ADR 0256): an option by its number from 1, or the person's own words. `why` stays with
+ * the decision on this device; `why_kept` is false when it could not be kept (ADR 0705). */
+export function answerQuestion(id: string, answer: { option?: number; text?: string; question?: string; workspace?: string; why?: string }) {
+  return fetchAPI<{ task: BoardTask; reopened: boolean; follow_up: string | null; decision?: string; why_kept?: boolean }>(
     `/api/tasks/${encodeURIComponent(id)}/answer`, { method: "POST", body: JSON.stringify(answer) });
 }
 export function deleteTask(id: string) {
@@ -2241,7 +2394,7 @@ export type DispatchRun = {
   children?: RunChild[] | null;
   id: string; workspace: string; task: string; title: string; project: string; client: string; role: string;
   pid: number | null; worktree: string | null; branch: string | null; base: string | null; started_at: number;
-  ended_at: number | null; exit_code: number | null; outcome: "review" | "passed" | "returned" | "refined" | "mended" | "failed" | "stopped" | "lost" | "refused" | "deployed" | "pull-request" | "conflict" | null; detail: string | null;
+  ended_at: number | null; exit_code: number | null; outcome: "review" | "passed" | "returned" | "unchecked" | "refined" | "mended" | "failed" | "stopped" | "lost" | "refused" | "deployed" | "pull-request" | "conflict" | null; detail: string | null;
 };
 /** What a device's Dispatcher may do in a workspace, each switched on by the person (ADR 0237). */
 export type DispatchRole = "work" | "review" | "refine" | "land" | "mend";
@@ -2320,6 +2473,38 @@ export type DispatchStatus = {
     until_value: string | string[]; condition: string }[];
   /** This device's gh calls and the GitHub budget left (ADR 0326); an older API omits it. */
   github?: GitHubBudget;
+  /** The devices paired in this workspace that have a Dispatcher of their own (ADR 0681); an older API omits it. */
+  paired?: PairedDispatcher[];
+};
+/** A paired device's Dispatcher as this device knows it without asking: what it last said on the Board, and why it
+ * takes no change from here now (`why`, null while `state` is "ready"). */
+export type PairedDispatcher = {
+  fingerprint: string; name: string; state: "ready" | "refused" | "offline" | "paused" | "one_way"; why: string | null;
+  /** The pairing it is asked through, and what that device calls the workspace the two share. */
+  pair: string; workspace: string;
+  roles: DispatchRole[]; mend_decides: boolean; keep: boolean;
+  /** Ranyar has several workspaces of that device, and what it last said on the Board may be about any of them. */
+  unknown?: boolean;
+};
+/** The limits the person also sets from a paired device (ADR 0610). Each holds for the whole device it is of. */
+export type DispatchLimit = "dispatch.concurrency" | "dispatch.daily_limit" | "dispatch.mend.daily_limit"
+  | "dispatch.session_minutes" | "dispatch.failure_limit" | "dispatch.review_rounds" | "dispatch.unlanded_limit";
+/** A paired device's Dispatcher as that device answers it (ADR 0610). */
+export type DispatchElsewhere = {
+  roles: DispatchRole[]; role_clients: Partial<Record<DispatchClientRole, string>>; mend_decides: boolean; keep: boolean;
+  /** Whether Board work is on there: without it no role can be. */
+  board: boolean; all_roles: DispatchRole[];
+  /** The clients a role may be pinned to there. */
+  clients: string[];
+  /** `fixed`: an environment variable of that device sets it. */
+  limits: Partial<Record<DispatchLimit, { value: number; low: number; high: number; fixed: boolean }>>;
+  held: string | null;
+  /** Sessions running now and started today, over every workspace of that device. */
+  running: number; today: number; mend_today: number;
+};
+/** What the person switches on any device's Dispatcher; exactly `roles` are on after it. */
+export type DispatchChange = {
+  roles?: DispatchRole[]; role_clients?: Partial<Record<DispatchClientRole, string>>; mend_decides?: boolean; keep?: boolean;
 };
 /** The Dispatcher's status, from the clients' last check. */
 export function getDispatch() {
@@ -2336,12 +2521,24 @@ export type DispatchSwitch = Pick<DispatchStatus, "workspace" | "on" | "roles" |
 /** Switch this device's Dispatcher roles for the active workspace (exactly `roles` on), pin role
  * clients, keep-to-device, or the older on/refine switches; the person's choice only. With `roles`,
  * an `until_*` condition marks the roles it switches as a temporary stopgap (ADR 0331). */
-export function setDispatch(change: {
-  roles?: DispatchRole[]; role_clients?: Partial<Record<DispatchClientRole, string>>;
-  on?: boolean; refine?: boolean; keep?: boolean; mend_decides?: boolean;
+export function setDispatch(change: DispatchChange & {
+  on?: boolean; refine?: boolean;
   until_tasks?: string; until_commits?: string; until_date?: string;
 }) {
   return fetchAPI<DispatchSwitch>("/api/tasks/dispatch", { method: "PUT", body: JSON.stringify(change) });
+}
+/** Whose Dispatcher is meant: the dashboard names the device, and Ranyar its pairing too (satellite/dispatchers.tsx). */
+type DispatcherOf = Pick<PairedDispatcher, "fingerprint" | "pair">;
+const dispatchElsewhere = (device: DispatcherOf) => `/api/tasks/dispatch/devices/${encodeURIComponent(device.fingerprint)}`;
+/** Ask a paired device for its Dispatcher (ADR 0681). It takes the launch secret, as changing it does. */
+export function getDispatchElsewhere(device: DispatcherOf) {
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(device));
+}
+/** Change it there, whole or not at all; what it is after it. An ApiError whose body says `unanswered` leaves open
+ * whether the change was made; in Ranyar, one that says `canceled` had no PIN and changed nothing. */
+export function changeDispatchElsewhere(device: DispatcherOf,
+  change: DispatchChange & { limits?: Partial<Record<DispatchLimit, number>> }) {
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(device), { method: "PUT", body: JSON.stringify(change) });
 }
 export function stopDispatched(id: string) {
   return fetchAPI<{ run: DispatchRun; outcome?: StopOutcome }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, NOTES, NOW, stored } from './notes-fixtures';
-import { dictation, expectPageFrame } from './satellite-fixtures';
+import { androidBack, dictation, expectPageFrame } from './satellite-fixtures';
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Bucharest', hasTouch: true, viewport: { width: 1500, height: 900 } });
 
@@ -160,6 +160,12 @@ for (const viewport of [{ width: 900, height: 1500 }, { width: 412, height: 915 
       await expect(row).toBeVisible();
       await expect(text(page)).toBeHidden();
       await fits(page);
+      const back = await androidBack(page);
+      expect(await back.press()).toBe(true);
+      await row.tap();
+      await expect(text(page)).toBeVisible();
+      expect(await back.press()).toBe(false);
+      await expect(row).toBeVisible();
     });
   });
 }
@@ -239,6 +245,30 @@ test('Android dictation goes on through phrases and pauses until Stop, and the n
   await expect(text(page)).toHaveValue('Today buy oil and nails please. Later call Dan tonight');
   await saved(page);
   expect(api.get('errands').body).toBe('Today buy oil and nails please. Later call Dan tonight');
+});
+
+test('Android dictation goes on at the end of a note nobody tapped, and at a cursor placed at its very start', async ({ page }) => {
+  const long = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join('\n');
+  await open(page, new NotesApi([stored({ id: 'errands', body: long })]));
+  await expect(text(page)).toHaveValue(long);
+  const host = dictation(page);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await host.say('buy oil');
+  await expect(text(page)).toHaveValue(`${long} buy oil`);
+  // The words are in view, and no keyboard came up for them.
+  const area = (await text(page).boundingBox())!, bar = (await footer(page).boundingBox())!;
+  expect(area.y + area.height).toBeLessThanOrEqual(bar.y);
+  await expect(text(page)).not.toBeFocused();
+  await button(page, 'Stop dictation').tap();
+  await host.end();
+  await text(page).evaluate(area => area.scrollIntoView({ block: 'start' }));
+  await text(page).tap({ position: { x: 1, y: 8 } });
+  expect(await text(page).evaluate((area: HTMLTextAreaElement) => area.selectionEnd)).toBe(0);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await host.say('Today');
+  await expect(text(page)).toHaveValue(`Today ${long} buy oil`);
 });
 
 test('Android dictation says why it ended, and what it needs', async ({ page }) => {

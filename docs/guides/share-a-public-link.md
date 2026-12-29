@@ -8,8 +8,10 @@ A Public link opens one Version of it in any browser, without an account, until 
 
 ![An Artifact shared with a live Public link, which says when it expires](../../site/src/assets/shots/share.png)
 
-Your own devices answer for the link, through the relay they sync with.
-So you need at least one [paired device](pair-a-device.md) first, and one of your devices that has this Version must be on for the link to open.
+Your own computers answer for the link, through the relay they sync with.
+So you need at least one [paired device](pair-a-device.md) first.
+The link opens only while a computer of yours that has this Version is on and running Istaryo; a home server counts.
+A paired phone can hold the Version, but does not answer visitors.
 
 ## Steps
 
@@ -32,7 +34,7 @@ Everyone who gets a link can read it.
 
 To end it early, press **Share**, then **Public links**, then **Revoke** beside the link.
 This computer stops answering at once.
-Another of your devices that has this Version can keep the link open until the change reaches it through sync, or until the link expires.
+Another of your computers that has this Version can keep the link open until the change reaches it through sync, or until the link expires.
 People keep any copies they saved.
 
 ## If it does not work
@@ -42,7 +44,8 @@ People keep any copies they saved.
   If no device is paired yet, [pair one](pair-a-device.md).
   If your relay asks for a share token, get one from the person who runs it: in the advanced dashboard, open **Settings**, then **Public links**, and paste it there.
 - **The link does not open.**
-  None of your devices with that Version is online, or the link has ended.
+  No computer or home server with that Version is on and running Istaryo, or the link has ended.
+  A paired phone that has the Version is not enough.
   **Public links** says which links are live.
 - **They see an old Version.**
   A link always shows the Version it was made for.

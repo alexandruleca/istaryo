@@ -1385,6 +1385,9 @@ def build_command_args(command: str, body: dict) -> list[str]:
             args.append("--force")
         if body.get("all"):
             args.append("--all")
+        elif workspace := body.get("_workspace") or body.get("workspace"):
+            # Without a name the command wipes the workspace active when it runs.
+            args.extend(["--workspace", workspace])
     elif command == "sync":
         action = body.get("action", "")
         if action:
@@ -1412,6 +1415,8 @@ def build_command_args(command: str, body: dict) -> list[str]:
             args.append(action)
         if body.get("name"):
             args.append(body["name"])
+        if body.get("force"):  # the dialog asked for the name; a job has no terminal to ask on
+            args.append("--force")
     elif command == "wsl":
         # setup or remove one distribution's default-user profile of a client
         if body.get("action"):

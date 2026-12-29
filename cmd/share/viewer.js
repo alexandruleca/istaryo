@@ -28,7 +28,7 @@
       'It needs service workers and the Web Crypto API, which some private windows turn off. ' +
       'Try a regular window or another browser.'],
     offline: ['The person who shared this is offline',
-      'Their devices show this page only while one of them is online. It opens here by itself when one is.'],
+      'This page needs a computer of theirs that serves the link. It opens here by itself when one reconnects.'],
     gone: ['This link has expired or was revoked', 'Ask the person who shared it for a new link.'],
     takendown: ['This link was taken down by the relay\'s operator',
       'The people who run the service that carries Public links removed it, usually after a report.'],

@@ -464,7 +464,7 @@ function SessionRow({ session: s, group, now, onOpen, onRead, onReopened }: {
                   className="rounded underline decoration-muted-foreground/40 underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
                   Continue in a hosted session
                 </button>
-                <ContinueHosted session={s.id} folder={folder} open={continuing} onOpenChange={setContinuing}
+                <ContinueHosted session={s.id} client={s.client} folder={folder} open={continuing} onOpenChange={setContinuing}
                   onStarted={(id) => onReopened?.(id)} />
               </>
             )}

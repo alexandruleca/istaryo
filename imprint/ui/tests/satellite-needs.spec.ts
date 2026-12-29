@@ -241,6 +241,20 @@ for (const size of ['tablet', 'phone'] as const) {
       expect(phone.laptop).toEqual([]);
     });
 
+    test('Home names one comment and two answers in words that fit, and each opens its list', async ({ page }) => {
+      const comment = { kind: 'comment', id: 'comment:1', task: 'T-k7m8n', title: 'Retry banner copy', since: now - 60,
+        reason: 'Ada wrote to you: Which banner?', workspace: 'default', project: 'harbor' };
+      await open(page, size, { needs: [...NEEDS, comment] });
+      const reasons = homeNeeds(page).getByRole('list', { name: 'Needs you by reason' }).getByRole('button');
+      await expect(reasons).toHaveText(['2 answers', '1 question', '1 comment', '1 assigned']);
+      for (const [name, filter] of [['1 comment: show it', 'Comments 1'], ['2 answers: show them all', 'Answers 2']]) {
+        await homeNeeds(page).getByRole('button', { name, exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
+        await expect(page.getByRole('button', { name: filter, pressed: true })).toBeVisible();
+        await goHome(page);
+      }
+    });
+
     test('Home lists the same entries, answers a Question in place and opens the whole list on a reason', async ({ page }) => {
       const phone = await open(page, size, { live: [] });
       const needs = homeNeeds(page);
@@ -250,7 +264,7 @@ for (const size of ['tablet', 'phone'] as const) {
       await expect(item(needs, 'Choose the backoff curve').getByTestId('question-answered')).toBeVisible();
       expect(phone.writes).toEqual([['question', { id: 'T-g5h6j', question: 'q1', option: 1 }]]);
       // Its reasons open the page on that reason, as the desktop's Home does.
-      await needs.getByRole('button', { name: '1 assigned: show them all' }).click();
+      await needs.getByRole('button', { name: '1 assigned: show it' }).click();
       await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Assigned 1', pressed: true })).toBeVisible();
       await expect(list(page).getByRole('listitem')).toHaveCount(1);
@@ -329,6 +343,29 @@ test('a copy an agent prepared on a laptop is trimmed and approved through the n
   await expect(entry).toContainText('Copying to gateway…');
   expect(payloads).toEqual([{ op: 'copy', fingerprint: peer.fingerprint,
     body: { copy: copy.id, approve: true, seal: copy.seal, leave_out: [2] } }]);
+  expect(phone.writes).toEqual([]);
+  expect(phone.laptop).toEqual([]);
+});
+
+test('a change an agent asks for in a laptop\'s connector is approved through the native confirmation', async ({ page }) => {
+  const change = { id: 'X-0123456789ab', seal: 's'.repeat(32), state: 'waiting', workspace: 'team', tool: 'create_draft', client: 'claude-code',
+    asked_at: now - 60, changed_at: now - 60, until: now + 3500, connector: 'Work mail', service: 'Gmail', account: 'ada@example.org', address: '', host: 'gmailmcp.googleapis.com',
+    says: 'Creates a draft.', destructive: false, note: 'Only a draft is written. No mail is sent until you send it in Gmail',
+    arguments: [['to', { list: [{ text: 'grace@example.org' }] }], ['subject', { text: 'Minutes of Tuesday' }]], left_out: [], before: null };
+  const waits = { kind: 'change', id: `change:${change.id}`, task: null, title: 'create_draft in Work mail',
+    reason: 'Claude Code asks to change something in Work mail. Nothing happens until you approve it.', workspace: 'team', since: now - 60, change };
+  const [peer, other] = phoneWaitingAgents();
+  const phone = await open(page, 'phone', { live: [{ ...peer, answer_workspaces: ['team'], report: { agents: [], needs_you: [waits] } }, { ...other, report: { agents: [], needs_you: [] } }] });
+  const payloads = native(page, () => ({ ...change, state: 'done' }));
+  await reachNeeds(page);
+  const entry = page.locator(`[data-entry="change:${change.id}"]`);
+  await expect(entry).toContainText('In Work mail, Gmail of ada@example.org, with the tool create_draft.');
+  await expect(entry).toContainText('grace@example.org');
+  await expect(entry.getByRole('button', { name: /^Dismiss/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+  await entry.getByRole('button', { name: 'Approve this once' }).click();
+  await expect(entry).toContainText('Work mail says it is done.');
+  expect(payloads).toEqual([{ op: 'connector_change', fingerprint: peer.fingerprint, body: { change: change.id, approve: true, seal: change.seal } }]);
   expect(phone.writes).toEqual([]);
   expect(phone.laptop).toEqual([]);
 });

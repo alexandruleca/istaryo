@@ -3685,7 +3685,11 @@ class VizHandler(http.server.BaseHTTPRequestHandler):
             if err:
                 self._json({"error": err})
                 return
-            config.switch_workspace(name)
+            try:
+                config.switch_workspace(name)
+            except config.WorkspaceFileError as e:
+                self._json({"error": str(e)})
+                return
             # Reset Qdrant client to pick up new collection
             vs._client = None
             self._json({"ok": True, "active": config.get_active_workspace()})

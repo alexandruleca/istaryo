@@ -2,6 +2,7 @@
 cache (evals/memory). These run in PR CI; the measurement itself is a manual or
 scheduled job because it needs the embedding model."""
 import copy
+import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
@@ -101,6 +102,18 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(corpus.manifest(small), corpus.manifest(corpus.build(200, engineering, chat)))
         with self.assertRaises(ValueError):
             corpus.build(10000, engineering, chat)
+
+
+class DistractorPoolTests(unittest.TestCase):
+    def test_size_0_runs_where_the_pinned_commit_is_missing(self):
+        """The scheduled job's checkout holds one commit, so git knows no older one there."""
+        from evals.memory import harness
+        missing = subprocess.CalledProcessError(128, ['git', 'rev-parse', corpus.PINNED_REVISION])
+        with patch.object(corpus, '_git', side_effect=missing):
+            pools = harness.distractor_pools([0], None)
+            self.assertEqual(corpus.build(0, *pools), [])
+            with self.assertRaises(subprocess.CalledProcessError):
+                harness.distractor_pools([0, 1000], None)
 
 
 class VectorCacheTests(unittest.TestCase):

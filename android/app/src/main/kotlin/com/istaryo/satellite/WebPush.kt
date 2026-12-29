@@ -98,39 +98,65 @@ internal object WebPushCrypto {
 }
 
 /** What a paired device sent (imprint/tasks/push.py): the kind, a redacted
- * title and the id to open. Anything else is dropped rather than shown. */
+ * title and the id to open. Anything else is dropped rather than shown, so an
+ * earlier Ranyar shows nothing for a kind it does not know. */
 internal data class PushNotice(val kind: String, val title: String, val open: String, val event: String) {
     companion object {
         private val ID = Regex("[A-Za-z0-9._:-]{1,80}")
-        private val KINDS = setOf("agent", "question", "review", "comment")
+        /** A visitor commented on an Artifact through a Public link (ADR 0700). */
+        private const val VISITOR = "visitor"
+        private val KINDS = setOf("agent", "change", "question", "review", "comment", VISITOR)
 
         fun parse(plaintext: ByteArray): PushNotice? = try {
             val json = JSONObject(plaintext.decodeToString(throwOnInvalidSequence = true))
             val kind = json.getString("kind")
-            val target = if (kind == "agent") json.getString("prompt") else json.getString("task")
+            val target = json.getString(when (kind) { "agent" -> "prompt"; "change" -> "event"; VISITOR -> "artifact"; else -> "task" })
             val title = json.getString("title").filter { it >= ' ' }.trim().take(200)
             val event = json.optString("event", target).ifEmpty { target }
+            // What the page opens.
+            val open = when (kind) { "agent" -> "agent:$target"; "change" -> ALL; VISITOR -> "artifact:$target"; else -> "task:$target" }
             if (kind !in KINDS || !ID.matches(target) || !ID.matches(event) || title.isEmpty()) null
-            else PushNotice(kind, title, (if (kind == "agent") "agent:" else "task:") + target, event)
+            else PushNotice(kind, title, open, event)
         } catch (_: Exception) {
             null
         }
 
         /** A link from a notification is checked again before the page sees it. */
         fun validTarget(value: String?): String? =
-            value?.takeIf { Regex("(agent|task):[A-Za-z0-9._:-]{1,80}").matches(it) }
+            value?.takeIf { it == ALL || it == COMMENTED || Regex("(agent|task|artifact):[A-Za-z0-9._:-]{1,80}").matches(it) }
+
+        /** The place of the one notification for the Artifact that [open] names, however many visitors comment on it. */
+        fun commentsOn(open: String) = NoticeId(VISITORS, open.hashCode())
+
+        /** What the short line opens where several wait: Needs you, or the Artifacts when visitors' Comments are all. */
+        fun all(waiting: Set<NoticeId>) = if (waiting.all { it.tag == VISITORS }) COMMENTED else ALL
+
+        const val ALL = "page:needs"
+        const val COMMENTED = "page:artifacts"
+        private const val VISITORS = "visitors"
     }
+
+    /** Whether nothing more of it is told until the person looked. */
+    val once get() = kind == VISITOR
+
+    /** Its place among the device's notifications. */
+    val at get() = if (once) commentsOn(open) else NoticeId(Push.NOTICE, event.hashCode())
 
     val heading: String
         get() = when (kind) {
-            "agent" -> title
+            "agent", "change" -> title
             "question" -> "A Task asks you"
             "review" -> "Ready for your review"
+            VISITOR -> "A visitor commented"
             else -> "A comment for you"
         }
 
     val text: String
-        get() = if (kind == "agent") "Open its session to answer" else title
+        get() = when (kind) {
+            "agent" -> "Open its session to answer"
+            "change" -> "Open Needs you to look at it"
+            else -> title
+        }
 }
 
 /** This phone's Web Push key set, one for FCM and UnifiedPush alike. The

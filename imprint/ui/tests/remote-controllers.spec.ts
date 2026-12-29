@@ -235,6 +235,11 @@ for (const [mode, width] of [['advanced', 1280], ['simple', 390]] as const) {
       await dialog.getByRole('checkbox', { name: /My phone shows the same code/ }).check();
       await name.fill('');
       await expect(dialog.getByText('Name the controller.')).toBeVisible();
+      // The pairing is read every second, with the suggestion each time: a name that was cleared stays so.
+      const polls = () => remote.calls.filter((call) => call.path === '/pairings/p-1' && call.method === 'GET').length;
+      const before = polls();
+      await expect.poll(polls).toBeGreaterThan(before + 1);
+      await expect(name).toHaveValue('');
       await expect(pair).toBeDisabled();
       await name.fill('My Pixel');
       await dialog.getByRole('checkbox', { name: 'Write', exact: true }).uncheck();

@@ -179,6 +179,9 @@ A received core memory is kept only in a state a change on a device could give i
 One held here keeps its tier, since no change moves a core memory between guidelines and records.
 A guideline is active only with the stamp the person's approval gives it (`approved_at`); one that arrives active without it waits as a proposal on the Core memories page.
 A core memory without an origin, or that names `user` without that stamp, is kept as an agent's.
+A record Organize made from what the person decided ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)) carries excerpts of what was asked and of their own words, redacted; the kept answers themselves are not synced.
+Nor are the reasons and deletions of the [Decisions](dashboard.md#decisions) page ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)): a paired device that holds the same Board still shows an answer you deleted here, and can still learn from it.
+Two devices that both hold a Board's Question make the same record of its answer; when only one has your reason, or both have one, the record with the later reason stands.
 
 ### Meeting recordings
 
@@ -316,7 +319,9 @@ the trust between the two devices goes too. Both keep the memories they have.
 without waiting: the other device is not told, so end it there the same way. A
 device on a release that cannot end one pairing shows it as paused by the other
 device until it is updated.
-[Deleting a workspace](workspaces.md#workspaces) ends its pairings like this. See
+[Deleting a workspace](workspaces.md#deleting-a-workspace) ends its pairings like this
+and deletes nothing on the other device. `istaryo wipe --all` ends those of every
+workspace but `default`. See
 [ADR 0500](adr/0500-one-workspaces-pairing-can-end-without-the-others.md).
 
 **Forget on both devices…** requires confirmation and affects **all paired workspaces
@@ -440,6 +445,14 @@ Only the device where you give it shows it, in every workspace the two share, an
 It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
 Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 
+#### Your connectors on other devices
+
+A device's [connectors](connectors.md#use-a-connector-from-another-device) are told only to the paired devices the person switches on, with **Let `<device>` use my connectors** (`lets_peer_connectors` on the pair, off by default).
+While it is on, the paired snapshot carries `connectors`: up to 100 rows `{id, name, kind, ready}` of that pair's workspace and of those shared with all.
+It never holds an address, an account, a permission or a sign-in.
+The other device keeps the rows with the pair, as `peer_connectors`, and drops them at the first exchange without them.
+A satellite is not told, a device tells only its own connectors, and an earlier release ignores the field ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+
 #### Your link name on other devices
 
 The [name in your Public links](artifacts.md#your-name-in-links) goes only to the paired devices you switch on under **Link name** on the Artifacts page.
@@ -453,7 +466,10 @@ A satellite makes no links and is not told, and a device of an earlier release i
 The device where a Question was asked, a Task entered Review for the person, or an agent or Istaryo addressed a comment to `user` sends the notification after the Board commits the change.
 Review follows Needs you and skips Tasks a Dispatcher will review here or on another device.
 Importing the same events by sync or live link sends nothing.
-The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing.
+The device that takes a Public link visitor's Comment sends one too, at most one for each Artifact every 10 minutes: the first Comment's at once, then one for all that came since, if any of them is still open ([ADR 0700](adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+The person's own Comments, agents' changes and new Versions send none.
+The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing, nor do the 15-second ones of Codex and of a Claude Code subagent in the background of a terminal, unless remote control was turned on for its session.
+A change an agent asks to make in a [connector](connectors.md#let-agents-ask-to-change-things) sends one too, after the same 15 seconds, only to a phone or tablet that may decide on it ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
 Run `istaryo config set sync.push false` on a sending device to silence it while keeping sync on.
 On a phone this also withdraws the request for notifications at its next exchange with each device.
 
@@ -465,7 +481,7 @@ Only active, unpaused pairs that send this workspace to the phone can notify it.
 The subscription stays with the other pair credentials in the private pairing database and is omitted from the dashboard, CLI listings and snapshot exports.
 Exclude that database and the device's private VAPID signing key `data/vapid.pem` from portable backups.
 
-The [sender](../imprint/web_push.py) encrypts the kind, redacted Task title, Task id, stable Task uid and event id (for an agent, its prompt's id) with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and authenticates the request with VAPID.
+The [sender](../imprint/web_push.py) encrypts the kind, redacted Task title, Task id, stable Task uid and event id (for an agent, its prompt's id; for a change in a connector, which goes only to a phone that may decide on it, the client's name and the change's id, never what would change; for a visitor's Comment, the Artifact's redacted title and id alone) with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and authenticates the request with VAPID.
 It sends only visible notifications at high urgency, with a five-minute lifetime.
 Delivery runs in the background and can be missed if the service is unreachable, the queue fills or the sending process exits.
 The phone can still catch up by sync.
@@ -482,14 +498,16 @@ The [Android app](../android/README.md#push-notifications) registers at each unl
 With Google Play services, and an APK built with the Firebase configuration ([ADR 0520](adr/0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), it asks the gateway to seal its FCM token.
 Otherwise it registers with a UnifiedPush distributor such as ntfy, and failing that it relies on WorkManager polling.
 One key set, sealed by the Android Keystore, serves both transports.
-The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you".
-Tapping it unlocks the app and opens Needs you at the agent's prompt, or the Board at the Task. A short sync then brings the details over the pair.
+The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you", whatever Android's own settings allow there ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
+Tapping it unlocks the app and opens Needs you at the agent's prompt, the Board at the Task, or the Artifact.
+A phone drops a message of a kind it does not know, so an earlier Ranyar shows nothing for a visitor's Comment. A short sync then brings the details over the pair.
 Devices names the push host and, for a host other than `push.quentistaryo.com`, the `sync.push_hosts` command to run on each laptop.
 
 ### Live link between paired devices
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
-It carries another device's agents, token use and what waits for you there, claims and requests from a satellite.
+It carries another device's agents, token use and what waits for you there, claims, reads through a connector and requests from a satellite.
+A link that stays down for five minutes writes a line with the reason to the server's log (`data/imprint_ui.log`), and another once it is back; a phone's link, which ends whenever the phone sleeps, writes none.
 
 - **A room of its own.** The link meets in a relay room whose id is an HMAC of the pair's room keyed by its secret. It is the room of the active pair with the lowest id, so a device paired in several workspaces has one link with that device. The same key exchange on the pair's secret seals it end to end, the lower fingerprint opening the room; a device that answers there under another identity closes it.
 - **Which devices.** A link needs active, enabled pairs in both directions. A pair set to receive only or send only, a paused pair and a forgotten or removed one open none, and pausing, forgetting or removing closes a running link at once. Pausing one of several pairs keeps the link and hides that pair's workspace on both devices.
@@ -501,12 +519,14 @@ It carries another device's agents, token use and what waits for you there, clai
   A frame carries at most 4 MiB except for a request with attachments: a satellite's `chat` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)), and a `prompt` or `message` to an agent from any linked device ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   Such a request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
-- **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests, requests for folder approval and copies to another workspace that agents prepared ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+- **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests, requests for folder approval, copies to another workspace that agents prepared and, for some phones, changes in a connector ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
   A folder request shares the workspace, folder, client and time it was asked.
   Only the device with the folder can approve or decline it.
   A copy shares its list of items and its target, unless the target exists and is not shared with the other device: then neither.
   Its own dashboard decides on it, or Ranyar with a `copy` request where **Let `<device>` answer my agents** is on ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
+  A change an agent asks to make in a connector goes only to a peer that paired as a satellite with **Let `<device>` answer my agents** on for its workspace, with every argument as it is, since the person decides on what they see ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  Any other device is not told of it.
   The desktop adds waiting agents from the same report and offers answers where the agent's device allows them.
   A Symptom or digest keeps its id so it appears once and a dismissal reaches the other devices through the Board's read marks.
   Ranyar shows the other extra rows read-only.
@@ -531,6 +551,7 @@ It carries another device's agents, token use and what waits for you there, clai
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **Own words.** A phone adds `confirmed: {"pin_age": seconds}` to a `message` or `prompt` sent while Ranyar's PIN counts ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.
+  That limit does not follow the time the person lets a PIN count on the phone, and Ranyar sends no older age ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
   Right before it the phone asks for a mark, op `mark`, which answers `{mark}`, and sends it in `confirmed` as `mark`.
   With both switches on, a confirmation whose mark is missing, used, or older than the phone waits for its answer has the whole message refused, so a relay cannot let one out later.
 - **A message that waited.** `waiting: true` in the hello says that a device reads two more fields of a `message` or `prompt` ([ADR 0669](adr/0669-a-message-to-an-agent-whose-laptop-is-away-waits-on-the-phone-and-says-so-when-it-comes.md)).
@@ -550,15 +571,27 @@ It carries another device's agents, token use and what waits for you there, clai
   Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
+  `connector_change` takes `{change, approve, seal?}` and approves or declines such a change, from that satellite only; this device reads the pair, the switch and the change again, and makes it itself.
+  It answers with how it went, or that it is still being made after five seconds.
   `dispatcher` takes `{pair, change?}` and answers this device's Dispatcher in that pair's workspace, after the change when one is given ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
   `change` holds one or more of `roles` (exactly the roles on), `role_clients`, `mend_decides`, `keep` and `limits`; it is checked whole first, so a bad value changes nothing.
+  What is asked with it is done one at a time, in the order it came, and a change is made whole or not at all: this device locks its Dispatcher's store and its Board first, and commits them once the limits are saved.
+  A store that stays busy, or fails, is answered as a refusal with its reason, and everything is as before; a change that waited longer than the 10 seconds the other device waits for its answer is not made.
   Reading and changing both need **Let `<device>` control this Dispatcher** on a pair both devices have on, read from this device's records at the request; `dispatches` lists the sending pairs with it on.
+  Ranyar asks with the same op; before a change without the PIN it reads this device's Dispatcher, and sends only what turns nothing on and raises no limit ([ADR 0701](adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
+  `connector` takes `{pair, connector, action, tool?, arguments?}` and reads through a connector the person signed in to on this device ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+  `action` is `tools`, which answers `{tools}`, or `call`, which answers `{text}`, or `{failed}` with a tool's own error.
+  It needs **Let `<device>` use my connectors** on a pair both devices have on, read from this device's records before the service is asked and again after it answered, and a pair paused while the answer waits to be sent refuses it too; a satellite is refused.
+  No frame advertises this switch: the other device knows of the connectors from the paired snapshot.
+  At most three of the eight requests a link handles at once may be reads through a connector, and one more is refused as `busy`.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   The receiving device checks them against **Let `<device>` start sessions here** as it checks a forwarded start, in every workspace that grant covers, with no controller scope: read at the request and again for the request's workspace right before anything is made.
   `start_options` answers `{workspaces, projects, clients, ideas, max, running}` as a controller's does, without a nonce; `start` takes the request in the shape `remote_start.check` reads and answers `{session}`, a hosted session with remote control on whose first prompt and conversation name the asking device.
   Any paired device the grant names is served, and a satellite serves neither.
+  `start_keys: true` in the hello says that a device reads a `key` beside the `request`, up to 64 characters: it answers the same key again with the first answer and starts nothing twice ([ADR 0698](adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
   The Android app sends them: the options through its host's `read/start-options`, and the start only after Android's own confirmation, waiting up to 90 seconds.
+  A device's own dashboard sends them from [Live](agents/live.md#start-a-session-on-a-linked-device), the start with a key, once the person presses **Start** there, and waits as long.
 - **Controllers' requests.** Op `forward` (`{controller: {id, name}, workspaces, op, body}`) carries a request of a browser controller paired with the asking device, which checked the controller first ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
   `op` is any request a controller may send but `watch`, `push` and `typing`, which its own device answers: `live`, `trail`, `answer`, `message`, `stop`, `prompt`, `cancel`, `start_options` and `start`.
   The receiving device checks it as an action of the asking device's own: it reads its current pair records and takes only sessions in a workspace whose pair is on in both directions, grants **Let `<device>` answer my agents** and brings that workspace into one of `workspaces`, the controller's scope as the asking device names it.

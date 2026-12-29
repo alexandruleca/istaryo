@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { BadgeCheck, ChevronDown, MessageSquareReply, SlidersHorizontal, SquarePlus, Zap, type LucideIcon } from "lucide-react";
+import { BadgeCheck, ChevronDown, MessageSquareReply, Plug, SlidersHorizontal, SquarePlus, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Switch } from "@/components/ui/switch";
@@ -16,9 +16,13 @@ interface Grant {
   /** What a closed list calls it. */
   short: string;
   detail: string;
+  /** What a phone or tablet running Ranyar can do with it besides. */
+  onRanyar?: string;
   failure: string;
   /** Only a phone or tablet running Ranyar uses it, and only beside "answer". */
   ranyar?: boolean;
+  /** Only a device whose agents could use it, so not a phone or tablet running Ranyar. */
+  agents?: boolean;
 }
 
 /** What this device can let a paired one do here. Each is a local grant on one pair, set only on this device, off by
@@ -27,6 +31,7 @@ const GRANTS: Grant[] = [
   // ADR 0252
   { action: "lets_peer_answer", icon: MessageSquareReply, label: (host) => `Let ${host} answer my agents`, short: "answer",
     detail: "It can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs.",
+    onRanyar: "It can also approve the changes they ask to make in your connectors, and the copies to another workspace they prepare.", // ADRs 0702, 0678
     failure: "Could not change agent access" },
   // ADR 0531
   { action: "lets_peer_start", icon: SquarePlus, label: (host) => `Let ${host} start sessions here`, short: "start sessions",
@@ -34,8 +39,12 @@ const GRANTS: Grant[] = [
     failure: "Could not change who starts sessions here" },
   // ADR 0610
   { action: "lets_peer_dispatch", icon: SlidersHorizontal, label: (host) => `Let ${host} control this Dispatcher`, short: "control the Dispatcher",
-    detail: "It can read and change the roles in that workspace, and the limits of this whole device.",
+    detail: "It can switch the roles in that workspace on and off, which starts agents here, and change the limits, which hold for this whole device in every workspace.",
     failure: "Could not change who controls this Dispatcher" },
+  // ADR 0685
+  { action: "lets_peer_connectors", icon: Plug, label: (host) => `Let ${host} use my connectors`, short: "use connectors", agents: true,
+    detail: "Its agents can read through the connectors that agents in that workspace use here, such as your mail. Your sign-ins stay on this device.",
+    failure: "Could not change who uses your connectors" },
   // ADR 0554
   { action: "lets_peer_automode", icon: Zap, label: (host) => `Let ${host} turn on automode`, short: "turn on automode", ranyar: true,
     detail: "In automode this device allows its agents' permission requests by itself. It lasts 1, 8 or 24 hours, and can be extended up to 24 hours from now.",
@@ -46,8 +55,10 @@ const GRANTS: Grant[] = [
     failure: "Could not change what counts as your own words" },
 ];
 
-/** Whether a pair shows a grant: Ranyar's own only for a phone or tablet, or where one is still allowed. */
-const offers = (peer: PairedDevice, grant: Grant) => !grant.ranyar || !!peer.peer_satellite || peer[grant.action] === true;
+/** Whether a pair shows a grant: Ranyar's own only for a phone or tablet, one for agents only for the others, and any
+ * where it is still allowed. */
+const offers = (peer: PairedDevice, grant: Grant) => peer[grant.action] === true
+  || (peer.peer_satellite ? !grant.agents : !grant.ranyar);
 
 /** Why a grant has no effect on this pair as it stands. */
 function blockedBy(peer: PairedDevice, grant: Grant): string | undefined {
@@ -103,7 +114,7 @@ function GrantRow({ peers, grant, onChanged }: { peers: PairedDevice[]; grant: G
         <div className="min-w-0 space-y-0.5">
           <p id={`${id}-title`} className="text-sm font-medium">{grant.label(peers[0].peer.hostname)}</p>
           <div id={`${id}-detail`} className="max-w-prose space-y-0.5 text-xs text-muted-foreground">
-            <p>{grant.detail}</p>
+            <p>{grant.detail}{grant.onRanyar && peers.some((peer) => peer.peer_satellite) && ` ${grant.onRanyar}`}</p>
             {waiting.length > 0 && (
               <p>{blockedBy(waiting[0], grant)}{several && <> in <span className="font-mono">{waiting.map((peer) => peer.workspace).join(", ")}</span></>}.</p>
             )}

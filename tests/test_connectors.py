@@ -131,10 +131,10 @@ class SignInTests(ConnectorCase):
             self.assertEqual(browser(page, change=change).status_code, 400)
         self.assertEqual(browser(page, host='evil.example').status_code, 404)
         self.assertEqual(httpx.get(back + 'other').status_code, 404)
-        self.assertEqual(sign_in.state(found.id), {'waiting': True, 'error': ''})
+        self.assertEqual(sign_in.state(found.id), {'waiting': True, 'asks_changes': False, 'error': ''})
         self.assertEqual(self.server.asked('token'), [])
         self.assertEqual(browser(page).status_code, 200)
-        self.assertEqual(sign_in.state(found.id), {'waiting': False, 'error': ''})
+        self.assertEqual(sign_in.state(found.id), {'waiting': False, 'asks_changes': False, 'error': ''})
 
     def test_an_answer_that_names_another_issuer_or_none_is_refused(self):
         for issuer in ('https://evil.example', None):

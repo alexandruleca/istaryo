@@ -6,6 +6,7 @@ and pair, over one relay this test runs."""
 import asyncio
 import contextlib
 import importlib
+import io
 import json
 import os
 import sqlite3
@@ -1182,6 +1183,61 @@ class ActionApiTests(unittest.TestCase):
             self.assertEqual((answer.status_code, answer.json()['error']), (409, 'That agent is not shared'))
             self.assertEqual(api.post(f'/api/agents/remote/{B}/h1/actions/nope', json={}).status_code, 404)
 
+    def test_a_start_says_why_that_device_cannot_be_asked_and_never_that_nothing_started_when_no_answer_came(self):
+        """ADR 0698: each way a start on a linked device ends without a
+        session, and how long the dashboard waits for its answer."""
+        from fastapi.testclient import TestClient
+        from imprint import dashboard_auth
+        from imprint.api import app
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        peer = {'fingerprint': B, 'name': 'buildbox', 'online': True, 'start_workspaces': ['default'], 'start_keys': True}
+        start = {'request': {'workspace': 'default', 'project': 'shop', 'client': 'cursor', 'text': 'Go on'}, 'key': 'press-1'}
+        asked = []
+        answers = []
+
+        async def request(fingerprint, op, body, timeout):
+            asked.append((fingerprint, op, body, timeout))
+            raise answers.pop(0)
+
+        with patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name, 'IMPRINT_DEVICE_NAME': 'desk'}), \
+                patch.object(live_link, 'request', new=request), \
+                patch.object(live_link, 'peers', side_effect=lambda: [peer] if peer else []), \
+                contextlib.closing(TestClient(app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))) as api:
+            api.headers[dashboard_auth.HEADER] = app.state.dashboard_secret
+
+            def press(raises=None, **changes):
+                answers[:] = [raises] if raises else []
+                answer = api.post(f'/api/agents/remote/{B}/start', json={**start, **changes})
+                return answer.status_code, answer.json()
+
+            # Asked, and no answer: it may run there, and says so.
+            self.assertEqual(press(live_link.LinkError('buildbox did not answer in time')),
+                             (504, {'error': 'buildbox did not answer, so the session may have started there.', 'unanswered': True}))
+            [(fingerprint, op, body, timeout)] = asked
+            self.assertEqual((fingerprint, op, body['key'], body['request']['text'], timeout), (B, 'start', 'press-1', 'Go on', 90.0))
+            # The device's own reason, and one of an earlier release.
+            self.assertEqual(press(live_link.Refused('4 hosted sessions run already')), (409, {'error': '4 hosted sessions run already'}))
+            self.assertEqual(press(live_link.Refused("unknown op 'start'")), (503, {
+                'error': 'buildbox runs an earlier Istaryo, which starts no sessions from here. Update Istaryo there.', 'state': 'old'}))
+            gone = (503, {'error': 'buildbox is offline. Open Istaryo there to start a session on it.', 'state': 'offline'})
+            self.assertEqual(press(live_link.Unsent('buildbox is offline')), gone)
+
+            # Not asked at all: a request that is not one, a device that sleeps, a phone, an unknown device.
+            asked.clear()
+            self.assertEqual(press(key='')[0], 400)
+            self.assertEqual(press(key='k' * 65)[0], 400)
+            self.assertEqual(press(request={**start['request'], 'text': ' '}), (400, {'error': 'Write the first prompt'}))
+            peer.update(online=False, start_workspaces=[])
+            self.assertEqual(press(), gone)
+            peer.update(online=True, start_workspaces=['default'], satellite=True)
+            self.assertEqual(press()[0], 404)
+            peer.clear()
+            self.assertEqual(press()[0], 404)
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'run-1'}):  # no person presses Start in one
+                self.assertEqual(press()[0], 403)
+            self.assertEqual(asked, [])
+
 
 class PlanTests(unittest.TestCase):
     def test_a_pair_both_ways_gets_a_link_in_a_room_of_its_own(self):
@@ -1248,6 +1304,46 @@ class PlanTests(unittest.TestCase):
 
 
 
+class NewsTests(unittest.TestCase):
+    """What the server's log says of a link that stays down (T-h86dx)."""
+
+    def setUp(self):
+        self.link = Link(Plan(B, 'room', SECRET, 'ws://127.0.0.1:1', True, 'laptop'), ONE, identity(A))
+
+    def test_a_link_down_for_a_while_is_logged_once_with_its_reason_and_once_when_it_is_back(self):
+        self.link.error = 'Cannot reach the relay: refused'
+        self.assertIsNone(self.link.news(1000))
+        self.assertIsNone(self.link.news(1000 + live_link.LOST_AFTER - 1))
+        line = self.link.news(1000 + live_link.LOST_AFTER)
+        self.assertRegex(line, r'^live link with laptop is down since \d{4}-\d\d-\d\d \d\d:\d\d: '
+                               r'Cannot reach the relay: refused$')
+        self.assertIsNone(self.link.news(1000 + 5 * live_link.LOST_AGAIN))
+        self.link.online = True
+        self.assertEqual(self.link.news(1000 + 7200), 'live link with laptop is back after 120 min')
+        self.assertIsNone(self.link.news(1000 + 7202))
+
+    def test_a_short_loss_is_not_logged(self):
+        self.assertIsNone(self.link.news(1000))
+        self.link.online = True
+        self.assertIsNone(self.link.news(1010))
+        self.link.online = False
+        self.assertIsNone(self.link.news(1000 + live_link.LOST_AFTER))  # counted from the new loss
+        self.assertIsNotNone(self.link.news(1000 + 2 * live_link.LOST_AFTER))
+
+    def test_another_reason_is_logged_too_but_not_more_than_hourly(self):
+        self.link.error = 'The link closed'
+        self.link.news(0)
+        self.assertIn('The link closed', self.link.news(live_link.LOST_AFTER))
+        self.link._socket = object()  # at the relay again: the old error no longer says why
+        self.assertIsNone(self.link.news(live_link.LOST_AFTER + 10))
+        self.assertIn('the other one has not joined', self.link.news(live_link.LOST_AFTER + live_link.LOST_AGAIN))
+
+    def test_a_sleeping_phone_is_not_logged(self):
+        self.link.peer_satellite = True
+        self.link.news(0)
+        self.assertIsNone(self.link.news(10 * live_link.LOST_AGAIN))
+
+
 class ManagerTests(unittest.IsolatedAsyncioTestCase):
     """manage() keeps the links the pairs ask for, whatever process changed them."""
 
@@ -1276,6 +1372,12 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         live_link.recheck()
         await asyncio.sleep(0.1)
         self.assertIs(live_link._links.get(B), link)
+        # A link that stays down says so in the log.
+        log = io.StringIO()
+        with patch.object(live_link, 'LOST_AFTER', 0), contextlib.redirect_stderr(log):
+            records[0] = [pair('p1', B)]
+            live_link.recheck()
+            self.assertTrue(await until(lambda: 'is down since' in log.getvalue()))
         # Pausing one of two pairs keeps the link and narrows what it carries.
         records[0] = [pair('p1', B), pair('p2', B, workspace='private')]
         live_link.recheck()
@@ -1627,7 +1729,7 @@ async def main():
         # The Android app's own entry points (ADR 0539): its host's reads, and the
         # action the native confirmation sends once the person confirmed it.
         sys.path.insert(0, os.path.join(sys.argv[1], 'android', 'app', 'src', 'main', 'python'))
-        import http.client, istaryo_satellite, satellite_agents, satellite_http, satellite_staged
+        import http.client, istaryo_satellite, satellite_agents, satellite_dispatch, satellite_http, satellite_staged
         server = istaryo_satellite.open_dashboard(None)
 
         def stage(files):
@@ -1673,6 +1775,11 @@ async def main():
                     answer = await asyncio.to_thread(satellite_agents.start_options, {'fingerprint': peer})
                 except ValueError as error:
                     answer = {'refused': str(error)}
+            elif op == 'dispatchers':  # its Agents page's list, and what Android sends for a change (ADR 0701)
+                answer = await asyncio.to_thread(satellite_dispatch.listed)
+            elif op == 'dispatcher':
+                payload = json.dumps({'op': op, 'fingerprint': peer, 'body': {k: body[k] for k in ('pair', 'change')}})
+                answer = json.loads(await asyncio.to_thread(istaryo_satellite.dispatcher_change, payload, body['pin']))
             else:
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
                 answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload, pin_age))
@@ -1692,6 +1799,11 @@ async def main():
                 base = f"/api/agents/remote/{peer}/{body.pop('agent')}"
                 if op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
                     response = await asyncio.to_thread(api.post, f'{base}/actions/{op}', json=body)
+                elif op in ('start-options', 'start'):  # New session on that device (ADR 0698)
+                    headers = {} if body.pop('person') else {dashboard_auth.HEADER: 'another page'}
+                    response = await asyncio.to_thread(
+                        api.request, 'POST' if op == 'start' else 'GET', f'/api/agents/remote/{peer}/{op}', headers=headers,
+                        **({'json': body} if op == 'start' else {}))
                 else:
                     path = '/api/agents/live' if op == 'live' else f'{base}/conversation'
                     response = await asyncio.to_thread(api.get, path, params=body)
@@ -1742,7 +1854,9 @@ asyncio.run(main())
 P1, P2 = '1f' * 16, '3a' * 16
 
 
-class TwoDeviceTests(unittest.TestCase):
+class TwoDevices(unittest.TestCase):
+    """Two device processes, each with its own data folder, paired in two workspaces over one relay."""
+
     def setUp(self):
         from imprint import agent_activity
         temp = tempfile.TemporaryDirectory()
@@ -1811,6 +1925,8 @@ class TwoDeviceTests(unittest.TestCase):
             events.append(json.loads(line))
         return events
 
+
+class TwoDeviceTests(TwoDevices):
     def test_remote_live_and_answers_for_a_hosted_cursor_session(self):
         from imprint import config, permission_prompts
 
@@ -1990,6 +2106,52 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_a_phone_changes_a_laptops_dispatcher_once_it_may_and_with_the_pin_where_it_turns_something_on(self):
+        """ADR 0701 over a local relay, through the Android app's own entry
+        points: the laptop's switch for that pairing lets the phone in, and
+        the laptop's own answer says which change waits for the PIN."""
+        for me in (A, B):  # the person acts here, even when a Dispatched session runs this test
+            self.env[me].pop('IMPRINT_DISPATCH_RUN', None)
+        self.env[B].update(IMPRINT_SYNC_SATELLITE='true', IMPRINT_DEVICE_NAME='Pixel')
+        with self._as(B):  # a phone has one workspace of its own for them all
+            sync_pairs.save({**next(p for p in sync_pairs.pairs() if p['id'] == P2), 'workspace': 'default'})
+        self._start(A, 'serve', B, {'agents': []})
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, **body):
+            phone.stdin.write(json.dumps([op, body]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def states(*wanted):
+            deadline = time.monotonic() + slack(15)
+            while True:
+                found = request('dispatchers')
+                if [device['state'] for device in found] == list(wanted):
+                    return found
+                self.assertLess(time.monotonic(), deadline, found)
+                time.sleep(.05)
+
+        def change(pin=False, pair=P1, **wanted):
+            return request('dispatcher', pair=pair, change=wanted, pin=pin)
+
+        for device in states('refused', 'refused'):
+            self.assertIn('turn on Let Pixel control this Dispatcher', device['why'])
+        self.assertIn('turn on Let Pixel', change(pin=True, roles=['work'])['error'])
+        with self._as(A):
+            sync_pairs.set_lets_peer_dispatch(P1, True)
+        self.assertEqual([device['workspace'] for device in states('ready', 'refused')], ['default', 'private'])
+        self.assertEqual(change(roles=['work']), {'ask': 'Turn on Work on device-a?'})
+        self.assertEqual(change(pin=True, roles=['work'])['roles'], ['work'])
+        self.assertEqual(change(limits={'dispatch.daily_limit': 500}), {'ask': 'Raise sessions a day to 500 on device-a?'})
+        self.assertEqual(change(limits={'dispatch.daily_limit': 3})['limits']['dispatch.daily_limit']['value'], 3)
+        self.assertEqual(change(roles=[])['roles'], [])
+        self.assertIn('error', change(pin=True, pair=P2, roles=['work']))
+        with self._as(A):
+            sync_pairs.set_lets_peer_dispatch(P1, False)
+        states('refused', 'refused')
 
     def test_what_the_person_confirmed_with_the_pin_is_their_own_words_only_where_the_laptop_takes_it(self):
         """ADR 0629 over a local relay, from the native confirmation to the
@@ -2183,6 +2345,81 @@ class TwoDeviceTests(unittest.TestCase):
         with self._as(A):
             sync_pairs.set_lets_peer_start(P1, False)
         self.assertIn(refused, request('start', {'request': start})['error'])
+
+    def test_the_dashboard_starts_a_session_on_the_other_device_only_where_that_device_lets_it(self):
+        """ADR 0698 over a local relay, through both dashboard servers: what a
+        device offers and a start on it are refused there until it lets this
+        one start sessions (answering is not enough), and only in the
+        workspace it grants. The person's press of Start is the confirmation:
+        without this dashboard's secret nothing is asked for. Then the session
+        starts there in this device's name with remote control on, and shows
+        in this dashboard's Live. The same start sent again starts nothing.
+        Withdrawn, the next one is refused."""
+        from imprint import workspace_policy
+        project = Path(self.env[A]['IMPRINT_DATA_DIR']).parent / 'greenhouse'
+        project.mkdir()
+        with self._as(A):
+            workspace_policy.map_project('greenhouse', str(project), 'default')
+        server = self._start(A, 'serve_start', B, {})
+        viewer = self._start(B, 'dashboard', A, {})
+        self._events(viewer, 'online')
+
+        def ask(op, body=None, *, person=True):
+            viewer.stdin.write(json.dumps([op, {'agent': '', 'person': person, **(body or {})}]) + '\n')
+            viewer.stdin.flush()
+            reply = self._events(viewer, 'reply')[-1]
+            return reply['status'], reply['body']
+
+        def device(check):
+            """The other device in this dashboard's Live report, once ``check`` holds."""
+            deadline = time.monotonic() + slack(15)
+            while not check(found := next(iter(ask('live')[1]['devices']))):
+                self.assertLess(time.monotonic(), deadline, found)
+                time.sleep(.05)
+            return found
+
+        request = {'workspace': 'default', 'project': 'greenhouse', 'idea': '', 'client': 'cursor', 'mode': 'plan',
+                   'model': '', 'text': 'Sketch the watering plan'}
+        start = {'request': request, 'key': 'press-1'}
+        why = ("device-a doesn't let this device start sessions there. On device-a, open Devices, then What device-b may do "
+               'here, and turn on Let device-b start sessions here. If it has no such switch, update Istaryo there.')
+        self.assertEqual(device(lambda d: d['online'])['start'], {'state': 'refused', 'why': why, 'keys': True})
+        with self._as(A):
+            sync_pairs.set_lets_peer_answer(P1, True)
+        device(lambda d: d['answer_workspaces'])
+        for op, body in (('start-options', {}), ('start', start)):
+            self.assertEqual(ask(op, body), (503, {'error': why, 'state': 'refused'}))
+        with self._as(A):
+            sync_pairs.set_lets_peer_start(P1, True)
+        self.assertEqual(device(lambda d: d['start']['state'] == 'ready')['start'], {'state': 'ready', 'why': None, 'keys': True})
+
+        # Only the person at this dashboard reads what it offers, and starts there.
+        for op, body in (('start-options', {}), ('start', start)):
+            self.assertEqual(ask(op, body, person=False)[0], 403)
+        status, offered = ask('start-options')
+        self.assertEqual((status, offered['workspaces']), (200, ['default']))
+        self.assertEqual([(p['workspace'], p['project']) for p in offered['projects']], [('default', 'greenhouse')])
+        self.assertIn('cursor', [client['client'] for client in offered['clients']['']])
+        status, refused = ask('start', {'request': {**request, 'workspace': 'private'}, 'key': 'press-0'})
+        self.assertEqual(status, 409)
+        self.assertIn('not open to this start', refused['error'])
+
+        status, answer = ask('start', start)
+        self.assertEqual(status, 200, answer)
+        [made] = [e for e in self._events(server, 'started') if e['event'] == 'started']
+        self.assertEqual((made['agent'], made['project'], made['workspace'], made['by'], made['remote'], made['client'],
+                          made['mode']), (answer['session']['id'], 'greenhouse', 'default', 'device-b', True, 'cursor', 'plan'))
+        shown = device(lambda d: d['agents'])
+        self.assertEqual([(a['id'], a['hosted']) for a in shown['agents']], [(made['agent'], True)])
+
+        # Its answer was lost, say: the same press again is the same session, not another one.
+        self.assertEqual(ask('start', start), (200, answer))
+        self.assertEqual([a['id'] for a in ask('live')[1]['devices'][0]['agents']], [made['agent']])
+
+        with self._as(A):
+            sync_pairs.set_lets_peer_start(P1, False)
+        self.assertEqual(ask('start', {**start, 'key': 'press-2'}), (503, {'error': why, 'state': 'refused'}))
+        self.assertEqual([a['id'] for a in ask('live')[1]['devices'][0]['agents']], [made['agent']])
 
     def test_remote_actions_require_the_matching_local_pair_grant_and_record_the_asking_device(self):
         from imprint import agent_messages, config, permission_prompts, tasks

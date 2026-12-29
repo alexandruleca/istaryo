@@ -255,6 +255,8 @@ export interface ChatMessage {
   content: string;
   tool_name?: string;
   tool_args?: Record<string, unknown>;
+  /** A tool's row: the call did not do what it is named for (`chat.call_failed`). */
+  failed?: boolean;
   /** Which model stood in for the chosen one, and why (ADR 0503). */
   note?: string | null;
   /** The files sent with a user message; `url` serves each one (images inline, others as a download). */
@@ -312,7 +314,7 @@ export type ChatEvent =
   | { type: "summary"; text: string; covers: number; exchanges: number; retry_after: number }
   | { type: "token"; text: string }
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
-  | { type: "tool_result"; name: string; result: string }
+  | { type: "tool_result"; name: string; result: string; failed?: boolean }
   // The reply asks the user and waits for the answer (ADR 0159); `text` is
   // null when no answer came in time.
   | { type: "question"; id: string; question: string; options: string[]; allow_other: boolean }
@@ -417,6 +419,8 @@ export interface QueueResponse {
   background?: BackgroundTagging;
   /** Clients whose conversations keep failing to be learned after their turns. */
   learning?: LearningProblem[];
+  /** When an agent's prompt last came or went: Needs you reads its list again (`revalidateOnPrompts`). */
+  prompts?: number;
 }
 
 export interface LearningProblem {

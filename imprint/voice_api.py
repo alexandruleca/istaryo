@@ -796,8 +796,8 @@ class Conversation:
             if chat_store.last_seq(self.chat, self.workspace) != self.history[-1]["seq"]:
                 # Chat added to this chat meanwhile: carry on from what it holds.
                 self.history = stored_chat(self.chat, self.workspace)[1][-HISTORY_LIMIT:]
-        except sqlite3.IntegrityError:
-            # The user deleted the chat: nothing more of this conversation is saved.
+        except (sqlite3.IntegrityError, chat_store.WorkspaceGone):
+            # The user deleted the chat, or its workspace: nothing more of this conversation is saved.
             self.saving = False
         except (sqlite3.Error, OSError) as error:
             log.warning("Echo could not save its conversation in Chat history: %s", error)
@@ -808,7 +808,7 @@ class Conversation:
             try:
                 chat_store.set_summary(self.chat, self.summary.get("text") or "", self.summary.get("covers") or 0,
                                        self.summary.get("retry_after") or 0, workspace=self.workspace)
-            except (sqlite3.Error, OSError) as error:
+            except (sqlite3.Error, OSError, chat_store.WorkspaceGone) as error:
                 log.warning("Echo could not save its conversation summary: %s", error)
 
     def keep_partial(self, turn: Turn) -> None:

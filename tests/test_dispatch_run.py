@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from imprint import agent_activity, cli_tasks, registry, tasks, workspace_policy
 from imprint.dispatch import dispatched, runners, store, symptoms, worktrees
+from imprint.tasks import push
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -225,6 +226,12 @@ FAKE_CLAUDE = textwrap.dedent('''\
             tasks.move(task, 'ready', actor=me)
             if verdict == 'return-twice':
                 # Same-status Ready move: status_at stays on the first placement (ADR 0304).
+                tasks.move(task, 'ready', actor=me)
+        elif verdict.startswith('unchecked'):  # its sandbox refused the tests (ADR 0688)
+            tasks.comment(task, '**Checks could not run here**: test_shop, git push was refused', to=['holder'], actor=me)
+            if verdict == 'unchecked-finding':
+                tasks.comment(task, 'done.txt is empty: write the word done in it', to=['holder'], actor=me)
+            if verdict != 'unchecked':  # also as an older copy of the instructions says
                 tasks.move(task, 'ready', actor=me)
         if hang:
             # Stays up so another session or the person can move the Task on before the run is recorded (ADR 0304).
@@ -449,6 +456,8 @@ class DispatchCase(unittest.TestCase):
         # A Needs-you read may start landing's background Git and database work.
         # Let it finish while the fixture's environment and files still exist.
         landing_settled()
+        # An event for the person is looked up in the device's pairs on a thread of its own.
+        push._pending.join()
         super().tearDown()
 
     def recorded(self):

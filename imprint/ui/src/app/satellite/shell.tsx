@@ -281,7 +281,7 @@ export function TopBar({ title, headed, back, sync, go, wideSync, chip, actions 
   }, []);
   return <header ref={bar} className={cn("relative flex h-14 shrink-0 items-center gap-1 border-b border-border/70 px-2 md:px-4 lg:border-transparent",
     headed && !wideSync && !chip && !actions && "lg:hidden")}>
-    {back ? <Button variant="ghost" className="size-11 md:hidden" aria-label="Back" onClick={back}><ArrowLeft className="size-5" /></Button>
+    {back ? <Button data-back variant="ghost" className="size-11 md:hidden" aria-label="Back" onClick={back}><ArrowLeft className="size-5" /></Button>
       : <span className="flex size-11 shrink-0 items-center justify-center md:hidden"><LogoMark className="size-6" /></span>}
     {/* Unseen from 768 px on a headed page, it still holds the room that puts the chips at the end. */}
     <h1 className={cn("min-w-0 flex-1 truncate px-1 text-lg font-semibold tracking-tight", headed && "md:invisible")}><span data-title>{title}</span></h1>

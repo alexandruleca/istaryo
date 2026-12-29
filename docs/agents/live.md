@@ -36,6 +36,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
   The switch lasts until the session ends and never appears for a paired device's agents.
+  In Claude Code it stays on its window through `/clear`, and goes off where Istaryo cannot be sure of the window ([below](#clear-resume-and-compaction-in-claude-code)).
   Turning it on lets the browser controllers you paired on Devices and sync see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
   `istaryo rc on|off` sets it from a terminal, the agent sets its own with `remote_control` or `/istaryo-rc`, and `remote.sessions` and `remote.dispatched` turn it on for new sessions ([configuration](../configuration.md#all-settings)).
 - A session that announced which files it plans to change shows them on its card ([ADR 0666](../adr/0666-a-session-announces-the-files-it-plans-to-change-and-an-overlap-in-one-checkout-is-a-warning.md)).
@@ -85,8 +86,24 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Sessions of OpenCode 1 do not show their steps.
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
   The terminal still asks too, and the first answer counts; one given in the terminal leaves the card within seconds.
+  A subagent that runs in the background is different, because Claude Code shows its dialog in the terminal only once Istaryo stops waiting.
+  So its request waits here for 15 seconds, and the card says so; then the terminal asks ([ADR 0692](../adr/0692-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
+  Nothing is allowed because the time ran out, and from then on only the terminal can answer it.
+  The card and **Needs you** then say that a subagent in the background waits in the terminal, and what it asks.
+  Claude Code does not tell when you answer there, so they say it until the call has ended.
+  To answer such requests from elsewhere, turn on **Remote control** for the session, or ask its agent to.
+  They then wait here for up to an hour, and the terminal shows nothing of them meanwhile, so turn it off when you are back: the terminal asks within seconds.
+  Remote control that `remote.sessions` turned on for every session does not change the wait.
+  The editor extension asks at once for every subagent, so there the request waits here as the others do.
   The conversation panel shows the same controls below the conversation.
-  What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
+  **Why?** after the buttons takes a reason with any answer, and none is ever needed ([ADR 0705](../adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  It is kept with your decision; the agent reads it only when you deny, and a hosted session's client is not told.
+  A paired device's request and a Cursor CLI call have no **Why?**.
+  What you answer from Istaryo, to any client, is kept on this device with what was asked and your reason, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
+  The [Decisions](../dashboard.md#decisions) page shows them all, where you can add a reason later or delete one.
+  Organize reads it for [recorded core memories](../dashboard.md#core-memories), which quote what was asked and what you said and reach your paired devices ([ADR 0696](../adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)); the answers themselves stay here.
+  What you answer in Claude Code's own terminal is kept too, marked as from there, when its transcript says for certain what you chose ([ADR 0684](../adr/0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)).
+  **No** without a reason and **Esc** are not kept, because Claude Code records both alike, nor is an answer that may belong to another, identical call, nor what you answer there for a background subagent once its request can no longer be answered here.
   Dispatched sessions and print-mode runs keep deciding as before.
 - A Cursor CLI session started in a terminal shows a shell or MCP call Cursor is about to ask about on its card, in its conversation panel and in **Needs you**, for 10 seconds before Cursor's own prompt appears in the terminal ([ADR 0277](../adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)): **Deny** refuses it, with an optional reason the agent sees, and **Ask in the terminal now** brings Cursor's prompt up at once.
   Allow is given only in the terminal, since Cursor's hooks cannot approve a call; after the 10 seconds the call leaves the dashboard and Cursor asks there as always.
@@ -151,6 +168,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Conversation** opens an agent's trail from its own device.
     **Message**, **Stop run**, **Stop the turn** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
+  - **New session** beside a device's name starts a hosted session on it ([below](#start-a-session-on-a-linked-device)).
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
     Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
     Files sent to another device's agent show by name, kind and size, since only that device keeps them.
@@ -163,6 +181,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The switch applies to the workspace named beside it.
     Live only names the devices you let act on this one, with a link there.
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
+    A phone or tablet running Ranyar can also approve the [changes your agents ask to make in a connector](../connectors.md#let-agents-ask-to-change-things) ([ADR 0702](../adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)) and the copies to another workspace they prepare.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source and its outcome in the trail, and its source in the stop reason and the Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
@@ -172,7 +191,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Turning the switch off, or revoking the controller on the peer, stops the next request.
   - **Let `<device>` start sessions here** is a switch of its own in the same list, off by default, for the workspace named beside it ([ADR 0531](../adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
     It lets a browser controller paired with that peer, with its **start** permission and its passkey, start a new hosted session here, with remote control on, in a project this device knows a folder for or on a new idea.
-    It lets that peer itself start one too: the Android app does, from its start sheet, with the app's PIN entered in the last half hour ([ADR 0622](../adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+    It lets that peer itself start one too: the Android app does, from its start sheet, under the app's PIN while it counts ([ADR 0622](../adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)), and its dashboard does from [Live](#start-a-session-on-a-linked-device).
     A new idea gets a folder of its own under `remote.ideas_dir` (`~/istaryo-ideas` by default, [configuration](../configuration.md#all-settings)), named by the date and a few words of the idea, and made a fresh git repository.
     On Windows that folder is in WSL, where hosted sessions run: `~` is the default WSL distribution's home.
     The session counts against `agents.hosted_max`, and its conversation and first prompt name who started it, as "`<controller>` (remote control) via `<device>`", or as the device's name for its own start.
@@ -181,8 +200,15 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
   - **Let `<device>` control this Dispatcher** is a switch of its own, off by default ([ADR 0610](../adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
-    That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's.
+    That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's and hold in every workspace.
+    You do so there in the Board's [Dispatcher strip](board.md), by choosing this device ([ADR 0681](../adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
+    On a phone or tablet running Ranyar you do so under **Agents**, with its PIN for what turns something on ([ADR 0701](../adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
     Turning it off refuses the next request; roles already switched stay as they are.
+  - **Let `<device>` use my connectors** is a switch of its own, off by default, which a phone or tablet running Ranyar does not have ([ADR 0685](../adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+    That device's agents can then read through the [connectors](../connectors.md#use-a-connector-from-another-device) of that workspace and those shared with all, such as your mail.
+    This device makes each request, and the sign-ins stay on it.
+    It is for reading: that device's agents cannot ask to change anything there.
+    Turning it off refuses the next request.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
     The phone can then turn on automode here for 1, 8 or 24 hours.
     **Extend** on the phone adds 1, 8 or 24 hours to the current end, up to 24 hours from now ([ADR 0565](../adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
@@ -196,6 +222,30 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - In the simple dashboard, Live has token figures behind **Details**.
   It has **Sessions you start here** and **New session** too, with the same form and panel ([ADR 0297](../adr/0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md)).
   `istaryo rc start <client> [folder]` opens **New session** on the dashboard with the client, the folder's project and remote control filled in, and the person's Start there starts it; where the terminal holds the dashboard's secret, as in a container, the command starts it itself ([hosted sessions](hosted-cursor.md)).
+  `istaryo rc take` opens **Continue in a hosted session** there on a conversation that ended in this folder's terminal ([how it continues](hosted-cursor.md#continue-a-terminal-conversation)).
+
+## Start a session on a linked device
+
+**New session** beside a linked device's name on Live starts a hosted session on that device, and you talk to it here ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
+
+1. On the other device, open **Devices**, then **What `<this device>` may do here**, and turn on **Let `<this device>` start sessions here**.
+   Until then its section says so and has no **New session**.
+2. Choose the workspace, a project or a new idea, the agent and its mode.
+   All of them are what the other device has.
+3. Write the first message and press **Start**.
+   Nothing is asked on the other device.
+
+The session opens here once that device reports it, in a few seconds, with remote control on.
+To write to it from here, that device must also let this one answer its agents; the form says so when it does not.
+
+- A start can take up to 90 seconds.
+  You can close the form meanwhile; a message then says how it ended.
+- When no answer comes, the session may run there all the same, and the form says so.
+  Look for it under that device first.
+  **Ask again** asks about the same start and never starts a second session.
+  **Start another** starts a new one.
+  A device of an earlier release has only that.
+- A device that is offline starts nothing: open Istaryo on it.
 
 ## Who started a session
 
@@ -209,6 +259,38 @@ A card and a row of History say who started the session, as its client reports i
 - The relation is only shown.
   It gives no control over a session and moves no claim.
 - [`session_children.py`](../../imprint/session_children.py) answers it from `data/usage.sqlite3`, which [`usage_collect.py`](../../imprint/usage_collect.py) fills from new bytes of the transcripts once a minute, with [`usage_log.py`](../../imprint/usage_log.py) for each client's format.
+
+## Clear, resume and compaction in Claude Code
+
+A Claude Code window can go on in another conversation without a new process.
+Its session then stays on Live as one card, under the new conversation and its transcript, and takes messages there ([ADR 0699](../adr/0699-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
+
+What Claude Code 2.1.358 does, seen in a terminal on Linux:
+
+| In the window | Conversation id | What its hooks are told |
+| --- | --- | --- |
+| `/clear` | a new one, with a new transcript file | SessionEnd for the old id (`clear`), then SessionStart for the new one (`clear`) |
+| `/branch` | a new one | SessionEnd for the old id (`resume`), then SessionStart for the new one (`fork`) |
+| `/resume` | the one you choose | SessionEnd for the old id (`resume`), then SessionStart for the chosen one (`resume`) |
+| `/compact` | the same | PreCompact, SessionStart (`compact`), PostCompact |
+| `/fork` | the window keeps its own; the copy runs in a process of its own, with a new id | SessionStart for the copy (`fork`) |
+
+Compaction that Claude Code starts by itself has the same hooks as `/compact`, by its documentation.
+In each of the first three the process and its MCP servers go on, and the servers are not told: `CLAUDE_CODE_SESSION_ID` in their environment stays what it was as they started, while each hook gets the new id.
+A server started later, as by `/mcp` and **Reconnect**, gets the current id.
+So Istaryo's SessionStart hook leaves the new id for the window's own server, which takes it within about two seconds.
+The two find each other by the Claude Code process, which its hooks are told in `CLAUDE_PID` since Claude Code 2.1.214.
+
+- After `/clear` and `/branch`, and when you go back to a conversation the window was in before, the same agent goes on: its name, its claims on the Board, the messages and comments it has not heard, and the files it announced go along.
+- After `/resume` of any other conversation they stay with the one the window left, which its server still looks after for a day.
+  They also stay with the former conversation when another window has it open, since they may be that window's.
+- **Remote control** stays as it was on that window.
+  It goes off when the conversation belongs to another project, when another running session has it open, or when Istaryo cannot tell where the window came from, and the terminal says so.
+  `/istaryo-rc on` turns it on again.
+- Nothing is guessed from a folder or a time.
+  With an older Claude Code, or where the process cannot be told for certain, nothing moves, and the card stays under the conversation the server was started with.
+
+[`claude_window.py`](../../imprint/claude_window.py) holds the rules.
 
 ## What agents see of each other
 

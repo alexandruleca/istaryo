@@ -14,6 +14,7 @@ import json
 import time
 
 from .. import notices
+from ..tasks.sessions import known_as
 from .anchors import describe
 from .store import reading, workspace_name, writing
 
@@ -47,14 +48,17 @@ def line(state: dict, comment: dict) -> str:
 
 def _pending(session: str, workspace: str) -> list[tuple[str, dict, dict]]:
     """(key, Artifact state, Comment) of each open Comment on a Version this
-    session published that it has not been told of, oldest first."""
+    session published, also under a name it had before (ADR 0699), that it has
+    not been told of, oldest first."""
+    own = known_as(session)
     with reading(workspace) as conn:
         if conn is None:
             return []
         rows = conn.execute(
-            "SELECT c.id, c.artifact FROM comments c WHERE c.session = ? AND c.state = 'open' AND NOT EXISTS ("
-            "SELECT 1 FROM comment_notices n WHERE n.session = c.session AND n.key = ? || ':' || c.artifact || ':' "
-            "|| c.id) ORDER BY c.at, c.rowid", (session, PREFIX)).fetchall()
+            "SELECT c.id, c.artifact, c.version, c.session FROM comments c WHERE c.state = 'open' "
+            'AND c.session IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM comment_notices n '
+            "WHERE n.session IN (?, c.session) AND n.key = ? || ':' || c.artifact || ':' || c.id) "
+            'ORDER BY c.at, c.rowid', (json.dumps(list(own)), session, PREFIX)).fetchall()
         found, states = [], {}
         for row in rows:
             if row['artifact'] not in states:
@@ -62,7 +66,8 @@ def _pending(session: str, workspace: str) -> list[tuple[str, dict, dict]]:
                 states[row['artifact']] = json.loads(held['state']) if held else None
             state = states[row['artifact']]
             comment = next((c for c in (state or {}).get('comments') or [] if c['id'] == row['id']), None)
-            if comment is not None:
+            made = next((v['at'] for v in (state or {}).get('versions') or [] if v['id'] == row['version']), 0)
+            if comment is not None and made <= own[row['session']]:
                 found.append((_key(row['artifact'], row['id']), state, comment))
     return found
 

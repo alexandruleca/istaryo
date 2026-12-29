@@ -81,6 +81,13 @@ def revoke(extension_id):
         conn.execute('DELETE FROM pairings WHERE extension_id=?', (extension_id,))
 
 
+def forget_workspace(workspace):
+    """End the pairings that save pages into a workspace that is being deleted."""
+    if (config.get_data_dir() / 'browser-pairings.sqlite3').is_file():
+        with _db() as conn:
+            conn.execute('DELETE FROM pairings WHERE workspace=?', (workspace,))
+
+
 def _text(value, label, limit, minimum=1):
     if not isinstance(value, str) or '\x00' in value or not minimum <= len(value.strip()) <= limit:
         raise ValueError(f'{label} must contain {minimum}–{limit} characters')

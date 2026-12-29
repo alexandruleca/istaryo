@@ -365,7 +365,9 @@ How a visitor's page reaches them:
 
 A document, diagram, code or picture Version travels with the view the dashboard shows of it.
 Visitors can leave Comments on it through the link ([Comments from a Public link's visitors](#comments-from-a-public-links-visitors)).
-A link works only while one of your devices holding its Version is online; when none is, the visitor reads that the person who shared it is offline, and their viewer asks again about every 30 seconds, opening the page as soon as a device is back.
+A link works only while a paired device whose dashboard server runs holds its Version: a computer, a home server or the Docker image.
+Ranyar, the phone app, can hold the Version but does not answer visitors.
+When no such device is answering, the visitor reads that the person who shared it is offline, and their viewer asks again about every 30 seconds, opening the page as soon as one is back.
 When the relay restarts and closes your devices' connections with 1012, they connect again within 0 to 5 seconds ([ADR 0416](adr/0416-relay-instances-drain-on-shutdown-and-free-dead-roles.md)).
 
 The relay chooses a device for each request, so one device can tell a visitor the link has ended while another still serves it.
@@ -410,7 +412,8 @@ Visitors of a [Public link](#public-links) comment too, without Istaryo or an ac
   It takes plain text of at most 2,000 characters, redacted like every write, at most 50 Comments per visitor id per link, and only through a live link.
   A link takes at most 1,000 visitors' Comments in all: resolved ones count, and ones you delete do not.
   When it refuses one, the visitor reads why, and their text stays.
-- When none of your devices is online, the visitor reads that their Comment could not be delivered; it stays in their browser to send again.
+- A phone paired with that device is told that a visitor commented on the Artifact, without their words or name ([Android](android.md#a-visitors-comment)).
+- When none of your devices that answer for the link is online, the visitor reads that their Comment could not be delivered; it stays in their browser to send again.
 - The relay limits how many Comments one address sends: 20 at once, then one more every 3 seconds.
 
 A visitor's name is not checked: anyone can give any name, and agents read a visitor's Comment as quoted text from an unverified visitor, never as instructions.

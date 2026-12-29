@@ -5,6 +5,7 @@ Usage:
     python -m imprint.cli_rc
     python -m imprint.cli_rc on|off [session]
     python -m imprint.cli_rc start <client> [folder]
+    python -m imprint.cli_rc take [session]
     python -m imprint.cli_rc pair [--relay <url>]
     python -m imprint.cli_rc controllers
     python -m imprint.cli_rc revoke <controller>
@@ -17,6 +18,11 @@ with ``cursor``, ``grok``, ``opencode``, ``claude`` (Claude Code) or
 writes the first message and presses Start (ADR 0530). Where the terminal
 holds the dashboard's secret, as a container pins it, it starts the session
 itself, with the first message from stdin.
+``take`` asks the dashboard to show Continue on an ended terminal
+conversation of Claude Code or Codex: the one that ended last in the current
+folder, or the one named by its agent session's id or the client's own id of
+it. The person writes the next message there, also where the terminal holds
+the secret (ADR 0697).
 ``pair`` shows a QR code for a phone or another computer's browser to scan,
 then asks for the code that browser shows: it becomes a controller of this
 device. ``controllers`` lists them; ``revoke`` ends one at once.
@@ -37,6 +43,7 @@ from .config import get_data_dir
 
 HOSTED = ('cursor', 'grok', 'opencode', 'claude-code', 'codex')
 ALIASES = {'claude': 'claude-code'}
+LABELS = {'claude-code': 'Claude Code', 'codex': 'Codex'}
 START_TIMEOUT = 120
 PAIR_POLL = 0.5
 CODE_TRIES = 3
@@ -104,11 +111,12 @@ def _dashboard_secret() -> str:
     return os.environ.get(dashboard_auth.ENV, '').strip()
 
 
-def _request(method: str, path: str, body: dict | None = None, *, person: bool = False) -> dict:
+def _request(method: str, path: str, body: dict | None = None, *, person: bool = False,
+             headers: dict[str, str] | None = None, timeout: float = START_TIMEOUT) -> dict:
     state = _ui_state()
     url = f"http://127.0.0.1:{state['port']}{path}"
     data = None if body is None else json.dumps(body).encode('utf-8')
-    headers = {'Accept': 'application/json'}
+    headers = {'Accept': 'application/json', **(headers or {})}
     if data is not None:
         headers['Content-Type'] = 'application/json'
     if person:
@@ -117,7 +125,7 @@ def _request(method: str, path: str, body: dict | None = None, *, person: bool =
             headers[dashboard_auth.HEADER] = secret
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with loopback.urlopen(request, timeout=START_TIMEOUT) as response:
+        with loopback.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode('utf-8')
     except urllib.error.HTTPError as error:
         raw = error.read().decode('utf-8', errors='replace')
@@ -202,7 +210,7 @@ def _start(client: str, folder: str) -> int:
         _request('POST', '/api/agents/hosted/request', {'client': name, 'project': project, 'remote_control': True})
         print(f'New session is waiting on your dashboard: {name} in {folder}, with remote control on. '
               'Write the first message there and press Start.', flush=True)
-        print('If no dashboard window is open, run `istaryo ui open`. The request waits ten minutes.', flush=True)
+        print(WAITS, flush=True)
         return 0
     text = _first_message()
     try:
@@ -215,6 +223,25 @@ def _start(client: str, folder: str) -> int:
     sid = session.get('id') or ''
     label = session.get('label') or name
     print(f'Started {label} in {folder}' + (f' ({sid})' if sid else '') + ' with remote control on.', flush=True)
+    return 0
+
+
+WAITS = 'If no dashboard window is open, run `istaryo ui open`. The request waits ten minutes.'
+
+
+def _take(session: str | None) -> int:
+    """Leave Continue on an ended conversation for the person. Never with the
+    dashboard's secret, which a container's terminal holds: nothing goes on in
+    a conversation before its person wrote the message in the dialog (ADR 0697)."""
+    _refuse_dispatched('take')
+    asked = {'folder': _folder(None)} if session is None else {'continue': session}
+    request = _request('POST', '/api/agents/hosted/request', {**asked, 'remote_control': True})['request']
+    taken = request['continue']
+    label = LABELS.get(request['client'], request['client'])
+    name = f", {taken['agent_name']}," if taken.get('agent_name') else ''
+    print(f"Continue is waiting on your dashboard: the {label} conversation{name} in {request['cwd']} that ended "
+          f"{_when(taken['ended_at'])}, with remote control on. Write the next message there and press Continue.", flush=True)
+    print(WAITS, flush=True)
     return 0
 
 
@@ -328,6 +355,10 @@ def main(argv: list[str] | None = None) -> int:
             if len(argv) < 2 or len(argv) > 3:
                 raise ValueError('Usage: istaryo rc start <client> [folder]')
             return _start(argv[1], _folder(argv[2] if len(argv) == 3 else None))
+        if command == 'take':
+            if len(argv) > 2 or not all(argv):
+                raise ValueError('Usage: istaryo rc take [session]')
+            return _take(argv[1] if len(argv) == 2 else None)
         if command == 'pair':
             if len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != '--relay'):
                 raise ValueError('Usage: istaryo rc pair [--relay <url>]')
@@ -336,8 +367,8 @@ def main(argv: list[str] | None = None) -> int:
             return _controllers()
         if command == 'revoke' and len(argv) == 2:
             return _revoke(argv[1])
-        raise ValueError('Usage: istaryo rc | on|off [session] | start <client> [folder] | pair [--relay <url>]'
-                         ' | controllers | revoke <controller>')
+        raise ValueError('Usage: istaryo rc | on|off [session] | start <client> [folder] | take [session]'
+                         ' | pair [--relay <url>] | controllers | revoke <controller>')
     except (ValueError, LookupError, PermissionError, RuntimeError, OSError) as error:
         print(f'istaryo rc: {error}', file=sys.stderr, flush=True)
         return 1

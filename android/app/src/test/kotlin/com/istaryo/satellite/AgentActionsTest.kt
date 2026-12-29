@@ -37,6 +37,9 @@ class AgentActionsTest {
         assertEquals("Copy these to another workspace?", AgentActions.title("copy", body("""{"copy":"W-1","approve":true}""")))
         for (other in listOf(body("""{"copy":"W-1","approve":false}"""), body("{}"), null))
             assertEquals("Decline this copy?", AgentActions.title("copy", other))
+        assertEquals("Make this change now?", AgentActions.title("connector_change", body("""{"change":"C-1","approve":true}""")))
+        for (other in listOf(body("""{"change":"C-1","approve":false}"""), body("{}"), null))
+            assertEquals("Decline this change?", AgentActions.title("connector_change", other))
         assertNull(AgentActions.title("claim", null))
         assertNull(AgentActions.title(null, null))
     }
@@ -46,5 +49,40 @@ class AgentActionsTest {
         assertTrue(AgentActions.slow("prompt", body("""{"staged":{"id":"s","count":6}}""")))
         assertFalse(AgentActions.slow("message", body("""{"text":"x"}""")))
         assertFalse(AgentActions.slow("answer", null))
+    }
+
+    /** What Python was asked to send (true: under the PIN), what the PIN was asked for, and what the page got. */
+    private class Changed(covered: Boolean, python: (Boolean) -> String, entered: Boolean) {
+        val sent = mutableListOf<Boolean>()
+        val asked = mutableListOf<String>()
+        val replies = mutableListOf<String?>()
+
+        init {
+            AgentActions.changeDispatcher(covered, { confirmed, answer -> sent += confirmed; answer(python(confirmed)) },
+                { words, allowed, denied -> asked += words; if (entered) allowed() else denied() }, { replies += it })
+        }
+    }
+
+    /** satellite_dispatch.change answers so (tests/test_android_satellite_dispatch.py). */
+    @Test fun aDispatcherChangeTakesThePinOnlyForWhatTheLaptopSaysItTurnsOn() {
+        val on = { confirmed: Boolean -> if (confirmed) """{"roles":["work"]}""" else """{"ask":"Turn on Work on Studio PC?"}""" }
+        val entered = Changed(covered = false, on, entered = true)
+        assertEquals(listOf("Turn on Work on Studio PC?"), entered.asked)
+        assertEquals(listOf(false, true), entered.sent)
+        assertEquals(listOf<String?>("""{"roles":["work"]}"""), entered.replies)
+
+        val canceled = Changed(covered = false, on, entered = false)
+        assertEquals(listOf(false), canceled.sent)
+        assertEquals(listOf<String?>(null), canceled.replies)
+
+        // While the last PIN counts, and for what only switches off or fails, nothing is asked.
+        val counts = Changed(covered = true, on, entered = false)
+        assertEquals(listOf(true) to emptyList<String>(), counts.sent to counts.asked)
+        for (answer in listOf("""{"roles":[]}""", """{"error":"Studio PC is offline"}""")) {
+            val off = Changed(covered = false, { answer }, entered = false)
+            assertEquals(listOf(false) to emptyList<String>(), off.sent to off.asked)
+            assertEquals(listOf<String?>(answer), off.replies)
+        }
+        assertNull(AgentActions.title("dispatcher", body("""{"pair":"p1","change":{"roles":[]}}""")))
     }
 }

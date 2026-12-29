@@ -32,7 +32,7 @@ export function turnsFromHistory(messages: ChatMessage[]): Turn[] {
       continue;
     }
     reply.steps.push(message.role === "tool"
-      ? { kind: "tool", name: message.tool_name ?? "tool", args: message.tool_args ?? {}, result: message.content }
+      ? { kind: "tool", name: message.tool_name ?? "tool", args: message.tool_args ?? {}, result: message.content, failed: message.failed }
       : { kind: "text", text: message.content });
   }
   return turns;
@@ -112,7 +112,7 @@ export function applyEvent(turn: AssistantTurn, ev: ChatEvent): AssistantTurn {
       const index = turn.steps.findLastIndex((step) => step.kind === "tool" && step.name === ev.name && step.result === undefined);
       if (index < 0) return turn;
       const steps = [...turn.steps];
-      steps[index] = { ...(steps[index] as ToolStep), result: ev.result };
+      steps[index] = { ...(steps[index] as ToolStep), result: ev.result, failed: ev.failed };
       return { ...turn, steps };
     }
     case "error":

@@ -25,7 +25,7 @@ from .. import config, platform_profile, processes, task_budgets, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
 from . import (base_holds, claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
-               run_temp, runners, store, symptoms, worktrees)
+               run_temp, runners, store, symptoms, unchecked, worktrees)
 
 PASS_SECONDS = 30.0
 LAND_EXTRA_SECONDS = 15.0
@@ -196,9 +196,11 @@ def candidates(workspace: str, *, choices: list[str] | None = None) -> list[dict
             continue
         if not where.fits(state):
             continue  # it needs a platform its session would not run on here (ADR 0438)
+        if guards.waits_for_person(state['id'], generations):
+            continue
         here, place = where.choices_for(state['project'])
-        client = clients.for_task(state, here, device, workspace=workspace, place=place, role='work')
-        if client and not guards.waits_for_person(state['id'], generations):
+        # Rather one that has not failed at running its tests (ADR 0688).
+        if client := unchecked.worker(state, here, workspace, place, wait=True):
             chosen.append({**state, 'client': client, 'role': 'work'})
     return chosen
 
@@ -547,6 +549,11 @@ class Dispatcher:
                 mend_work.leave_spent(workspace)
             except Exception as error:
                 print(f'[imprint] dispatcher could not leave Tasks from Mend with the person in {workspace}: {error}',
+                      file=sys.stderr, flush=True)
+            try:  # Tasks in Review whose tests no client can run (ADR 0688)
+                unchecked.leave_all(workspace, _Places(workspace))
+            except Exception as error:
+                print(f'[imprint] dispatcher could not leave unchecked reviews with the person in {workspace}: {error}',
                       file=sys.stderr, flush=True)
         self.skipped = {}
         self._retain_workspaces(workspaces)

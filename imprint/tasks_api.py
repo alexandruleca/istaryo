@@ -3,12 +3,16 @@
 module's, which refuses what breaks them."""
 from __future__ import annotations
 
+import sqlite3
+import sys
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from . import config, tasks, tasks_tool
+from . import config, decision_diary, tasks, tasks_tool
 from .page_reading import page_reading
+from .tasks import decided
 from .worker_json import WorkerJSONRoute
 
 router = APIRouter(prefix="/api/tasks", route_class=WorkerJSONRoute)
@@ -37,6 +41,16 @@ def _list(body: dict, key: str) -> list:
     if not isinstance(value, list):
         raise ValueError(f"{key} must be a list")
     return value
+
+
+def _keep_why(workspace, question: str, why: str) -> bool:
+    """Keep the person's reason beside their answer. The answer is given by
+    now, so a failure is said, not raised."""
+    try:
+        return not why or decided.explain(str(workspace or '') or None, question, why, answering=True) is not None
+    except Exception as error:  # noqa: BLE001 - the answer matters more than its reason
+        print(f'Istaryo could not keep the reason for an answer: {type(error).__name__}: {error}', file=sys.stderr)
+        return False
 
 
 @router.get("/board")
@@ -200,13 +214,21 @@ def dispatch_refresh():
 
 
 def _dispatch_status(*, refresh: bool):
-    from . import shared_reads
+    from . import remote_dispatch, shared_reads
     from .dispatch import status
+
+    def compute():
+        workspace = config.get_active_workspace()
+        found = status.status(workspace, projects=False, refresh=refresh,
+                              client_check_seconds=status.CLI_CLIENT_CHECK_SECONDS)
+        try:
+            with page_reading():
+                found['paired'] = remote_dispatch.devices(workspace)
+        except (sqlite3.Error, OSError, ValueError) as error:  # this device's own strip shows without them
+            print(f"[imprint] could not read the paired devices' Dispatchers: {error}", file=sys.stderr, flush=True)
+        return found
     try:
-        return shared_reads.shared(f'dispatch refresh={refresh}', lambda: status.status(
-            config.get_active_workspace(), projects=False, refresh=refresh,
-            client_check_seconds=status.CLI_CLIENT_CHECK_SECONDS,
-        ))
+        return shared_reads.shared(f'dispatch refresh={refresh}', compute)
     except (ValueError, LookupError, OSError) as error:
         return _refused(error)
 
@@ -243,7 +265,7 @@ async def dispatch_switch(request: Request):
 
 
 def _switch_dispatch(body: dict):
-    from .dispatch import status
+    from .dispatch import loop, status, store
     try:
         given = [key for key in ('on', 'refine', 'keep', 'mend_decides') if key in body]
         if any(not isinstance(body[key], bool) for key in given):
@@ -262,20 +284,62 @@ def _switch_dispatch(body: dict):
         if until and roles is None:
             raise ValueError('until_tasks, until_commits and until_date mark a roles change temporary: give roles')
         workspace = config.get_active_workspace()
-        if roles is not None:
-            status.set_roles(workspace, roles, **until)  # until_*: a stopgap (ADR 0331)
-        if role_clients is not None:
-            status.set_role_clients(workspace, role_clients)
-        if 'on' in body:
-            status.switch(workspace, body['on'])
-        if 'refine' in body:
-            status.switch_refining(workspace, body['refine'])  # Backlog refinement (ADR 0230)
-        if 'keep' in body:
-            tasks.set_keep_to_device(body['keep'], workspace=workspace)  # this device keeps to itself (ADR 0272)
-        if 'mend_decides' in body:
-            status.set_mend_decides(workspace, body['mend_decides'])
-        return status.switch_state(workspace)
-    except (ValueError, LookupError, PermissionError, OSError) as error:
+        # Every part of the change or none, as for a paired device's (``remote_dispatch.change``).
+        with store.changing(), tasks.changing(workspace):
+            if roles is not None:
+                status.set_roles(workspace, roles, **until)  # until_*: a stopgap (ADR 0331)
+            if role_clients is not None:
+                status.set_role_clients(workspace, role_clients)
+            if 'on' in body:
+                status.switch(workspace, body['on'])
+            if 'refine' in body:
+                status.switch_refining(workspace, body['refine'])  # Backlog refinement (ADR 0230)
+            if 'keep' in body:
+                tasks.set_keep_to_device(body['keep'], workspace=workspace)  # this device keeps to itself (ADR 0272)
+            if 'mend_decides' in body:
+                status.set_mend_decides(workspace, body['mend_decides'])
+    except (ValueError, LookupError, PermissionError) as error:
+        return _refused(error)
+    except (sqlite3.Error, OSError) as error:
+        return JSONResponse({"error": f"The change could not be made, and nothing was changed: {error}"}, status_code=503)
+    loop.poke()  # once more: a pass during the change saw what was there before it
+    return status.switch_state(workspace)
+
+
+@router.get("/dispatch/devices/{fingerprint}")
+def dispatch_elsewhere(fingerprint: str):
+    """A paired device's Dispatcher in the active workspace, asked for over the
+    live link (ADR 0681): that device's switches, limits and today's counts.
+    It needs the launch secret as a change does. ``GET /dispatch`` lists the
+    devices under ``paired``, with the reason when one cannot be asked."""
+    return _elsewhere(fingerprint)
+
+
+@router.put("/dispatch/devices/{fingerprint}")
+async def dispatch_elsewhere_change(fingerprint: str, request: Request):
+    """Change it: one or more of ``roles``, ``role_clients``, ``mend_decides``,
+    ``keep`` and ``limits``, whole or not at all; what it is after it. 503 with
+    ``state`` when that device cannot be asked now, 409 with its reason when it
+    refuses, and 504 with ``unanswered`` when no answer came, so the change may
+    have been made."""
+    try:
+        body = await _body(request)
+    except ValueError as error:
+        return _refused(error)
+    return await run_in_threadpool(_elsewhere, fingerprint, body)
+
+
+def _elsewhere(fingerprint: str, wanted: dict | None = None):
+    from . import live_link, remote_dispatch
+    try:
+        return remote_dispatch.ask(fingerprint, config.get_active_workspace(), wanted)
+    except remote_dispatch.NotNow as error:
+        return JSONResponse({"error": str(error), "state": error.state}, status_code=503)
+    except live_link.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    except live_link.LinkError as error:
+        return JSONResponse({"error": str(error), "unanswered": True}, status_code=504)
+    except (ValueError, LookupError, OSError) as error:
         return _refused(error)
 
 
@@ -434,12 +498,15 @@ async def change(task_id: str, action: str, request: Request):
             else:
                 state = tasks.block(task_id, str(body.get('reason') or ''))
         elif action == 'answer':
-            # The person's answer to its Question (ADR 0256), from Needs you or the Task.
+            # The person's answer to its Question (ADR 0256), from Needs you or the Task. Their reason, if
+            # they gave one, is kept with the decision on this device and reaches no agent (ADR 0705).
+            why = decision_diary.reason(body.get('why'))
             option = body.get('option')
             done = tasks.answer(task_id, str(body.get('text') or ''), option=option,
                                 question=str(body.get('question') or '') or None,
                                 workspace=str(body.get('workspace') or '') or None)
-            return {'task': done['task'], 'reopened': done['reopened'], 'follow_up': done['follow_up']}
+            return {'task': done['task'], 'reopened': done['reopened'], 'follow_up': done['follow_up'],
+                    'decision': done['question'], 'why_kept': _keep_why(body.get('workspace'), done['question'], why)}
         elif action == 'unblock':
             state = tasks.unblock(task_id)
         elif action == 'release':

@@ -144,13 +144,7 @@ def started(pid: int | None) -> str | None:
     if not isinstance(pid, int) or pid <= 0:
         return None
     if sys.platform.startswith('linux'):
-        try:
-            with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as stat:
-                text = stat.read()
-        except OSError:
-            return None
-        fields = text[text.rfind(')') + 2:].split()
-        return f'linux:{fields[19]}' if len(fields) > 19 else None
+        return _proc_started('/proc', pid)
     if sys.platform == 'win32':
         import ctypes
         from ctypes import wintypes
@@ -174,6 +168,25 @@ def started(pid: int | None) -> str | None:
         finally:
             kernel.CloseHandle(handle)
     return _ps_start(pid, stable=True)
+
+
+def _proc_started(proc: str, pid: int) -> str | None:
+    try:
+        with open(os.path.join(proc, str(pid), 'stat'), encoding='utf-8', errors='replace') as stat:
+            text = stat.read()
+    except OSError:
+        return None
+    fields = text[text.rfind(')') + 2:].split()
+    return f'linux:{fields[19]}' if len(fields) > 19 else None
+
+
+def client_started(pid: int) -> str | None:
+    """``started`` for a process of the system this process's client runs on,
+    which for a client inside WSL is the distribution's, read from Windows."""
+    if not os.environ.get('IMPRINT_WSL_DISTRO'):
+        return started(pid)
+    proc = os.environ.get('IMPRINT_CLIENT_PROC')
+    return _proc_started(proc, pid) if proc and pid > 0 else None
 
 
 # BSD ps prints lstart in the caller's locale and time zone, so processes

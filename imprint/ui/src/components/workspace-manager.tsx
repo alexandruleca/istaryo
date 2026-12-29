@@ -25,10 +25,12 @@ import { Input } from "@/components/ui/input";
 import {
   createWorkspace,
   deleteWorkspace,
+  getWorkspaceHeld,
   getWorkspaces,
   getWorkspaceScope,
   switchWorkspace,
   wipeWorkspace,
+  type WorkspaceHeld,
   type WorkspaceScope,
 } from "@/lib/api";
 import { Hint } from "@/components/hint";
@@ -49,18 +51,32 @@ export async function activateWorkspace(name: string) {
 
 type PendingAction = { kind: "delete" | "wipe"; name: string };
 
+function counted(n: number, what: string) {
+  return `${n || "no"} ${what}${n === 1 ? "" : "s"}`;
+}
+
+/** Without `held`, which the device could not say, it names them without how many. */
+function whatGoes(held: Partial<WorkspaceHeld>) {
+  const files = held.chats === 0 ? "" : ` and the files attached to ${held.chats === 1 ? "it" : "them"}`;
+  const chats = held.chats == null ? "its chats" : counted(held.chats, "chat");
+  const sessions = held.sessions == null ? "its sessions on the Agents page" : `${counted(held.sessions, "session")} on the Agents page`;
+  return "This permanently deletes the workspace with its memories, facts, Board, Notes and Artifacts, "
+    + `${chats}${files}, and ${sessions}. It signs its connectors out and ends its sync; `
+    + "a paired device keeps its own copy. Cannot be undone.";
+}
+
 /** What each destructive action asks before it runs; the user types `confirmText` to enable it. */
 const CONFIRM = {
   delete: {
     title: (name: string) => `Delete workspace '${name}'?`,
-    description: "This permanently removes the workspace's Qdrant collection, SQLite graph, and WAL. Cannot be undone.",
+    description: whatGoes,
     confirmText: (name: string) => name,
     label: "Delete",
     done: (name: string) => `Deleted workspace '${name}'`,
   },
   wipe: {
     title: (name: string) => `Wipe workspace '${name}'?`,
-    description: "Deletes all vectors + facts in this workspace. The workspace itself stays (can be re-used after). Cannot be undone.",
+    description: () => "Deletes this workspace's memories, facts, Board, Notes and Artifacts. The workspace itself stays, with every chat and the files attached to it, its sessions on the Agents page and its connectors. Cannot be undone.",
     confirmText: () => "wipe",
     label: "Wipe",
     done: (name: string) => `Wiped workspace '${name}'`,
@@ -75,6 +91,7 @@ export function WorkspaceManager() {
   const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [held, setHeld] = useState<(Partial<WorkspaceHeld> & { workspace: string }) | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -128,6 +145,10 @@ export function WorkspaceManager() {
     setTyped("");
     setLog([]);
     setPending(action);
+    setHeld(null);
+    if (action.kind === "delete") {
+      getWorkspaceHeld(action.name).then(setHeld, () => setHeld({ workspace: action.name }));
+    }
   }
 
   function confirmAction() {
@@ -160,6 +181,8 @@ export function WorkspaceManager() {
 
   const confirm = pending && CONFIRM[pending.kind];
   const confirmText = pending && confirm ? confirm.confirmText(pending.name) : "";
+  // Null while the device still looks: what goes is said before it can be deleted.
+  const goes: Partial<WorkspaceHeld> | null = pending?.kind === "wipe" ? {} : held && held.workspace === pending?.name ? held : null;
 
   return (
     <>
@@ -284,8 +307,9 @@ export function WorkspaceManager() {
           <AlertDialogContent aria-busy={busy}>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirm.title(pending.name)}</AlertDialogTitle>
-              <AlertDialogDescription>{confirm.description}</AlertDialogDescription>
+              <AlertDialogDescription>{goes ? confirm.description(goes) : "Looking at what it holds…"}</AlertDialogDescription>
             </AlertDialogHeader>
+            {goes?.running && <p role="alert" className="text-sm text-destructive">It cannot be deleted now: {goes.running}.</p>}
             <div className="space-y-1.5">
               <p className="text-xs text-muted-foreground">
                 Type <code className="rounded bg-muted px-1 font-mono">{confirmText}</code> to confirm:
@@ -305,7 +329,7 @@ export function WorkspaceManager() {
             )}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-              <Button variant="destructive" onClick={confirmAction} disabled={busy || typed !== confirmText}>
+              <Button variant="destructive" onClick={confirmAction} disabled={busy || !goes || Boolean(goes.running) || typed !== confirmText}>
                 {busy && <Spinner />} {confirm.label}
               </Button>
             </AlertDialogFooter>

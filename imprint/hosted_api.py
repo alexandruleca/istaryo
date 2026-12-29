@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, Response
 
 from . import chat_attachments, config, hosted
 from .hosted import clients, from_task
+from .tasks import client_id
 from .worker_json import WorkerJSONRoute
 
 router = APIRouter(prefix="/api/agents/hosted", route_class=WorkerJSONRoute)
@@ -103,9 +104,9 @@ async def hosted_start(request: Request):
     to start with the switch on (ADR 0527); or, with
     ``task``, a session on that Task in its project, the Task its first
     message and ``text`` an optional note after it (ADR 0297); or, with
-    ``continue``, the id of an ended terminal Claude Code session, that
-    conversation continued as a hosted one, ``text`` its next message (ADR
-    0530). 409 when the cap is reached, it cannot start where the project
+    ``continue``, the id of an ended terminal session of Claude Code or
+    Codex, that conversation continued as a hosted one, ``text`` its next
+    message (ADRs 0530, 0697). 409 when the cap is reached, it cannot start where the project
     lives, or the Task or the conversation cannot be taken up now."""
     try:
         body = await _body(request)
@@ -135,12 +136,14 @@ async def hosted_start(request: Request):
     return {"session": session}
 
 
-# A start request from `istaryo rc start` (ADR 0530). It starts nothing and
-# carries no message: the person's dashboard shows New session filled in,
-# and only the person's Start, a person action (ADR 0320), starts a session.
+# A start request from `istaryo rc start` (ADR 0530) or `istaryo rc take`
+# (ADR 0697). It starts nothing and carries no message: the person's dashboard
+# shows New session, or Continue on a conversation, filled in, and only the
+# person's Start or Continue, a person action (ADR 0320), starts a session.
 # One request waits at a time, in this server's memory, for ten minutes.
 REQUEST_SECONDS = 600
 REQUEST_FIELDS = ("client", "project", "remote_control")
+TAKE_FIELDS = ("continue", "folder", "remote_control")
 _request_lock = threading.Lock()
 _request: dict | None = None
 
@@ -159,33 +162,55 @@ def hosted_request():
     return {"request": waiting_request()}
 
 
+def _new_asked(body: dict) -> dict:
+    """What a request for a new session fills in: its client and project."""
+    client, project = body.get("client"), body.get("project")
+    if not isinstance(client, str) or not isinstance(project, str) or not project.strip():
+        raise ValueError("client and project are required")
+    clients.get(client)
+    return {"client": client, "project": project, "cwd": clients.place(project, config.get_active_workspace())["cwd"]}
+
+
+def _take_asked(body: dict) -> dict:
+    """The ended terminal conversation a request continues: the one named by
+    ``continue``, else the last to end in ``folder``."""
+    from .hosted import sessions, take
+    named, folder = body.get("continue"), body.get("folder")
+    if (named is None) == (folder is None) or not isinstance(named or folder, str) or not (named or folder).strip():
+        raise ValueError("Give either continue, a conversation's id, or folder, whose last one is taken")
+    row = take.named(named) if named else take.latest(folder)
+    return {"client": client_id(row["client"]), "project": sessions.project_of(row["directory"]), "cwd": row["directory"],
+            "continue": {key: row.get(key) for key in ("id", "agent_name", "started_at", "ended_at")}}
+
+
 @router.post("/request")
 async def hosted_request_new(request: Request):
     """Ask the person's dashboard to show New session with ``client``,
-    ``project`` and ``remote_control`` (true by default) filled in. It starts
-    nothing; a newer request replaces the one waiting. 400 for any other field,
-    the first message included, which the person writes."""
+    ``project`` and ``remote_control`` (true by default) filled in; or, with
+    ``continue`` (an agent session's id, or its client's id of the
+    conversation) or ``folder`` (its conversation that ended last), Continue
+    on that conversation. It starts nothing; a newer request replaces the one
+    waiting. 400 for any other field, the first message included, which the
+    person writes; 409 when the conversation cannot continue."""
     global _request
+    take = False
     try:
         body = await _body(request)
-        others = sorted(set(body) - set(REQUEST_FIELDS))
+        take = "continue" in body or "folder" in body
+        fields = TAKE_FIELDS if take else REQUEST_FIELDS
+        others = sorted(set(body) - set(fields))
         if others:
-            raise ValueError(f"A start request takes only client, project and remote_control, not {', '.join(others)}: "
-                             "the person writes the first message")
-        client, project = body.get("client"), body.get("project")
+            raise ValueError(f"A start request takes only {', '.join(fields[:-1])} and {fields[-1]}, not {', '.join(others)}: "
+                             f"the person writes the {'next' if take else 'first'} message")
         remote = body.get("remote_control", True)
-        if not isinstance(client, str) or not isinstance(project, str) or not project.strip():
-            raise ValueError("client and project are required")
         if not isinstance(remote, bool):
             raise ValueError("remote_control must be a boolean")
-        clients.get(client)
-        place = await asyncio.to_thread(clients.place, project, config.get_active_workspace())
+        asked = await asyncio.to_thread(_take_asked if take else _new_asked, body)
     except LookupError as error:
-        return JSONResponse({"error": str(error)}, status_code=400)
+        return JSONResponse({"error": str(error)}, status_code=409 if take else 400)
     except ValueError as error:
         return _refused(error)
-    entry = {"id": secrets.token_hex(8), "client": client, "project": project, "cwd": place["cwd"],
-             "remote_control": remote, "at": time.time()}
+    entry = {"id": secrets.token_hex(8), **asked, "remote_control": remote, "at": time.time()}
     with _request_lock:
         _request = entry
     return {"request": dict(entry)}

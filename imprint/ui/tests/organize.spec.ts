@@ -133,6 +133,7 @@ test('a move names the version shown, and a proposal revised meanwhile waits for
 test('Organize is queued, without the local helper when asked', async ({ page }) => {
   const state = await mockOrganize(page);
   await page.goto('/organize/');
+  await expect(page.getByLabel('How Organize runs')).toContainText('Runs when you start it.');  // the page works by now
   await page.getByRole('button', { name: 'More ways to run' }).click();
   await page.getByRole('menuitem', { name: 'Run without the local helper' }).click();
   await expect.poll(() => state.queued).toEqual([{ no_model: true }]);

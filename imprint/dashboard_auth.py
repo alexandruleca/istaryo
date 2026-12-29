@@ -35,6 +35,9 @@ _WRITES = ("POST", "PUT", "PATCH", "DELETE")
 _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/prompts/[^/]+/answer$")),
     ("POST", re.compile(rf"^/api/agents/remote/[^/]+/[^/]+/actions/({'|'.join(REMOTE_AGENT_ACTIONS)})$")),
+    # Starting a session on a linked device, and reading what it offers, which it tells only the person here (ADR 0698).
+    (("GET", "HEAD"), re.compile(r"^/api/agents/remote/[^/]+/start-options$")),
+    ("POST", re.compile(r"^/api/agents/remote/[^/]+/start$")),
     ("POST", re.compile(r"^/api/agents/hosted$")),
     ("POST", re.compile(r"^/api/agents/hosted/[^/]+/(messages|cancel|stop|reopen)$")),
     # The person's message to a running session on this device (ADR 0245).
@@ -42,9 +45,9 @@ _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/remote-control$")),
     # Ending the automode a paired phone turned on here (ADR 0554).
     ("POST", re.compile(r"^/api/agents/automode/off$")),
-    # What the person decided when agents asked: theirs to read and delete (ADR 0609).
-    ("GET", re.compile(r"^/api/agents/decisions$")),
-    ("DELETE", re.compile(r"^/api/agents/decisions/[^/]+$")),
+    # What the person decided: theirs to read, explain and delete (ADRs 0609, 0705).
+    (("GET", "HEAD"), re.compile(r"^/api/agents/decisions$")),
+    (_WRITES, re.compile(r"^/api/agents/decisions/.+$")),
     # Controllers (ADR 0528): only the person lists, pairs, changes, revokes
     # and forgets one, and a pairing's state shows the code to compare.
     (_WRITES, re.compile(r"^/api/remote(/.*)?$")),
@@ -56,6 +59,8 @@ _PERSON_ACTIONS = (
     # keys it writes from the tray; and updates. ADR 0367 adds the export the
     # dashboard downloads, which hands over the whole workspace.
     (_WRITES, re.compile(r"^/api/tasks(/.*)?$")),
+    # ADR 0681: asking a paired device for its Dispatcher, which it answers only to the person here.
+    (("GET", "HEAD"), re.compile(r"^/api/tasks/dispatch/devices/.+$")),
     ("POST", re.compile(r"^/api/core(/[^/]+/resolve)?$")),
     ("PATCH", re.compile(r"^/api/core/[^/]+$")),
     ("POST", re.compile(r"^/api/organize/(decide|undo|reopen)$")),
@@ -83,6 +88,9 @@ _PERSON_ACTIONS = (
     # The person's Notes: only they change them, and reading needs the secret
     # too, since a Note holds their exact words. Agents read the redacted copy.
     (("GET", "HEAD", *_WRITES), re.compile(r"^/api/notes(/.*)?$")),
+    # ADR 0686: the person's reminders, timers, scheduled jobs and questions.
+    # What is made here counts as the person's; agents set their own through MCP.
+    (_WRITES, re.compile(r"^/api/schedule(/.*)?$")),
 )
 
 

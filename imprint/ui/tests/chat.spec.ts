@@ -177,6 +177,23 @@ test('a stored reply folds its forty tool calls into one row that opens to each 
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test('a folded run says how many of its calls failed, and shows them', async ({ page }) => {
+  await mockChat(page, {
+    sessions: [{ id: 'long', title: 'Long research', created_at: now, updated_at: now }],
+    messages: { long: [
+      { role: 'user', content: 'Find the billing port' },
+      storedSearch('port'), { ...storedSearch('billing'), failed: true }, storedSearch('service'),
+      { role: 'assistant', content: 'Billing runs on port 8101.' },
+    ] },
+  });
+  await page.goto('/chat/');
+  const run = page.getByRole('button', { name: '3 tool calls: Search 3; 1 failed' });
+  await expect(run).toContainText('1 failed');
+  await expect(run).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Could not search memory for “billing”' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Searched memory/ })).toHaveCount(0);
+});
+
 test('a run folds as it streams: the newest call shows under it, and opened it stays open (T-macxn)', async ({ page }) => {
   await mockChat(page, { sessions: [{ id: 'chat1', title: 'Research', created_at: now, updated_at: now }] });
   await page.addInitScript(() => {
@@ -255,37 +272,89 @@ test('the simple dashboard says what a reply looked up, without the raw result',
   await expect(page.getByText('Naming Questionnaire General UPDATE.pdf …')).toHaveCount(0);
 });
 
-// Echo's schedule tools act; none of them may read as a lookup (T-65vx3).
-const schedule = (tool_name: string, content: string, tool_args: object = {}) => ({ role: 'tool', content, tool_name, tool_args });
-const SCHEDULED = [
+// A tool that acts may not read as a lookup, and one that did nothing says so (T-65vx3, T-wts3p, T-kmqfy).
+type Called = readonly [tool: string, result: string, label: string, args?: object, failed?: boolean];
+const called = (tool_name: string, content: string, tool_args: object = {}, failed = false) =>
+  ({ role: 'tool', content, tool_name, tool_args, failed });
+// The server says which calls failed (chat.call_failed); the page only words it.
+const failing = (calls: Called[]): Called[] => calls.map(([tool, result, label, args]) => [tool, result, label, args, true]);
+const SCHEDULED: Called[] = [
   ['set_reminder', 'Reminder "call Dan" set for tomorrow at 10:00. id 1a2b3c4d.', 'Set a reminder'],
   ['set_timer', 'Timer of 10 minutes started; it ends for today at 10:10. id 2a2b3c4d.', 'Started a timer'],
   ['schedule_job', 'Job "Refresh notes" scheduled for tomorrow at 02:00. id 3a2b3c4d.', 'Scheduled a job'],
   ['schedule_prompt', 'Question scheduled; the answer will appear in a new chat for tomorrow at 08:00. id 4a2b3c4d.', 'Scheduled a question'],
   ['list_reminders', 'Nothing is scheduled.', 'Checked what is scheduled'],
   ['cancel_reminder', 'Cancelled "call Dan" (was tomorrow at 10:00).', 'Cancelled something scheduled'],
-] as const;
-const REFUSED = [
+];
+const REFUSED = failing([
   ['set_reminder', '[tool error] That time has passed.', 'Set no new reminder'],
   ['set_timer', '[tool error] bad args for set_timer: missing required duration', 'Started no new timer'],
   ['schedule_job', '[repeated call] schedule_job already ran with these arguments in this reply (call 1).', 'Scheduled no new job'],
   ['schedule_prompt', '[tool error] A question needs a time.', 'Scheduled no new question'],
   ['cancel_reminder', '"call Dan" is already cancelled.', 'Cancelled nothing'],
-] as const;
+]);
+const FAILED = failing([
+  ['store', 'Error: the disk is full', 'Saved no memory'],
+  ['kg_add', 'op=add requires subject, predicate, object', 'Recorded no fact'],
+  ['kg_invalidate', 'Not found or already ended: fact:7', 'Ended no fact'],
+  ['ingest_url', 'Failed https://example.com/plan: HTTP 404', 'Could not fetch https://example.com/plan', { url: 'https://example.com/plan' }],
+  ['take_note', '[one per reply] Not saved: take_note saves one per reply.', 'Wrote no new note', { title: 'Tools', text: 'Saw' }],
+  ['workspace_copy', '[tool error] Name the workspace the person wants it in.', 'Did not ask you to approve a copy', { action: 'ask' }],
+  ['workspace_copy', '[tool error] Name the subject.', 'Could not look for what to copy', { action: 'find' }],
+  ['workspace_copy', '[tool error] No such copy.', 'Could not check on a copy', { action: 'status' }],
+  ['workspace_copy', '[tool error] action must be find, ask or status.', 'Could not work on a copy for you to approve'],
+  ['search', '[tool error] search raised: timed out', 'Could not search memory for “launch”', { query: 'launch' }],
+  ['get_memory', '[tool error] Unknown memory 1a2b3c4d', 'Could not read memory 1a2b3c4d', { memory_id: '1a2b3c4d' }],
+  ['neighbors', '[tool error] Unknown memory 2a2b3c4d', 'Could not look for related memories'],
+  ['graph_scope', 'Error: unknown scope', 'Could not browse project:demo', { scope: 'project:demo' }],
+  ['read_source', '{"error": "No full-source snapshot is available."}', 'Could not read docs/launch.md', { source: 'docs/launch.md' }],
+  ['file_chunks', 'No chunks found for: docs/plan.md', 'Could not read docs/plan.md', { source: 'docs/plan.md' }],
+  ['file_summary', 'Source not found in KB: docs/plan.md', 'Could not summarize docs/plan.md', { source: 'docs/plan.md' }],
+  ['read_chat_section', '[tool error] Unknown source_id.', 'Could not read a long passage again'],
+  ['skills', '[tool error] No skill "release".', 'Could not read “release” from your skills', { action: 'get', name: 'release' }],
+  ['skills', '[tool error] skills raised: locked', 'Could not look at your skills'],
+  ['kg_query', '[tool error] kg_query raised: locked', 'Could not query the knowledge graph'],
+  ['status', '[tool error] status raised: refused', 'Could not check memory status'],
+  ['wake_up', '[tool error] wake_up raised: refused', 'Could not load context'],
+  ['list_sources', '[tool error] list_sources raised: refused', 'Could not list sources'],
+  ['list_reminders', '[tool error] list_reminders raised: locked', 'Could not check what is scheduled'],
+  ['conversation_history', '[tool error] No message #9.', 'Could not read message 9 of this conversation', { message: 9 }],
+  ['conversation_history', '[tool error] history raised: locked', 'Could not search earlier in this conversation for “venue”', { query: 'venue' }],
+  ['conversation_history', '[tool error] history raised: again', 'Could not look over this conversation'],
+]);
+const OTHERS: Called[] = [
+  ['take_note', 'Saved as a new note titled "Groceries", on the Notes page.', 'Wrote a note', { title: 'Groceries', text: 'Milk' }],
+  ['store', 'Stored [1a2b3c4d]', 'Saved a memory'],
+  ['kg_add', 'Added fact:7 api → uses → Postgres', 'Recorded a fact'],
+  ['kg_invalidate', 'Ended fact:7', 'Ended a fact'],
+  ['ingest_url', 'Stored 3 chunks from https://example.com/plan', 'Fetched https://example.com/plan', { url: 'https://example.com/plan' }],
+  ['get_memory', 'The launch is Friday.', 'Read memory 1a2b3c4d', { memory_id: '1a2b3c4d' }],
+  ['neighbors', '3 related memories.', 'Looked for related memories', { id: '1a2b3c4d' }],
+  ['graph_scope', 'demo: 4 topics.', 'Browsed project:demo', { scope: 'project:demo' }],
+  ['read_source', '# Launch plan', 'Read docs/launch.md', { source: 'docs/launch.md' }],
+  ['skills', '2 skills, 1 persona.', 'Looked at your skills'],
+  ['skills', '# Release notes', 'Read “release-notes” from your skills', { action: 'get', name: 'release-notes' }],
+  ['workspace_copy', 'W-0123456789ab: what fits "gateway".', 'Looked for what to copy', { action: 'find', subject: 'gateway' }],
+  ['workspace_copy', 'W-0123456789ab waits for the person on the dashboard.', 'Checked on a copy', { action: 'status' }],
+  ['read_chat_section', 'Page two of it.', 'Read a long passage again', { source_id: 'chat-source-1' }],
+];
 
-for (const mode of ['simple', 'advanced'] as const) {
-  test(`the ${mode} dashboard says what a reply did with the schedule`, async ({ page }) => {
+for (const mode of ['simple', 'advanced'] as const) for (const [what, calls] of [
+  ['with the schedule', [...SCHEDULED, ...REFUSED]], ['with notes, memories, skills and copies', OTHERS],
+  ['when a call failed', FAILED],
+] as const) {
+  test(`the ${mode} dashboard says what a reply did ${what}`, async ({ page }) => {
     await mockUi(page, { mode, tutorials: false });
     await mockChat(page, {
       sessions: [{ id: 'echo', title: 'Reminders', created_at: now, updated_at: now }],
       // An answer after each call keeps the calls from folding into one row.
-      messages: { echo: [...SCHEDULED, ...REFUSED].flatMap(([tool, result], i) => [
-        { role: 'user', content: `Request ${i}` }, schedule(tool, result), { role: 'assistant', content: `Answer ${i}.` },
+      messages: { echo: calls.flatMap(([tool, result, , args, failed], i) => [
+        { role: 'user', content: `Request ${i}` }, called(tool, result, args, failed), { role: 'assistant', content: `Answer ${i}.` },
       ]) },
     });
     await page.goto('/chat/');
-    await expect(page.getByText(`Answer ${SCHEDULED.length + REFUSED.length - 1}.`, { exact: true })).toBeVisible();
-    for (const [, result, label] of [...SCHEDULED, ...REFUSED]) {
+    await expect(page.getByText(`Answer ${calls.length - 1}.`, { exact: true })).toBeVisible();
+    for (const [, result, label] of calls) {
       const row = page.getByRole('button', { name: label, exact: true });
       if (mode === 'simple') {
         await expect(page.getByText(label, { exact: true })).toBeVisible();
@@ -301,31 +370,54 @@ for (const mode of ['simple', 'advanced'] as const) {
   });
 }
 
-test('a schedule call says what it is doing while it runs, and a run of them counts as Schedule', async ({ page }) => {
+for (const [running, kind, name, args] of [
+  ['Setting a reminder…', 'Schedule', 'set_reminder', { message: 'call Dan', in: '1h' }],
+  ['Writing a note…', 'Notes', 'take_note', { title: 'Groceries', text: 'Milk' }],
+  ['Reading docs/launch.md…', 'Read', 'read_source', { source: 'docs/launch.md' }],
+] as const) test(`a ${name} call says what it is doing while it runs, and a run of them counts as ${kind}`, async ({ page }) => {
   await mockUi(page, { mode: 'simple', tutorials: false });
   await mockChat(page, {
-    sessions: [{ id: 'echo', title: 'Reminders', created_at: now, updated_at: now }],
+    sessions: [{ id: 'echo', title: 'Three times', created_at: now, updated_at: now }],
     messages: { echo: [
-      { role: 'user', content: 'Remind me at nine, noon and three' },
-      ...['09:00', '12:00', '15:00'].map(time => schedule('set_reminder', `Reminder "stretch" set for tomorrow at ${time}. id 1a2b3c4d.`)),
-      { role: 'assistant', content: 'All three are set.' },
+      { role: 'user', content: 'Do it three times' },
+      ...['one', 'two', 'three'].map(time => called(name, `Did it: ${time}.`)),
+      { role: 'assistant', content: 'All three are done.' },
     ] },
   });
-  await page.addInitScript(() => {
+  await page.addInitScript(call => {
     const original = window.fetch.bind(window);
     window.fetch = (input, init) => String(input).endsWith('/api/chat')
       ? Promise.resolve(new Response(new ReadableStream({ start(controller) {
-          controller.enqueue(new TextEncoder().encode('data: {"type":"tool_call","name":"set_reminder","args":{"message":"call Dan","in":"1h"}}\n\n'));
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'tool_call', ...call })}\n\n`));
         } }), { headers: { 'Content-Type': 'text/event-stream' } }))
       : original(input, init);
-  });
+  }, { name, args });
   await page.goto('/chat/');
-  await expect(page.getByRole('button', { name: '3 tool calls: Schedule 3' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message' }).fill('Remind me to call Dan in an hour');
+  await expect(page.getByRole('button', { name: `3 tool calls: ${kind} 3` })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Once more');
   await page.getByRole('textbox', { name: 'Message' }).press('Enter');
-  await expect(page.getByText('Setting a reminder…', { exact: true })).toBeVisible();
-  await expect(page.getByText(/set_reminder/)).toHaveCount(0);
+  await expect(page.getByText(running, { exact: true })).toBeVisible();
+  await expect(page.getByText(name)).toHaveCount(0);
 });
+
+for (const [mode, unknown] of [['simple', 'Could not look something up'], ['advanced', 'Could not run weather']] as const) {
+  test(`the ${mode} dashboard says at once that a call failed`, async ({ page }) => {
+    await mockUi(page, { mode, tutorials: false });
+    await mockChat(page, { replies: [sse(
+      { type: 'tool_call', name: 'store', args: { content: 'The launch is Friday.' } },
+      { type: 'tool_result', name: 'store', result: 'Error: the disk is full', failed: true },
+      { type: 'tool_call', name: 'weather', args: {} },
+      { type: 'tool_result', name: 'weather', result: '[tool error] unknown tool: weather', failed: true },
+      { type: 'token', text: 'I could not save it.' }, { type: 'done' },
+    )] });
+    await page.goto('/chat/');
+    await page.getByRole('textbox', { name: 'Message' }).fill('Remember the launch');
+    await page.getByRole('textbox', { name: 'Message' }).press('Enter');
+    await expect(page.getByText('I could not save it.')).toBeVisible();
+    await expect(page.getByText('Saved no memory', { exact: true })).toBeVisible();
+    await expect(page.getByText(unknown, { exact: true })).toBeVisible();
+  });
+}
 
 test('without chats the page is a new chat whose first message sets up local chat', async ({ page }) => {
   const state = await mockChat(page, {

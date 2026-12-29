@@ -39,10 +39,12 @@ many run at once on this device.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -52,7 +54,7 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
 
-from .. import chat_attachments, permission_prompts, processes
+from .. import chat_attachments, config, permission_prompts, processes
 from . import acp, adapters, attachments, clients, inside, task_tree
 from .record import TOOL_CHARS, Record, clean, load
 
@@ -60,6 +62,8 @@ MARKER = 'IMPRINT_HOSTED_SESSION'   # carried by the session's processes, whatev
 NO_SANDBOX = 'No sandbox: commands outside your allowlist ask you'   # sessions from before ADR 0322
 START_TIMEOUT = 180.0     # initialize and session/new: Cursor took 19 s with two MCP servers started through WSL
 MODE_TIMEOUT = 30.0
+HELD_SECONDS = 90.0       # how long a conversation its terminal still holds is waited for (``HostedClient.held``)
+HELD_ASK = 3.0
 STOP_GRACE = 3.0
 MESSAGE_CHARS = 20_000
 QUEUE_MAX = 20
@@ -84,8 +88,11 @@ class Full(RuntimeError):
     """As many hosted sessions run as ``agents.hosted_max`` allows."""
 
 
+class StillRuns(ValueError):
+    """A session runs in the workspace that is to be deleted."""
+
+
 def _data() -> Path:
-    from .. import config
     return config.get_data_dir()
 
 
@@ -198,6 +205,7 @@ class Session:
         self._launching = True          # its process may still be started: an end that comes meanwhile waits for that
         self._end_as: tuple | None = None   # how such an end wants it
         self._ending = False            # one end only, whoever asks for it
+        self.ending_at: float | None = None
         self._putting_away = threading.Lock()
         # Keep Cursor's id across a reopen that fails before session/load returns (ADR 0283).
         self.acp_session: str | None = load_id
@@ -239,12 +247,14 @@ class Session:
                     "Commit there, checkpoint the branch and commit, and move the Task to Review when verified. "
                     "Istaryo manages this checkout. Leave it in place when you finish.")
         self.place = place
-        if self.client.confined:   # recorded first: whatever ends this, the folder is found and put away
+        if self.client.owns_folder(bool(self.task)):   # recorded first: whatever ends this, the folder is found and put away
             self.own_folder = 'open'
             _write(folder() / f'{self.id}.json', self.meta())
         if self._end_as:
             return
         self.started = self.client.start(found, place, session_id=self.id, model=self.model, task=bool(self.task), again=self.load_id)
+        if not self.started.sandbox:   # it uses the person's own settings, as in a terminal
+            self._put_away()
         if self._end_as:
             return
         argv = self.started.argv
@@ -263,6 +273,10 @@ class Session:
         self.conn = acp.Connection(self.proc.stdin, self.proc.stdout, on_notification=self._update,
                                    on_request=self._asked)
         self.conn.start()
+        _write(folder() / f'{self.id}.json', self.meta())
+        # Asked again once its record says that it runs: a delete takes the workspace off the list
+        # and then looks for running sessions, so one of the two always sees the other (ADR 0704).
+        _standing(self.workspace)
         self._save()
         threading.Thread(target=self._watch, name=f'hosted-{self.id}-watch', daemon=True).start()
 
@@ -284,9 +298,7 @@ class Session:
                 # already has the conversation, so _update drops that content (ADR 0283).
                 self._loading = True
                 try:
-                    opened = self.conn.request('session/load', {
-                        'sessionId': self.load_id, 'cwd': self.place['cwd'], 'mcpServers': [], **self.client.new_session()},
-                        timeout=START_TIMEOUT)
+                    opened = self._load()
                 finally:
                     self._loading = False
             else:
@@ -303,9 +315,10 @@ class Session:
         except Exception as error:  # noqa: BLE001 - whatever it was, the session did not start
             self._loading = False
             if self.state == 'starting':
-                why = 'it took too long' if isinstance(error, TimeoutError) else str(error) or type(error).__name__
+                why = ('it took too long' if isinstance(error, TimeoutError)
+                       else (error.reason() if isinstance(error, acp.AcpError) else str(error)) or type(error).__name__)
                 action = 'reopen' if self.load_id else 'start'
-                self.end('failed', f'{self.client.label} did not {action}: {why}{self._log_tail()}')
+                self.end('failed', self._explained(f'{self.client.label} did not {action}: {why}{self._log_tail()}'))
             return
         self._save()
         with self._lock:
@@ -320,6 +333,23 @@ class Session:
                 except Exception as error:  # noqa: BLE001 - the session has started; it goes on
                     print(f'[imprint] hosted session {self.id}: {error}', file=sys.stderr, flush=True)
             self._next()
+
+    def _load(self):
+        """``session/load``, asked again for a while when the client's own
+        terminal still holds the conversation (``HostedClient.held``)."""
+        until, told = time.monotonic() + HELD_SECONDS, False
+        while True:
+            try:
+                return self.conn.request('session/load', {
+                    'sessionId': self.load_id, 'cwd': self.place['cwd'], 'mcpServers': [], **self.client.new_session()},
+                    timeout=START_TIMEOUT)
+            except acp.AcpError as error:
+                if not self.client.held(error) or time.monotonic() >= until:
+                    raise
+            if not told:
+                self.record.notice(HELD.format(client=self.client.label))
+                told = True
+            time.sleep(HELD_ASK)
 
     # ── Turns ─────────────────────────────────────────────────────────
 
@@ -573,13 +603,21 @@ class Session:
             return
         # As the buttons choose it: to reject once comes before to reject always.
         option = next(o for kind in permission_prompts.CURSOR_CHOICES[kept['decision']] for o in prompt['options'] if o.get('kind') == kind)
+        unsaved = None
         if kept['decision'] == 'allow_always' and record.get('allowlist'):
-            said = f"You chose Always allow {', '.join(record['allowlist'])}, added to Cursor's allowlist"
+            if self.started and self.started.sandbox:
+                # The entries of the record the person was shown, from outside the session (ADR 0703). Told "always"
+                # too, the client asks no more in this session: it saves them in the settings of the session's own.
+                unsaved = self.client.save_always(record['allowlist'], self.place)
+            said = f"You chose Always allow {', '.join(record['allowlist'])}, " + (
+                'which holds for this session only' if unsaved else "added to Cursor's allowlist")
         elif kept['decision'] == 'allow_always':
             said = f"You chose {record['always'] or 'Always allow'}"
         else:
             said = f"You chose {option.get('name') or option['optionId']}"
         self.record.decided(prompt['call'], prompt['title'], said + source, kept['decision'] != 'deny')
+        if unsaved:
+            self.record.notice(f'Always allow was not saved for later sessions: {unsaved}', error=True)
         self.conn.respond(prompt['request'], {'outcome': {'outcome': 'selected', 'optionId': option['optionId']}})
 
     def _unanswered(self, why: str) -> None:
@@ -649,6 +687,9 @@ class Session:
                 self._end_as = self._end_as or (outcome, detail)
                 return
             self._ending = True
+            self.ending_at = time.time()
+        if self.proc is not None:   # what follows writes to its files until its end is recorded (``runs``)
+            self._save()
         self._kill()
         self._put_away()
         if kept := self._close_tree():
@@ -709,7 +750,10 @@ class Session:
         code = self.proc.wait()
         if self.state in ('stopping', 'ended'):
             return
-        self.end('exited', f'{self.client.label} ended by itself (exit code {code}).{self._log_tail()}')
+        self.end('exited', self._explained(f'{self.client.label} ended by itself (exit code {code}).{self._log_tail()}'))
+
+    def _explained(self, why: str) -> str:
+        return self.client.explain(why) if self.started and self.started.sandbox else why
 
     def _log_tail(self) -> str:
         try:
@@ -754,6 +798,8 @@ class Session:
         from . import learn
         from .. import client_scope
         try:
+            if not config.has_workspace(self.workspace):
+                return
             if not (client_scope.allows_client(self.client.client)
                     and client_scope.allows_folder(self.directory or self.place.get('path') or self.place.get('cwd'))):
                 return  # outside what this installation learns (ADR 0639); its record stays in History
@@ -767,8 +813,8 @@ class Session:
                 'model': self.model, 'mode': self.mode, 'title': self.title, 'task': self.task,
                 'acp_session': self.acp_session or self.load_id, 'own_folder': self.own_folder, 'task_tree': self.tree,
                 'directory': self.directory, 'carried_from': self.carried_from, 'run_id': self.run_id, 'pid': self.proc.pid if self.proc else None, 'pid_started': self.identity,
-                'started_at': self.started_at, 'ended_at': self.ended_at, 'outcome': self.outcome, 'detail': self.detail,
-                'active_at': self.active_at, 'hosted': True, **self._sandbox()}
+                'started_at': self.started_at, 'ending_at': self.ending_at, 'ended_at': self.ended_at,
+                'outcome': self.outcome, 'detail': self.detail, 'active_at': self.active_at, 'hosted': True, **self._sandbox()}
 
     def _sandbox(self) -> dict:
         """Whether it runs confined, and the notice that says so (ADR 0322)."""
@@ -936,9 +982,7 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
         raise ValueError('Choose a project')
     text = _message(text)
     model, mode = clients.check_model(model), clients.check_mode(mode, hosted)
-    if workspace is None:
-        from .. import config
-        workspace = config.get_active_workspace()
+    workspace = _standing(workspace or config.get_active_workspace())
     session = Session(hosted, project.strip(), workspace, model, mode, task=task, directory=directory)
     session.start_remote = remote_control
     session.before_first = before_first
@@ -953,17 +997,7 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
     try:
         session.launch()
     except BaseException:
-        with _lock:
-            _sessions.pop(session.id, None)
-        session._kill()
-        session._close_tree()
-        if session.own_folder:   # it never was a session: its record and its folder go
-            record = folder() / f'{session.id}.json'
-            if session.client.forget(session.place.get('distro'), session.id):
-                record.unlink(missing_ok=True)
-            else:   # what it copied of the person's is still there: ``tidy`` finds it by this
-                _write(record, {**session.meta(), 'acp_session': None, 'ended_at': time.time(), 'outcome': 'failed'})
-        session.finished.set()
+        _undo(session)
         raise
     if started_by:
         session.record.notice(f'{started_by} started this session')
@@ -972,13 +1006,40 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
     return session.view()
 
 
+def _undo(session: Session) -> None:
+    """End one that could not start. It never was a session: its record, its log and its own folder go."""
+    with _lock:
+        _sessions.pop(session.id, None)
+    session._kill()
+    session._close_tree()
+    record = folder() / f'{session.id}.json'
+    if not session.own_folder or session.client.forget(session.place.get('distro'), session.id):
+        record.unlink(missing_ok=True)
+    else:   # what it copied of the person's is still there: ``tidy`` finds it by this
+        _write(record, {**session.meta(), 'acp_session': None, 'ended_at': time.time(), 'outcome': 'failed'})
+    with contextlib.suppress(OSError):
+        (folder() / f'{session.id}.log').unlink(missing_ok=True)
+    session.finished.set()
+
+
+def _standing(workspace: str) -> str:
+    """``workspace``, for a session to work in; LookupError when it is not on this device."""
+    if not config.has_workspace(workspace):
+        raise LookupError(f'This device no longer has the workspace {workspace}')
+    return workspace
+
+
+def _hosts(client: str, conversation: str) -> bool:
+    """Whether a session of this server that runs loaded ``client``'s ``conversation`` (held: ``_lock``)."""
+    return any(s.load_id == conversation and s.client.client == client and s.state != 'ended' for s in _sessions.values())
+
+
 def _take_slot(session: Session) -> None:
     """Count a new session among this server's while it starts; Full at the
     cap, ValueError when the conversation it loads runs here already."""
     with _lock:
-        if session.load_id and any(s.load_id == session.load_id and s.client is session.client and s.state != 'ended'
-                                   for s in _sessions.values()):
-            raise ValueError('This conversation already runs as a hosted session')
+        if session.load_id and _hosts(session.client.client, session.load_id):
+            raise ValueError(HOSTED_ALREADY)
         cap = limit()
         if len([s for s in _sessions.values() if s.state != 'ended']) >= cap:
             raise Full(f'{cap} hosted session{"s run" if cap != 1 else " runs"} already, the most agents.hosted_max '
@@ -1010,10 +1071,7 @@ def reopen(session_id: str) -> dict:
     project = meta.get('project')
     if not isinstance(project, str) or not project.strip():
         raise ValueError('This session has no project to reopen in')
-    workspace = meta.get('workspace') or None
-    if workspace is None:
-        from .. import config
-        workspace = config.get_active_workspace()
+    workspace = _standing(meta.get('workspace') or config.get_active_workspace())
     model = meta.get('model') if isinstance(meta.get('model'), str) else None
     mode = meta.get('mode') if meta.get('mode') in hosted.modes else 'agent'
     task = meta.get('task') if isinstance(meta.get('task'), dict) else None
@@ -1044,7 +1102,12 @@ def reopen(session_id: str) -> dict:
         if session.own_folder:
             session.acp_session = acp_id
             session._put_away()
-            _write(folder() / f'{session_id}.json', {**meta, 'own_folder': session.own_folder})
+        record = folder() / f'{session_id}.json'
+        if session.record.path.exists() or config.has_workspace(workspace):
+            _write(record, {**meta, 'own_folder': session.own_folder or meta.get('own_folder')})
+        else:   # its workspace was deleted meanwhile, and this session with it
+            record.unlink(missing_ok=True)
+            record.with_suffix('.log').unlink(missing_ok=True)
         session.finished.set()
         raise
     if session.state == 'starting':
@@ -1055,60 +1118,109 @@ def reopen(session_id: str) -> dict:
 
 # ── Continuing a terminal conversation ────────────────────────────────
 
-# Claude Code names a conversation's transcript by its session id, which ``session/load`` takes.
-CONVERSATION_ID = re.compile(r'[0-9A-Za-z][0-9A-Za-z-]{7,63}')
-CARRIED = ('Continues the Claude Code conversation you had in your terminal. Claude Code loaded it, so it knows '
+# The id of a conversation as its transcript's file names it, which ``session/load`` takes: Claude Code
+# names the file by the id alone, Codex by when the conversation began and the id.
+_UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+CONVERSATION_FILES = {'claude-code': re.compile(r'([0-9A-Za-z][0-9A-Za-z-]{7,63})'),
+                      'codex': re.compile(rf'rollout-.+-({_UUID})')}
+CARRIED = ('Continues the {client} conversation you had in your terminal. {client} loaded it, so it knows '
            'what was said there; that part shows in History under the terminal session.')
+HELD = ('{client} still holds this conversation, as it does for about a minute after its terminal closes. '
+        'Your message goes once it lets go.')
+HOSTED_ALREADY = 'This conversation already runs as a hosted session'
+STILL_OPEN = 'This conversation is still open in its terminal: end it there first'
+# See ``adapters.Codex.held``.
+CODEX_HOLDS = '. Codex lets go of one about a minute after its terminal closes'
 
 
-def _conversation(transcript: str) -> str | None:
-    """Claude Code's id of the conversation a transcript holds: its file name."""
+def continues(session: dict) -> bool:
+    """Whether a session's client has conversations that can go on as hosted ones."""
+    from ..tasks import client_id
+    return client_id(session.get('client')) in CONVERSATION_FILES
+
+
+def still_open(session: dict) -> str:
+    from ..tasks import client_id
+    return STILL_OPEN + (CODEX_HOLDS if client_id(session.get('client')) == 'codex' else '')
+
+
+def conversation_of(session: dict) -> str | None:
+    """The client's id of a terminal session's conversation, from the
+    transcript Istaryo found, for a client whose conversations continue."""
+    from ..tasks import client_id
+    named, transcript = CONVERSATION_FILES.get(client_id(session.get('client'))), session.get('transcript')
+    if named is None or not isinstance(transcript, str):
+        return None
     stem, dot, kind = re.split(r'[\\/]', transcript)[-1].rpartition('.')
-    return stem if dot and kind == 'jsonl' and CONVERSATION_ID.fullmatch(stem) else None
+    match = named.fullmatch(stem) if dot and kind == 'jsonl' else None
+    return match[1] if match else None
 
 
 def continuable(session: dict) -> bool:
     """Whether History offers to continue an agent session as a hosted one
-    (``carry_on``): an ended terminal Claude Code conversation whose
-    transcript Istaryo found, outside the worktrees agents keep. Read from
-    its record alone, so History opens no file: ``carry_on`` checks them."""
+    (``carry_on``): an ended terminal conversation of Claude Code or Codex
+    whose transcript Istaryo found, outside the worktrees agents keep. Read
+    from its record alone, so History opens no file: ``to_carry_on`` checks them."""
     from .. import agent_activity
     from ..dispatch import folders
-    from ..tasks import client_id
-    transcript, directory = session.get('transcript'), session.get('directory')
-    return (client_id(session.get('client')) == 'claude-code' and not agent_activity.is_hosted(session)
-            and not session.get('connected') and isinstance(transcript, str) and _conversation(transcript) is not None
+    directory = session.get('directory')
+    return (not agent_activity.is_hosted(session) and not session.get('connected') and conversation_of(session) is not None
             and isinstance(directory, str) and bool(directory) and not folders._agent_worktree(directory))
 
 
-def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> dict:
-    """Continue an ended terminal Claude Code conversation as a hosted
-    session (ADR 0530): a new process ``session/load``s it in the folder it
-    ran in, which Claude Code finds it by, and ``text`` goes on from it as
-    the person's next message. Full at the cap; LookupError or ValueError
-    with why it cannot."""
-    from .. import agent_activity, config
+def to_carry_on(row: dict) -> str:
+    """The conversation id of a recorded agent session that can continue as a
+    hosted one now; LookupError or ValueError with why it cannot."""
+    from .. import agent_activity
     from ..dispatch import folders
+    from ..tasks import client_id
+    from ..tasks.sessions import conversation_id
+    if agent_activity.is_hosted(row) or row.get('hosted_run'):
+        raise ValueError('It is a hosted session already: reopen it instead')
+    if row.get('connected'):
+        raise ValueError(still_open(row))
+    if not continuable(row):
+        if isinstance(row.get('directory'), str) and folders._agent_worktree(row['directory']):
+            raise ValueError('It ran in a worktree Istaryo keeps for its agents, which may be gone or in use by now')
+        raise ValueError('Only a Claude Code or Codex conversation whose transcript Istaryo found can continue as a hosted session')
+    if not os.path.isfile(row['transcript']):
+        raise LookupError(f"Its transcript, {row['transcript']}, is no longer on this device")
+    conversation = conversation_of(row)
+    with _lock:
+        hosted = _hosts(client_id(row['client']), conversation)
+    if hosted:
+        raise ValueError(HOSTED_ALREADY)
+    # The same conversation, resumed in a terminal since: it is another session of this device.
+    if any(conversation_id(other.get('board_session')) == conversation for other in agent_activity.connected_sessions()
+           if not agent_activity.is_hosted(other) and not other.get('hosted_run')):
+        raise ValueError(still_open(row))
+    return conversation
+
+
+def project_of(directory: str) -> str:
+    """What a session that goes on in ``directory`` calls its project."""
+    from ..dispatch import folders
+    return folders._session_project(directory) or os.path.basename(directory.rstrip('\\/')) or 'project'
+
+
+def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> dict:
+    """Continue an ended terminal conversation of Claude Code or Codex as a
+    hosted session (ADRs 0530, 0697): a new process ``session/load``s it in
+    the folder it ran in, which Claude Code finds it by, and ``text`` goes on
+    from it as the person's next message. Full at the cap; LookupError or
+    ValueError with why it cannot."""
+    from .. import agent_activity
+    from ..tasks import client_id
     if not isinstance(agent_session, str) or not agent_session.strip():
         raise ValueError('Choose the conversation to continue')
     row = agent_activity.get_session(agent_session.strip())
     if row is None:
         raise LookupError('No such agent session on this device')
-    if not continuable(row):
-        if agent_activity.is_hosted(row):
-            raise ValueError('It is a hosted session already: reopen it instead')
-        if row.get('connected'):
-            raise ValueError('This conversation is still open in its terminal: end it there first')
-        if isinstance(row.get('directory'), str) and folders._agent_worktree(row['directory']):
-            raise ValueError('It ran in a worktree Istaryo keeps for its agents, which may be gone or in use by now')
-        raise ValueError('Only a Claude Code conversation whose transcript Istaryo found can continue as a hosted session')
-    transcript, directory = row['transcript'], row['directory']
-    if not os.path.isfile(transcript):
-        raise LookupError(f'Its transcript, {transcript}, is no longer on this device')
+    conversation, directory = to_carry_on(row), row['directory']
     text = _message(text)
-    project = folders._session_project(directory) or os.path.basename(directory.rstrip('\\/')) or 'project'
-    workspace = row.get('workspace') or config.get_active_workspace()
-    session = Session(clients.get('claude-code'), project, workspace, None, 'agent', load_id=_conversation(transcript),
+    workspace = _standing(row.get('workspace') or config.get_active_workspace())
+    client = clients.get(client_id(row['client']))
+    session = Session(client, project_of(directory), workspace, None, 'agent', load_id=conversation,
                       directory=directory, carried_from=row['id'])
     session.start_remote = remote_control
     _take_slot(session)
@@ -1117,20 +1229,26 @@ def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> 
     try:
         session.launch()
     except BaseException:
-        with _lock:
-            _sessions.pop(session.id, None)
-        session._kill()
-        session.finished.set()
+        _undo(session)
         raise
     if session.state == 'starting':
-        session.record.notice(CARRIED)
+        session.record.notice(CARRIED.format(client=client.label))
         threading.Thread(target=session.boot, name=f'hosted-{session.id}-boot', daemon=True).start()
     return session.view()
 
 
-def get(session_id: str) -> Session:
+def _held(session_id: str) -> Session | None:
+    """The session this server holds, less those whose record another process
+    deleted with their workspace since they ended."""
     with _lock:
-        session = _sessions.get(session_id)
+        for session in [s for s in _sessions.values() if s.finished.is_set()]:
+            if not (folder() / f'{session.id}.json').exists():
+                del _sessions[session.id]
+        return _sessions.get(session_id)
+
+
+def get(session_id: str) -> Session:
+    session = _held(session_id)
     if session is None:
         raise LookupError('No such hosted session on this device')
     return session
@@ -1138,6 +1256,7 @@ def get(session_id: str) -> Session:
 
 def listing() -> dict:
     """This server's hosted sessions, running first, newest first, with the cap."""
+    _held('')
     with _lock:
         sessions = list(_sessions.values())
     views = sorted((s.view() for s in sessions), key=lambda v: (v['state'] == 'ended', -v['started_at']))
@@ -1148,8 +1267,7 @@ def listing() -> dict:
 def conversation(session_id: str, after: int = 0) -> dict:
     """The entries of a session's record changed after version ``after``,
     with the session; a session this server no longer holds, from its files."""
-    with _lock:
-        session = _sessions.get(session_id)
+    session = _held(session_id)
     if session is not None:
         # The state first: a turn's end is recorded before the session shows
         # as waiting, so one that does has that end among its entries.
@@ -1159,7 +1277,7 @@ def conversation(session_id: str, after: int = 0) -> dict:
     if not session_id.isalnum():
         raise LookupError('No such hosted session on this device')
     meta = _read(folder() / f'{session_id}.json')
-    if meta is None:
+    if meta is None or meta.get('deleted'):
         raise LookupError('No such hosted session on this device')
     entries = load(folder() / f'{session_id}.jsonl') if not after else []
     hosted = clients.every().get(meta.get('client') or '') or clients.CURSOR
@@ -1180,8 +1298,7 @@ def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
     """A file sent to a session and the headers it is served with, as Chat
     serves its own; FileNotFoundError when it is not this session's, or its
     files are no longer kept."""
-    with _lock:
-        session = _sessions.get(session_id)
+    session = _held(session_id)
     if session is not None:
         info = session.attachment(attachment_id)
     elif session_id.isalnum():
@@ -1322,8 +1439,80 @@ def tidy(now: float | None = None) -> None:
                 meta['own_folder'] = 'gone'
             else:
                 meta['own_folder'] = client.put_away(meta, meta['id'], meta.get('acp_session'))
+            if meta.get('deleted'):   # kept only to find that folder by
+                path.unlink(missing_ok=True)
+                continue
             _write(path, meta)
             if current is not None:
                 current.own_folder = meta['own_folder']
         except Exception as error:  # noqa: BLE001 - the next pass tries again
             print(f"[imprint] the folder of hosted session {meta['id']} was not put away: {error}", file=sys.stderr, flush=True)
+
+
+# ── A workspace that is being deleted (ADR 0704) ──────────────────────
+
+def in_workspace(workspace: str) -> dict[str, dict]:
+    """What is recorded of a workspace's sessions, by their ids."""
+    records = {path.stem: _read(path) for path in sorted(folder().glob('*.json'))}
+    return {session_id: meta for session_id, meta in records.items()
+            if session_id.isalnum() and meta is not None and meta.get('workspace') == workspace}
+
+
+def runs(meta: dict) -> bool:
+    """Whether a recorded session runs, asked in any process of this device."""
+    if meta.get('ended_at'):
+        return False
+    since = time.time() - START_TIMEOUT   # after that long its server ended before it could go on
+    if meta.get('pid') is None:   # recorded before its process, which is being started
+        return (meta.get('active_at') or 0) > since
+    if (meta.get('ending_at') or 0) > since:   # its process may be gone: its end is still to be written
+        return True
+    return processes.is_alive(meta['pid']) and meta.get('pid_started') in (None, processes.started(meta['pid']))
+
+
+def refuse_running(workspace: str) -> None:
+    """StillRuns while a session works in ``workspace``: it would go on
+    writing its record, and an agent at work is stopped by the person."""
+    for meta in in_workspace(workspace).values():
+        if runs(meta):
+            client = clients.every().get(meta.get('client') or '') or clients.CURSOR
+            raise StillRuns(f"an agent session of the Agents page runs in the workspace {workspace} ({client.label} in "
+                            f"{meta.get('project')}): stop it there first")
+
+
+def delete_workspace(workspace: str) -> int:
+    """Delete a workspace's sessions with their files and their rows in
+    History; how many. An own folder in a distribution that is not running is
+    left to ``tidy``, which finds it by a record that says nothing else."""
+    from .. import agent_activity
+    refuse_running(workspace)
+    found = in_workspace(workspace)
+    for session_id, meta in found.items():
+        kept = attachments.folder(folder(), session_id)
+        if kept.exists():
+            shutil.rmtree(kept)
+        for suffix in ('.jsonl', '.log'):
+            (folder() / f'{session_id}{suffix}').unlink(missing_ok=True)
+        agent_activity.forget_hosted(session_id, meta.get('run_id') or f'hosted-{session_id}')
+        record = folder() / f'{session_id}.json'   # last: a delete that failed on the way finds the rest by it
+        if _own_folder_gone(session_id, meta):
+            record.unlink(missing_ok=True)
+        else:
+            _write(record, {'id': session_id, 'client': meta.get('client'), 'distro': meta.get('distro'),
+                            'own_folder': 'kept', 'ended_at': 1.0, 'deleted': True})
+    return len(found)
+
+
+def _own_folder_gone(session_id: str, meta: dict) -> bool:
+    """Remove what is left of a session's own folder (ADR 0477), where that starts no distribution."""
+    if meta.get('own_folder') not in ('open', 'kept'):
+        return True
+    try:
+        if distro := meta.get('distro'):
+            from ..wsl_paths import running_distributions
+            if distro not in (running_distributions() or []):
+                return False
+        return clients.get(meta.get('client')).forget(meta.get('distro'), session_id)
+    except Exception as error:  # noqa: BLE001 - ``tidy`` tries again
+        print(f'[imprint] the folder of hosted session {session_id} is still there: {error}', file=sys.stderr, flush=True)
+        return False

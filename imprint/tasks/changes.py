@@ -9,6 +9,7 @@ import uuid
 from .actors import _actor
 from .closes import refusal
 from .external import CLOSED, matching, parse, with_id
+from .sessions import known_as
 from .state import _set_changes
 from .store import _append, _draw_id, _project, _state, _states, _uid, _writing
 from .validation import ASSIGNEES, CRITERION_CHARS, TAGS, TEXT_CHARS, TITLE_CHARS, _assignees, _criteria, _limit, _platform, _priority, _project_name, _question, _redacted, STATUS_LABELS, status_ref, _tags, _text
@@ -239,11 +240,12 @@ def append(task: str, text: str, *, actor: dict | None = None, workspace: str | 
 
 
 def move(task: str, status: str, *, position: float | None = None, actor: dict | None = None,
-         workspace: str | None = None, generation_session: str | None = None) -> dict:
+         workspace: str | None = None, generation_session: str | None = None, check=None) -> dict:
     """Move a Task to another status, and optionally to a position in it.
 
     ``generation_session`` attributes Generation to a Dispatched run without
     rewriting the caller's event session used for holder checks (ADR 0375).
+    ``check(conn, uid, state)`` refuses the move by raising, inside its write.
     """
     status = status_ref(status)
     actor = _actor(actor)
@@ -254,7 +256,9 @@ def move(task: str, status: str, *, position: float | None = None, actor: dict |
         data['generation_session'] = generation_session
     ended = []  # the session whose claim the person's close ends
 
-    def check(conn, uid, state):
+    def allowed(conn, uid, state):
+        if check:
+            check(conn, uid, state)
         if actor['kind'] == 'user' and status in ('done', 'cancelled'):
             # A card dragged within its column is not closed again by it: an agent's Done stays the agent's.
             if status != state['status'] or position is None:
@@ -291,13 +295,13 @@ def move(task: str, status: str, *, position: float | None = None, actor: dict |
             # A Dispatched reviewer holds a Task in Review while it checks it (ADR 0221).
             if (state['holder'] or {}).get('session') == actor['session'] and state['status'] != 'review':
                 raise PermissionError('Move it to Review first: another session or the user marks it Done')
-            if actor['session'] in (state['worked_by'], state.get('submitted_by')):
+            if not {state['worked_by'], state.get('submitted_by')}.isdisjoint(known_as(actor['session'])):
                 raise PermissionError('The session that did the work does not mark it Done: '
                                       'another session or the user does')
         if status in ('in_progress', 'review', 'done'):
             from .feature_branches import starting
             starting(conn, state)
-    state = _change(task, 'moved', data, actor, workspace, check)
+    state = _change(task, 'moved', data, actor, workspace, allowed)
     if ended:
         from .claims import _poke
         _poke(ended[0])
@@ -313,14 +317,17 @@ def tag(task: str, *, add=(), remove=(), actor: dict | None = None, workspace: s
 
 
 def assign(task: str, *, add=(), remove=(), actor: dict | None = None, workspace: str | None = None,
-           check=None) -> dict:
+           check=None, because: str = '') -> dict:
     """Change assignees. ``check(conn, uid, state)`` runs in the same write
     as the assignment and may refuse it (for example the review-round
     hand-off that must see Ready, no holder, and the return still being
     the operative Ready placement, ADR 0304). Only the person takes ``user``
     off a Task (ADR 0343): an agent that did would hand the person's Task to
-    ``next`` and the Dispatcher."""
+    ``next`` and the Dispatcher. ``because`` is Istaryo's own word for why it
+    gave the person a Task, for its later reads."""
     data = {'add': _assignees(add), 'remove': _assignees(remove)}
+    if because and _actor(actor)['kind'] == 'system':
+        data['because'] = because
     if not data['add'] and not data['remove']:
         raise ValueError('Name assignees to add or remove')
     if 'user' in data['remove'] and _actor(actor)['kind'] == 'agent':

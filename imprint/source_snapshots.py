@@ -474,6 +474,15 @@ def remove(source: str | None = None, project: str | None = None, workspace=None
         forget(metadata, workspace)
 
 
+def forget_workspace(workspace: str) -> None:
+    """Drop the snapshots of a workspace that is being deleted, and the names
+    of removed ones: those hold back imports, and its imports have ended."""
+    if (config.get_data_dir() / 'source-snapshots.sqlite3').exists():
+        with _db(immediate=True) as conn:
+            for table in ('heads', 'removed'):
+                conn.execute(f'DELETE FROM {table} WHERE workspace=?', (workspace,))
+
+
 # ── Heads an interrupted move or purge left behind ────────────────────
 #
 # A move publishes a source's head under its new project, then removes the

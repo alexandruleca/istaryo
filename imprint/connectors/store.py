@@ -64,7 +64,9 @@ class Connector:
     secret_in: str = ""  # where a registered client's own secret is
     kept_in: str = ""  # where the sign-in is, "" without one
     signed_in_at: float = 0.0
+    account: str = ""  # whose it is, where the service said so
     problem: str = ""  # why it must be signed in to again
+    writes: bool = False  # the person lets agents ask to change things in it (ADR 0702)
 
     @property
     def ready(self) -> bool:
@@ -136,6 +138,11 @@ def get(id: str) -> Connector:
 def visible(workspace: str) -> list[Connector]:
     """What the agents of a workspace may use: its own connectors and the shared ones."""
     return [found for found in every() if found.workspace in ("", workspace)]
+
+
+def of(workspace: str, id: str) -> Connector | None:
+    """The connector with that id among those the agents of a workspace may use."""
+    return next((found for found in visible(workspace) if found.id == id), None)
 
 
 def _known(workspace: Any) -> str:
@@ -247,7 +254,7 @@ def _clean_name(raw: Any) -> str:
     return name
 
 
-def _id(name: str) -> str:
+def id_of(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
 
@@ -274,19 +281,19 @@ def add(kind: Any, name: Any = "", url: Any = "", workspace: Any = "", google: A
         raise ConnectorError("Unknown kind of connector")
     workspace, secret = _known(workspace), ""
     name = _clean_name(name or ("" if kind == "server" else service.title))
-    if not _id(name):
+    if not id_of(name):
         raise ConnectorError("Use at least one letter or number in the name")
-    _refuse_taken(_id(name), workspace)
+    _refuse_taken(id_of(name), workspace)
     if service.url:
         google = google if isinstance(google, dict) else {}
         client_id = str(google.get("client_id") or "").strip()
         if google.get("client_secret") or client_id not in google_clients():
             client_id, secret = _typed_google_client(client_id, google.get("client_secret"))
-        found = Connector(_id(name), name, str(kind), service.url, workspace, scopes=service.scopes, client_id=client_id)
+        found = Connector(id_of(name), name, str(kind), service.url, workspace, scopes=service.scopes, client_id=client_id)
     else:
         url = oauth.clean_url(url)
         said = oauth.discover(url)
-        found = Connector(_id(name), name, str(kind), url, workspace, scopes=_to_ask(said),
+        found = Connector(id_of(name), name, str(kind), url, workspace, scopes=_to_ask(said),
                           offered=tuple(dict.fromkeys((*said.needed, *said.offered))), open=said.authority is None)
     with _locked():
         _refuse_taken(found.id, workspace)
@@ -321,23 +328,73 @@ def choose_scopes(id: str, scopes: Any) -> Connector:
         found = get(id)
         if not found.offered:
             return found
-        if not isinstance(scopes, list) or not all(isinstance(scope, str) and scope in found.offered for scope in scopes):
-            raise ConnectorError("The server does not offer that permission")
-        if not scopes:
-            raise ConnectorError("Choose at least one permission")
-        found = replace(found, scopes=tuple(scope for scope in found.offered if scope in scopes))
+        found = replace(found, scopes=_offered(found, scopes))
         _put(found)
         return found
 
 
-def signed_in(id: str, authority: oauth.Authority, client: Client, port: int, resource: str, tokens: Tokens) -> Connector:
-    """Keep a sign-in the person just made, in place of any before it."""
+def _offered(found: Connector, chosen: Any) -> tuple[str, ...]:
+    """The permissions the person chose, in the server's order."""
+    if not isinstance(chosen, list) or not all(isinstance(scope, str) and scope in found.offered for scope in chosen):
+        raise ConnectorError("The server does not offer that permission")
+    if not chosen:
+        raise ConnectorError("Choose at least one permission")
+    return tuple(scope for scope in found.offered if scope in chosen)
+
+
+def to_change(found: Connector, chosen: Any = None) -> tuple[str, ...]:
+    """What the sign-in asks for that lets agents change things, () when the
+    one there is already allows as much as the service has to give. ``chosen``
+    are a server's permissions, out of what it offers."""
+    if found.open:
+        return ()
+    if catalog.is_google(found.kind):
+        service = catalog.SERVICES[found.kind]
+        return () if set(service.adds) <= set(found.granted) else (*service.scopes, *service.adds, *catalog.GOOGLE_ACCOUNT)
+    if not found.offered:
+        return ()
+    asked = _offered(found, chosen)
+    return () if set(asked) <= set(found.granted) else asked
+
+
+def wider(found: Connector) -> list[str]:
+    """What the sign-in there is allows beyond reading, whether or not the
+    person lets agents use it. For a server, a permission's name is a hint."""
+    if catalog.is_google(found.kind):
+        return [scope for scope in found.granted if scope in catalog.SERVICES[found.kind].adds]
+    return [scope for scope in found.granted if scope != "offline_access" and (scope not in found.scopes or _CHANGES.search(scope))]
+
+
+def to_add(found: Connector) -> list[str]:
+    """What to suggest asking for so that agents can change things; of a server's permissions, those that sound like it."""
+    if catalog.is_google(found.kind):
+        return list(catalog.SERVICES[found.kind].adds)
+    return [scope for scope in found.offered if _CHANGES.search(scope)]
+
+
+def let_change(id: str, on: bool) -> Connector:
+    """Whether agents may ask to change things, with the sign-in there is."""
+    with _locked():
+        found = get(id)
+        if on and not found.ready:
+            raise ConnectorError(f"Sign in to {found.name} first")
+        found = replace(found, writes=on)
+        _put(found)
+        return found
+
+
+def signed_in(id: str, authority: oauth.Authority, client: Client, port: int, resource: str, tokens: Tokens,
+              asked: tuple[str, ...] | None = None) -> Connector:
+    """Keep a sign-in the person just made, in place of any before it.
+    ``asked`` is what one that lets agents change things asked for, None for
+    one that only reads, which turns that off."""
     with _locked():
         before = get(id)
         google = catalog.is_google(before.kind)
         if google and before.client_id != client.id:
             raise ConnectorError("The Google client changed during the sign-in. Start again")
-        found = replace(before, granted=before.scopes if tokens.scopes is None else tokens.scopes, resource=resource,
+        granted = tokens.scopes if tokens.scopes is not None else before.scopes if asked is None else asked
+        found = replace(before, granted=granted, resource=resource, writes=asked is not None, account=tokens.account,
                         token_endpoint=authority.token_endpoint, revocation_endpoint=authority.revocation_endpoint,
                         client_id=client.id, client_method="" if google else client.method,
                         port=0 if google else port, signed_in_at=time.time(), problem="")
@@ -426,7 +483,7 @@ def _forget(found: Connector, problem: str = "") -> Connector:
     _drop_credentials(found)
     _access.pop(found.id, None)
     found = replace(found, granted=(), kept_in="", secret_in="", client_id=found.client_id if catalog.is_google(found.kind) else "",
-                    client_method="none", port=0, signed_in_at=0.0, problem=problem)
+                    client_method="none", port=0, signed_in_at=0.0, account="", writes=False, problem=problem)
     _put(found)
     return found
 
@@ -476,7 +533,7 @@ def _ended(found: Connector) -> None:
     try:
         _forget(found, "The sign-in ended")
     except ValueError:  # a locked keychain keeps a sign-in that is of no use to anyone
-        _put(replace(found, problem="The sign-in ended"))
+        _put(replace(found, writes=False, problem="The sign-in ended"))
 
 
 def access_token(id: str, refused: str = "") -> str:
@@ -522,6 +579,7 @@ def public(found: Connector) -> dict:
     """A connector as the dashboard shows it; never what signs in."""
     service = catalog.SERVICES[found.kind]
     return {"id": found.id, "name": found.name, "kind": found.kind, "url": found.url, "reads": service.reads,
+            "changes": service.changes, "writes": found.writes, "adds": to_add(found), "wider": wider(found), "account": found.account,
             "shared": not found.workspace, "google_client": found.client_id if catalog.is_google(found.kind) else "",
             "scopes": list(found.scopes), "offered": list(found.offered), "granted": list(found.granted), "open": found.open,
             "ready": found.ready, "kept_in": found.kept_in, "signed_in_at": found.signed_in_at or None, "problem": found.problem}

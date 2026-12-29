@@ -200,6 +200,17 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    id: "/decisions", page: "/decisions",
+    steps: [
+      { target: "page-header", title: "Decisions",
+        body: "What you decided when an agent asked you, day by day: what you allowed or refused, the questions you answered, and what you changed after Mend." },
+      { target: "decisions-list", optional: true, title: "Why, and what was learned",
+        body: "Open a decision to see all that was asked. You can add why at any time, and under it stands what Istaryo learned from it. Nothing here allows an agent anything." },
+      { target: "decisions-filters", optional: true, title: "Find a decision",
+        body: "Show only where you did not take the recommendation, where you said why, or what something was learned from." },
+    ],
+  },
+  {
     id: "/skills", page: "/skills",
     steps: [
       { target: "page-header", title: "Skills",
@@ -231,7 +242,7 @@ export const TOURS: Tour[] = [
       { target: "connectors-new", title: "Add a connector",
         body: "Choose a service, or give the address of an MCP server. Its own page then opens in your browser to ask you." },
       { target: "connectors-list", optional: true, title: "What agents can read",
-        body: "Each one says whether it is connected. Sign out or remove it here at any time." },
+        body: "Each one says whether it is connected, and has a switch to let agents ask to change things in it: you approve each change. Sign out or remove it here at any time." },
     ],
   },
   {

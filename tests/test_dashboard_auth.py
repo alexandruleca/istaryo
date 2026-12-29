@@ -16,15 +16,21 @@ class RouteMatchTests(unittest.TestCase):
     def test_person_acting_writes_and_not_reads(self):
         self.assertTrue(dashboard_auth.person_action('PUT', '/api/tasks/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/dispatch/run1/stop'))
+        for method in ('GET', 'PUT'):  # a paired device's Dispatcher, even to read it (ADR 0681)
+            self.assertTrue(dashboard_auth.person_action(method, '/api/tasks/dispatch/devices/bbbbbbbb'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/pickup'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/prompts/deadbeef/answer'))
         self.assertTrue(dashboard_auth.person_action('GET', '/api/agents/decisions'))
         self.assertTrue(dashboard_auth.person_action('DELETE', '/api/agents/decisions/deadbeef'))
+        self.assertTrue(dashboard_auth.person_action('PUT', '/api/agents/decisions/deadbeef/why'))  # ADR 0705
         for action in ('answer', 'message', 'stop', 'prompt', 'cancel'):
             with self.subTest(action=action):
                 self.assertTrue(dashboard_auth.person_action(
                     'POST', f'/api/agents/remote/fp/session/actions/{action}'))
+        # A start on a linked device, and what that device offers (ADR 0698).
+        self.assertTrue(dashboard_auth.person_action('GET', '/api/agents/remote/fp/start-options'))
+        self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/remote/fp/start'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/stop'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/messages'))
@@ -62,6 +68,10 @@ class RouteMatchTests(unittest.TestCase):
                 # ADR 0386: the person's answer to an agent's request to approve a project folder.
                 ('POST', '/api/workspace/requests/0123abcd/approve'),
                 ('POST', '/api/workspace/requests/0123abcd/decline'), ('POST', '/api/workspace/roots'),
+                # ADR 0686: the person's reminders, timers, scheduled jobs and questions.
+                ('POST', '/api/schedule'), ('POST', '/api/schedule/'), ('PATCH', '/api/schedule/0123abcd'),
+                ('POST', '/api/schedule/0123abcd/snooze'), ('POST', '/api/schedule/0123abcd/done'),
+                ('POST', '/api/schedule/0123abcd/cancel'),
                 ('GET', '/api/remote/controllers'), ('DELETE', '/api/remote/controllers/c-abc234'),
                 ('GET', '/api/remote/pairings/p-abc234')):
             with self.subTest(method=method, path=path):
@@ -72,7 +82,9 @@ class RouteMatchTests(unittest.TestCase):
                 ('POST', '/api/skills/apply'), ('PUT', '/api/config/desktop.floating_orb'),
                 ('GET', '/api/config/desktop.notify_waiting'), ('POST', '/api/commands/ingest'),
                 ('POST', '/api/restart'), ('GET', '/api/settings/simple'), ('POST', '/api/tasksx'),
-                ('GET', '/api/agents/conv-1/messages'), ('GET', '/api/workspace/roots')):
+                ('GET', '/api/agents/conv-1/messages'), ('GET', '/api/workspace/roots'),
+                ('GET', '/api/schedule'), ('GET', '/api/schedule/alerts'), ('GET', '/api/schedule/options'),
+                ('GET', '/api/schedule/0123abcd'), ('POST', '/api/schedulex')):
             with self.subTest(method=method, path=path):
                 self.assertFalse(dashboard_auth.person_action(method, path))
 

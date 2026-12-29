@@ -35,18 +35,19 @@ def set_roles(workspace: str, roles, *, legacy: set[str] | None = None, review_b
                                          until_date=until_date)
     if condition is not None:
         stopgaps.refuse_dispatched('recording a stopgap')
-    now = store.set_roles(workspace, roles, legacy=legacy, review_branches=review_branches, failure=failure)
-    switched = sorted(previous ^ now)
-    if condition is not None:
-        if not switched:
-            raise ValueError('No role changed, so there is nothing to mark temporary')
-        for role in switched:
-            stopgaps.record(workspace, stopgaps.KIND_ROLE, role,
-                            'on' if role in previous else 'off', 'on' if role in now else 'off',
-                            condition[0], condition[1])
-    elif failure is None:
-        for role in switched:
-            stopgaps.resolve_key(stopgaps.KIND_ROLE, role, workspace=workspace)
+    with store.changing():  # a switch whose stopgap could not be recorded would stay for good
+        now = store.set_roles(workspace, roles, legacy=legacy, review_branches=review_branches, failure=failure)
+        switched = sorted(previous ^ now)
+        if condition is not None:
+            if not switched:
+                raise ValueError('No role changed, so there is nothing to mark temporary')
+            for role in switched:
+                stopgaps.record(workspace, stopgaps.KIND_ROLE, role,
+                                'on' if role in previous else 'off', 'on' if role in now else 'off',
+                                condition[0], condition[1])
+        elif failure is None:
+            for role in switched:
+                stopgaps.resolve_key(stopgaps.KIND_ROLE, role, workspace=workspace)
     _announce(workspace)
     loop.poke()
     return now
@@ -140,15 +141,6 @@ def _landings(workspace: str) -> tuple[list[dict], list[dict]]:
     return ([{**state, 'client': 'imprint', 'role': 'land'} for state in ready],
             [{'id': s['id'], 'title': s['title'], 'project': s['project'], 'role': 'land',
               'waits_for': s['waits_for'], 'waits': s['waits']} for s in held_back])
-
-
-def _display_roles(device: dict) -> list[str]:
-    roles = set(device.get('roles') or ())
-    if roles & store.LEGACY_ROLES:
-        roles.add('land')
-    if 'shepherd' in roles:
-        roles.add('review')
-    return [role for role in store.ROLES if role in roles]
 
 
 def _display_run(run: dict) -> dict:
@@ -284,7 +276,7 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
         'paused': (landing.paused(workspace) if 'work' in roles else []),
         'board_off': [d['name'] for d in tasks.device_platforms(workspace)
                       if d['device'] != here and d.get('board') is False],
-        'devices': [{**d, 'roles': _display_roles(d), 'keep': d['device'] in kept} for d in tasks.dispatching(workspace)
+        'devices': [{**d, 'roles': store.shown_roles(d), 'keep': d['device'] in kept} for d in tasks.dispatching(workspace)
                     if d['on'] and d['device'] != here],
         # Deterministic flow-health signs, shown whether or not Mend is on (ADR 0299).
         # The strip shows the last CI answer and checks again in the background; the CLI asks.

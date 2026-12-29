@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, stored } from './notes-fixtures';
-import { answerNative, phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
+import { androidBack, answerNative, phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -665,6 +665,96 @@ test.describe('the theme', () => {
     expect((writes as [string, unknown][]).filter(([action]) => action === 'theme')).toEqual([
       ['theme', { theme: 'dark' }], ['theme', { theme: 'system' }], ['theme', { theme: 'light' }],
     ]);
+  });
+});
+
+// Android's Back runs the page's own first, and leaves Ranyar only from a page without one (ADR 0695).
+test.describe("Android's Back", () => {
+  test.describe('on a phone', () => {
+    test.use({ viewport: SIZES.phone, hasTouch: true });
+
+    test('goes back from a chat, a session, a Task and a part of Settings, and leaves only from the page under them', async ({ page }) => {
+      await open(page);
+      const back = await androidBack(page);
+      const heading = (name: string) => page.getByRole('heading', { name, level: 1, exact: true });
+      const steps: [string, () => Promise<unknown>, string][] = [
+        ['Ask', () => page.getByRole('button', { name: 'Launch day' }).click(), 'Launch day'],
+        ['Agents', () => page.locator('#satellite-page').getByText('Schema move').click(), 'Schema move'],
+        ['Settings', () => page.getByRole('button', { name: /^Appearance/ }).click(), 'Appearance'],
+      ];
+      for (const [name, enter, inside] of steps) {
+        await reach(page, 'phone', name);
+        await expect(heading(name)).toBeVisible();
+        expect(await back.press(), name).toBe(true);
+        await expect(heading(name)).toBeVisible();
+        expect(back.goes, name).toBe(false);
+        await enter();
+        await expect(heading(inside)).toBeVisible();
+        await expect.poll(() => back.goes, inside).toBe(true);
+        expect(await back.press(), inside).toBe(false);
+        await expect(heading(name)).toBeVisible();
+        await expect.poll(() => back.goes, name).toBe(false);
+      }
+      await reach(page, 'phone', 'Board');
+      await page.getByText('Plans').click();
+      const comment = page.getByLabel('Comment', { exact: true });
+      await expect(comment).toBeVisible();
+      await expect.poll(() => back.goes).toBe(true);
+      expect(await back.press()).toBe(false);
+      await expect(comment).toBeHidden();
+      expect(await back.press()).toBe(true);
+    });
+
+    test('closes the menu or sheet on top before it goes back in the page below', async ({ page }) => {
+      await open(page);
+      const back = await androidBack(page);
+      const session = page.getByRole('heading', { name: 'Schema move', level: 1 });
+      await reach(page, 'phone', 'Agents');
+      await page.locator('#satellite-page').getByText('Schema move').click();
+      await page.getByRole('button', { name: 'Session details' }).click();
+      const details = page.getByRole('dialog');
+      await expect(details).toBeVisible();
+      expect(await back.press()).toBe(false);
+      await expect(details).toBeHidden();
+      await expect(session).toBeVisible();
+      expect(back.goes).toBe(true);
+      expect(await back.press()).toBe(false);
+      await expect(session).toBeHidden();
+      expect(await back.press()).toBe(true);
+    });
+  });
+
+  test.describe('on a tablet', () => {
+    test.use({ viewport: SIZES.portrait, hasTouch: true });
+
+    test('closes the menu, and leaves from a page that shows no Back', async ({ page }) => {
+      await open(page);
+      const back = await androidBack(page);
+      const menu = page.getByRole('dialog', { name: 'Menu' });
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await expect(menu).toBeVisible();
+      await expect.poll(() => back.goes).toBe(true);
+      expect(await back.press()).toBe(false);
+      await expect(menu).toBeHidden();
+      await expect.poll(() => back.goes).toBe(false);
+      // The session's Back shows on a phone only; the rail leads on from it here.
+      await reach(page, 'portrait', 'Agents');
+      await page.locator('#satellite-page').getByText('Schema move').click();
+      await expect(page.getByRole('heading', { name: 'Schema move', level: 1 })).toBeVisible();
+      await page.waitForTimeout(150);
+      expect(back.goes).toBe(false);
+      expect(await back.press()).toBe(true);
+    });
+
+    test('is not asked about in an ordinary browser', async ({ page }) => {
+      const asked: string[] = [];
+      page.on('dialog', async dialog => { asked.push(dialog.message()); await dialog.accept(''); });
+      await open(page);
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+      await page.waitForTimeout(150);
+      expect(asked).toEqual([]);
+    });
   });
 });
 

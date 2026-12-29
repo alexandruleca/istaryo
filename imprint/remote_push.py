@@ -57,6 +57,8 @@ def _events():
                 prompt = next((p['id'] for p in prompts if not p.get('answered')), None)
                 if not prompt:
                     kind = None
+            elif activity.get('rule') == 'subagent':
+                kind = None  # told when it asked; only the session's terminal answers it now (ADR 0692)
         elif state == 'waiting':
             kind = 'finished'
         else:

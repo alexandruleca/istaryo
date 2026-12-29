@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AlertTriangle, Bot, Check, ChevronDown, ChevronUp, History, Monitor, Settings2, Square, TerminalSquare } from "lucide-react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { AlertTriangle, Bot, ChevronDown, ChevronUp, History, Monitor, Settings2, Square, TerminalSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,22 +12,25 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Timestamp } from "@/components/timestamp";
 import { GitHubUsage } from "@/components/agents/board/github-usage";
 import { MendLine } from "@/components/agents/mend-line";
 import { STOP_LABEL, StopRunDialog } from "@/components/agents/stop-dialog";
 import {
   canActForPerson, getDispatch, refreshDispatch, setConfigValue, setDispatch, stopDispatched,
-  type DispatchRole, type DispatchRun, type DispatchStatus,
+  type DispatchRole, type DispatchRun, type DispatchStatus, type PairedDispatcher,
 } from "@/lib/api";
 import { revalidateCached, useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
+import { clientName, plural } from "../format";
+import { DispatcherElsewhere } from "./dispatcher-elsewhere";
+import { KeepSwitch, Part, Pulse, ROLES, RolePills, RoleSwitches, turnRole, Usage, type Switches } from "./dispatcher-roles";
 
 const OUTCOMES: Record<string, { label: string; tone: string }> = {
   review: { label: "reached Review", tone: "text-emerald-700 dark:text-emerald-300" },
   passed: { label: "review passed: Done", tone: "text-emerald-700 dark:text-emerald-300" },
   returned: { label: "review sent it back", tone: "text-amber-700 dark:text-amber-300" },
+  unchecked: { label: "review could not run the tests", tone: "text-amber-700 dark:text-amber-300" },
   refined: { label: "refined: still in Backlog", tone: "text-emerald-700 dark:text-emerald-300" },
   mended: { label: "mended: diagnosis recorded", tone: "text-emerald-700 dark:text-emerald-300" },
   failed: { label: "failed", tone: "text-destructive" },
@@ -41,24 +44,6 @@ const OUTCOMES: Record<string, { label: string; tone: string }> = {
   kept: { label: "needs you", tone: "text-amber-700 dark:text-amber-300" },
 };
 
-/** The roles a device's Dispatcher can take on, each switched on its own (ADR 0237), in the order a pass
- * takes them: `short` describes it on the open strip, `hint` in full on hover, `verb` names a running session. */
-const ROLES: { role: DispatchRole; label: string; short: string; verb: string; hint: string; client?: boolean }[] = [
-  { role: "mend", label: "Mend", short: "Diagnoses symptoms that show the flow has stopped", verb: "Mending", client: true,
-    hint: "When a symptom is due, starts a read-only agent first in the pass to diagnose why the flow stopped. It writes a diagnosis and a Mend log entry, and may ask for one of five checked repairs, which Istaryo makes only when its own check holds. One mending at a time, once per symptom until its facts change." },
-  { role: "review", label: "Review", short: "Reviews tasks waiting in Review", verb: "Reviewing", client: true,
-    hint: "Reviews tasks in Review, with another client than the one that did the work where one is available. It can also hand tasks stopped by the review-round limit back to agents." },
-  { role: "work", label: "Work", short: "Starts Ready tasks and takes over Stale ones", verb: "Working on", client: true,
-    hint: "Takes over Stale tasks and starts Ready ones while nobody works on them, each in a worktree of its own." },
-  { role: "refine", label: "Refine Backlog", short: "Adds detail to Backlog tasks when nothing else waits", verb: "Refining", client: true,
-    hint: "When nothing waits for review or work, an agent adds acceptance criteria and detail to Backlog tasks that have none. They stay in Backlog for you to move." },
-  { role: "land", label: "Land", short: "Merges reviewed work into its base branch", verb: "Landing", client: true,
-    hint: "Merges reviewed work and approved pull requests where this device may push. For a protected base it opens a GitHub pull request when gh is available. The remote’s default branch must be listed in Settings for Land to merge into it. A client pin applies to landing sessions that prepare stacked or conflicting work." },
-];
-
-/** "Any client": unassigned Tasks for this role follow default_client then the clients in turn (ADR 0298). */
-const ANY_CLIENT = "any";
-
 /** The roles on, from an API that may predate them (ADR 0237): its on switch meant Work and Review. */
 function rolesOf(data: DispatchStatus): DispatchRole[] {
   if (data.roles) return data.roles;
@@ -70,7 +55,27 @@ function capital(text: string) {
 }
 
 function clientLabel(data: DispatchStatus, client: string) {
-  return data.clients.find((c) => c.client === client)?.label ?? client;
+  return data.clients.find((c) => c.client === client)?.label ?? clientName(client);
+}
+
+const THIS_DEVICE = "";
+/** Why a paired device takes no change from here, in a word for the list; the strip says it in full. */
+const NOT_NOW: Record<PairedDispatcher["state"], string | undefined> = {
+  ready: undefined, refused: "not allowed", offline: "offline", paused: "paused", one_way: "one way",
+};
+
+/** Whose Dispatcher the strip shows: this device's, or that of one paired in this workspace (ADR 0681). */
+function DevicePicker({ paired, chosen, onChoose }: {
+  paired: PairedDispatcher[]; chosen: PairedDispatcher | null; onChoose: (device: PairedDispatcher | null) => void;
+}) {
+  return (
+    <SearchSelect aria-label="Dispatcher of" searchPlaceholder="Find a device" size="sm" className="max-w-52 min-w-0 text-xs font-medium"
+      icon={<Monitor aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      pinned={[{ value: THIS_DEVICE, label: "This device" }]}
+      items={paired.map((device) => ({ value: device.fingerprint, label: device.name, detail: NOT_NOW[device.state] }))}
+      value={chosen?.fingerprint ?? THIS_DEVICE}
+      onValueChange={(next) => onChoose(paired.find((device) => device.fingerprint === next) ?? null)} />
+  );
 }
 
 // Whether the strip is open is kept in this browser, and in memory when storage is unavailable.
@@ -144,30 +149,6 @@ function TaskChips({ items, onOpen, limit = 8 }: { items: Symptom[]; onOpen: (ta
   );
 }
 
-function Pulse() {
-  return (
-    <span aria-hidden className="relative flex size-2 shrink-0">
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-      <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-    </span>
-  );
-}
-
-/** Sessions started today against the daily limit, as a bar and a count. */
-function Usage({ data, className }: { data: DispatchStatus; className?: string }) {
-  if (!data.limits) return null;
-  const { today, daily } = data.limits;
-  const share = Math.min(1, daily > 0 ? today / daily : 0);
-  return (
-    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)} title={`${today} of ${daily} sessions started today`}>
-      <span aria-hidden className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
-        <span className={cn("block h-full rounded-full", share >= 0.9 ? "bg-amber-500" : "bg-primary/70")} style={{ width: `${share * 100}%` }} />
-      </span>
-      <span className="tabular-nums">{today}/{daily} today</span>
-    </span>
-  );
-}
-
 /** A due mending can run while other sessions wait for tomorrow, and vice versa (ADR 0579). */
 function nextHold(data: DispatchStatus) {
   const next = data.next[0];
@@ -225,27 +206,6 @@ function NextLine({ data, roles, onOpen }: { data: DispatchStatus; roles: Dispat
       Next: <Button variant="link" size="sm" className="h-auto px-0 font-mono text-xs" onClick={() => onOpen(next.id)}>{next.id}</Button>{" "}
       {next.title}, {action}
     </>
-  );
-}
-
-/** A role's client: Any client, or one it is pinned to (ADR 0298). */
-function RoleClient({ data, role, label, saving, onPin }: {
-  data: DispatchStatus; role: DispatchRole; label: string; saving: boolean; onPin: (role: DispatchRole, next: string) => void;
-}) {
-  const known = [...new Map(data.clients.map((c) => [c.client, c])).values()];
-  const allowed = known.filter((c) => c.allowed);
-  const pin = data.role_clients?.[role] ?? "";
-  if (allowed.length === 0 && !pin) return null;
-  // A pinned client this device cannot start now stays in the list, so the pin still shows.
-  const choices = [
-    { value: ANY_CLIENT, label: "Any client" },
-    ...allowed.map((c) => ({ value: c.client, label: c.label })),
-    ...(pin && !allowed.some((c) => c.client === pin) ? [{ value: pin, label: clientLabel(data, pin) }] : []),
-  ];
-  return (
-    <SearchSelect aria-label={`Client for ${label}`} searchPlaceholder="Find a client"
-      size="sm" className="w-32 shrink-0 text-xs" disabled={saving}
-      items={choices} value={pin || ANY_CLIENT} onValueChange={(next) => onPin(role, next)} />
   );
 }
 
@@ -317,21 +277,9 @@ function ClientsPicker({ data, onChanged }: { data: DispatchStatus; onChanged: (
   );
 }
 
-/** One section of the open strip, with its small heading. */
-function Part({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <h3 id={id} className="flex items-center gap-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        {title}{count !== undefined && <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">{count}</Badge>}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 /**
- * This device's Dispatcher for the workspace on show (ADR 0220). Folded, one line: the roles
+ * This device's Dispatcher for the workspace on show (ADR 0220), or a paired device's once the person chooses it
+ * (`DispatcherElsewhere`); every visit starts with this one, so no other device is changed by habit. Folded, one line: the roles
  * (ADR 0237) as toggles, what runs now with its Stop, today's count and what needs a look.
  * Open, the roles with their clients (ADR 0298), Keep to this device (ADR 0272) and the other
  * devices on one side; what runs, what is next, what needs a look (symptoms grouped by cause,
@@ -352,6 +300,8 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
   const [temporary, setTemporary] = useState(false);
   const [untilTasks, setUntilTasks] = useState("");
   const [untilDate, setUntilDate] = useState("");
+  // The paired device whose Dispatcher is shown; null for this one.
+  const [chosen, setChosen] = useState<PairedDispatcher | null>(null);
   // The static page renders without the browser's storage; the remembered choice applies once it loads.
   const open = useSyncExternalStore(subscribeOpen, readOpen, () => false);
   const panelId = useId();
@@ -361,7 +311,11 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
   const roles = rolesOf(data);
   const deciding = data.devices.filter(device => device.decides);
   const mendDevices = roles.includes("mend") && data.mend_decides ? [{ here: true as const }, ...deciding] : deciding;
-  const knownClients = [...new Map(data.clients.map((c) => [c.client, c])).values()];
+  const switches: Switches = {
+    ...data, roles,
+    // A client may be found in several places, and allowed in one of them.
+    clients: [...new Map(data.clients.map((c) => [c.client, c])).values()],
+  };
 
   async function change(request: Parameters<typeof setDispatch>[0], done: string): Promise<boolean> {
     setSaving(true);
@@ -392,39 +346,18 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
   }
 
   async function toggleRole(role: DispatchRole, on: boolean) {
-    const next = on ? [...roles.filter((r) => r !== role), role] : roles.filter((r) => r !== role);
-    const label = ROLES.find((r) => r.role === role)?.label ?? role;
     const until = stopgapUntil();
     if (until === null) {
       toast.error("Not changed", { description: "Give the tasks or the date that end the stopgap." });
       return;
     }
-    const temporaryNote = temporary ? " until restored" : "";
-    const done = await change({ roles: next, ...until },
-      on ? `${label} on for this device${temporaryNote}` : `${label} off${temporaryNote}${role === "refine" ? "" : ": running sessions finish"}`);
+    const turned = turnRole(roles, role, on, { note: temporary ? " until restored" : "" });
+    const done = await change({ ...turned.change, ...until }, turned.done);
     if (done && temporary) {
       setTemporary(false);
       setUntilTasks("");
       setUntilDate("");
     }
-  }
-
-  function pinRoleClient(role: DispatchRole, next: string) {
-    const pinned = next === ANY_CLIENT ? "" : next;
-    if (pinned === (data?.role_clients?.[role] ?? "")) return;
-    const label = ROLES.find((r) => r.role === role)?.label ?? role;
-    const name = knownClients.find((c) => c.client === pinned)?.label ?? pinned;
-    void change({ role_clients: { [role]: pinned } }, pinned ? `${label}: ${name}` : `${label}: any client`);
-  }
-
-  /** Keep to this device (ADR 0272): only Tasks made here, and paired devices leave those alone. */
-  function toggleKeep(on: boolean) {
-    void change({ keep: on }, on ? "This device keeps to itself" : "This device takes any task again");
-  }
-
-  /** Whether Mend decides for the person here (ADR 0491), the switch beside Mend. */
-  function toggleDecides(on: boolean) {
-    void change({ mend_decides: on }, on ? "Mend decides what does not need you" : "Mend only diagnoses and repairs");
   }
 
   const ended = data.recent.filter((run) => run.ended_at !== null);
@@ -449,16 +382,30 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
       {open ? <><ChevronUp aria-hidden /> Less</> : <><ChevronDown aria-hidden /> More</>}
     </Button>
   );
+  // An answer that could not read the paired devices keeps the chosen one: its controls never turn into this device's
+  // under the person's hand. Once it is no longer paired, the strip is this device's again and stays so.
+  const paired = data.paired ?? (chosen ? [chosen] : []);
+  const elsewhere = chosen && (paired.find((device) => device.fingerprint === chosen.fingerprint) ?? null);
+  if (chosen && !elsewhere) setChosen(null);
   const title = (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <Bot aria-hidden className="size-4 text-muted-foreground" />
-      <h2 id="dispatcher-title" className="text-sm font-semibold">Dispatcher</h2>
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Bot aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <h2 id="dispatcher-title" className="shrink-0 text-sm font-semibold">Dispatcher</h2>
+      {paired.length > 0 && <DevicePicker paired={paired} chosen={elsewhere} onChoose={setChosen} />}
     </span>
   );
+  const frame = "mx-4 overflow-hidden rounded-lg border bg-card text-sm shadow-xs sm:mx-8";
 
+  if (elsewhere) {
+    return (
+      <section aria-labelledby="dispatcher-title" data-tour="board-dispatcher" className={frame}>
+        <DispatcherElsewhere key={elsewhere.fingerprint} device={elsewhere} heading={title} toggle={toggle} open={open} panelId={panelId}
+          clientLabel={(client) => clientLabel(data, client)} onChanged={() => void status.refresh()} />
+      </section>
+    );
+  }
   return (
-    <section aria-labelledby="dispatcher-title" data-tour="board-dispatcher"
-      className="mx-4 overflow-hidden rounded-lg border bg-card text-sm shadow-xs sm:mx-8">
+    <section aria-labelledby="dispatcher-title" data-tour="board-dispatcher" className={frame}>
       {stopping && (
         <StopRunDialog name={`the run on ${runSubject(stopping)}`} task={stopping.task || null} known={stopping.children}
           open onOpenChange={(asking) => { if (!asking) setStopping(null); }}
@@ -467,20 +414,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
       {!open ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 text-xs">
           {title}
-          <div role="group" aria-label="Roles on this device" className="flex flex-wrap items-center gap-1">
-            {ROLES.map((r) => {
-              const on = roles.includes(r.role);
-              return (
-                <button key={r.role} type="button" aria-pressed={on} disabled={saving} title={r.hint}
-                  onClick={() => void toggleRole(r.role, !on)}
-                  className={cn("inline-flex h-6 items-center gap-1 rounded-full border px-2.5 font-medium transition-colors disabled:opacity-60",
-                    "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                    on ? "border-primary/30 bg-primary/10 text-primary" : "border-dashed text-muted-foreground hover:bg-muted")}>
-                  {on && <Check aria-hidden className="size-3" />}{r.label}
-                </button>
-              );
-            })}
-          </div>
+          <RolePills roles={roles} disabled={saving} onToggle={(role, on) => void toggleRole(role, on)} />
           <MendLine devices={mendDevices} className="max-w-full md:max-w-sm md:truncate" />
           <Separator orientation="vertical" className="hidden h-5 md:block" />
           <div className="flex min-w-0 basis-full items-center gap-2 md:flex-1 md:basis-40" aria-live="polite">
@@ -502,11 +436,11 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
             )}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <Usage data={data} className="text-muted-foreground" />
+            {data.limits && <Usage today={data.limits.today} daily={data.limits.daily} className="text-muted-foreground" />}
             {attention > 0 && (
               <Button variant="outline" size="xs" className="border-amber-500/40 text-amber-700 dark:text-amber-300"
                 aria-controls={panelId} onClick={() => writeOpen(true)}>
-                <AlertTriangle aria-hidden /> {notLanded === attention ? `${attention} not landed` : `${attention} need a look`}
+                <AlertTriangle aria-hidden /> {notLanded === attention ? `${attention} not landed` : `${attention} ${attention === 1 ? "needs" : "need"} a look`}
               </Button>
             )}
             {toggle}
@@ -516,9 +450,9 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/30 px-3 py-2">
           <span className="flex items-center gap-2">{title}<StatusPill data={data} roles={roles} /></span>
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-            <Usage data={data} />
+            {data.limits && <Usage today={data.limits.today} daily={data.limits.daily} />}
             {roles.includes("mend") && data.limits?.mend_daily !== undefined && (
-              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${data.limits.mend_daily} mendings started today`}>
+              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${plural(data.limits.mend_daily, "mending")} started today`}>
                 Mend {data.limits.mend_today ?? 0}/{data.limits.mend_daily}
               </span>
             )}
@@ -535,42 +469,9 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
         <div id={panelId} className="grid divide-y lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 p-3">
             <Part title="What this device does">
-              <ul className="grid gap-0.5">
-                {ROLES.map((r) => {
-                  const on = roles.includes(r.role);
-                  const stopgap = data.stopgaps?.find((s) => s.role === r.role);
-                  return (
-                    <li key={r.role} title={r.hint} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5", on && "bg-muted/40")}>
-                      <Switch checked={on} disabled={saving} aria-label={r.label} aria-describedby={`${panelId}-${r.role}`}
-                        onCheckedChange={(value) => void toggleRole(r.role, value === true)} />
-                      <div className="min-w-0 flex-1 basis-40">
-                        <div className={cn("flex flex-wrap items-center gap-1.5 font-medium", !on && "text-muted-foreground")}>
-                          {r.label}
-                          {stopgap && (
-                            <Badge variant="outline" className="text-[10px] font-normal" title={`Back ${stopgap.previous} ${stopgap.condition}`}>
-                              Stopgap: back {stopgap.previous} {stopgap.condition}
-                            </Badge>
-                          )}
-                        </div>
-                        <div id={`${panelId}-${r.role}`} className="text-xs text-muted-foreground">{r.short}</div>
-                      </div>
-                      {r.client && <RoleClient data={data} role={r.role} label={r.label} saving={saving} onPin={pinRoleClient} />}
-                      {r.role === "mend" && on && data.mend_decides !== undefined && (
-                        <label className="flex basis-full items-start gap-2 pl-11 text-xs"
-                          title="Mend may answer a plain decision or an access question that has an option needing nothing from you, hand back tasks agents gave you, correct a task's text and blockers, clear a blocked mark, release follow-ups and settle comments. A task that needs work it sends to a work session on this device, at most twice and within your limits, even while Work is off here. It looks at each thing once it has waited 30 minutes, or as long as Settings says, and tells you why it leaves the rest. Security, data loss and spending, tasks you took yourself and tasks in a live session's hands stay with you. Each decision shows its reason, and your later answer or edit wins.">
-                          <Checkbox className="mt-0.5" checked={data.mend_decides} disabled={saving} aria-describedby={`${panelId}-decides`}
-                            onCheckedChange={(value) => toggleDecides(value === true)} />
-                          <span>
-                            <span className={cn("font-medium", !data.mend_decides && "text-muted-foreground")}>Decides for you</span>
-                            <span id={`${panelId}-decides`} className="block text-muted-foreground">Settles what waits for you but does not need you, and may start work on it here even with Work off</span>
-                          </span>
-                        </label>
-                      )}
-                      {r.role === "mend" && <MendLine devices={mendDevices} className="basis-full pl-11" />}
-                    </li>
-                  );
-                })}
-              </ul>
+              <RoleSwitches switches={switches} disabled={saving} onRole={(role, on) => void toggleRole(role, on)}
+                onTurn={(turned) => void change(turned.change, turned.done)}
+                mendNote={<MendLine devices={mendDevices} className="basis-full pl-11" />} />
               <div className="grid gap-1.5 px-2 pt-1.5">
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Checkbox checked={temporary} disabled={saving} aria-label="Mark the next switch as a temporary stopgap"
@@ -589,15 +490,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
             </Part>
             {data.keep !== undefined && <>
               <Separator className="my-1.5" />
-              <div className="flex items-center gap-3 rounded-md px-2 py-1.5"
-                title="Takes only tasks made on this device, for every role and for agents taking work unasked here, and paired devices leave this device's tasks alone. An agent you ask can still take any task.">
-                <Switch checked={data.keep} disabled={saving} aria-label="Keep to this device" aria-describedby={`${panelId}-keep`}
-                  onCheckedChange={(value) => toggleKeep(value === true)} />
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">Keep to this device</div>
-                  <div id={`${panelId}-keep`} className="text-xs text-muted-foreground">Only tasks made here; other devices leave them alone</div>
-                </div>
-              </div>
+              <KeepSwitch keep={data.keep} disabled={saving} onTurn={(turned) => void change(turned.change, turned.done)} />
             </>}
             {data.board_off?.map((name) => (
               <p key={name} className="text-xs text-muted-foreground">Board work is off on {name}.</p>

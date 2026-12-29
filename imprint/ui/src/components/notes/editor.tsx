@@ -113,7 +113,8 @@ function NoteText({ draft, note, field, className }: { draft: NoteDraft; note: D
       <div aria-hidden className={cn(shared, "pointer-events-none invisible")}>{note.body}{"​"}</div>
       <textarea ref={field} id={NOTE_TEXT.slice(1)} aria-label="Note" value={note.body} readOnly={isLocked(note)} placeholder="Write here."
         onChange={(e) => draft.write({ body: e.target.value })}
-        className={cn(shared, "resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground")} />
+        // Scrolled to its end, the last line stands clear of FADE.
+        className={cn(shared, "scroll-mb-12 resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground")} />
     </div>
   );
 }
@@ -251,7 +252,7 @@ export function NoteEditor({ draft, model, projects, dictation, firstUse, now, b
   };
 
   const back = (
-    <Button id="notes-back" variant="ghost" size="icon-sm" className={cn("lg:hidden", TOUCH_ICON)} aria-label={backToTrash ? "Back to the Trash" : "Back to the list"} onClick={onBack}><ArrowLeft /></Button>
+    <Button id="notes-back" data-back variant="ghost" size="icon-sm" className={cn("lg:hidden", TOUCH_ICON)} aria-label={backToTrash ? "Back to the Trash" : "Back to the list"} onClick={onBack}><ArrowLeft /></Button>
   );
   const header = "flex min-h-12 shrink-0 items-center gap-x-1 border-b border-border px-1 py-1.5 sm:gap-x-2 sm:px-3";
   if (note.gone || (note.id && !note.note)) {

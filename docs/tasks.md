@@ -98,6 +98,22 @@ Both then show **Possible duplicate** with a link to the other.
 Nothing is merged or deleted; the mark goes when you cancel one.
 [ADR 0667](adr/0667-a-task-carries-the-issue-it-is-for-and-the-same-issue-finds-the-same-task.md) has the reasons.
 
+### Work that comes from another project
+
+An agent that works in one project can file a Task for another project's repository, and the Task then describes a case from the first one.
+That repository may be public.
+Whoever works such a Task is told which project it comes from, and to keep its names out of what the repository publishes: commits, the branch, pull requests, docs, decision records and tests ([ADR 0687](adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+The line is in the reply to a claim, in the Task's detail and Handoff for agents, and in the prompt of a Dispatched session.
+A branch that Istaryo makes for such a Task is `task/<id>-work`, without words of its title.
+A pull request that Land opens for it, and the merge that Land writes, name the Task by its id alone and leave the review's comment on the Board.
+
+A Task counts as coming from another project when the session that filed it had last claimed a Task there, or when its title, description or criteria name a Task there.
+Two project names for one repository, such as after a rename, do not count when Istaryo knows it from their remotes or your folder mapping.
+Istaryo reads this from the Board and does not ask a host whether a repository is public.
+
+The skills `imprint-tasks` and `imprint-dispatch` hold the rule for every Task, and a review sends back a branch that breaks it.
+Nothing checks the text itself, so read what you publish.
+
 ## Features
 
 A Feature groups Tasks and does not nest.
@@ -149,9 +165,10 @@ The command refuses an active Feature, a different name, a default branch or a b
 An agent takes a Task by **claiming** it, which moves a Backlog or Ready Task to In progress.
 The claim belongs to the agent's session: the client's own conversation when the client says which one it is (Claude Code does), otherwise the Istaryo server process serving it.
 Claiming returns a **claim token** the agent keeps in its conversation; after a restart it takes the claim back with it.
+After `/clear` in Claude Code the same agent goes on in a new conversation, and its claims, its name and what it has not heard yet go along by themselves ([what `/clear` and `/resume` do](agents/live.md#clear-resume-and-compaction-in-claude-code)).
 
 While the agent's session runs, its Istaryo server renews the claim's **lease** every minute.
-The holder records **checkpoints** as it works: what is done, what comes next, its task branch (`task/<id>-<slug>`) and last commit, and the files it touched.
+The holder records **checkpoints** as it works: what is done, what comes next, its task branch (`task/<id>-<slug>`, or `task/<id>-work` for [work from another project](#work-that-comes-from-another-project)) and last commit, and the files it touched.
 A claimed Task is:
 
 - **Stalling** after 60 minutes without progress from its holder (a checkpoint, another change to the Task, or any Istaryo call).
@@ -168,6 +185,9 @@ The settings `tasks.lease_minutes`, `tasks.stalling_minutes` and `tasks.stale_mi
 When an agent names a branch and commit in `task_edit(action="checkpoint")`, Istaryo checks Git in the project's folder on this device.
 An abbreviation that Git resolves is saved as the full hash. If Git positively reports the commit missing, the reply asks the holder to checkpoint the output of `git rev-parse HEAD` and keeps the supplied hash as evidence.
 The checkpoint reply warns **not pushed** when the commit is missing from this device's remote-tracking refs for that branch, and **stacked on T-…** when it finds shared work with another Task branch that the base does not contain.
+When another Task's branch was made from this one, both share this Task's commits, and only the other Task is stacked.
+A shared commit counts as this Task's own when its message names this Task and not the other, or when this Task checkpointed it before the other was first claimed.
+Name the Task in each commit message: a shared commit that neither rule settles warns both Tasks.
 With a `main` checkout, a manual Task branch can already include work published to the same remote's `dev`.
 That work is excluded from stack warnings. A checkpoint naming `dev` or a recorded landing in that history reads as landed before release ([ADR 0483](adr/0483-published-dev-history-counts-before-release.md)).
 Explicit Task bases still apply.
@@ -539,7 +559,7 @@ The session's Istaryo server keeps what it would announce in `data/prompt-notice
 The client's hook prints that file and removes it, without starting Python, and leaves a stamp each time it runs; a reply carries a notice only when no new stamp has appeared since the session's last Istaryo call.
 With nothing waiting, the hook adds about 10 ms to a tool call in WSL and about 70 ms in Git Bash on Windows, most of it the shell's own start.
 
-Each client names its conversation differently ([`client_session.py`](../imprint/client_session.py)): Claude Code in the server's environment, Codex and OpenCode in each call's metadata.
+Each client names its conversation differently ([`client_session.py`](../imprint/client_session.py)): Claude Code in the server's environment, and after `/clear` to its SessionStart hook alone, which tells the server; Codex and OpenCode in each call's metadata.
 Cursor and Grok tell only their hooks, so a second hook, before a call of one of Istaryo's tools, tells the server.
 A subagent acts as the session that started it: it may checkpoint that session's Task.
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a subagent may need to retry a claim or checkpoint after its first tool call, once Cursor supplies the transcript path that identifies its parent.
@@ -618,6 +638,10 @@ The line belongs to the revision its checkpoint names, or for a comment to the o
 An agent that needs your choice blocks its Task with a **Question** instead of free text: the question, two to four options, the one it recommends, and a category ([ADR 0256](adr/0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)).
 Needs you shows it with its options: tap one or write your own answer.
 Your answer unblocks the Task and reaches the next agent that takes it as your comment, in its Dispatched prompt or when it claims the Task.
+**Why?** takes a reason with it, if you like.
+The reason stays on this device, beside the Board and not on the Task, so neither the agent nor a paired device reads it ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+Your answers, and what you changed after Mend, are also on the [Decisions](dashboard.md#decisions) page.
+Deleting one there leaves the Task as it is.
 A Dispatched session that ends its run on its own Question stopped for you; it did not fail.
 A Dispatched session that links a missing Blocker and ends also stopped; it did not fail, and the Task is offered again once that Blocker is Done and its work has reached the base ([ADR 0284](adr/0284-a-dispatched-session-that-links-a-missing-blocker-and-stops-is-not-a-failure.md)).
 

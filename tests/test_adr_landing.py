@@ -150,6 +150,89 @@ class LandTests(LandingCase):
         self.assertEqual(self.show(landed, 'docs/one.md'), 'One (ADR 0003).')  # the base's own mention stays
         self.assert_consistent(landed)
 
+    def both_kept(self) -> tuple[str, str]:
+        """(base, branch): each side recorded an ADR 0003, and the branch then took the base in by hand."""
+        self.write('docs/guide.md', 'Start.\n\nMiddle.\n\nEnd.\n')
+        self.write('docs/old.md', 'Old.\n')
+        self.commit('Guide')
+        self.start = self.head()
+        one = self.branch('task/one', 3, 'one', 'One')
+        self.git('checkout', '-q', 'task/one')
+        self.write('docs/guide.md', 'Start as ADR 0003 says.\n\nMiddle.\n\nMoved later (ADR 0003).\n\nEnd.\n')
+        self.write('docs/old.md', 'Old, by ADR 0003.\n')
+        self.commit('Mention One')
+        one = self.head()
+        self.branch('task/two', 3, 'two', 'Two')
+        self.git('checkout', '-q', 'task/two')
+        self.write('docs/guide.md', 'Start.\n\nMiddle.\n\nEnd, by ADR 0003.\n')
+        self.commit('Mention Two')
+        dev = adr_landing.land(str(self.root), self.start, one, 'Merge task/one').commit
+
+        self.assertNotEqual(subprocess.run(['git', '-C', str(self.root), 'merge', '-q', '--no-edit', dev],
+                                           capture_output=True).returncode, 0, 'both sides changed the index')
+        first, second = (entry(n, *self.records[n]) for n in (1, 2))
+        self.write('docs/adr/README.md', README.format(
+            current='\n'.join([first, second, entry(3, 'one', 'One'), entry(3, 'two', 'Two')]) + '\n', proposed='\n',
+            log='\n'.join([row(1, *self.records[1]), row(2, *self.records[2]),
+                           row(3, 'two', 'Two'), row(3, 'one', 'One')])))
+        self.write('docs/guide.md', 'Start as ADR 0003 says.\n\nMiddle.\n\nMoved later (ADR 0003).\n\n'
+                                    'End, by ADR 0003.\n')
+        self.commit('Take the base in')
+        self.git('mv', 'docs/old.md', 'docs/new.md')
+        self.write('docs/new.md', 'Old, by ADR 0003.\nNew.\n')
+        self.write('docs/guide.md', 'Start as ADR 0003 now says.\n\nMiddle.\n\nEnd, by ADR 0003.\n')
+        self.write('docs/two.md', 'Two (ADR 0003).\nReviewed under ADR 0003, unlike '
+                                  '[ADR 0003](adr/0003-one.md) and [0003](adr/0003-one.md).\n'
+                                  'Moved later (ADR 0003).\n')
+        self.commit('Address the review')
+        tip = self.head()
+        self.git('checkout', '-q', 'dev')
+        return dev, tip
+
+    def assert_told_apart(self, landed: adr_landing.Landing, number: int):
+        """The branch's record and mentions have ``number``, and the base's kept 0003."""
+        self.assertEqual(landed.renumbered, {'0003-two.md': name(number, 'two')})
+        self.assertEqual(landed.conflicts, [])
+        new = f'{number:04d}'
+        self.assert_consistent(landed.commit)
+        self.assertTrue(self.show(landed.commit, 'docs/adr/0003-one.md').startswith('---\ntitle: ADR 0003 — One'))
+        self.assertIn(f'See [ADR {new}]({new}-two.md).', self.show(landed.commit, f'docs/adr/{new}-two.md'))
+        self.assertEqual(self.show(landed.commit, 'docs/one.md'), 'One (ADR 0003).')
+        self.assertEqual(self.show(landed.commit, 'docs/new.md'), 'Old, by ADR 0003.\nNew.')  # moved by the branch
+        self.assertEqual(self.show(landed.commit, 'docs/guide.md'),
+                         f'Start as ADR 0003 now says.\n\nMiddle.\n\nEnd, by ADR {new}.')
+        self.assertEqual(self.show(landed.commit, 'docs/two.md'),
+                         f'Two (ADR {new}).\nReviewed under ADR {new}, unlike '
+                         '[ADR 0003](adr/0003-one.md) and [0003](adr/0003-one.md).\n'
+                         'Moved later (ADR 0003).')
+
+    def test_a_branch_that_took_the_base_in_is_numbered_as_it_lands(self):
+        """Its review merged the base with plain git, so the merge base has a 0003 of its own (T-wbpbd)."""
+        dev, tip = self.both_kept()
+        self.assertTrue(adr_landing.renumbers(str(self.root), dev, tip))
+        self.assert_told_apart(adr_landing.land(str(self.root), dev, tip, 'Merge task/two'), 4)
+
+    def test_a_branch_that_took_the_base_in_lands_after_the_base_moved_on(self):
+        dev, tip = self.both_kept()
+        records = {**self.records, 3: ('one', 'One'), 4: ('three', 'Three')}
+        self.git('checkout', '-q', '-b', 'task/three', dev)
+        self.write_index(records, current=sorted(records))
+        self.write('docs/adr/0004-three.md', record(4, 'Three'))
+        self.write('docs/three.md', 'Three (ADR 0004), after ADR 0003.\n')
+        self.commit('Record Three')
+        dev = self.head()
+        self.git('checkout', '-q', 'dev')
+        landed = adr_landing.land(str(self.root), dev, tip, 'Merge task/two')
+        self.assert_told_apart(landed, 5)
+        self.assertEqual(self.show(landed.commit, 'docs/three.md'), 'Three (ADR 0004), after ADR 0003.')
+
+    def test_a_number_the_branch_took_although_its_base_had_it_is_left_alone(self):
+        """No commit of the branch says whose its mentions are, so its own checks have to fail on it."""
+        tip = self.branch('task/again', 2, 'again', 'Again')
+        landed = adr_landing.land(str(self.root), self.start, tip, 'Merge task/again')
+        self.assertEqual((landed.renumbered, landed.source), ({}, tip))
+        self.assertFalse(adr_landing.renumbers(str(self.root), self.start, tip))
+
     def test_an_index_conflict_alone_is_resolved_without_renumbering(self):
         one = self.branch('task/one', 3, 'one', 'One', mention=False)
         two = self.branch('task/two', 4, 'two', 'Two', mention=False)  # numbered ahead by hand
@@ -386,6 +469,26 @@ class ByHandTests(LandingCase):
         self.assert_consistent('HEAD')
         self.assertEqual(self.script('--index').returncode, 0)
         self.assertEqual(self.git('status', '--porcelain'), '')
+
+    def test_the_script_numbers_a_branch_that_took_the_base_in(self):
+        one = self.branch('task/one', 3, 'one', 'One')
+        self.branch('task/two', 3, 'two', 'Two')
+        self.git('merge', '-q', '--ff-only', one)
+        self.git('checkout', '-q', 'task/two')
+        subprocess.run(['git', '-C', str(self.root), 'merge', '-q', one], capture_output=True)
+        index = self.show(one, 'docs/adr/README.md') + '\n'
+        for mine, theirs in ((entry(3, 'two', 'Two'), entry(3, 'one', 'One')),
+                             (row(3, 'two', 'Two'), row(3, 'one', 'One'))):
+            index = index.replace(theirs, f'{theirs}\n{mine}')
+        self.write('docs/adr/README.md', index)
+        self.commit('Take the base in')
+        self.git('checkout', '-q', 'dev')
+        done = self.script('task/two')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('docs/adr/0003-two.md lands as docs/adr/0004-two.md', done.stdout)
+        self.assertEqual(self.show('HEAD', 'docs/two.md'), 'Two (ADR 0004).')
+        self.assertEqual(self.show('HEAD', 'docs/one.md'), 'One (ADR 0003).')
+        self.assert_consistent('HEAD')
 
     def test_the_index_mode_rebuilds_the_log_and_names_what_the_index_misses(self):
         self.write('docs/adr/0003-third.md', record(3, 'Thîrd'))

@@ -37,9 +37,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from imprint import text_files
 from imprint import chunker, tagger, transcripts, vectorstore as vs
-from imprint.classifier import classify
+from imprint.classifier import authorizes, classify
 from imprint.long_paths import glob, os_path, realpath
 from imprint.projects import derive_project, reuse_worktree_projects, worktree_project
+from imprint.workspace_policy import DISPATCHED
 from imprint._cli_signals import install as _install_signals
 
 _install_signals()
@@ -323,13 +324,14 @@ def learn_auto_memory(root: Path) -> int:
     return stored
 
 
-def _describe(record: dict) -> dict:
-    """The type and tags of one exchange, by rules alone."""
+def _describe(record: dict, authorized: bool = False) -> dict:
+    """The type and tags of one exchange, by rules alone. ``authorized``: the
+    person says in it what may be done without asking them."""
     kinds = record['event_kinds']
     tags = tagger.build_payload_tags(record['content'], llm=False)
     tags.pop('_llm_type', None)
     tags.update(lang='conversation', layer='session', kind=kinds[0] if len(kinds) == 1 else 'conversation')
-    mem_type, confidence = classify(record['content'])
+    mem_type, confidence = ('preference', 1.0) if authorized else classify(record['content'])
     return {'type': mem_type if confidence >= 0.2 else 'finding', 'tags': tags}
 
 
@@ -366,6 +368,9 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
     # A long tool output or call is one chunk, embedded from a reduced view (ADR 0162).
     from .long_events import chunk_spans
     records = source_memory.records(document, cuts=chunk_spans(document['text'], document.get('events', [])))
+    # The Dispatcher, not the person, writes what a session it started is told.
+    dispatched = os.environ.get(DISPATCHED) or worktree_project(_recorded_cwd(transcript_path)) is not None
+    authorized = set()
     for record in records:
         relevant = [event for event in document.get('events', [])
                     if event['end'] > record['source_start'] and event['start'] < record['source_end']]
@@ -376,6 +381,8 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
                       event_roles=roles, event_kinds=kinds,
                       tag_pending=pending and any(event['kind'] in ('message', 'analysis') and
                                                  event['role'] in ('user', 'assistant') for event in relevant))
+        if not dispatched and authorizes(document['text'], record, relevant):
+            authorized.add(record['chunk_index'])
     if records:
         records[0]['_source_document'] = document
     stored = 0
@@ -390,7 +397,8 @@ def index_transcript(transcript_path: str, source_mtime: float = 0.0,
         # transcript with hundreds of exchanges never forms one giant batch.
         from .embeddings import default_batch_size
         stored, _ = vs.replace_source(records, source, project, batch_size=min(8, default_batch_size()),
-                                      progress=progress, describe=_describe)
+                                      progress=progress,
+                                      describe=lambda record: _describe(record, record['chunk_index'] in authorized))
         vs.complete_conversation(source, source_mtime, LEARNER_VERSION)
 
     return stored, skipped

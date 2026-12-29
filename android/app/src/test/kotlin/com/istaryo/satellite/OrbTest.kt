@@ -24,10 +24,20 @@ class OrbTest {
     }
 
     @Test fun aQuickActionEndsWithItsVisitAndANotificationsItemWaits() {
-        for (action in QuickAction.entries) assertEquals(action != QuickAction.OPEN, QuickAction.ends(action.target))
-        assertFalse(QuickAction.ends("agent:p-1"))
-        assertFalse(QuickAction.ends("task:T-abc12"))
-        assertFalse(QuickAction.ends(null))
+        val next = NextPage()
+        next.quick("page:needs")
+        next.left()
+        assertNull(next.take())
+        // The short line opens a page too, and Ranyar can be stopped before the PIN.
+        for (open in listOf("agent:p-1", "task:T-abc12", "artifact:A-abc12", PushNotice.ALL, PushNotice.COMMENTED)) {
+            next.notified(open)
+            next.left()
+            assertEquals(open, next.take())
+            assertNull(next.take())
+        }
+        next.notified("task:T-abc12")
+        next.quick("page:echo")
+        assertEquals("page:echo", next.take())
     }
 
     @Test fun theButtonRestsAtTheNearerEdge() {

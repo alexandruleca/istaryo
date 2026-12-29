@@ -3,6 +3,76 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.15.0
+
+### Agents and your answers
+
+- **A new page, Decisions, shows what you allowed, refused and answered,** day by day, with what Istaryo learned from it. Say why when you answer or at any time later, or delete one. The page stays on this device; what Istaryo learns from it reaches your paired devices ([decisions](dashboard.md#decisions)).
+- **Fixed: a subagent in the background could wait an hour for a permission nobody saw.** Claude Code shows its dialog only once Istaryo stops waiting, so Istaryo now stops after 15 seconds and the terminal asks you. To keep answering from Istaryo or your phone for up to an hour, turn on Remote control for the session ([requests](agents/live.md)).
+- **Fixed: `/clear` in Claude Code no longer loses the session.** After `/clear` or `/branch` it stays on the Agents page under its new conversation, with its messages, claims and Remote control. When Istaryo cannot be sure which conversation a window is in, Remote control goes off and the terminal says so. Restart Claude Code once after the update ([live](agents/live.md)).
+- **What you answer in Claude Code's own terminal is now kept too,** on this device like your answers from Istaryo, when it is certain what you chose.
+- **Organize learns from what you decide.** A choice against the recommendation, an answer in your own words and a choice you repeat become recorded core memories that show the decisions behind them. Only a guideline you approve reaches your agents, and nothing learned ever allows a request ([core memories](dashboard.md#core-memories)).
+- A request no longer stays in **Needs you** for up to an hour after Claude Code was killed (Linux and macOS).
+- **Needs you shows an agent's request within about two seconds,** so Codex's and Cursor's short ones, which wait 15 and 10 seconds, can still be answered there.
+- **Start a session on another of your computers from Live.** **New session** beside its name offers that computer's projects and agents, once it lets this one start sessions there ([live](agents/live.md)).
+- **`istaryo rc take` opens a Claude Code or Codex conversation that ended in your terminal** on the dashboard. Write the next message there and it goes on as a hosted session.
+- Live says when a background subagent waits for you in the terminal.
+- **Needs you** says "1 answer" and "1 comment" when there is only one, and so do the Board's counts.
+- In Grok, a notice is no longer lost after a failed call with a long error.
+
+### Ranyar
+
+- **Choose how long the PIN counts,** from every time to four hours, in **Settings → PIN**. It stays 30 minutes unless you change it ([unlock](android.md#unlock)).
+- **Control each laptop's Dispatcher from Ranyar's Agents page:** its roles, clients and limits. Turning something on or raising a limit takes your PIN, and switching off does not. The laptop must let this phone control its Dispatcher, under **Devices** ([what the phone does](android.md#what-the-phone-does)).
+- **Ranyar tells you when a visitor comments on an Artifact** you shared through a Public link, and opens the Artifact from there. The notification never holds the visitor's words or name ([a visitor's Comment](android.md#a-visitors-comment)).
+- **Notifications show no text of yours on a locked screen,** whatever Android's own setting says ([what the lock screen shows](android.md#what-the-lock-screen-shows)).
+- **Android's Back goes back inside Ranyar first,** and leaves the app only from a page that has no Back.
+- Fixed: a tapped notification could open Devices instead of what it was about, when Android had stopped Ranyar under its lock screen.
+
+### Connectors
+
+- **Let agents ask to change something in a connector**, such as writing a draft or moving an event. It is off until you turn on the switch under that connector in **Settings → Connectors**. You then see each change in full, in Needs you or in Ranyar, and approve it once. Automode and "always allow" never answer for you, and agents still cannot send mail or delete events ([how it works](connectors.md#let-agents-ask-to-change-things)).
+- **Use a connector from your other computers.** Sign in to Gmail, Google Calendar or an MCP server on one computer and turn on **Let `<device>` use my connectors** there, under **Devices**. Agents on that paired computer can then read through it, while your sign-in stays where you made it ([how it works](connectors.md#use-a-connector-from-another-device)).
+
+### Dispatcher
+
+- **Change a paired device's Dispatcher from here.** Choose the device in the Board's Dispatcher strip to switch its roles, pin its clients and set its limits, once that device lets this one control its Dispatcher. Changes apply in the order you made them, and whole or not at all.
+- **A review that cannot run a change's tests goes to another client or device,** instead of sending finished work back. It comes to you with the reason when none can run them. This also holds for the review of a whole Feature, and later work on such a Task goes first to a client that can run them.
+- **Codex in a WSL distribution** that needs `istaryo wsl setup` again is now named, instead of starting sessions that do not know their run.
+- **Fixed: two decision records with one number** when a review had merged the base in before the work landed.
+- A checkpoint no longer says that a Task is stacked on another one that was branched from it.
+- The base of a Task that the Dispatcher skips is fetched at most once a minute.
+- **Fixed: a change to the Dispatcher that failed halfway** could leave some settings changed and others not. It now applies whole or not at all.
+
+### Dashboard
+
+- **Only your own dashboard can change, snooze or cancel your reminders.** A page opened without the desktop app or `istaryo ui open` shows them and says how to open it again.
+- Dictating into a Note you just opened goes on at the end of its text, unless you place the cursor somewhere else.
+- **Echo's steps say when a call did not work,** such as "Saved no memory", instead of claiming that it did.
+- Steps folded into one line in Chat say how many of them failed.
+- Notices can be read in the dark theme, and the answer field in **Needs you** fits a phone.
+- The simple dashboard says what Echo did when it wrote a Note, read a skill or prepared a copy, instead of "Looked something up".
+- **Fixed: when you add a controller,** the name it suggests no longer comes back after you cleared it to type your own.
+- A Public link whose owner is offline says that it opens again once a computer that serves it is back.
+
+### Privacy and security
+
+- **A hosted Cursor session can no longer change your Cursor settings**, even after another program saves them. What you **Always allow** there is added to Cursor's allowlist by Istaryo, exactly as you saw it ([Cursor's sandbox](agents/hosted-cursor.md#cursor)).
+- **Fixed: Wipe workspace in the dashboard wiped the active workspace, not the one you chose.** This affected v1.14.0 and earlier; until you update, use `istaryo wipe --workspace NAME` ([wiping](workspaces.md#wiping)).
+- `istaryo wipe --all` also removes your answers to agents, Organize's proposals and unfinished sync downloads, ends the sync of the workspaces it removes, and says what stays.
+- Agents are told when a Task comes from another project's work, so that they keep that project's names out of the repository. The branch, pull request and merge Istaryo makes for it no longer show its title or review.
+- Where a workspace is required, Istaryo's hooks for Cursor, Grok and OpenCode leave no trace of a session in a folder without one.
+- Confined sessions in WSL no longer see Windows network shares, or drives mounted under a tag, wherever they are mounted.
+
+### Workspaces
+
+- **Deleting a workspace now deletes its chats too**, with their files and its agent sessions, after telling you how many. Wiping a workspace keeps them. In a script, `istaryo workspace delete NAME` now needs `--force` ([deleting a workspace](workspaces.md#deleting-a-workspace)).
+- **Fixed: on Windows, switching or adding a workspace could fail with "Access is denied"** while an agent's session read the list of workspaces. Rarely, the list could also be read as empty and saved without your other workspaces, or a setting saved without the others. Istaryo now waits for the file, and never overwrites a list it cannot read.
+
+### For whoever looks after a server
+
+- The server's log says when a live link with a paired device stays down, why, and when it is back.
+
 ## v1.14.0
 
 ### Agents

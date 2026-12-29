@@ -14,7 +14,7 @@ import type { MemoryNode, Tags } from "@/lib/types";
 import { groupByTime } from "@/lib/time-groups";
 import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
 import { AndroidDictate } from "./dictate";
-import { hint, PhoneSource } from "./local";
+import { hint, PhoneSource, unlessSame } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
 import { aloud } from "./sentences";
@@ -39,12 +39,12 @@ type Opened = { where: string; id: string; title: string; messages: OpenedRow[] 
 export function useChats() {
   const [list, setList] = useState<ChatList>();
   const reload = useCallback(() => {
-    ask<Partial<ChatList> | null>("chats").then(answer => setList({
+    ask<Partial<ChatList> | null>("chats").then(answer => setList(now => unlessSame(now, {
       device: answer?.device ?? null,
       home: Array.isArray(answer?.home) ? answer.home : [],
       phone: Array.isArray(answer?.phone) ? answer.phone : [],
       note: answer?.note,
-    })).catch(() => setList({ device: null, home: [], phone: [] }));
+    }))).catch(() => setList({ device: null, home: [], phone: [] }));
   }, []);
   useEffect(() => { reload(); }, [reload]);
   return { list, reload };

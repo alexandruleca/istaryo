@@ -19,15 +19,15 @@ import { useWidth, type Page } from "./shell";
 export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
   version?: string; behind?: Opened | null };
 
-/** What the floating button over other apps opens, and where Google's consent returns to (Orb.kt's QuickAction). */
-const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "google-home", "echo"] as const;
+/** What the floating button over other apps opens, where Google's consent returns to (Orb.kt's QuickAction), and what the
+ * lock screen's short line opens when several notifications wait (WebPush.kt's PushNotice). */
+const QUICK_ACTIONS = ["ask", "talk", "record", "agents", "needs", "artifacts", "google-home", "echo"] as const;
 export type QuickAction = (typeof QUICK_ACTIONS)[number];
 
-/** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
- * address's fragment, at unlock or later while the page is open. The page
- * also takes `open=artifact:<id>`, which no notification sends yet
- * (MainActivity passes only agent and task targets). The floating button's
- * actions come the same way, as `open=page:<action>`, and go to `quick`. */
+/** The Android host adds `open=agent:<prompt>`, `open=task:<id>` or
+ * `open=artifact:<id>` to the address's fragment, at unlock or later while the
+ * page is open. The floating button's actions come the same way, as
+ * `open=page:<action>`, and go to `quick`. */
 export function useAddress(open: (item: Opened) => void, quick: (action: QuickAction) => void) {
   const show = useEffectEvent(open);
   const act = useEffectEvent(quick);

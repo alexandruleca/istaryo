@@ -2,7 +2,6 @@ package com.istaryo.satellite
 
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -83,7 +82,7 @@ internal object Alarms {
     const val DONE = "com.istaryo.satellite.DONE"
     const val SNOOZE = "com.istaryo.satellite.SNOOZE"
     const val ENTRY = "entry"
-    private const val CHANNEL = "reminders"
+    const val CHANNEL = "reminders"
     private const val ALERT = 10
 
     /** Read the schedule, firing what is due first, and bring Android in step. */
@@ -98,15 +97,13 @@ internal object Alarms {
 
     private fun apply(context: Context, state: String) {
         val notifications = context.getSystemService(NotificationManager::class.java)
-        val showing = notifications.activeNotifications.filter { it.id == ALERT && it.tag != null }.map { it.tag }.toSet()
-        val plan = AlarmPlan.of(JSONObject(state), showing)
+        val reminders = context.app.reminders
+        val plan = AlarmPlan.of(JSONObject(state), reminders.shade.texts().map { it.tag }.toSet())
         arm(context, plan.next)
-        plan.cancel.forEach { notifications.cancel(it, ALERT) }
+        reminders.cancel(plan.cancel.map { NoticeId(it, ALERT) }.toSet())
         if (plan.post.isEmpty()) return
-        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
-        // Read after creating the channel: the person's choice for it outlives that call.
-        plan.postEach(notifications.areNotificationsEnabled(), notifications.getNotificationChannel(CHANNEL)?.importance,
-            notify = { notifications.notify(it.id, ALERT, notification(context, it)) },
+        plan.postEach(notifications.areNotificationsEnabled(), reminders.shade.importance(),
+            notify = { notify(context, it) },
             shown = {
                 Satellite.python(context).callAttr("alerts_shown", JSONObject(it).toString())
                 Log.i("Istaryo", "Reminder alerts shown: ${it.size}")
@@ -126,7 +123,7 @@ internal object Alarms {
         }
     }
 
-    private fun notification(context: Context, alert: Alert): Notification {
+    private fun notify(context: Context, alert: Alert) {
         fun action(name: String, label: String): Notification.Action {
             val intent = Intent(context, AlarmReceiver::class.java).setAction(name)
                 .setData(Uri.fromParts("istaryo-alert", alert.id, null)).putExtra(ENTRY, alert.entry)
@@ -136,24 +133,18 @@ internal object Alarms {
         }
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE)
-        // What the reminder says stays off the lock screen.
-        val hidden = Notification.Builder(context, CHANNEL)
+        fun builder(title: String, text: String) = Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("Istaryo")
-            .setContentText("Reminder")
-            .build()
-        return Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(alert.title)
-            .setContentText(alert.text)
+            .setContentTitle(title)
+            .setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(hidden)
             .setContentIntent(open)
-            .addAction(action(DONE, "Done"))
-            .apply { if (alert.by.isNotEmpty()) setSubText("Set by ${alert.by}") }
-            .apply { if (alert.snooze) addAction(action(SNOOZE, "Snooze 10 min")) }
-            .build()
+        context.app.reminders.post(NoticeId(alert.id, ALERT),
+            text = builder(alert.title, alert.text)
+                .addAction(action(DONE, "Done"))
+                .apply { if (alert.by.isNotEmpty()) setSubText("Set by ${alert.by}") }
+                .apply { if (alert.snooze) addAction(action(SNOOZE, "Snooze 10 min")) },
+            short = builder("Istaryo", "Reminder"))
     }
 }
 

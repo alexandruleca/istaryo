@@ -17,7 +17,7 @@ Beside it are three tabs, **Imprint**, **Forge** and **Artifacts**; on the right
 
 | Opened from | Advanced pages | Simple names |
 | --- | --- | --- |
-| Imprint | Search, Notes, Projects, Sources, Core memories, Organize, Topics, Graph | Search, Notes, Library, About you |
+| Imprint | Search, Notes, Projects, Sources, Core memories, Decisions, Organize, Topics, Graph | Search, Notes, Library, About you, Decisions |
 | Forge | Live, Needs you, Board, Features, History, Mend, Skills | Live, Needs you, Board, Features, Skills |
 | Artifacts | Artifacts | Artifacts |
 | Echo | Chat, Voice, Reminders, Recordings | Chat, Voice, Reminders, Recordings |
@@ -266,7 +266,12 @@ Sync carries them as a separate dataset to peers that support both tiers.
 
 Statements about you, in two layers ([ADR 0129](adr/0129-core-memories-are-user-approved-and-start-every-session.md), [ADR 0143](adr/0143-agents-receive-generalised-guidelines-core-memories-are-kept-as-records.md)).
 **Recorded** core memories are the specific ones agents (a stored `preference`) and Organize find; they are kept for reference and need no approval, and no session receives them.
+Organize finds them in memories of type `preference`; a learned conversation has that type where you say what an agent may do without asking you, such as "push to dev without asking".
+Organize also records what you decide when an agent asks you ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)): a choice against the recommendation, an answer or a reason in your own words, a change to what Mend decided, and the same choice made three times in a row.
+It reads the prompts and questions you answered on this device and the Questions you answered on every workspace's Board.
+A single **Allow** and an answer that took the recommendation are not recorded unless you say why, and nothing recorded allows a request, answers a Question or tells Mend what it may decide.
 **Guidelines** generalise them: Organize drafts them from groups of alike records and you approve them, or you write one.
+Records of one project are drafted together and only for that project.
 Every agent session receives the active guidelines, through the MCP server's handshake instructions, the dashboard's chat and Echo.
 Both layers sync to paired devices.
 A guideline that arrives active without your approval stamp waits under **Proposed** instead ([ADR 0381](adr/0381-received-core-memories-keep-their-tier-and-a-guideline-is-active-only-with-its-approval.md)).
@@ -282,6 +287,8 @@ A guideline that arrives active without your approval stamp waits under **Propos
   A draft that rewrites a guideline shows the one it **Replaces**; approving it retires that one.
   Each can be edited, given another kind or scope, approved or rejected.
 - **Recorded** lists the records: edit or retire one, or **Make a guideline** from one or several selected (`g`).
+  Open one made from your decisions to see which they were, when, what the agent asked and recommended, and what you chose or said; a guideline shows the same for each record it generalises.
+  Retiring such a record keeps it from being made again from the same decisions; deleting a decision on the [Decisions](#decisions) page leaves the record it already made.
   A record a guideline already covers says so, and one with an open conflict is marked.
 - **Retired** lists retired and rejected guidelines and records, labelled by layer; restore any.
 - The lists work like Organize's: search, filters, 20 rows a page, select several for bulk actions, and **Undo** in the toast or `z`.
@@ -289,13 +296,50 @@ A guideline that arrives active without your approval stamp waits under **Propos
 - Approving or restoring applies only to the version on screen: one that changed since, for example a draft Organize revised on a paired device, stays as it was and comes back with its new text and the reason, and **Retry** decides on the new version ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
   `/core/#conflicts`, `#guidelines`, `#proposed`, `#recorded` and `#retired` link to a tab; `1`–`5` switch.
 
+### Decisions
+
+[`decision_diary.py`](../imprint/decision_diary.py) joins the answers kept in `data/person-decisions.sqlite3` with what you decided on every workspace's Board ([`decided.py`](../imprint/tasks/decided.py)).
+
+What you decided when an agent asked you, day by day, newest first ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)):
+
+- requests you allowed or denied, and questions you answered, declined or skipped, from Istaryo or in Claude Code's terminal ([which answers are kept](agents/live.md));
+- your answers to the Board's Questions, but not what Istaryo assumed or Mend settled;
+- what you changed after Mend had decided.
+
+Each is a sentence, with your reason and what was learned from it under it.
+Click it for all that was asked: the whole command, or every option with the recommended one and yours marked, who asked, and the Task.
+A day's plain allows are one line, **3 routine allows**, which opens to them all.
+
+- **Add why** gives a decision a reason, and the pencil changes it: Enter saves, Escape leaves it as it was, and an empty one takes it away.
+  Your reason is redacted before it is kept, and no agent is told of one you add here.
+- A reason you add later counts as if you had given it at the time.
+  The next [Organize](#organize) pass records it as a core memory, or puts it into the one this decision already made, unless you edited or retired that one.
+  Taking a reason away leaves what was already recorded.
+- **Delete** asks first.
+  A prompt's answer is deleted with what was asked and your reason.
+  An answer on the Board leaves this page and is no longer learned from, while its Task keeps it.
+  What was already learned from a decision stays under Core memories, where you can retire it.
+- **Not as recommended**, **With why** and **Learned from** show only those, **Project** one project's, and **Find a decision** searches what was asked, your answer and your reason.
+  **Show older** reads on.
+
+You never have to say why.
+**Why?** beside the buttons that answer an agent opens a field for it below them, on [Live](agents/live.md) and [Needs you](agents/needs-you.md).
+After an answer without a reason, the notice offers **Add why**, which opens the decision here.
+
+Decisions and reasons stay on the device that kept them: they are not synced, not sent over the live link and not in Istaryo Ranyar.
+A core memory made from one does reach your paired devices, and quotes your reason.
+Two devices that share a Board each show its answers, with the reasons given and the deletions made on that device.
+Nothing on this page allows an agent anything; an **Allow always** is a rule its own client keeps, and deleting the decision does not end it.
+The page opens only in your own dashboard, not in a browser tab that has lost its access ([ADR 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)).
+
 ### Organize
 
 [`organize.py`](../imprint/organize.py) writes each profile as `profile/<project>`, and background Organize runs on the device that tags for its pair.
 [`placement_sync.py`](../imprint/placement_sync.py) applies newer rules to the receiving device's own copies.
 
 **Run Organize** queues a job that writes a short profile of each project, finds a project for memories sitting in catch-alls (no project, Desktop, Code, unassigned, URLs, desktop conversations), records core memories and drafts guidelines from them, noting newer ones that contradict older ones ([ADR 0130](adr/0130-reorganization-is-proposed-by-a-background-job-and-reviewed.md), [ADR 0143](adr/0143-agents-receive-generalised-guidelines-core-memories-are-kept-as-records.md), [ADR 0144](adr/0144-newer-core-memories-that-contradict-older-ones-wait-for-the-user.md));
-its menu runs it **without the local helper**, which keeps to the folder-path and project-name evidence.
+its menu runs it **without the local helper**, which keeps to the folder-path and project-name evidence and drafts no guideline.
+Either way it records what you decided, in every workspace.
 With `organize.background` on, Organize also runs by itself when the queue is idle, after background tagging, and looks only at what changed ([ADR 0132](adr/0132-organize-runs-in-the-idle-slot-after-background-tagging.md)).
 Your [Notes](notes.md#where-a-note-is-filed) that still sit in the project `notes` are looked at too, and each also soon after you save it, whether or not this is on.
 
@@ -492,8 +536,9 @@ Settings that currently have no effect say so.
   When a WSL profile stays registered, because WSL did not answer for one, the row keeps **Disconnect in WSL** beside **Connect** so you can try again.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
+  [Deleting](workspaces.md#deleting-a-workspace) takes the workspace's chats too, and says how many; wiping keeps them.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).
-  **Connectors** holds the services agents can read from, such as Gmail, with the sign-in of each and a switch to share it with all workspaces ([connectors](connectors.md)). The simple dashboard has it too.
+  **Connectors** holds the services agents can read from, such as Gmail, with the sign-in of each, a switch to share it with all workspaces and one to let agents ask to change things in it ([connectors](connectors.md)); those your paired devices let this one use are listed below them. The simple dashboard has it too.
   **WSL profiles** appears only on a Windows installation; macOS and Linux omit it from navigation and settings search and ignore its deep link.
   On Windows it checks each distribution's clients (checking starts stopped distributions) and enrolls or removes them through the queue.
 
@@ -555,6 +600,8 @@ They can also be set in Chat, by voice with Echo, or by a connected agent (remin
   Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
   One that an agent set also names the agent, in both lists and in its alert ([ADR 0680](adr/0680-agents-may-add-notes-and-reminders-in-their-own-name-and-see-who-works-beside-them.md)).
   Agents can take back only what agents set, and one you change is yours from then on.
+- Setting, changing, snoozing or finishing one needs the dashboard that the desktop app or `istaryo ui open` opens.
+  A page opened at its plain address shows what rang, and says how to reopen it ([ADR 0686](adr/0686-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)).
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
@@ -644,7 +691,7 @@ The floating button also acts as a drag handle.
   Closing it closes only it: the dashboard, the floating button and Istaryo stay.
   A Task alert (a comment for you, a Task reaching Review) opens the Task there, and the Agents window raises no alerts of its own, so nothing is told twice.
   Recordings, updates and Echo stay with the main window.
-- **A session to start.** When `istaryo rc start` leaves a request, the dashboard window comes forward with **New session** filled in; nothing starts until you press Start ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+- **A session to start.** When `istaryo rc start` leaves a request, the dashboard window comes forward with **New session** filled in, and for `istaryo rc take` with **Continue in a hosted session** on the conversation it chose; nothing starts until you press Start or Continue ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [ADR 0697](adr/0697-istaryo-rc-take-leaves-an-ended-terminal-conversation-for-the-person-to-continue.md)).
 - **The floating button's ring** fans out **Dashboard**, **Echo**, **Record** and **Agents** toward free space, with Record in the third place, where its capsule shows while recording.
 - **Agents waiting for you.** The floating button (an amber count at its upper-left), its Agents action, the tray's tooltip and its **Open Agents** entry show how many agents wait for you, by the Agents page's Live rules, read every 30 seconds, and with them the rows of **Needs you** beyond those agents ("3 things need you"), counted one per Task as the list shows them;
   while the Needs-you tab lists anything, an agent's question included, **Open Agents** opens it, otherwise Live ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).

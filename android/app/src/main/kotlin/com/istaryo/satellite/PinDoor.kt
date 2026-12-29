@@ -25,6 +25,9 @@ internal class PinDoor(private val context: Context, private val elsewhere: (() 
     /** The same for Echo over other apps, which the PIN covers longer. */
     val openForEcho get() = asking == null && pin.openForEcho()
 
+    /** Whether the last PIN covers a message now, also as the person's own [words]. */
+    fun covers(words: Boolean) = asking == null && pin.covers(words)
+
     val asks get() = asking != null
 
     /** How long ago the PIN that counts now was entered, in ms; null when none does. */

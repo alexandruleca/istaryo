@@ -24,6 +24,8 @@ from .state import _fold
 
 log = logging.getLogger(__name__)
 
+_TIMEOUT = 10  # seconds a connection waits for another's write lock
+
 
 STATUSES = ('backlog', 'ready', 'in_progress', 'review', 'done', 'cancelled')
 
@@ -89,6 +91,14 @@ CREATE TABLE IF NOT EXISTS settings (
     value      TEXT NOT NULL,
     updated_at REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS decision_notes (
+    id           TEXT PRIMARY KEY,
+    task         TEXT NOT NULL,
+    why          TEXT NOT NULL,
+    explained_at REAL,
+    changed_at   REAL NOT NULL,
+    deleted      INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS clock (
     one     INTEGER PRIMARY KEY CHECK (one = 1),
     wall    INTEGER NOT NULL,
@@ -109,9 +119,8 @@ def _workspace(workspace: str | None) -> str:
 
 def _open(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=10, isolation_level=None, factory=_Connection)
+    conn = sqlite3.connect(str(path), timeout=_TIMEOUT, isolation_level=None, factory=_Connection)
     conn.row_factory = sqlite3.Row
-    conn.execute('PRAGMA busy_timeout=10000')
     # A page opens the store once a question; each statement below is a wait
     # beside a busy thread (``sqlite_rows``), so a process prepares a store once,
     # and again when its tables changed or another file took its place.
@@ -208,10 +217,28 @@ def _reading(workspace: str | None):
         conn.close()
 
 
+_joined = threading.local()  # ``changing``'s store and connection, for this thread's writes inside it
+
+
+@contextmanager
+def changing(workspace: str | None):
+    """One transaction for all that this thread writes to the workspace's
+    store inside: every change, or none when one fails."""
+    with _writing(workspace) as conn:
+        _joined.to = config.tasks_db_path(_workspace(workspace)), conn
+        try:
+            yield
+        finally:
+            _joined.to = None
+
+
 @contextmanager
 def _writing(workspace: str | None):
     workspace = _workspace(workspace)
     path = config.tasks_db_path(workspace)
+    if (joined := getattr(_joined, 'to', None)) is not None and joined[0] == path:
+        yield joined[1]
+        return
     conn = _open(path)
     conn.notices = []
     try:
@@ -289,9 +316,12 @@ def _events_of(conn: sqlite3.Connection, tasks, kinds=None) -> dict[str, list[di
 
 def _project(conn: sqlite3.Connection, task: str) -> dict:
     """Recompute one Task's state from its events and keep it; a deleted
-    Task leaves the projection."""
+    Task leaves the projection, with the person's reasons kept beside it
+    (``decided``)."""
     state = _fold(_events(conn, task))
     if state.get('deleted'):
+        conn.execute('PRAGMA secure_delete = ON')
+        conn.execute('DELETE FROM decision_notes WHERE task = ?', (task,))
         conn.execute('DELETE FROM tasks WHERE uid = ?', (task,))
         return state
     conn.execute('INSERT INTO tasks (uid, id, state) VALUES (?, ?, ?) '

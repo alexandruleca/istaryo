@@ -14,7 +14,9 @@ session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
 message its PIN confirms, which counts only just after it (ADR 0629). A message
 that waited on the phone names itself with a ``key``, so that sending it again
 after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
-here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
+here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), which may
+carry such a ``key`` too (ADR 0698), and
+under "Let <device> use my connectors" ``connector`` (ADR 0685). It
 refuses an op it does not know, and the link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
@@ -37,7 +39,7 @@ providing. After it, sealed JSON frames::
 ``claims`` says the device answers ``claim``; an older release leaves it out.
 ``attachments`` says it takes files with a message to its hosted sessions; to
 one that leaves it out, this device sends none. ``waiting`` says it reads the
-``key`` and ``waited`` of a message.
+``key`` and ``waited`` of a message, ``start_keys`` the ``key`` of a start.
 A satellite adds ``satellite: true``; a home device names its ops in ``serves``.
 
 ``P`` is ``{"sends": [pair id, …], "receives": [pair id, …]}``: the active,
@@ -94,11 +96,14 @@ UPLOAD_RATE = 128 << 10  # what a phone counts on sending a second at least, abo
 FILE_OPS = ('prompt', 'message')  # what may carry files to an agent, and a phone's confirmation (ADR 0629)
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
+CONNECTOR_READS = 3      # of them, through a connector: each may take a minute and a half (ADR 0685)
 STREAMS = 2              # Chat replies have their own slots
 HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
+LOST_AFTER = 300.0       # a link down this long gets a line in the log
+LOST_AGAIN = 3600.0      # and a line for another reason at most this often
 PAIRS_LIMIT = 256        # pair ids one side may name in a hello or a pairs frame
 WATCH_LEASE = 15.0       # how long one want() keeps the other devices watched
 NOT_SHARED = 'That agent is not shared with this device'
@@ -156,6 +161,7 @@ class Scope:
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
     words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0629)
+    changes: frozenset[str] = frozenset()      # where a phone with answers also decides on changes in connectors (ADR 0702)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -218,6 +224,9 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                       # Only a phone's app asks for the PIN that confirms: any other device's claim counts for nothing.
                       words=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
                                       and r.get('takes_peer_words') is True and satellite.paired_with(r)),
+                      # A computer runs agents, and one of them could answer there: only a phone's PIN stands for the person.
+                      changes=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
+                                        and satellite.paired_with(r)),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
@@ -230,11 +239,12 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
     return found
 
 
-def shared(report: dict, workspaces: frozenset) -> dict:
+def shared(report: dict, workspaces: frozenset, changes: frozenset = frozenset()) -> dict:
     """What this device's Live report shows a paired device: its Needs-you
     rows and agents in the shared workspaces, counted again. Never the Board holders
     of other devices, prompts of sessions Live does not show, or today's
-    totals, which count every workspace."""
+    totals, which count every workspace, nor a change in a connector, which
+    quotes the person's mail, but where that device may decide on it (``changes``)."""
     # The switch belongs only to the host. Pairing shares the same agents
     # and actions regardless of their switch (ADR 0527).
     agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
@@ -256,6 +266,8 @@ def shared(report: dict, workspaces: frozenset) -> dict:
         out['needs_you'] = []
         room = FRAME_LIMIT - 1024 - len(_compact(out))
         for row in _within(report['needs_you'], workspaces)[:LINK_ROWS]:
+            if row.get('kind') == 'change' and row['workspace'] not in changes:
+                continue
             size = len(_compact(row)) + 1
             if size <= room:
                 out['needs_you'].append(row)
@@ -316,9 +328,10 @@ def _upload(message: dict, size: int) -> bool:
             and (size < MAX_REQUEST or len(_compact(body)) < MAX_REQUEST))
 
 
-def _report(workspaces: frozenset | None = None) -> dict:
+def _report(workspaces: frozenset | None = None, changes: frozenset = frozenset()) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
-    Trail, action and controller checks read just the agents."""
+    Trail, action and controller checks read just the agents. ``changes``: the
+    workspaces whose changes in connectors the person may decide on that device."""
     from . import agents_live, shared_reads, token_days
     def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0601)
         return {**report, 'agents': hidden_in(report.get('agents') or [])}
@@ -327,7 +340,7 @@ def _report(workspaces: frozenset | None = None) -> dict:
     report = shared(shared_reads.shared('live', agents_live.live))
     from . import needs_you
     try:
-        rows = needs_you.device_rows(workspaces)
+        rows = needs_you.device_rows(workspaces, changes)
     except Exception as error:  # Keep Live and prompt answers available if the Dispatcher cannot be read.
         print(f'[imprint] live link could not read Needs you: {error}', file=sys.stderr, flush=True)
         rows = []
@@ -455,9 +468,9 @@ def _trail_page(value) -> int | None:
     return value
 
 
-# Carried on a trail answer until ``_send_scoped`` checks it under the send lock,
-# then stripped before the frame is written (never on the wire).
-_TRAIL_WORKSPACE = '_workspace'
+# Carried on a trail's or a connector's answer until ``_send_scoped`` checks it
+# under the send lock, then stripped before the frame is written (never on the wire).
+_CHECKED_WORKSPACE = '_workspace'
 
 
 @handler('trail')
@@ -475,7 +488,7 @@ async def _trail(link: 'Link', body: dict):
     agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
         raise LinkError(NOT_SHARED)
-    return {_TRAIL_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
+    return {_CHECKED_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
 
 
 async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
@@ -749,6 +762,36 @@ def _decide_copy(link: 'Link', channel, body: dict) -> dict:
     return {'state': now['state']}
 
 
+def _decides(link: 'Link', scope: Scope, theirs: dict | None) -> frozenset:
+    if not link.peer_satellite or theirs is None:  # as it says of itself now, besides what its pair remembers
+        return frozenset()
+    return frozenset(here for pair, here in scope.sends if pair in scope.changes and pair in theirs['receives'])
+
+
+@handler('connector_change')
+async def _connector_change(link: 'Link', body: dict):
+    """The person approves or declines, on their phone, a change an agent
+    here asks to make in a connector (ADR 0702): only where this device lets
+    that phone answer its agents, and only the change it was shown."""
+    try:
+        return await asyncio.to_thread(_decide_change, link, link._channel, body)
+    except (LookupError, ValueError) as error:
+        raise LinkError(str(error)) from error
+
+
+def _decide_change(link: 'Link', channel, body: dict) -> dict:
+    from .connectors import changes
+    if type(body.get('approve')) is not bool:
+        raise LinkError('Malformed decision on a change')
+    theirs, scope = _scope_now(link, channel)
+    asked = changes.get(body.get('change'))
+    if asked['workspace'] not in _decides(link, scope, theirs):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} decide on this change")
+    device = link.plan.hostname
+    now = changes.approve(asked['id'], body.get('seal'), device=device) if body['approve'] else changes.decline(asked['id'], device=device)
+    return changes.public(now)
+
+
 @handler('message')
 async def _message(link: 'Link', body: dict):
     return await _remote_action(link, 'message', body)
@@ -807,10 +850,16 @@ async def _dispatcher(link: 'Link', body: dict):
     pair, change = body.get('pair'), body.get('change')
     if not _an_id(pair) or (change is not None and not isinstance(change, dict)):
         raise LinkError('Malformed Dispatcher request')
-    return await asyncio.to_thread(_do_dispatcher, link, link._channel, pair, change)
+    until = time.monotonic() + REQUEST_TIMEOUT
+    return await asyncio.get_running_loop().run_in_executor(
+        _dispatcher_requests, _do_dispatcher, link, link._channel, pair, change, until)
 
 
-def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dict:
+# One worker: what paired devices ask of this Dispatcher is done one at a time, in the order it came.
+_dispatcher_requests = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix='imprint-remote-dispatcher')
+
+
+def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None, until: float) -> dict:
     from . import remote_dispatch, sync_pairs
     # As for an answer: the local records at the point of use, not the advertised scope.
     current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
@@ -824,9 +873,41 @@ def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dic
                         f"switch it on in {device_name()}'s Devices page")
     try:
         return remote_dispatch.view(workspace) if change is None else remote_dispatch.change(
-            workspace, change, link.plan.hostname)
-    except (LookupError, ValueError, PermissionError) as error:
+            workspace, change, link.plan.hostname, until=until)
+    except (sqlite3.Error, OSError) as error:  # a change that fails so says it as a ValueError
+        raise LinkError(f"{device_name()}'s Dispatcher could not be read: {error}") from error
+    except (LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
+
+
+@handler('connector')
+async def _connector(link: 'Link', body: dict):
+    """``{pair, connector, action, tool?, arguments?}``: read through a
+    connector the person signed in to here, for an agent of the other device
+    (ADR 0685)."""
+    from .connectors import paired
+    channel = link._channel
+    if link.connector_reads >= CONNECTOR_READS:
+        raise LinkError('busy')
+    link.connector_reads += 1
+    try:
+        answer = await asyncio.to_thread(paired.serve, body, lambda: _lending(link, channel, body.get('pair')),
+                                         link.plan.hostname)
+    finally:
+        link.connector_reads -= 1
+    return {_CHECKED_WORKSPACE: dict(link.scope.sends).get(body['pair']), **answer}
+
+
+def _lending(link: 'Link', channel, pair) -> str:
+    """The workspace whose connectors the other device may read through ``pair`` now."""
+    from . import sync_pairs
+    from .connectors import paired
+    theirs, scope = _scope_now(link, channel)
+    workspace = dict(scope.sends).get(pair) if _an_id(pair) else None
+    if workspace is None or pair not in theirs['receives'] or link.peer_satellite or not paired.lends(sync_pairs.get(pair)):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} use its connectors: "
+                        f"switch it on in {device_name()}'s Devices page")
+    return workspace
 
 
 def _automode_of(fingerprint: str) -> dict | None:
@@ -839,9 +920,10 @@ def _automode_of(fingerprint: str) -> dict | None:
 
 
 class _Once:
-    """What this device answered to each message a phone may send again (ADR 0669).
+    """What this device answered to each message a phone may send again (ADR
+    0669), and to each start of a session another device may (ADR 0698).
 
-    A link that drops as a message goes leaves the phone not knowing whether it
+    A link that drops as one goes leaves the other device not knowing whether it
     arrived. It sends it again under the same key, and gets the first answer.
     In memory only: a restart in between those two moments forgets it."""
 
@@ -929,9 +1011,10 @@ async def _start_options(link: 'Link', body: dict):
 
 @handler('start')
 async def _start_session(link: 'Link', body: dict):
-    """``{request}``: start a hosted session here for the other device,
+    """``{request, key?}``: start a hosted session here for the other device,
     which this device lets start sessions in the request's workspace,
-    checked now and again right before it starts (ADRs 0531, 0542)."""
+    checked now and again right before it starts (ADRs 0531, 0542). The same
+    ``key`` again gets the first answer (ADR 0698)."""
     from . import remote_forward
     return await remote_forward.own_start(link, 'start', body)
 
@@ -1090,6 +1173,7 @@ class Link:
         self.claims = False      # the other device answers ``claim``
         self.takes_files = False  # and takes files with a message to its hosted sessions
         self.takes_waiting = False  # and reads the key and the waiting time of a message (ADR 0669)
+        self.takes_start_keys = False  # and the key of a start (ADR 0698)
         self.peer_satellite = False
         self.serves: frozenset[str] = frozenset()  # ops the other device offers
         self._offered: tuple[str, ...] = ()
@@ -1097,6 +1181,7 @@ class Link:
         self.refusals = 0        # frames the other device would not read
         self.watched = False     # the other device watches this one
         self.push_every = PUSH_EVERY  # how often it asked for this device's report
+        self.connector_reads = 0  # under way for the other device
         self._cadence: asyncio.Event | None = None  # wakes the pusher when that changes
         self.watching: bool | None = False  # acknowledged watch; None after an ambiguous failure
         self._want = False
@@ -1114,6 +1199,8 @@ class Link:
         self._told: dict | None = None   # the pairs the other device last heard of
         self._telling: asyncio.Task | None = None
         self._socket = None  # the last connection to the relay, closed once a session ends
+        self._lost: tuple[float, float] | None = None    # since when it is down: monotonic and wall clock
+        self._logged: tuple[str, float] | None = None    # the reason the log has for that, and when it got it
 
     @property
     def name(self) -> str:
@@ -1137,6 +1224,8 @@ class Link:
                 **({'last_tokens': history['tokens']} if history and report is None else {}),
                 'attachments': self.online and self.takes_files,
                 'waiting': self.online and self.takes_waiting,
+                'start_keys': self.online and self.takes_start_keys,
+                'satellite': self.peer_satellite,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
@@ -1170,6 +1259,11 @@ class Link:
         return frozenset(workspace for pair, workspace in self.scope.sends if pair in theirs)
 
     @property
+    def decides(self) -> frozenset:
+        """Of those, where the person may decide on that phone about changes in connectors (ADR 0702)."""
+        return _decides(self, self.scope, self.theirs)
+
+    @property
     def received(self) -> frozenset:
         """The other device's workspaces this device takes: those of its pairs
         that receive and that the other device sends by."""
@@ -1184,7 +1278,7 @@ class Link:
         """Read locally. The wire path checks the scope again at send time."""
         if self._report is not None:  # a satellite supplies its own report
             return await asyncio.to_thread(self._report)
-        return await asyncio.to_thread(_report, self.workspaces if for_peer else None)
+        return await asyncio.to_thread(_report, *(self.workspaces, self.decides) if for_peer else ())
 
     def set_scope(self, scope: Scope) -> None:
         """This device's pairs with the other one changed (a pause, a resume):
@@ -1272,7 +1366,8 @@ class Link:
     def _capabilities(self) -> dict:
         if satellite.enabled():
             return {'satellite': True}
-        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True, 'waiting': True}
+        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True, 'waiting': True,
+                'start_keys': True}
 
     async def _session(self) -> None:
         plan = self.plan
@@ -1311,6 +1406,7 @@ class Link:
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
             self.takes_waiting = theirs.get('waiting') is True and not self.peer_satellite
+            self.takes_start_keys = theirs.get('start_keys') is True and not self.peer_satellite
             heard = await asyncio.to_thread(_remember_device, plan.fingerprint, self.peer_satellite,
                                             peer['hostname'] or theirs.get('name'), pairs['sends'] & pairs['receives'])
             if heard:
@@ -1449,8 +1545,10 @@ class Link:
                 if op == 'live' and reply['ok']:
                     await self._send_report(reply)
                 elif op == 'trail' and reply['ok']:
-                    workspace = reply['body'].pop(_TRAIL_WORKSPACE, None)
+                    workspace = reply['body'].pop(_CHECKED_WORKSPACE, None)
                     await self._send_scoped(reply, workspace, NOT_SHARED)
+                elif op == 'connector' and reply['ok']:
+                    await self._send_scoped(reply, reply['body'].pop(_CHECKED_WORKSPACE))
                 elif op in HOME_OPS and isinstance(body.get('workspace'), str) and body['workspace']:
                     await self._send_scoped(reply, body['workspace'])
                 else:
@@ -1500,7 +1598,7 @@ class Link:
         async with self._send_lock:
             # A pair may be paused while this report waits behind another frame.
             # Scope, serialize and seal without yielding before the socket write.
-            report = {**shared(message['body'], self.workspaces), 'automode': _automode_of(self.plan.fingerprint)}
+            report = {**shared(message['body'], self.workspaces, self.decides), 'automode': _automode_of(self.plan.fingerprint)}
             await self._write_bytes(_compact({**message, 'body': report}).encode())
 
     async def _send_scoped(self, message: dict, workspace: str,
@@ -1540,7 +1638,7 @@ class Link:
         self._channel, self.online = None, False
         self.watched = self.watching = False
         self.theirs = self._told = None
-        self.claims = self.takes_files = self.takes_waiting = False
+        self.claims = self.takes_files = self.takes_waiting = self.takes_start_keys = False
         # peer_satellite stays, as seen_at does: the device is a satellite
         # still while it sleeps, and the Dispatcher must not wait for it when
         # the hello's write to its pairs failed. The next hello replaces it.
@@ -1554,6 +1652,27 @@ class Link:
         for ask in list(self._listening):
             self._deliver(ask, LinkError(f'The link with {self.name} closed'))
         self._listening.clear()
+
+    def news(self, now: float) -> str | None:
+        """The line the log gets when this link has been down for a while, when
+        the reason changes and when it is back; None when there is nothing new.
+        A satellite's link comes and goes as the phone sleeps: no lines for it."""
+        if self.online:
+            lost, logged, self._lost, self._logged = self._lost, self._logged, None, None
+            return logged and f'live link with {self.name} is back after {round((now - lost[0]) / 60)} min'
+        if self._lost is None:
+            self._lost = now, time.time()
+        if self.peer_satellite or now - self._lost[0] < LOST_AFTER:
+            return None
+        if self._socket is None:
+            reason = self.error or 'no connection to the relay yet'
+        else:  # what ended the last session says nothing about this one
+            reason = 'this device is at the relay, and the other one has not joined'
+        if self._logged and (reason == self._logged[0] or now - self._logged[1] < LOST_AGAIN):
+            return None
+        self._logged = reason, now
+        since = time.strftime('%Y-%m-%d %H:%M', time.localtime(self._lost[1]))
+        return f'live link with {self.name} is down since {since}: {reason}'
 
     # Requests and watching ─────────────────────────────────────
 
@@ -1806,6 +1925,19 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
             and _claim_pair(link, pair_id) is not None)
 
 
+def dispatch_access(fingerprint: str, pair_id: str) -> str:
+    """Whether that device lets this one control its Dispatcher by that pair
+    now (ADR 0610): ``ready``, ``refused``, ``paused`` when it does not send by
+    the pair, or ``offline``; from any thread."""
+    link = _links.get(fingerprint)
+    theirs = link.theirs if link is not None and link.online else None
+    if theirs is None:
+        return 'offline'
+    if pair_id not in theirs['sends']:
+        return 'paused'
+    return 'ready' if pair_id in theirs['dispatches'] else 'refused'
+
+
 def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:
     """Choose once, translating the satellite's workspace through the same pair.
     A fingerprint pins the request to the device that already keeps a chat."""
@@ -1994,6 +2126,8 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] | None = None
                     link.plan, link.identity = plan, identity
                     link.set_scope(scope)
                     link.want_watch(every is not None, every)
+                    if line := link.news(time.monotonic()):
+                        print(f'[imprint] {line}', file=sys.stderr, flush=True)
                 stopping = {task for task in stopping if not task.done()}
                 _wake.clear()
                 with contextlib.suppress(TimeoutError):

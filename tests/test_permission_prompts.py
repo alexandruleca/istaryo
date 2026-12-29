@@ -4,6 +4,8 @@ terminal's dialog, how it notices the terminal answered first, and what it
 gives Claude Code."""
 import json
 import os
+import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -13,7 +15,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agents_live, permission_prompts as pp
+from imprint import agent_activity, agents_live, permission_prompts as pp, remote_control
+from imprint.processes import is_alive
 
 from emulation import slack
 from test_agents_live import LiveCase
@@ -83,6 +86,25 @@ class WhoTakesPartTests(unittest.TestCase):
         self.assertFalse(pp.applies({**bash_payload(), 'hook_event_name': 'PreToolUse'}, ATTENDED))
         self.assertFalse(pp.applies({**bash_payload(), 'tool_name': ''}, ATTENDED))
         self.assertFalse(pp.applies(None, ATTENDED))
+
+
+class ChangeTests(DataCase):
+    def test_a_prompt_that_comes_or_goes_moves_the_time_and_reading_does_not(self):
+        self.assertEqual(pp.changed_at(self.data), 0)
+
+        def moved():
+            """Whether the time moved since the last look, which sets an old one: the disk's clock may be coarse."""
+            at = pp.changed_at(self.data)
+            os.utime(pp.folder(self.data), (1000, 1000))
+            return at != 1000
+
+        record = pp.codex_describe({'tool_name': 'Bash', 'tool_input': {'command': 'make'}, 'session_id': 'c0dex'})
+        pp.hold(self.data, record)
+        self.assertTrue(moved())
+        self.assertEqual([one['id'] for one in pp.pending(self.data)], [record['id']])
+        self.assertFalse(moved())
+        pp.release(self.data, record)
+        self.assertTrue(moved())
 
 
 class RecordTests(unittest.TestCase):
@@ -592,6 +614,154 @@ class WaitTests(DataCase):
         self.assertEqual(len(self.records()), 1)
 
 
+class BackgroundSubagentTests(DataCase):
+    """Claude Code's terminal shows a background subagent's dialog only once
+    the hook has ended, and every other prompt's beside the hook (ADR 0692)."""
+
+    def payload(self, runs=None, **meta):
+        """A subagent's prompt, with what Claude Code 2.1.358 writes about how it runs."""
+        folder = self.root / 'c0nv1' / 'subagents'
+        folder.mkdir(parents=True, exist_ok=True)
+        if runs is not None:
+            (folder / 'agent-a1.meta.json').write_text(json.dumps(
+                {'agentType': 'general-purpose', 'spawnDepth': 1, 'requestShape': runs, **meta}), encoding='utf-8')
+        return bash_payload(self.transcript, agent_id='a1', agent_type='general-purpose')
+
+    def session(self, on_by, board='conversation:c0nv1'):
+        """A running session of the conversation, with its remote control as somebody left it."""
+        change = patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(self.data)})
+        change.start()
+        self.addCleanup(change.stop)
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
+        with patch.object(agent_activity, '_session_id', None):
+            agent_activity.start_session(str(self.root), 'default')
+            agent_activity.set_board(board)
+        self.switch(on_by)
+        agent_activity.close()
+
+    def switch(self, on_by):
+        with agent_activity.connection() as conn, conn:
+            conn.execute('UPDATE agent_remote_control SET enabled_by = ?, enabled_at = ?', (on_by, time.time() if on_by else None))
+
+    def recorded(self, payload, entrypoint='cli'):
+        """The record the hook leaves for a prompt as it begins to wait."""
+        found = []
+
+        def stop(path, record):
+            found.append(json.loads(path.read_text(encoding='utf-8')))
+            raise pp._Stopped
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': entrypoint}), patch.object(pp, '_notify', side_effect=stop):
+            self.assertIsNone(pp.wait(payload, self.data))
+        [self.record] = found
+        return bool(self.record.get('terminal_waits')), round(self.record['expires_at'] - self.record['created_at'])
+
+    def test_a_background_subagents_prompt_waits_only_seconds(self):
+        self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+
+    def test_the_main_conversation_and_a_foreground_subagent_wait_beside_the_dialog(self):
+        self.assertEqual(self.recorded(bash_payload(self.transcript)), (False, pp.WAIT_SECONDS))
+        self.assertEqual(self.recorded(bash_payload(self.transcript, agent_type='reviewer')), (False, pp.WAIT_SECONDS))  # --agent
+        self.assertEqual(self.recorded(self.payload('foreground')), (False, pp.WAIT_SECONDS))
+
+    def test_the_editor_extension_asks_beside_the_hook_for_every_subagent(self):
+        self.assertEqual(self.recorded(self.payload('background'), 'claude-vscode'), (False, pp.WAIT_SECONDS))
+
+    def test_a_subagent_that_does_not_say_how_it_runs_waits_only_seconds(self):
+        self.assertEqual(self.recorded(self.payload()), (True, 15))
+        self.assertEqual(self.recorded(self.payload('foreground'), ''), (False, pp.WAIT_SECONDS))
+        self.assertEqual(self.recorded(self.payload('something new')), (True, 15))
+        (self.root / 'c0nv1' / 'subagents' / 'agent-a1.meta.json').write_text('{"requestSh', encoding='utf-8')
+        self.assertEqual(self.recorded(bash_payload(self.transcript, agent_id='a1')), (True, 15))
+        self.assertEqual(self.recorded({**bash_payload(), 'agent_id': 'a1'}), (True, 15))
+
+    def test_it_waits_long_while_remote_control_was_turned_on_for_its_session(self):
+        for on_by in ('person', 'agent'):  # the agent, when the person asked it to
+            with self.subTest(on_by=on_by):
+                self.session(on_by)
+                self.assertEqual(self.recorded(self.payload('background')), (True, pp.WAIT_SECONDS))
+                self.assertTrue(self.record['remote_control'])
+
+    def test_it_waits_only_seconds_without_a_switch_of_its_own(self):
+        for on_by, board in ((None, 'conversation:c0nv1'), ('setting', 'conversation:c0nv1'), ('person', 'conversation:other')):
+            with self.subTest(on_by=on_by, board=board):
+                self.session(on_by, board)
+                self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+                self.assertFalse(self.record['remote_control'])
+                with agent_activity.connection() as conn, conn:
+                    conn.execute('DELETE FROM agent_sessions')
+
+    def test_a_session_that_ended_or_whose_process_is_gone_waits_only_seconds(self):
+        self.session('person')
+        with patch.object(agent_activity, 'is_alive', return_value=False):
+            self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+        with agent_activity.connection() as conn, conn:
+            conn.execute('UPDATE agent_sessions SET ended_at = ?', (time.time(),))
+        self.assertEqual(self.recorded(self.payload('background')), (True, 15))
+
+    def test_the_switch_changes_nothing_for_a_prompt_beside_its_dialog(self):
+        self.session('person')
+        self.assertEqual(self.recorded(bash_payload(self.transcript)), (False, pp.WAIT_SECONDS))
+        self.assertFalse(self.record['remote_control'])
+
+    def test_turning_remote_control_off_ends_the_long_wait_and_answers_nothing(self):
+        self.session('person')
+        asked = []
+
+        def looked(database, conversation):
+            asked.append(conversation)
+            if len(asked) == 3:
+                self.switch(None)
+            return chosen(database, conversation)
+        chosen, started = remote_control.chosen, time.monotonic()
+        with patch.object(pp, 'WAIT_SECONDS', 20), patch.object(pp, 'SWITCH_SECONDS', 0.1), patch.object(remote_control, 'chosen', looked), \
+                patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(self.payload('background'), self.data, poll=0.01))
+        took = time.monotonic() - started
+        self.assertEqual(asked, ['c0nv1'] * 3)  # as it began, then a look each SWITCH_SECONDS, not one each poll
+        self.assertTrue(0.2 <= took < 10, took)
+        self.assertEqual(self.records(), [])
+
+    def left(self, call):
+        """What the hook leaves for Live when its time is up, for a subagent whose transcript ends with ``call``."""
+        payload = self.payload('background')
+        (self.root / 'c0nv1' / 'subagents' / 'agent-a1.jsonl').write_text(line({'type': 'assistant', 'message': {
+            'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 'b1', 'name': 'Bash', 'input': call}]}}), encoding='utf-8')
+        with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.1), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(payload, self.data, poll=0.02))
+        return pp.left_to_terminal(self.data)
+
+    def test_the_time_being_up_leaves_word_that_the_terminal_asks_for_a_day(self):
+        [found] = self.left(bash_payload()['tool_input'])
+        self.assertEqual((found['session'], found['agent'], found['tool'], found['calls']), ('c0nv1', 'a1', 'Bash', ['b1']))
+        self.assertEqual(pp.pending(self.data), [])  # nobody can answer it here
+        with self.assertRaises(LookupError):
+            pp.answer(self.data, found['id'], {'decision': 'allow'}, settle=0)
+        self.assertEqual(len(pp.left_to_terminal(self.data)), 1)
+        pp.pending(self.data, now=time.time() + pp.TERMINAL_SECONDS + 60)
+        self.assertEqual(pp.left_to_terminal(self.data), [])
+
+    def test_the_time_being_up_answers_nothing_and_leaves_nothing(self):
+        with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.2), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(self.payload('background'), self.data, poll=0.02))
+        self.assertEqual(self.records(), [])
+
+    def test_it_is_answered_from_istaryo_while_it_waits(self):
+        def allow(path, record):
+            pp.answer(self.data, record['id'], {'decision': 'allow_always'}, settle=0)
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}), patch.object(pp, '_notify', side_effect=allow):
+            out = pp.wait(self.payload('background'), self.data, poll=0.02)
+        self.assertEqual(out['hookSpecificOutput']['decision'], {'behavior': 'allow', 'updatedPermissions': [SUGGESTION]})
+
+    def test_its_card_says_the_terminal_asks_once_it_closes(self):
+        prompt = {**pp.describe(self.payload('background')), 'terminal_waits': True}
+        _, doing = agents_live._prompted({'kind': 'running', 'label': 'Running', 'detail': ''}, prompt)
+        self.assertEqual(doing['hint'], 'Answer it here; its terminal asks once this closes')
+        self.assertTrue(doing['prompt']['terminal_waits'])
+        _, beside = agents_live._prompted({'kind': 'running', 'label': 'Running', 'detail': ''}, {**prompt, 'terminal_waits': False})
+        self.assertEqual(beside['hint'], 'Answer it here or in its terminal')
+
+
 class HookProcessTests(DataCase):
     def run_hook(self, payload, env, answer_with=None):
         environment = {**{k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE_CODE_', 'IMPRINT_'))}, **env}
@@ -619,6 +789,32 @@ class HookProcessTests(DataCase):
         self.assertEqual(out, '')
         self.assertLess(time.monotonic() - started, 10)
         self.assertEqual(self.records(), [])
+
+    @unittest.skipIf(os.name == 'nt', 'Windows does not tell the hook that its client ended')
+    def test_a_killed_client_takes_its_hook_and_the_request_with_it(self):
+        # Claude Code runs a hook through a shell in a process group of its own, which outlives a client that is killed.
+        self.root.joinpath('payload.json').write_text(json.dumps(bash_payload(self.transcript)), encoding='utf-8')
+        hook = shlex.join([sys.executable, str(ROOT / 'imprint' / 'hook_entry.py'), 'permission-request', str(self.data)])
+        client = subprocess.Popen(
+            [sys.executable, '-c', 'import subprocess, sys; subprocess.run(["/bin/sh", "-c", sys.argv[1]], start_new_session=True)',
+             f'{hook} < {shlex.quote(str(self.root / "payload.json"))} > /dev/null; true'],
+            env={**{k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE_CODE_', 'IMPRINT_'))}, **ATTENDED})
+        self.addCleanup(client.wait)
+        self.addCleanup(client.kill)
+        self.wait_for(lambda: pp.pending(self.data), 20)
+        [record] = pp.pending(self.data)
+        self.addCleanup(lambda: is_alive(record['pid']) and os.kill(record['pid'], signal.SIGTERM))
+        time.sleep(1.2)  # two looks and more
+        self.assertEqual(len(self.records()), 1)  # it waits while its client runs
+        client.kill()
+        client.wait()
+        self.wait_for(lambda: not self.records() and not is_alive(record['pid']), 10)
+
+    def wait_for(self, met, seconds):
+        end = time.monotonic() + seconds
+        while not met():
+            self.assertLess(time.monotonic(), end, 'it did not happen in time')
+            time.sleep(0.05)
 
     def test_the_hook_prints_the_dashboards_answer_to_a_question(self):
         out = self.run_hook(question_payload(self.transcript), {'CLAUDE_CODE_ENTRYPOINT': 'cli'},
@@ -962,16 +1158,46 @@ class HostedRecordTests(DataCase):
             (acp_call('Write notes/new.md', 'edit'), ['Write(notes/new.md)']),
             (acp_call('Delete `old.txt`', 'edit'), ['Write(old.txt)']),
             (acp_call('Read `/etc/hosts`', 'read'), ['Read(/etc/hosts)']),
-            (acp_call(r'Read `/tmp/a\b`c`', 'read'), [r'Read(/tmp/a\b`c)']),
+            (acp_call('Read `/tmp/a `b`c`', 'read'), ['Read(/tmp/a `b`c)']),
             (acp_call('Fetch https://Docs.Example.com/a?b=1', 'fetch'), ['WebFetch(docs.example.com)']),
             (acp_call('Web search: acp spec', 'search'), ['WebSearch(acp spec)']),
         ]
         for call, entries in cases:
             with self.subTest(call['title']):
                 self.assertEqual(pp.allowlist_entries(call, CURSOR_OPTIONS), entries)
+        # Named as Cursor names a program, wherever the command runs it.
+        for command, names, entries in (
+                ('cd web && FOO=1 npm run build', 'npm run', ['Shell(npm run)']),
+                ('git  status', 'git status', ['Shell(git status)']),
+                ('for f in *; do ./x.sh $f; done', './x.sh', ['Shell(./x.sh)']),
+                ("git add . && git commit -m 'fix a, b'", 'git add, git commit', ['Shell(git add)', 'Shell(git commit)'])):
+            with self.subTest(command):
+                self.assertEqual(pp.allowlist_entries(acp_call(f'`{command}`', 'execute', f'Not in allowlist: {names}'), CURSOR_OPTIONS), entries)
         # A subagent's web request names its own entry in the option.
         named = [CURSOR_OPTIONS[0], {'optionId': 'allow-always', 'name': 'Always allow docs.rs', 'kind': 'allow_always'}]
         self.assertEqual(pp.allowlist_entries(acp_call('Allow web fetch?', 'other', 'https://docs.rs/x'), named), ['WebFetch(docs.rs)'])
+
+    def test_allow_always_is_not_offered_for_an_entry_that_allows_more_than_the_request_shows(self):
+        cases = [
+            ('echo hi', 'execute', '*'),                                 # every command
+            ('echo hi', 'execute', 'rm'),                                # one the command does not run
+            ('echo rm', 'execute', 'rm'),
+            ('echo hi && make', 'execute', 'echo, *'),                   # nor for the part that is exact
+            ('echo hi', 'execute', 'echo hi'),                           # Cursor saves none for a command it names whole
+            ("bash -c 'make'", 'execute', 'bash'),                       # whose arguments are commands
+            ('/bin/sh x', 'execute', '/bin/sh'),
+            ('git "x, rm" "; rm y"', 'execute', 'git x, rm'),            # one name that reads as two
+            ('Write /home/p/**', 'edit', None), ('Edit `/shop/[slug]/page.tsx`', 'edit', None), ('Read `/a\\*b`', 'read', None),
+            ('Fetch https://*/x', 'fetch', None), ('Web search: *', 'search', None),
+        ]
+        for title, kind, names in cases:
+            call = acp_call(f'`{title}`', kind, f'Not in allowlist: {names}') if names else acp_call(title, kind)
+            with self.subTest(title, names=names):
+                record = pp.hosted_permission(WHERE, call, CURSOR_OPTIONS)
+                self.assertEqual((record['allowlist'], record['suggestions']), ([], [pp.ALWAYS_UNAVAILABLE]))
+                with self.assertRaisesRegex(ValueError, 'exact Cursor allowlist entries'):
+                    pp._check_hosted(record, 'allow_always', None)
+                self.assertEqual(pp._check_hosted(record, 'allow', None), {'decision': 'allow'})
         self.assertEqual(pp.always_label(['Shell(git)', 'Shell(npm)']),
                          "Always allow `Shell(git)`, `Shell(npm)` (adds them to Cursor's allowlist for every session)")
 

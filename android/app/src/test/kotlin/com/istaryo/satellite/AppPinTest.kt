@@ -89,6 +89,111 @@ class AppPinTest {
         assertFalse(pin().openForEcho())  // Android ended the app.
     }
 
+    /** Has the person choose, and answers whether that asked for the PIN, which they then enter or not. */
+    private fun AppPin.chosen(minutes: Int, enters: Boolean = true): Boolean {
+        var asked = false
+        choose(minutes) { then ->
+            asked = true
+            if (enters) {
+                assertTrue(enter("2468"))
+                then()
+            }
+        }
+        return asked
+    }
+
+    @Test fun aShorterTimeCountsAtOnceAlsoForTheLastPin() {
+        val pin = pin()
+        pin.set("2468")
+        assertEquals(30, pin.minutes)
+        clock += 6 * minute
+        assertTrue(pin.open() && pin.openForEcho())
+        assertFalse(pin.chosen(5))
+        assertEquals(5, pin.minutes)
+        assertFalse(pin.open() || pin.openForEcho())
+        assertNull(pin.age())
+        assertTrue(pin.enter("2468"))
+        clock += 5 * minute - 1
+        assertTrue(pin.open() && pin.openForEcho())
+        clock += 1
+        assertFalse(pin.open() || pin.openForEcho())
+        assertEquals(5, pin().minutes)  // Android ended the app.
+    }
+
+    @Test fun aLongerTimeCountsOnlyOnceThePinIsEntered() {
+        val pin = pin()
+        pin.set("2468")
+        assertTrue(pin.chosen(120, enters = false))
+        assertEquals(30, pin.minutes)
+        clock += 30 * minute
+        assertFalse(pin.open())
+        assertTrue(pin.chosen(120))
+        assertEquals(120, pin.minutes)
+        clock += 120 * minute - 1
+        assertTrue(pin.open() && pin.openForEcho())
+        clock += 1
+        assertFalse(pin.open() || pin.openForEcho())
+        // Back to a shorter one, and up again: also a time that counted before takes the PIN.
+        assertFalse(pin.chosen(15))
+        assertTrue(pin.chosen(30, enters = false))
+        assertEquals(15, pin.minutes)
+        // Leaving Ranyar and locking the device end a long time as they end the usual one.
+        assertTrue(pin.chosen(240))
+        pin.leave()
+        assertFalse(pin.open())
+        assertTrue(pin.openForEcho())
+        pin.locked()
+        assertFalse(pin.openForEcho())
+    }
+
+    @Test fun askedEveryTimeAPinCoversNothingAfterwards() {
+        val pin = pin()
+        pin.set("2468")
+        assertFalse(pin.chosen(0))
+        assertFalse(pin.open() || pin.openForEcho() || pin.covers(words = false))
+        assertTrue(pin.enter("2468"))
+        assertFalse(pin.open() || pin.openForEcho())
+        assertTrue(pin.chosen(5))
+        assertTrue(pin.open())
+    }
+
+    @Test fun onlyTheTimesOfferedCountAndAnythingElseIsHalfAnHour() {
+        val pin = pin()
+        pin.set("2468")
+        for (other in listOf(1, 29, 31, 241, 1440, -5, Int.MAX_VALUE, Int.MIN_VALUE)) assertFalse("$other", pin.chosen(other))
+        assertFalse(pin.chosen(30))
+        assertFalse("pin.minutes" in disk)
+        for (kept in listOf("45", "1440", "-5", "", "soon", "30.0", "99999999999")) {
+            disk["pin.minutes"] = kept
+            assertEquals(kept, 30, pin.minutes)
+            assertTrue(pin.enter("2468"))
+            clock += 30 * minute - 1
+            assertTrue(kept, pin.open())
+            clock += 1
+            assertFalse(kept, pin.open() || pin.openForEcho())
+        }
+        assertEquals(240, AppPin.CHOICES.max())
+    }
+
+    /** The laptops take a PIN of the last half hour for the person's own words, however long it counts here (ADR 0629). */
+    @Test fun aMessageAsThePersonsOwnWordsTakesAPinOfTheLastHalfHour() {
+        val pin = pin()
+        pin.set("2468")
+        assertTrue(pin.chosen(240))
+        clock += 30 * minute - 1
+        assertTrue(pin.covers(words = true))
+        clock += 1
+        assertFalse(pin.covers(words = true))
+        assertTrue(pin.covers(words = false))
+        assertEquals(30 * minute, pin.age())
+        assertTrue(pin.enter("2468"))
+        assertTrue(pin.covers(words = true))
+        // A shorter time ends it sooner.
+        pin.chosen(5)
+        clock += 5 * minute
+        assertFalse(pin.covers(words = true) || pin.covers(words = false))
+    }
+
     @Test fun lockingTheDeviceEndsWhatThePinCoversForEchoToo() {
         val pin = pin()
         pin.set("2468")

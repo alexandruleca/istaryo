@@ -59,21 +59,61 @@ class PushTest {
         assertFalse(keys.auth.contentEquals(WebPushCrypto.generate().auth))
     }
 
-    @Test fun noticesOpenAnAgentsPromptOrATaskAndNothingElse() {
+    @Test fun noticesOpenAnAgentsPromptOrATaskOrNeedsYouAndNothingElse() {
         val agent = PushNotice.parse("""{"kind":"agent","title":"Codex asks for your permission","prompt":"p-1","event":"p-1"}""".toByteArray())!!
         assertEquals("agent:p-1", agent.open)
         assertEquals("Codex asks for your permission", agent.heading)
+        // A change an agent asks for in a connector: Needs you shows it, over the pair (ADR 0702).
+        val change = PushNotice.parse("""{"kind":"change","title":"Codex asks to change something in a connector","event":"X-1"}""".toByteArray())!!
+        assertEquals(PushNotice.ALL, change.open)
+        assertEquals("X-1", change.event)
+        assertEquals("Codex asks to change something in a connector", change.heading)
+        assertEquals("Open Needs you to look at it", change.text)
         val review = PushNotice.parse("""{"kind":"review","title":"Ship\u0007 it","task":"T-abc12","uid":"u","event":"e1"}""".toByteArray())!!
         assertEquals("task:T-abc12", review.open)
         assertEquals("Ship it", review.text)
         assertEquals("e1", review.event)
         for (bad in listOf("""{"kind":"install","title":"x","task":"T-1"}""", """{"kind":"agent","title":"x","prompt":"../x y"}""",
-                """{"kind":"comment","title":"","task":"T-1"}""", """{"kind":"question","title":"x"}""", "not json"))
+                """{"kind":"comment","title":"","task":"T-1"}""", """{"kind":"question","title":"x"}""", """{"kind":"change","title":"x"}""", "not json"))
             assertNull(bad, PushNotice.parse(bad.toByteArray()))
         assertNull(PushNotice.parse(byteArrayOf(0xff.toByte(), 0xfe.toByte())))
         assertEquals("task:T-1", PushNotice.validTarget("task:T-1"))
+        assertEquals("page:needs", PushNotice.validTarget(PushNotice.ALL))
         assertNull(PushNotice.validTarget("javascript:alert(1)"))
         assertNull(PushNotice.validTarget("agent:x'+y"))
+    }
+
+    /** The message is the one that tests/test_web_push.py holds the laptop to. */
+    @Test fun aVisitorsCommentOpensItsArtifactAndSaysNothingOfTheVisitor() {
+        val said = """{"kind":"visitor","title":"Pricing page","artifact":"A-7k2pq"}"""
+        val notice = PushNotice.parse(said.toByteArray())!!
+        assertEquals("A visitor commented", notice.heading)
+        assertEquals("Pricing page", notice.text)
+        // MainActivity takes what the notification carries only through this.
+        assertEquals("artifact:A-7k2pq", PushNotice.validTarget(notice.open))
+        // One place for each Artifact, whatever a message calls its event, and none of a Task's or an agent's.
+        assertEquals(notice.at, PushNotice.parse(said.replace("}", ""","event":"C-one01"}""").toByteArray())!!.at)
+        assertEquals(notice.at, PushNotice.commentsOn("artifact:A-7k2pq"))
+        val task = PushNotice.parse("""{"kind":"comment","title":"x","task":"A-7k2pq"}""".toByteArray())!!
+        assertEquals("task:A-7k2pq", task.open)
+        assertNotEquals(notice.at.tag, task.at.tag)
+        assertTrue(notice.once)
+        assertFalse(task.once)
+        for (bad in listOf("""{"kind":"visitor","title":"x","task":"T-1"}""", """{"kind":"visitor","title":"x","artifact":"A-1/../2"}""",
+                """{"kind":"visitor","title":"","artifact":"A-7k2pq"}""", """{"kind":"visitor","title":"x","artifact":"A-7k2pq","event":"' + alert(1)"}""",
+                """{"kind":"question","title":"x","artifact":"A-7k2pq"}"""))
+            assertNull(bad, PushNotice.parse(bad.toByteArray()))
+        assertNull(PushNotice.validTarget("artifact:"))
+        assertNull(PushNotice.validTarget("artifact:A-1&dashboard=x"))
+        assertNull(PushNotice.validTarget("note:N-1"))
+    }
+
+    @Test fun theShortLineOpensThePageThatListsWhatWaits() {
+        val price = PushNotice.commentsOn("artifact:A-7k2pq")
+        val road = PushNotice.commentsOn("artifact:A-r7k2m")
+        assertEquals("page:artifacts", PushNotice.validTarget(PushNotice.all(setOf(price, road))))
+        assertEquals("page:needs", PushNotice.validTarget(PushNotice.all(setOf(price, NoticeId(Push.NOTICE, 7)))))
+        assertEquals("page:needs", PushNotice.all(setOf(NoticeId(Push.NOTICE, 7), NoticeId(Push.NOTICE, 8))))
     }
 }
 

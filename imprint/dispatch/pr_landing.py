@@ -25,6 +25,7 @@ import time
 import uuid
 
 from .. import adr_landing, config, tasks
+from ..tasks import origins
 from ..tasks.actors import SYSTEM
 from . import git, guards, prs, worktrees
 
@@ -56,11 +57,18 @@ def possible(state: dict, remote_url: str | None) -> bool:
         and bool(remote_url) and prs.github_repo(remote_url or '') is not None and prs.available()
 
 
-def land_branch(task_id: str, branch: str | None, title: str) -> str:
-    """``land/<task-id>-<slug>``: the slug of the Task's own branch, else of its title."""
-    prefix = worktrees.branch_prefix(task_id)
-    tail = branch[len(prefix):] if branch and branch.startswith(prefix) else worktrees.slug(title)
-    return f'{LAND}{task_id}-{tail or "work"}'
+def land_branch(state: dict, branch: str | None, workspace: str) -> str:
+    """``land/<task-id>-<slug>``: the slug of the Task's own branch, else of
+    its title. A Task from another project's work gets ``work`` for the title
+    (ADR 0687), unless Land's pull request for it already has the other name."""
+    task, prefix = state['id'], worktrees.branch_prefix(state['id'])
+    if branch and branch.startswith(prefix):
+        return f'{LAND}{task}-{branch[len(prefix):] or "work"}'
+    titled, public = (f'{LAND}{task}-{worktrees.slug(title)}'
+                      for title in (state['title'], origins.public_title(state, workspace)))
+    if public != titled and (noted_head(tasks.history(task, workspace=workspace)) or (None, None))[1] == titled:
+        return titled
+    return public
 
 
 def stacked_on(path: str, state: dict, workspace: str, base: str, work: str, target: str) -> list[str]:
@@ -166,16 +174,17 @@ def _when(at: float) -> str:
     return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(at))
 
 
-def body(state: dict, history: list[dict], *, into: str, head: str, branch: str | None, brought: list[dict],
-         left: list[dict], stacked: list[str]) -> str:
+def body(state: dict, title: str, history: list[dict], *, into: str, head: str, branch: str | None,
+         brought: list[dict], left: list[dict], stacked: list[str]) -> str:
     """The pull request's description: the Task, the review that passed it,
-    the commits it brings and, from a stacked branch, what it leaves out and why."""
+    the commits it brings and, from a stacked branch, what it leaves out and why.
+    Without a ``title`` (``origins.public_title``) the review stays on the Board too."""
     task = state['id']
-    lines = [f"Istaryo's Dispatcher opened this pull request for **{task} · {state['title']}**, a Task of the "
+    lines = [f"Istaryo's Dispatcher opened this pull request for **{f'{task} · {title}' if title else task}**, a Task of the "
              f"project {state['project']} approved for landing. Merging it lands the Task in `{into}`; "
-             'Istaryo notes the merge on the Task.', '',
+             'Istaryo notes the merge on the Task.' + ('' if title else ' Its details are on the Board.'), '',
              f'Board: [{task}]({config.dashboard_url()}{BOARD.format(task)}) (on a device running Istaryo\'s dashboard).', '']
-    passed, said = _review(history)
+    passed, said = _review(history) if title else (None, None)
     if passed is not None:
         reviewer = (said or {}).get('agent') or (said or {}).get('client') or 'a Dispatched review'
         lines += ['## Review', '', f"Passed by {reviewer} on {_when(passed['recorded_at'])}."
@@ -299,7 +308,7 @@ def land(folder: dict, state: dict, workspace: str, history: list[dict], *, remo
     path, task = folder['path'], state['id']
     stacked = stacked_on(path, state, workspace, base, work, target)
     existing_head = (prepared or {}).get('pr_head')
-    generated = land_branch(task, branch, state['title'])
+    generated = land_branch(state, branch, workspace)
     numbered = _adr_integration_changes(path, target, work, adr_result)
     noted = noted_head(history)
     if not prepared and adr_result and adr_result.commit and (numbered or (noted and noted[1] == generated)):
@@ -338,19 +347,22 @@ def land(folder: dict, state: dict, workspace: str, history: list[dict], *, remo
                          how=f'its own commits ({len(own)}) were already in {remote}/{into}')
     _push(path, remote, prepared['tip'] if prepared else work, head,
           replace_spent=bool(prepared and pr is None and not existing_head))
-    text = body(state, history, into=into, head=head, branch=branch, brought=own, left=rest, stacked=stacked)
+    title = origins.public_title(state, workspace)
+    text = body(state, title, history, into=into, head=head, branch=branch, brought=own, left=rest, stacked=stacked)
     prepared_note = ''
     if prepared:
         prepared_note = f" (prepared {prepared['tip']})"
         if prepared.get('adr_base'):
             prepared_note += f" ({ADR_PREPARED} {prepared['adr_base']})"
         heading = '\n## Landing resolutions and checks\n\n'
-        resolutions = '\n'.join('> ' + line for note in prepared['resolutions'] for line in note.splitlines())
+        # A landing session's checkpoints stay on the Board like the review; what Land says of the ADRs does not.
+        notes = prepared['resolutions'] if title or prepared.get('adr_base') else []
+        resolutions = '\n'.join('> ' + line for note in notes for line in note.splitlines())
         if existing_head and pr and pr.get('headRefOid') != prepared['tip']:
             previous = (pr.get('body') or '').partition(heading)[2].strip()
-            if previous:
-                resolutions = previous + '\n>\n' + resolutions
-        text += heading + resolutions[:16000] + '\n'
+            resolutions = '\n>\n'.join(part for part in (previous, resolutions) if part)
+        if resolutions:
+            text += heading + resolutions[:16000] + '\n'
     stamp = deploy._task_stamp(history)
     if pr and pr.get('state') == 'OPEN':
         if (pr.get('body') or '').strip() == text.strip():
@@ -361,7 +373,7 @@ def land(folder: dict, state: dict, workspace: str, history: list[dict], *, remo
                  f"(head {head}){prepared_note} with its new commits; it {WAITS}: {pr.get('url') or ''}".rstrip())
         detail = f"updated pull request #{pr['number']} into {remote}/{into}"
     else:
-        pr = prs.create(remote_url, base=into, head=head, title=f"{task}: {state['title']}", body=text)
+        pr = prs.create(remote_url, base=into, head=head, title=f"{task}: {title or 'details on the Board'}", body=text)
         why = f" It brings only the Task's own commits: {branch} is stacked on {', '.join(stacked)}." if stacked else ''
         _comment(task, workspace, f"Imprint opened pull request #{pr.get('number')} for this Task into {remote}/{into} "
                  f"(head {head}){prepared_note}, since Land must use a pull request there.{why} It {WAITS}: {pr.get('url') or ''}".rstrip())

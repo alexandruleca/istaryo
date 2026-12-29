@@ -690,6 +690,41 @@ test("what I confirm on a phone counts as my own words only behind its own switc
   expect(actions).toEqual([['lets_peer_answer', true], ['takes_peer_words', true], ['takes_peer_words', false]]);
 });
 
+// Connectors (ADR 0685): a paired computer's agents read through them only behind a switch of its own, which a phone or
+// tablet, running no agents, never shows.
+test("a paired device uses my connectors only behind its own switch, which a phone does not have", async ({ page }) => {
+  await base(page, { mode: 'simple', tutorials: false });
+  await mockLive(page, report(agents(), []));
+  const pair = (id: string, hostname: string, extra: Record<string, unknown> = {}) => ({
+    id, peer: { hostname, fingerprint: id.repeat(2), os: 'linux', user: 'user' },
+    workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
+    enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '', lets_peer_connectors: false, ...extra,
+  });
+  const peers = [pair('pair2', 'buildbox'), pair('pair3', 'Pixel', { peer_satellite: true })];
+  const actions: unknown[] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers } }));
+  await page.route('**/api/sync/peers/pair2', route => {
+    const body = route.request().postDataJSON();
+    actions.push(body);
+    Object.assign(peers[0], { [body.action]: body.enabled });
+    return route.fulfill({ json: { peers } });
+  });
+  await page.goto('/sync/');
+  await openAccess(page, 'Pixel');
+  await openAccess(page, 'buildbox');
+  await expect(page.getByRole('switch', { name: 'Let Pixel answer my agents · default', exact: true })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /use my connectors/ })).toHaveCount(1);
+  const lend = page.getByRole('switch', { name: 'Let buildbox use my connectors · default', exact: true });
+  await expect(lend).not.toBeChecked();
+  await expect(lend).toHaveAccessibleDescription(/^Its agents can read through the connectors .* Your sign-ins stay on this device\.$/);
+  await lend.click();
+  await expect(lend).toBeChecked();
+  await expect(page.getByRole('button', { name: 'What buildbox may do here' })).toContainText('Allowed: use connectors');
+  expect(actions).toEqual([expect.objectContaining({ action: 'lets_peer_connectors', enabled: true })]);
+  await page.goto('/agents/#live');
+  await expect(page.getByRole('region', { name: 'Access to this device’s agents' })).toContainText('You let buildbox act on this device.');
+});
+
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;
 // polls while open, keeps what was loaded when the device goes offline, message box disabled until Task 4.
 async function mockRemoteConversation(page: Page) {
@@ -1301,6 +1336,45 @@ test('a Codex request on the card is allowed or denied here before its terminal 
   await other.getByRole('button', { name: 'Deny' }).click();
   await expect(other.getByTestId('prompt-answered')).toBeVisible();
   expect(answered[1]).toEqual({ id: 'ffff000011112222', body: { decision: 'deny', message: 'not today' } });
+});
+
+// Claude Code's terminal shows a background subagent's dialog only once the request closes here (ADR 0692).
+test('a background subagent\'s request says that its terminal asks later', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const waits = { ...permission, id: '0123000011112222', created_at: now - 2, expires_at: now + 13, terminal_waits: true };
+  await mockLive(page, report([prompted('p1', permission), prompted('p3', waits)]));
+  const answered = await mockAnswers(page);
+  await page.goto('/agents/#live');
+  await expect(page.locator('li[data-agent="p1"]')).toContainText('Or answer it in its terminal; the first answer counts.');
+  const asking = page.locator('li[data-agent="p3"]');
+  await expect(asking).toContainText('Claude Code asks in its terminal if nobody answers here within 15 seconds of asking.');
+  await expect(asking).not.toContainText('the first answer counts');
+  await asking.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(asking.getByTestId('prompt-answered')).toContainText('waiting for Claude Code');
+  expect(answered).toEqual([{ id: waits.id, body: { decision: 'allow' } }]);
+});
+
+test('a background subagent\'s request says that its terminal waits while remote control is on', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const waits = { ...permission, id: '0123000011113333', created_at: now - 2, expires_at: now + 3598, terminal_waits: true, remote_control: true };
+  await mockLive(page, report([prompted('p3', waits)]));
+  await page.goto('/agents/#live');
+  const asking = page.locator('li[data-agent="p3"]');
+  await expect(asking).toContainText('Remote control is on for this session, so Claude Code asks in its terminal only if nobody answers here within an hour of asking, or once you switch it off.');
+  await expect(asking).not.toContainText('seconds');
+});
+
+test('a background subagent left to the terminal is said to wait there, with nothing to answer here', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const question = 'A subagent in the background waits in the terminal: Bash: Run the tests';
+  const hint = 'Answer it in its terminal; it stays here until the call has ended';
+  await mockLive(page, report([agent({ id: 'p4', state: 'needs_answer', question, activity: { kind: 'running', label: 'A subagent asks you', detail: '',
+    since: now - 40, long: false, rule: 'subagent', question, options: [], hint } })]));
+  await page.goto('/agents/#live');
+  const card = page.locator('li[data-agent="p4"]');
+  await expect(card).toContainText(question);
+  await expect(card).toContainText(hint);
+  await expect(card.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0);
 });
 
 test('Allow always applies Claude Code\'s suggestion, and a failed answer says why', async ({ page }) => {

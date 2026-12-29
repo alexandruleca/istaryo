@@ -13,6 +13,8 @@ import os
 import sqlite3
 import time
 import uuid
+from contextlib import closing
+from pathlib import Path
 
 from . import agent_activity, client_session, config_schema
 from .page_reading import page_reading
@@ -123,6 +125,20 @@ def _set(conn: sqlite3.Connection, row, action: str, who: str) -> dict:
     return state
 
 
+def turn_off(conn: sqlite3.Connection, session_id: str) -> None:
+    """Turn off what this session has on, because its window went somewhere the person did not choose it for (ADR 0699)."""
+    conn.execute('UPDATE agent_remote_control SET enabled_by = NULL, enabled_at = NULL WHERE session_id = ?', (session_id,))
+
+
+def any_on(conversation: str | None = None) -> bool:
+    """Whether a running session has its switch on: of this conversation, or any session at all."""
+    with agent_activity.connection() as conn:
+        rows = conn.execute('SELECT s.pid FROM agent_remote_control r JOIN agent_sessions s ON s.id = r.session_id'
+                            ' WHERE r.enabled_by IS NOT NULL AND s.ended_at IS NULL AND (? IS NULL OR r.conversation = ?)',
+                            (conversation, conversation)).fetchall()
+    return bool(agent_activity.alive(row['pid'] for row in rows))
+
+
 def for_caller(action: str) -> bool:
     """The MCP caller supplies only an action, never an identity."""
     if os.environ.get('IMPRINT_DISPATCH_RUN'):
@@ -188,6 +204,23 @@ def sessions(folder: str) -> list[dict]:
     """The CLI and dashboard see only local sessions in this exact folder."""
     with page_reading(), agent_activity.connection() as conn:
         return [_summary(r) for r in _sessions(conn, folder)]
+
+
+def chosen(database: Path, conversation: str) -> bool:
+    """Whether a running session of this conversation has its switch on
+    because somebody turned it on for that session, the person or their agent
+    for them, not the setting for every session. A hook asks this again and
+    again (ADR 0692), so it opens the store only to read and only for the
+    question. False when the store cannot say."""
+    try:
+        with closing(sqlite3.connect(f'{database.resolve().as_uri()}?mode=ro', uri=True, timeout=1)) as conn:
+            rows = conn.execute("""
+                SELECT s.pid FROM agent_remote_control r JOIN agent_sessions s ON s.id = r.session_id
+                WHERE r.conversation = ? AND r.enabled_by IN ('person', 'agent') AND s.ended_at IS NULL
+            """, (conversation,)).fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    return any(agent_activity.is_alive(pid) for (pid,) in rows)
 
 
 class SelectionError(LookupError):

@@ -24,6 +24,7 @@ A browser controller with the **start** permission starts one too, from **New se
 It starts on the device it paired with, or on a linked device that grants **Let `<device>` start sessions here**, in a project or on a new idea, which gets a fresh git repository under `remote.ideas_dir`.
 Remote control is on for it, and a passkey confirms each start.
 The Android app starts one on a paired device that grants that switch, from its own start sheet, after Android's fingerprint or screen-lock confirmation instead of a passkey ([Android](../android.md#what-the-phone-does), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+Your own dashboard starts one on a linked device that grants it too, from that device's section on [Live](live.md#start-a-session-on-a-linked-device) ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
 
 When you start a project from Ranyar, the agent works on the device you chose, in the folder mapped to that project or, without a mapping, the most recent session folder outside linked Git worktrees.
 For a Git project, this uses the main checkout and leaves its current branch in place.
@@ -35,7 +36,7 @@ While a WSL distribution is stopped, the list shows only its mapped projects and
 The session works in the project's folder, inside its WSL distribution on Windows and natively on Linux; Cursor also on macOS, where Claude Code and Codex are unchecked.
 A project with its folder on Windows itself is listed but cannot be chosen.
 A session runs only here: a terminal cannot continue it.
-The other way works for Claude Code: a conversation you had in a terminal can go on here ([below](#continue-a-terminal-conversation)).
+The other way works for Claude Code and Codex: a conversation you had in a terminal can go on here ([below](#continue-a-terminal-conversation)).
 At most `agents.hosted_max` (4 by default) run at once on this device; the form says when that many run.
 
 On the [Board](board.md), **Work on this** offers the clients found for the Task's project ([ADR 0485](../adr/0485-hosted-task-sessions-use-linked-worktrees.md)).
@@ -54,7 +55,7 @@ Claude Code and Codex run as they do in your terminal ([below](#claude-code-and-
 | | Cursor | Grok and OpenCode |
 | --- | --- | --- |
 | Sandbox | Cursor's own helper, where it runs; else none, and the panel says why | Istaryo's, always: where it does not hold, the session does not start |
-| Writes | the project, `/tmp`, `~/.cursor` and Cursor's sign-in folder | the project and a folder of the session's own |
+| Writes | the project, temporary folders, Cursor's sign-in folder and what Cursor keeps of its sessions; your Cursor settings are read-only | the project and a folder of the session's own |
 | Commits | yes | only in a linked worktree on a branch with a slash in its name, such as `fix/rounding`: a main checkout's git folder is read-only, and a branch without a slash lies beside `main` |
 | Your key files and sign-ins | can be read | hidden, except what the agent itself signs in with; API keys in environment variables can be read |
 | Other files, network | can be read; open | can be read; open |
@@ -65,7 +66,10 @@ Claude Code and Codex run as they do in your terminal ([below](#claude-code-and-
 ### Cursor
 
 Cursor ignores its own sandbox in this mode, so Istaryo starts the whole session inside Cursor's sandbox helper, `cursorsandbox`, beside Cursor's binary ([ADR 0322](../adr/0322-a-hosted-cursor-session-runs-inside-cursors-own-sandbox-helper.md)).
-In `~/.cursor`, `mcp.json`, `hooks.json`, `rules/`, `skills/`, `agents/`, `commands/` and `imprint-wsl` stay read-only.
+In `~/.cursor` the session writes only `acp-sessions/`, `projects/` and `credential-locks/`, which Cursor needs while it runs.
+Everything else there stays read-only, such as your allowlist, `mcp.json`, `hooks.json` and `rules/`, also when a file is replaced while the session runs or did not exist when it started ([ADR 0703](../adr/0703-a-hosted-cursor-session-cannot-write-cursors-settings-and-istaryo-saves-allow-always.md)).
+Cursor saves its own settings in a folder of the session's, `~/.imprint/tmp/<session id>`, which goes when the session ends.
+On native Linux with `XDG_CONFIG_HOME` set, Cursor keeps your allowlist in its sign-in folder, which it must be able to write: the session could change it there, and its notice says so.
 Windows programs do not start from WSL, and even a command you allow fails to write anywhere else.
 Each start checks the sandbox first.
 Where it cannot confine (no helper, no Landlock, a test command that did not run, as with Cursor CLI 2026.12.15 in WSL, or a test write that got through), the session runs without it.
@@ -112,8 +116,11 @@ They count toward the floating button's and the tray's number, and the first ans
 - A request offers **Allow once** and **Reject** when the agent offers those choices.
 - **Always allow** differs by agent.
   - In Cursor it reads **Always allow `<entry>` (adds it to Cursor's allowlist for every session)**, such as `Shell(npm)` or `Write(<path>)`.
-    Cursor adds the entry to `~/.cursor/cli-config.json` itself, so your terminal sessions stop asking for it too; Istaryo never writes that file.
-    For requests that omit the entry, such as an empty shell allowlist or an MCP request with only a display name, the dashboard explains why it is unavailable.
+    The entry goes into your `~/.cursor/cli-config.json`, so later sessions stop asking for it, those in your terminal too.
+    A session in Cursor's sandbox cannot write that file, so Istaryo adds the entry you were shown, and changes nothing else in it.
+    If it cannot, for example because the file is not valid JSON, the entry holds for this session and the conversation says why it was not saved.
+    Without the sandbox, Cursor saves the entry itself.
+    Where a request names no entry (an empty shell allowlist, an MCP tool), or one that would allow more than you see (a `*` in a path, a shell such as `bash`), the dashboard says that it is unavailable, and **Allow once** still works.
   - In Grok and OpenCode it is named as the agent words it, and it ends with the session.
   - In Claude Code and Codex it is named as the agent words it too, such as **Yes, allow all edits during this session** or **Yes, and don't ask again for commands that start with …**.
 - A question shows its options like Claude Code's, single or multiple choice, without a typed answer, and with **Skip**, which leaves it unanswered.
@@ -168,12 +175,20 @@ A reopened session asks again for what you had always allowed in it.
 
 ### Continue a terminal conversation
 
-**Continue in a hosted session**, on the History row of a Claude Code conversation you had in a terminal, opens it again as a hosted Claude Code session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+**Continue in a hosted session**, on the History row of a Claude Code or Codex conversation you had in a terminal, opens it again as a hosted session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 - The terminal session must have ended, and Istaryo must have found its transcript.
 - It is not offered for a session that ran in a worktree Istaryo keeps for its agents, which may be gone or in use.
 - The panel starts from there: the earlier turns stay in History under the terminal session.
 - Resuming the same conversation in a terminal while it runs here would split it.
-- A Codex conversation cannot continue this way.
+- Codex holds a conversation for about a minute after its terminal closes.
+  The panel says so, and your message goes once Codex lets go.
+- A Codex conversation goes on in Codex's own sandbox and asks before it leaves it, whatever you had allowed in the terminal.
+
+`istaryo rc take` asks for the same from the terminal ([ADR 0697](../adr/0697-istaryo-rc-take-leaves-an-ended-terminal-conversation-for-the-person-to-continue.md)).
+It opens **Continue in a hosted session** on your dashboard, whichever page that shows, with **Remote control** on; nothing goes on until you write the next message there and press Continue.
+Without an argument it takes the conversation that ended last in the current folder.
+`istaryo rc take <session>` takes the one with that id from any folder: Istaryo's id of the agent session, or the id Claude Code or Codex gives the conversation.
+In a container, whose terminal holds the dashboard's secret, it opens the dialog all the same: unlike `istaryo rc start`, it never carries on by itself.
 
 ## On a paired device
 

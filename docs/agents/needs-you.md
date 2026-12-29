@@ -7,6 +7,7 @@ title: Agents Needs you
 When several agents wait on one Task, its entry shows the first pending prompt from each agent.
 Answer them in any order, including on Home and the Board.
 If an agent has another prompt, it appears after you answer the first.
+The list refreshes every 15 seconds, and within about 2 seconds of a prompt on this device that comes or goes, since Codex's wait only 15 seconds and Cursor's 10.
 An agent without a Task has its own entry.
 
 Needs you reads pending client prompts and the latest records from known session transcripts.
@@ -28,6 +29,9 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Ready for pickup** hands an entry's task back to agents, as on Home.
 - **Dismiss all N** is one call too, also when the list holds comments from other workspaces.
   It says **Dismissed N entries** only when that call worked; otherwise it shows the error and the entries stay.
+- **Why?** beside the buttons that answer an agent's request or Question opens a field for your reason ([ADR 0705](../adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  You never have to give one, and pressing Enter in it answers nothing.
+  An agent whose request you deny reads it, unless its session is hosted; otherwise it is only kept with your [decision](../dashboard.md#decisions).
 - A **Workspace to approve** entry is an agent's `use_workspace` for a project folder this device has not approved for that workspace ([ADR 0386](../adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
   It names the folder, the workspace and the client that asked; **Approve** does what `istaryo workspace use` does in the folder, **Approve and share** when other workspaces' roots cover it.
   **Decline**, or **×**, forgets the request and changes nothing; running `istaryo workspace use` in the folder clears it too.
@@ -38,6 +42,11 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Decline**, or **×**, copies nothing.
   One that stopped before the end says why, with **Try again** and **Put away**.
   Copies of a paired laptop appear with its name; decide on them there or in Ranyar.
+- A **Change to approve** entry is something an agent asks to change in a [connector](../connectors.md#let-agents-ask-to-change-things), such as a draft in your mail ([ADR 0702](../adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  It shows the connector and its account, the tool, and all that would be sent.
+  **Approve this once** makes that change, once; **Decline**, or **×**, makes none, and unanswered it is refused after an hour.
+  It is listed among the first, with the agents that wait for an answer, whatever workspace is on show, and Mend never decides it.
+  Decide in the dashboard of the computer whose agent asks, or in Ranyar.
 - With Mend and **Decides for you** on, an entry that has waited 30 minutes is offered to Mend, which settles it or leaves it with you ([Deciding for you](../tasks.md#deciding-for-you)).
   The tab then has three lists: **For you**, **Mend looks first** and **Settled by Mend**, each with its count and its own address (`?show=looking`, `?show=settled`).
   Without Mend it is the one list.

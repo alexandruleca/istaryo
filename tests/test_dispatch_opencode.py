@@ -20,7 +20,7 @@ from imprint import sandbox, tasks
 from imprint.dispatch import clients, confined, dispatched, opencode, runners, store
 from test_dispatch_run import DispatchCase, _git, executable
 from staging import outside_tmp
-from test_sandbox import _runs
+from test_sandbox import needs_bubblewrap
 
 BINARY = '/home/me/.opencode/bin/opencode'
 ME = opencode.Person(BINARY, '/home/me', 'acme/one', server="exec '/home/me/.config/opencode/imprint-wsl' mcp",
@@ -556,7 +556,7 @@ FAKE = textwrap.dedent('''\
 ''')
 
 
-@unittest.skipUnless(_runs(), 'needs bubblewrap and leave to make its namespaces')
+@needs_bubblewrap
 class RunTests(DispatchCase):
     """Whole runs: everything but OpenCode itself is the real thing."""
 

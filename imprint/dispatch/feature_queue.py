@@ -106,7 +106,8 @@ def _request(workspace, feature, entry, group, url, base):
     repo = prs.github_repo(url)
     if not repo or not prs.available():
         raise ValueError(f'Landing on {base} needs a GitHub pull request and the GitHub CLI (gh)')
-    pull = feature_pr.ensure(url, repo, entry['branch'], base, proof['head'], feature, group,
+    named, *members = feature_pr.shown([feature, *group], workspace)
+    pull = feature_pr.ensure(url, repo, entry['branch'], base, proof['head'], named, members,
                              ready=True, known=proof.get('pull'))
     tasks.feature_branches.verification(feature, group[0]['project'], 'queued',
                                         dict(proof, **pull, manual=True, requested=True), workspace=workspace)

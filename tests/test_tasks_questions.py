@@ -198,6 +198,13 @@ class WaitTests(QuestionsTestCase):
         self.assertEqual([s['id'] for s in tasks.takeable(workspace='default', check_base=False)], [task])
         self.assertEqual(tasks.assume_due('default', hours=12), [])
 
+    def test_the_comment_says_how_long_the_question_waited(self):
+        for hours, said in ((12, 'within 12 hours, so'), (1, 'within an hour, so')):
+            task = self.asked_long_ago('decision')
+            self.assertEqual(tasks.assume_due('default', hours=hours), [task])
+            comment = [e for e in tasks.history(task, workspace='default') if e['kind'] == 'comment'][-1]
+            self.assertIn(said, comment['data']['text'])
+
     def test_a_decision_within_its_wait_is_not_assumed(self):
         task = self.asked_long_ago('decision', hours=11)
         self.assertEqual(tasks.assume_due('default', hours=12), [])

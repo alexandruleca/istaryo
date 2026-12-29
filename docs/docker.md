@@ -29,8 +29,8 @@ docker run -d \
 ```
 
 Then browse `http://localhost:8420` for the dashboard. It opens read-only for
-what only you may do: settings, the Board, sync and pairing, guidelines and
-skills need the dashboard's secret ([ADRs 0320 and 0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)).
+what only you may do: settings, the Board, sync and pairing, guidelines,
+skills and reminders need the dashboard's secret ([ADRs 0320 and 0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)).
 The container prints an address that carries it when it starts; open that one:
 
 ```bash

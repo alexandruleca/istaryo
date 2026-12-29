@@ -8,7 +8,7 @@ import time
 from typing import Literal
 
 from . import config
-from .sqlite_wal import enable_wal
+from .sqlite_wal import enable_wal, file_identity, let_go
 
 _TIMEOUT = 5  # sqlite3.connect's default; a first connection may wait for another creating the file
 _conns: dict[str, sqlite3.Connection] = {}
@@ -31,9 +31,9 @@ def _get_conn(workspace: str | None = None) -> sqlite3.Connection:
     ws = workspace or config.get_active_workspace()
     db_path = config.graph_db_path(ws)
     if ws in _conns:
-        if ws not in _files or _files[ws] == _identity(db_path):
+        if ws not in _files or _files[ws] == file_identity(db_path):
             return _conns[ws]
-        _let_go(_conns.pop(ws))  # the workspace was deleted: facts written there would be lost
+        let_go(_conns.pop(ws))  # the workspace was deleted: facts written there would be lost
 
     data_dir = config.get_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -64,26 +64,8 @@ def _get_conn(workspace: str | None = None) -> sqlite3.Connection:
         "CREATE INDEX IF NOT EXISTS idx_facts_predicate ON facts(predicate)"
     )
     conn.commit()
-    _conns[ws], _files[ws] = conn, _identity(db_path)
+    _conns[ws], _files[ws] = conn, file_identity(db_path)
     return conn
-
-
-def _identity(path) -> tuple[int, int] | None:
-    try:
-        found = path.stat()
-    except OSError:
-        return None
-    return found.st_dev, found.st_ino
-
-
-def _let_go(conn: sqlite3.Connection) -> None:
-    """Close a connection whose file was deleted. Closing the last connection
-    deletes the WAL by name, which may belong to a new file of that name by
-    now, so this one leaves it alone."""
-    with contextlib.suppress(sqlite3.Error):
-        if hasattr(conn, 'setconfig'):  # Python 3.12
-            conn.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
-        conn.close()
 
 
 def _close_all() -> None:

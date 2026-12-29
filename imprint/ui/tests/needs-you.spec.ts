@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { agentsTab, base } from './ui-fixtures';
 
 // The Needs-you list (ADRs 0241, 0248): rows grouped into one entry per Task,
@@ -45,6 +45,28 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false, de
     options: { projects: [], tags: [], assignees: [], holders: [], features: [] } } }));
   return dismissed;
 }
+
+test('a prompt that waits a few seconds is on the list before its time ends, without reading the list all the time', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockNeedsYou(page, []);
+  const list: Row[] = [];
+  let prompts = 100, reads = 0;
+  await page.route('**/api/queue?*', route => route.fulfill({ json: { active: null, queued: [], recent: [], prompts } }));
+  await page.route('**/api/tasks/needs-you', route => { reads += 1; return route.fulfill({ json: { workspace: 'default', rows: list, mend: { devices: [] } } }); });
+  await page.goto('/agents/#needs-you');
+  await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  // Looks at the queue that say nothing new do not read the list; its own 15 seconds may end once meanwhile.
+  await page.waitForResponse('**/api/queue?*');
+  const before = reads;
+  for (let i = 0; i < 3; i += 1) await page.waitForResponse('**/api/queue?*');
+  expect(reads - before).toBeLessThanOrEqual(1);
+  list.push(row({ kind: 'answer', id: 'prompt:1', title: 'Codex in shop', reason: 'Codex asks: Bash: make', since: Date.now() / 1000 }));
+  prompts = 101;
+  await expect(page.getByText('Codex in shop').first()).toBeVisible({ timeout: 5_000 });
+  list.pop();
+  prompts = 102;
+  await expect(page.getByText('Codex in shop')).toHaveCount(0, { timeout: 5_000 });
+});
 
 const none = "No device's Mend decides for you: what waits stays with you";
 for (const { devices, line } of [
@@ -132,7 +154,12 @@ test('Home shows the first five entries, one per Task, and leads to the whole li
   await expect(many).toContainText('Which table?');
   await many.getByRole('button', { name: '2 more' }).click();
   await expect(many.getByRole('list', { name: 'More for T-many1' }).getByRole('listitem')).toHaveCount(2);
-  await card.getByRole('button', { name: '2 comments: show them all' }).click();
+  await expect(card.getByRole('list', { name: 'Needs you by reason' }).getByRole('button')).toHaveText(['1 answer', '2 comments', '12 assigned']);
+  await card.getByRole('button', { name: '1 answer: show it', exact: true }).click();
+  await expect(page).toHaveURL(/\/agents\/\?needs=answer#needs-you$/);
+  await expect(page.getByRole('group', { name: 'Reason' }).getByRole('button', { name: 'Answers 1' })).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await card.getByRole('button', { name: '2 comments: show them all', exact: true }).click();
   await expect(page).toHaveURL(/\/agents\/\?needs=comment#needs-you$/);
   await expect(agentsTab(page, /Needs you/)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('group', { name: 'Reason' }).getByRole('button', { name: 'Comments 2' })).toHaveAttribute('aria-pressed', 'true');
@@ -401,6 +428,38 @@ test('a Question is answered in its entry: an option, or the person\'s own words
   await expect(third.getByText(/Istaryo assumed\s*Yes/)).toBeVisible();
   await third.getByRole('button', { name: 'No', exact: true }).click();
   await expect(page.getByText('The work followed a different assumption, so it goes back to Ready.')).toBeVisible();
+});
+
+test('on a phone what answers an entry has its whole width, and on a desktop its column', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const question = { id: 'q1', text: 'Which tax table applies?', options: ['2025', '2026'], recommendation: 1,
+    category: 'decision', assumed: null, assumed_at: null, until: null };
+  await mockNeedsYou(page, [
+    { ...row({ kind: 'question', id: 'question:T-q1:q1', task: 'T-q1', title: 'Fix the tax table', reason: 'anvil (codex) asks: Which tax table applies?' }), question } as Row,
+  ]);
+  const entry = page.locator('li[data-entry="T-q1"]');
+  const own = entry.getByRole('textbox', { name: 'Your own answer to: Which tax table applies?' });
+  /** The room its placeholder has beyond what it needs; below 0 its end is cut off. */
+  const spare = () => own.evaluate((input: HTMLInputElement) => {
+    const style = getComputedStyle(input);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = style.font;
+    return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText(input.placeholder).width;
+  });
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const at of ['/', '/agents/#needs-you']) {
+    await page.goto(at);
+    await expect(own).toBeVisible();
+    expect(await spare(), at).toBeGreaterThanOrEqual(0);
+    const [form, item] = [await box(entry.getByTestId('question-answer')), await box(entry)];
+    expect(form.width, at).toBeGreaterThan(item.width - 30);  // all of it but the entry's padding
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [form, title, away] = [await box(entry.getByTestId('question-answer')), await box(entry.getByRole('button', { name: /Fix the tax table/ }).first()),
+    await box(entry.getByRole('button', { name: 'Dismiss: Fix the tax table' }))];
+  expect(form.x).toBe(title.x);
+  expect(form.x + form.width).toBeLessThan(away.x);
 });
 
 test('a Question Mend settled says so with its reason, and the person can still change it (ADR 0491)', async ({ page }) => {

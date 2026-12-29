@@ -4,13 +4,16 @@ Search, graph_scope and neighbors end their results with follow-ups such as
 get_memory(memory_id="…"); a chat that cannot run them answers with
 "[tool error] unknown tool" instead of reading the evidence."""
 import inspect
+import os
 import re
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastmcp import Client
 
-from imprint import chat, read_api, server
+from imprint import api, chat, chat_memory, chat_store, imprint_graph, read_api, server
 
 # Tools that change state or this session, or plan with their own model:
 # chat offers its own write tools and recall would nest a model in a model.
@@ -75,6 +78,86 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             read_api.get_memory = original
         self.assertEqual([c["memory_id"] for c in calls], ["abc", "def"])
         self.assertEqual(calls[1]["max_chars"], 200)
+
+
+class DashboardWordingTests(unittest.TestCase):
+    def test_the_page_names_every_tool_a_reply_may_call(self):
+        """A tool the page has no name for reads "Looked something up" in the simple dashboard, also when it wrote."""
+        conversation = Path(__file__).resolve().parents[1] / 'imprint/ui/src/components/conversation'
+        # A reply adds these itself; no registry holds them.
+        offered = {*chat.TOOLS, chat.ASK_USER, chat_memory.TOOL, 'read_chat_section'}
+        for file, table, key in (('tool-row.tsx', 'MEMORY_TOOLS', r'^  (\w+): \{'), ('tool-runs.ts', 'MEMORY_KINDS', r'(\w+): "')):
+            with self.subTest(table=table):
+                source = (conversation / file).read_text(encoding='utf-8')
+                body = re.search(rf'^const {table}\b.*?= \{{\n(.*?)^\}};', source, re.S | re.M)
+                self.assertIsNotNone(body, f'{file} has no {table}')
+                named = set(re.findall(key, body[1], re.M))
+                self.assertEqual(sorted(offered - named), [], f'name these chat tools in {table} of {file}')
+                self.assertEqual(sorted(named - offered), [], f'chat has no such tool any more: {table} of {file}')
+
+
+class FailedCallTests(unittest.TestCase):
+    """The pages say "Saved a memory" of a call only when it did (T-kmqfy)."""
+
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DATA_DIR': self.enterContext(tempfile.TemporaryDirectory())}))
+        os.environ.pop('IMPRINT_WORKSPACE', None)
+        for store in (chat_store, imprint_graph):
+            store._close_all()
+            self.addCleanup(store._close_all)
+
+    def outcome(self, name, **args):
+        result = chat._run_tool(name, args, 'default', False)
+        return chat.call_failed(name, result), result
+
+    def test_a_write_that_wrote_nothing_failed(self):
+        failed, added = self.outcome('kg_add', subject='api', predicate='uses', object='Postgres')
+        self.assertFalse(failed, added)
+        fact = int(re.search(r'fact:(\d+)', added)[1])
+        self.assertFalse(self.outcome('kg_invalidate', fact_id=fact)[0])
+        with patch('imprint.cli_ingest_url.ingest_one', side_effect=[(3, 'stored'), (0, 'skipped-unchanged'), (0, 'HTTP 404')]), \
+                patch.object(server.vs, 'get_url_sources', return_value={}):
+            page = {'url': 'https://example.com/plan'}
+            self.assertEqual([self.outcome('ingest_url', **page)[0] for _ in range(3)], [False, False, True])
+        with patch.object(server.vs, 'store', side_effect=OSError('no space left')):
+            self.assertTrue(self.outcome('store', content='The launch is Friday.')[0])
+        for name, args in (('kg_invalidate', {'fact_id': fact}), ('kg_add', {'subject': 'api', 'predicate': 'uses', 'object': ''}),
+                           ('cancel_reminder', {'id': 'nothing1'})):
+            failed, result = self.outcome(name, **args)
+            self.assertTrue(failed, f'{name}: {result}')
+
+    def test_a_read_that_read_nothing_failed(self):
+        with patch.object(read_api, 'chunk_rows', return_value=[]), patch.object(read_api, 'summary_row', return_value=None), \
+                patch.object(read_api, 'gone_sources', return_value={}):
+            for name in ('file_chunks', 'file_summary', 'read_source'):
+                failed, result = self.outcome(name, source='docs/launch.md')
+                self.assertTrue(failed, f'{name}: {result}')
+
+    def test_only_what_the_tool_did_not_do_counts(self):
+        repeated = '[repeated call] {} already ran with these arguments in this reply (call 1).'
+        for name, result, failed in (
+            ('store', 'Stored [1a2b3c4d]', False), ('store', 'Error: workspace unknown', True),
+            # Its result is above, so it was read; a reminder asked for twice was not set twice.
+            ('search', repeated.format('search'), False), ('set_reminder', repeated.format('set_reminder'), True),
+            ('cancel_reminder', 'Cancelled "call Dan" (was tomorrow at 10:00).', False),
+            ('cancel_reminder', '"call Dan" is already cancelled.', True),
+            # Looked, and there was nothing; words of another tool mean nothing here.
+            ('search', 'No results.', False), ('neighbors', 'No neighbors for 1a2b3c4d.', False),
+            ('search', 'No chunks found for: a line of a document', False),
+            # A passage opens with its bracketed source.
+            ('read_chat_section', '[chat-source-1 …]\nPage two of it.', False),
+            ('ask_user', 'No answer came within 30 minutes.', False), ('edit_file', 'Edited notes/plan.md', False),
+        ):
+            with self.subTest(name=name, result=result):
+                self.assertIs(chat.call_failed(name, result), failed)
+
+    def test_an_opened_chat_says_which_calls_failed(self):
+        sid = chat_store.create_session()
+        for role, content, tool in (('user', 'Remember the launch', None), ('tool', 'Error: the disk is full', 'store'),
+                                    ('tool', 'Stored [1a2b3c4d]', 'store'), ('assistant', 'Saved now.', None)):
+            chat_store.append_message(sid, role, content, tool_name=tool)
+        messages = api.api_chat_get_session(sid)['messages']
+        self.assertEqual([message.get('failed') for message in messages], [None, True, False, None])
 
 
 def _hits(*ids):

@@ -63,6 +63,16 @@ def log_path(run_id: str) -> Path:
     return config.get_data_dir() / 'dispatch' / f'{run_id}.log'
 
 
+def shown_roles(device: dict) -> list[str]:
+    """The roles a device announced on the Board, under today's names."""
+    roles = set(device.get('roles') or ())
+    if roles & LEGACY_ROLES:
+        roles.add('land')
+    if 'shepherd' in roles:
+        roles.add('review')
+    return [role for role in ROLES if role in roles]
+
+
 @contextmanager
 def _write_locked(conn: sqlite3.Connection):
     """Hold the database's write lock from a check of the schema to the change
@@ -80,6 +90,16 @@ def _write_locked(conn: sqlite3.Connection):
         conn.rollback()
         raise
     conn.commit()
+
+
+@contextmanager
+def changing():
+    """One transaction for all that this thread changes in the store inside:
+    every change, or none when one fails. It takes the write lock first, so a
+    busy store refuses before anything changed. ``_connect`` answers the same
+    connection inside, whose writes ``_write_locked`` leaves to this commit."""
+    with page_reading.page_reading(), closing(_connect()) as conn, _write_locked(conn):
+        yield
 
 
 def _missing_columns(conn: sqlite3.Connection) -> list[str]:
@@ -467,7 +487,7 @@ def mend_decides(workspace: str) -> bool:
 
 
 def set_mend_decides(workspace: str, on: bool) -> None:
-    with closing(_connect()) as conn, conn:
+    with closing(_connect()) as conn, _write_locked(conn):
         conn.execute('INSERT INTO mend_policy (workspace, decides, changed_at) VALUES (?, ?, ?) ON CONFLICT'
                      ' (workspace) DO UPDATE SET decides = excluded.decides, changed_at = excluded.changed_at',
                      (workspace, int(on), time.time()))
@@ -560,7 +580,7 @@ def set_role_client(workspace: str, role: str, client: str) -> str:
     if pinned and pinned not in runners_clients():
         raise ValueError(f"unknown client {pinned}: choose one of {', '.join(runners_clients())}, or any")
     now = time.time()
-    with closing(_connect()) as conn, conn:
+    with closing(_connect()) as conn, _write_locked(conn):
         if not pinned:
             conn.execute('DELETE FROM role_clients WHERE workspace = ? AND role = ?', (workspace, role))
         else:
@@ -739,6 +759,18 @@ def linked_claims() -> list[str]:
     """``claims_linked``' last report, the server running or not."""
     with closing(_connect()) as conn:
         return [row['pair'] for row in conn.execute('SELECT pair FROM claim_links ORDER BY pair')]
+
+
+def forget_workspace(workspace: str) -> None:
+    """Drop what the person set for the Dispatcher in a workspace that is being
+    deleted, and what it holds there: a later one of its name starts switched
+    off. Its runs stay, as this device's history, and so do cloned folders."""
+    if not _db_path().exists():
+        return
+    with closing(_connect()) as conn, _write_locked(conn):
+        for table in ('roles', 'switches', 'refine_switches', 'land_policy', 'mend_policy', 'role_clients', 'switch_offs',
+                      'rotation', 'claim_holds', 'pass_overs', 'settled_prs', 'clones'):
+            conn.execute(f'DELETE FROM {table} WHERE workspace = ?', (workspace,))
 
 
 def switch_off(workspace: str) -> dict | None:

@@ -70,3 +70,45 @@ class Arm64NightlyTests(unittest.TestCase):
             runner.unlink()  # A release before the parallel test runner.
             check('arm64', 'test_release_validation')
             check('x64', 'test_live_link')
+
+    def test_the_nightly_grants_every_permission_its_jobs_ask_for(self):
+        """GitHub refuses to start a workflow whose called jobs ask for more than the calling job has."""
+        granted = _workflow('arm64-nightly.yml')['jobs']['arm64']['permissions']
+        for name, job in self.jobs.items():
+            for scope, access in job.get('permissions', {}).items():
+                with self.subTest(job=name, scope=scope):
+                    self.assertIn(granted.get(scope), {'read': ('read', 'write'), 'write': ('write',)}[access])
+
+    def test_only_the_job_that_starts_the_website_may_start_workflows(self):
+        asking = [name for name, job in self.jobs.items() if 'actions' in job.get('permissions', {})]
+        self.assertEqual(asking, ['website'])
+        self.assertEqual(self.jobs['website']['permissions'], {'contents': 'read', 'actions': 'write'})
+        self.assertNotIn('actions', _workflow('arm64-release.yml')['permissions'])
+
+    @unittest.skipUnless(sys.platform == 'linux', 'the nightly runs bash on Linux')
+    def test_the_website_is_rebuilt_only_after_the_newest_stable_release_got_its_archive(self):
+        job = self.jobs['website']
+        self.assertEqual(job['needs'], 'attach')  # and so not when a night attached nothing
+        self.assertNotIn('if', job)
+        step = job['steps'][0]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            stub = root / 'gh'
+            stub.write_text('#!/bin/sh\n'
+                            '[ "$1" != api ] || { echo "$NEWEST"; exit "$API_STATUS"; }\n'
+                            'echo "$*" >> "$CALLS"\n', encoding='utf-8')
+            stub.chmod(0o755)
+
+            def started(tag, *, api_status=0):
+                calls = root / 'calls'
+                calls.write_text('', encoding='utf-8')
+                env = {**os.environ, 'TAG': tag, 'NEWEST': 'v1.4.0', 'API_STATUS': str(api_status), 'CALLS': str(calls),
+                       'GITHUB_REPOSITORY': 'example/app', 'PATH': f'{root}{os.pathsep}{os.environ["PATH"]}'}
+                result = subprocess.run(['bash', '-e', '-c', step['run']], env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, api_status, result.stderr)
+                return calls.read_text(encoding='utf-8').splitlines()
+
+            self.assertEqual(started('v1.4.0'), ['workflow run pages.yml --repo example/app --ref main'])
+            for other in ('v1.3.0', 'v1.5.0-dev.1'):
+                self.assertEqual(started(other), [], other)
+            self.assertEqual(started('v1.4.0', api_status=1), [])

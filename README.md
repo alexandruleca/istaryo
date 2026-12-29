@@ -269,6 +269,8 @@ istaryo rc on|off [session]
 istaryo rc start <client> [folder]
                            # open New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
                            # this folder and remote control filled in; you write the first message and press Start
+istaryo rc take [session]  # open Continue on your dashboard for a Claude Code or Codex conversation that ended in a
+                           # terminal: the last one in this folder, or the one with that id; you write the next message
 istaryo rc pair [--relay <url>]
                            # show a QR code for a phone's browser, then type the code it shows: it becomes
                            # a controller of this device (the dashboard must be running)
@@ -292,12 +294,12 @@ istaryo config reset <key> # remove override, revert to default
 istaryo server <cmd>       # manage the local Qdrant daemon: start | stop | status | log
 istaryo workspace          # list workspaces and show active
 istaryo workspace switch <name>  # switch to workspace (creates if new)
-istaryo workspace delete <name>  # delete a workspace and its data
+istaryo workspace delete <name>  # delete a workspace, its data and its chats (--force: don't ask)
 istaryo workspace use [name]     # make this project use a workspace (writes .imprint/workspace.json)
 istaryo workspace access [name] [--to LIST] [--from LIST]
                            # which workspaces' sessions may use which, while workspaces are locked
 istaryo wipe [--force]     # wipe active workspace
-istaryo wipe --all         # wipe everything (all workspaces)
+istaryo wipe --all         # wipe the memories of all workspaces; it lists what stays
 istaryo sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]
                            # expose one workspace for encrypted peer sync; add --remember on BOTH sides to pair
 istaryo sync <code> [--workspace <name>] [--two-way | --send-only] [--fresh]

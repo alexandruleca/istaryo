@@ -160,7 +160,8 @@ class CliRcStartTests(unittest.TestCase):
         self.secret_before = app.state.dashboard_secret
         app.state.dashboard_secret = self.secret
         self.addCleanup(setattr, app.state, 'dashboard_secret', self.secret_before)
-        config = uvicorn.Config(app, host='127.0.0.1', port=self.port, log_level='error', proxy_headers=False)
+        # Without what the dashboard does by itself: its skills pass writes into the clients of whoever runs this.
+        config = uvicorn.Config(app, host='127.0.0.1', port=self.port, log_level='error', proxy_headers=False, lifespan='off')
         self.server = uvicorn.Server(config)
         self.thread = threading.Thread(target=self.server.run, daemon=True)
         self.thread.start()
@@ -262,6 +263,59 @@ class CliRcStartTests(unittest.TestCase):
             self.assertFalse(plain.get('/api/agents/hosted/request').json()['request']['remote_control'])
         with patch.object(hosted_api.time, 'time', return_value=at + hosted_api.REQUEST_SECONDS):
             self.assertIsNone(plain.get('/api/agents/hosted/request').json()['request'])
+
+    def ended(self, sid, conversation, ago, *, directory=None, name=None, **more):
+        """A terminal conversation that ended ``ago`` seconds ago, as History has settled it."""
+        transcript = self.root / f'{conversation}.jsonl'
+        transcript.write_text('{}\n', encoding='utf-8')
+        now = time.time()
+        row = {'id': sid, 'pid': 999_999_999, 'client': 'claude-code', 'directory': str(directory or self.folder), 'workspace': 'default',
+               'started_at': now - ago - 60, 'last_seen': now - ago, 'ended_at': now - ago, 'transcript': str(transcript), 'totals_at': now,
+               'agent_name': name, **more}
+        activity._write(f"INSERT INTO agent_sessions ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+
+    def test_take_leaves_continue_for_the_person_with_or_without_the_secret(self):
+        # A container's terminal holds the dashboard's secret; it opens the dialog all the same (ADR 0697).
+        self.addCleanup(setattr, hosted_api, '_request', None)
+        self.ended('older', 'aaaaaaaa', 900, name='brann')
+        self.ended('last', 'bbbbbbbb', 300, name='thora')
+        client = dashboard_client(app)
+        for secret in (self.secret, None):
+            with self.subTest(secret=bool(secret)), patch.object(hosted_api, '_request', None), \
+                    patch.dict(sessions._sessions, clear=True), patch.object(sessions.Session, 'launch') as launch:
+                if secret is None:
+                    os.environ.pop('IMPRINT_DASHBOARD_SECRET')
+                out, _ = self.cli('take', stdin='a message that is not read')
+                self.assertIn('Continue is waiting on your dashboard: the Claude Code conversation, thora,', out)
+                self.assertIn(str(self.folder), out)
+                self.assertIn('press Continue', out)
+                launch.assert_not_called()
+                request = client.get('/api/agents/hosted/request').json()['request']
+                self.assertEqual((request['continue']['id'], request['remote_control']), ('last', True))
+                self.assertNotIn('text', request)
+                self.assertEqual(client.get('/api/agents/hosted').json()['sessions'], [])
+
+    def test_take_names_one_by_either_id(self):
+        self.addCleanup(setattr, hosted_api, '_request', None)
+        self.ended('older', 'aaaaaaaa', 900, directory=self.root)
+        self.ended('last', 'bbbbbbbb', 300)
+        for given in ('older', 'aaaaaaaa'):
+            self.cli('take', given)
+            self.assertEqual(hosted_api.waiting_request()['continue']['id'], 'older')
+
+    def test_take_says_why_it_cannot(self):
+        self.addCleanup(setattr, hosted_api, '_request', None)
+        _, err = self.cli('take', code=1)
+        self.assertIn('No ended Claude Code or Codex conversation', err)
+        _, err = self.cli('take', 'nobody', code=1)
+        self.assertIn('nobody is known on this device', err)
+        _, err = self.cli('take', 'a', 'b', code=1)
+        self.assertIn('Usage: istaryo rc take [session]', err)
+        self.ended('last', 'bbbbbbbb', 300)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'run-1'}):
+            _, err = self.cli('take', code=1)
+        self.assertIn('refused inside a Dispatched session', err)
+        self.assertIsNone(hosted_api.waiting_request())
 
     def test_start_hosts_claude_code_and_codex_too(self):
         started = []

@@ -70,7 +70,7 @@ def held() -> str | None:
         return 'dispatch.mend.daily_limit is 0: Mend starts no sessions'
     count = started_today()
     if count >= limit:
-        return (f'{limit} mendings started today, the Mend daily limit (dispatch.mend.daily_limit): '
+        return (f"{limit} mending{'' if limit == 1 else 's'} started today, the Mend daily limit (dispatch.mend.daily_limit): "
                 'more start tomorrow')
     return None
 

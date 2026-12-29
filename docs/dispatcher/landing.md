@@ -32,10 +32,12 @@ When the reviewed commit is missing here, Land tells you once and lands nothing,
 The Task stays Done with a "Deployed" note, and the remote Task branch is deleted.
 Where direct landing is unavailable, and the device has GitHub's `gh` signed in and the project's remote is on GitHub, it opens one **pull request** per reviewed Task into that branch, for you to merge on GitHub.
 A clean pull request uses the Task branch.
-A new pull request for prepared work or a numbered ADR integration uses `land/<task-id>-<slug>`.
+A new pull request for prepared work or a numbered ADR integration uses `land/<task-id>-<slug>`, with `work` for the slug when the Task comes from work in another project.
 Land can advance an existing head when the result builds on it.
 Its title starts with the Task id.
 Its body names the Task, quotes the review that passed it, and lists its commits and, from a stacked branch, what it leaves out.
+For a Task that [comes from work in another project](../tasks.md#work-that-comes-from-another-project), the title is the id with "details on the Board", and the body leaves out the Task's title, the review's comment and the notes of a landing session.
+The merge that Land writes for such a Task is `Land T-<id>` ([ADR 0687](../adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 It shows under Needs you's **Waiting to land** as waiting for your merge, with its link.
 A closed, unmerged pull request shows how to reopen it or ask Land to try again, with its link when it matches the project's repository.
 A device with a checkout can verify the link against its Git remote.
@@ -113,6 +115,11 @@ With branch reviews enabled, one Review session checks the combined change again
 It uses another client than the one that worked the most Tasks when available.
 The session ends with one verdict for that commit, which may come with its reasons around it.
 Without a clear verdict the review counts as failed and runs again.
+A review that found nothing to fix and could not run a check it needs, such as tests its client's sandbox refused, says so in its verdict and counts neither as failed nor as a round ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+The next review goes to a client or paired device that has not failed at it.
+When none is left, you get one Task in **Needs you** that says which clients could not and what refused them.
+Run the checks where they can run, then merge the Feature's branch yourself and move that Task to **Done**.
+Moving it to **Done** without the merge lets agents review the Feature again.
 The completed Task used for the claim stays Done.
 When the base or the Feature changes during the review, such as when another Feature lands, the run ends as stopped without counting as a failure, and the new commit gets its own review.
 Each finding becomes a Ready Task in the Feature, with its file and reason.
@@ -132,6 +139,7 @@ Adding a Task after landing reopens only its repository, on a fresh branch.
 The next review and landing cover only the new work ([ADR 0469](../adr/0469-feature-publications-are-recorded-per-repository.md)).
 
 Where a GitHub repository requires a pull request, Land opens one for the Feature and lists its Tasks, reusing any draft from CI.
+A Task that comes from work in another project is listed by its id alone.
 The Feature details link to the pull request for you to merge.
 Land checks the reviewed head, target and reported merge commit on the remote base before recording the landing, including after a squash merge.
 If you need one pull request per Task, list the project in `dispatch.per_task_pr_projects` before starting the Feature.
@@ -245,6 +253,9 @@ The Task stays available past its usual archive date until Land records its depl
 
 In a project that keeps architecture decision records in `docs/adr/` with their index in `docs/adr/README.md`, as this one does, Land first numbers a Task's new records after the base's highest and merges the index record by record, rebuilding its decision log.
 A number another Task took meanwhile, or a conflict in the index alone, therefore needs no separate conflict-resolution session.
+A branch's records are numbered as it lands, also when its review merged the base into it first and both sides had taken one number.
+That merge keeps both records and their index entries.
+Land then numbers the branch's record, changes the branch's own mentions and leaves those of the base's record ([ADR 0682](../adr/0682-a-branch-that-took-its-base-in-is-numbered-from-its-own-earlier-commits.md)).
 Land numbers the ADRs in a stack using only the selected patches and preserves each pick's original commit ID.
 If those patches also conflict, the session resolves the remaining conflicts and checks that the records and index agree.
 Land combines independent amendment links on the same published record when the rest of the record agrees.

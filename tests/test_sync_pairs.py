@@ -733,6 +733,44 @@ class PairedSyncTests(unittest.TestCase):
             self.assertEqual(at('b', person_link_name.current)['name'], 'ada')
         self.scenario(run)
 
+    def test_connectors_are_named_only_to_a_device_that_may_use_them_and_without_their_address(self):
+        from imprint.connectors import paired, store
+
+        def at(side, fn, *args):
+            token = self.side.set(side)
+            try:
+                return fn(*args)
+            finally:
+                self.side.reset(token)
+
+        def heard():
+            return [(found.id, found.name, found.ready, found.device) for found in at('b', paired.visible, self.record('b')['workspace'])]
+
+        async def run(endpoint, relay):
+            await self.initial(endpoint)
+            pair = self.record('a')['id']
+            here = self.record('a')['workspace']
+            for name, workspace in (('Work notes', here), ('Everywhere', ''), ('Other client', 'elsewhere')):
+                at('a', store._put, store.Connector(store.id_of(name), name, 'server', 'https://notes.example/mcp/s3cret-part?key=s3cret-key',
+                                                    workspace, scopes=('notes:read',), client_id='s3cret-client', open=name != 'Everywhere'))
+            await self.repeat()
+            self.assertEqual(heard(), [])  # off until the person turns it on
+            at('a', sync_pairs.set_lets_peer_connectors, pair, True)
+            await self.repeat()
+            self.assertEqual(heard(), [('work-notes@device-a', 'Work notes', True, 'device-a'), ('everywhere@device-a', 'Everywhere', False, 'device-a')])
+            kept = json.dumps(self.record('b'))
+            for unsaid in ('s3cret', 'notes.example', 'notes:read', 'Other client', 'elsewhere'):
+                self.assertNotIn(unsaid, kept)
+            self.assertEqual(at('a', paired.visible, here), [])  # nothing comes back
+            # A device passes on only its own: the other one lends too, and tells of none it was lent.
+            at('b', sync_pairs.set_lets_peer_connectors, pair, True)
+            self.assertEqual(at('b', lambda: paired.told(sync_pairs.get(pair))), [])
+            at('a', sync_pairs.set_lets_peer_connectors, pair, False)
+            await self.repeat()
+            self.assertEqual(heard(), [])
+            self.assertEqual(self.record('b')['peer_connectors'], [])
+        self.scenario(run)
+
     def test_a_name_given_here_stays_here_in_every_pairing_until_it_is_cleared(self):
         async def run(endpoint, relay):
             await self.initial(endpoint)

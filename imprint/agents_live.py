@@ -224,6 +224,17 @@ def _until(session: dict) -> float:
     return float('inf') if ended is None or session.get('connected') else ended + ROUNDING
 
 
+def _named(session: dict) -> str | None:
+    """The conversation of a Claude Code session, whose transcript is named after it."""
+    from .tasks.sessions import conversation_id
+    return conversation_id(session.get('board_session')) if _client(session.get('client')) == 'claude-code' else None
+
+
+def _left(session: dict, path: str) -> bool:
+    """Whether ``path`` is another conversation's than the one this running Claude Code session is in."""
+    return session.get('ended_at') is None and _named(session) not in (None, _stem(path))
+
+
 def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict], now: float, *,
              known: Iterable[dict] = (), taken: Iterable[str] = (), discover: bool = True) -> dict[str, str]:
     """Each session's transcript, one transcript per session: by Claude
@@ -246,6 +257,9 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     for session in others:
         conversation = conversation_id(session.get('board_session'))
         path = session.get('transcript') or _found.get(session['id'])
+        if path and _left(session, path):
+            path = None  # after /clear the session goes on in another file (ADR 0699)
+            _found.pop(session['id'], None)
         if not path and conversation:
             path = recorded[conversation]['path'] if conversation in recorded else (
                 _claude_path(session.get('directory'), conversation) if _client(session.get('client')) == 'claude-code' else None)
@@ -256,7 +270,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     taken.update(found.values())
     pairs = []
     for session in others:
-        if session['id'] in found:
+        if session['id'] in found or _named(session):
             continue
         if discover and now - _looked.get(session['id'], 0) < RESCAN:
             continue
@@ -544,14 +558,13 @@ def transcript_for(session_id: str) -> tuple[str, str] | None:
     (:func:`_reader`), for its conversation panel (ADRs 0244, 0276); None
     while none is found."""
     stored = live_stores.shown(session_id)
-    if not stored and session_id not in _found:
+    session = _server_session(session_id)
+    kept = _found.get(session_id)
+    if not stored and (kept is None or session is not None and _left(session, kept)):
         live()  # finds and keeps every running session's transcript
         stored = live_stores.shown(session_id)
     path = stored or _found.get(session_id)
-    if not path:
-        return None
-    session = _server_session(session_id)
-    if session is None:
+    if not path or session is None:
         return None
     return path, _reader(_client(session.get('client')))
 
@@ -611,8 +624,9 @@ def _conversation_page(session_id: str, found: tuple[str, str] | None, board_ses
     if shown:
         agent_messages.mark_seen(shown)
         sent = agent_messages.messages(board_session)
-    # A panel starts over when this changes: Grok's /new and OpenCode's server go on with another conversation.
-    name = live_stores.name_of(session_id)
+    # A panel starts over when this changes: Grok's /new, Claude Code's /clear and OpenCode's server go on with
+    # another conversation.
+    name = live_stores.name_of(session_id) or (_stem(path) if client == 'claude' else None)
     which = {'conversation': name} if name else {}
     return {**part, **which, 'client': client, 'messages': sent, 'transcript': True, **audit}
 
@@ -625,9 +639,11 @@ def _imprint_activity(tool: str | None) -> dict:
 
 
 ANSWER_HINTS = {'choice': 'Answer it in its terminal', 'permission': 'May be waiting for your permission in its terminal',
-                'question': 'Asked you something'}
+                'question': 'Asked you something',
+                'subagent': 'Answer it in its terminal; it stays here until the call has ended'}
 PROMPT_FIELDS = ('id', 'tool', 'kind', 'description', 'preview', 'questions', 'suggestions', 'created_at', 'expires_at',
-                 'answered', 'answered_from', 'client', 'terminal_allow', 'hosted', 'project', 'allowlist', 'always', 'options')
+                 'answered', 'answered_from', 'client', 'terminal_allow', 'terminal_waits', 'remote_control', 'hosted', 'project',
+                 'allowlist', 'always', 'options')
 
 
 def prompts() -> list[dict]:
@@ -668,6 +684,8 @@ def _prompted(current: dict, prompt: dict) -> tuple[str, dict]:
     hint = 'Deny it here, or allow it in its terminal' if prompt.get('terminal_allow') else 'Answer it here or in its terminal'
     if prompt.get('client') == 'codex':  # Codex asks in its terminal only once its hook stops waiting (ADR 0533)
         hint = 'Allow or deny it here; its terminal asks once this closes'
+    if prompt.get('terminal_waits'):  # so does Claude Code's for a subagent in the background (ADR 0692)
+        hint = 'Answer it here; its terminal asks once this closes'
     if prompt.get('hosted'):
         hint = 'Answer it here'
     doing.update(hint=hint, prompt=_prompt_view(prompt), long=False)
@@ -675,9 +693,39 @@ def _prompted(current: dict, prompt: dict) -> tuple[str, dict]:
 
 
 
+def _left_to_terminal(started: float, conversation: str | None, path: str | None) -> dict | None:
+    """What a background subagent of this session, whose server started at
+    ``started``, asks in Claude Code's own terminal, once the dashboard could
+    not answer it any more (ADR 0692). Claude Code records no answer given
+    there until the call has its result, so it stands until then."""
+    from . import config, permission_prompts
+    data_dir = config.get_data_dir()
+    for prompt in permission_prompts.left_to_terminal(data_dir):
+        if prompt['created_at'] < started or not (prompt['session'] == conversation or _same_path(prompt.get('transcript'), path)):
+            continue
+        # By the session's transcript as this device reaches it: the hook may have run in WSL.
+        asking = permission_prompts.subagent_transcript(path or prompt['transcript'], prompt['agent'])
+        if not asking.is_file():
+            continue
+        pending = live_transcripts.read(str(asking), _reader('claude-code')).pending
+        if any(call in pending for call in prompt['calls']):
+            return prompt
+        permission_prompts.forget_left(data_dir, prompt['id'])
+    return None
+
+
+def _asks_in_terminal(current: dict, prompt: dict) -> tuple[str, dict]:
+    """The session waits for the person at its terminal, for one of its subagents."""
+    said = (prompt['questions'][0]['question'] if prompt.get('questions')
+            else f"{prompt['tool']}: {prompt.get('description') or prompt.get('preview') or ''}")
+    return _needs_answer({**current, 'options': []}, prompt['created_at'], 'subagent',
+                         f'A subagent in the background waits in the terminal: {said}')
+
+
 def _needs_answer(current: dict, since: float, rule: str, question: str | None) -> tuple[str, dict]:
     """The session waits for the person's answer, by one of ADR 0246's rules."""
-    labels = {'choice': 'Asks you to choose', 'permission': 'May need your permission', 'question': 'Asked you something'}
+    labels = {'choice': 'Asks you to choose', 'permission': 'May need your permission', 'question': 'Asked you something',
+              'subagent': 'A subagent asks you'}
     return 'needs_answer', {**{k: current.get(k) for k in ('kind', 'label', 'detail')}, 'label': labels[rule],
                             'since': since, 'long': rule == 'permission', 'rule': rule, 'hint': ANSWER_HINTS[rule],
                             'question': question, 'options': current.get('options') or []}
@@ -859,23 +907,25 @@ def past_days(days: list[str], now: float) -> list[token_days.Day]:
     stored = live_stores.find(sessions, now, hooks=hooks, runs=_runs, patience=5.0)
     paths.update(stored.paths)
     totals = [token_days.Day(day) for day in days]
+    earlier = agent_activity.earlier_transcripts([s['board_session'] for s in sessions if s.get('board_session')])
     for session in [*sessions, *stored.further]:
-        path = paths.get(session['id']) or session.get('transcript')
-        if not path:
+        own = paths.get(session['id']) or session.get('transcript')
+        if not own:
             continue
         first = date.fromtimestamp(session['started_at']).isoformat()
         last = date.fromtimestamp(session['ended_at'] or session['last_seen']).isoformat()
-        touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
-        if not touched:
-            continue
         client = _client(session.get('client'))
-        try:
-            state = (live_transcripts.read(path, _reader(client)) if session['connected']
-                     else live_transcripts.Tail(path, _reader(client)).read())
-        except OSError:
-            continue  # a transcript removed during the seed
-        for day in touched:
-            day.include(path, state, session, client)
+        for path in (own, *earlier.get(session.get('board_session') or '', ())):  # also what its window left (ADR 0699)
+            touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
+            if not touched:
+                continue
+            try:
+                state = (live_transcripts.read(path, _reader(client)) if session['connected']
+                         else live_transcripts.Tail(path, _reader(client)).read())
+            except OSError:
+                continue  # a transcript removed during the seed
+            for day in touched:
+                day.include(path, state, session, client)
     return totals
 
 
@@ -943,6 +993,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
     takes_files = chat_attachments.capabilities(True) if full else None
     sent = agent_messages.recent([s['board_session'] for s in sessions]) if full else {}
     today = token_days.Day(date.fromtimestamp(now).isoformat())
+    earlier = agent_activity.earlier_transcripts([s['board_session'] for s in sessions if s.get('board_session')]) if tokens else {}
     agents = []
     for session in sessions:
         held = _holding(session, boards) if full and session['connected'] else None
@@ -960,6 +1011,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
         state = live_transcripts.read(path, _reader(client)) if path and not (answers_only and own) else None
         if state is not None and tokens and client not in TOKENLESS:
             today.include(path, state, session, client)
+            for left in earlier.get(session.get('board_session') or '', ()):  # its window's before /clear (ADR 0699)
+                today.include(left, live_transcripts.read(left, _reader(client)), session, client)
         if not session['connected']:
             continue  # ended today: counted in today's tokens only
         status, doing = activity(state, session, now)
@@ -972,6 +1025,9 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             _bounded(doing, actions, session, now)
         if own:
             status, doing = _prompted(doing, own[0])
+        elif client == 'claude-code' and status != 'needs_answer' and (
+                left := _left_to_terminal(session['started_at'], conversation, path)):
+            status, doing = _asks_in_terminal(doing, left)
         if answers_only and status != 'needs_answer':
             continue
         agent = {
@@ -1069,12 +1125,14 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
     with (ADR 0251), online or not, with its name, when it was last heard and
     the agents of its last pushed report, in Live's own shape. A device whose
     report has not come yet or is older than REPORT_FRESH, or that is
-    offline, has none.
+    offline, has none. ``start`` says whether the person may start a session
+    there from here, and why not (ADR 0698); None for a phone.
 
     A Board holder the device's report shows as an agent leaves ``others``,
     where the rest stay: those of offline, unlinked or not yet reported
     devices, and those in workspaces the link does not share.
     ``counts.others`` counts both, as the "on other devices" chip does."""
+    from . import remote_start
     if peers is None:
         from . import live_link
         peers = live_link.peers()
@@ -1093,6 +1151,7 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
             'online': bool(peer.get('online')), 'since': _number(peer.get('since')), 'seen_at': _number(peer.get('seen_at')),
             'answer_workspaces': peer.get('answer_workspaces', []) if peer.get('online') else [],
             'attachments': peer.get('attachments') is True,  # it takes files with a message (ADR 0596)
+            'start': remote_start.access(peer),
             'workspace_map': peer.get('workspace_map', {}),
             'needs_you': (pushed or {}).get('needs_you', []),
             'report_at': at if pushed is not None else None,
@@ -1314,7 +1373,7 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
         session['tasks'] = claims.get(board, [])
         session['outcome'] = (run or {}).get('outcome')
         session['dispatched_role'] = (run or {}).get('role')
-        # An ended terminal Claude Code conversation can go on as a hosted one (ADR 0530).
+        # An ended terminal conversation of Claude Code or Codex can go on as a hosted one (ADRs 0530, 0697).
         session['continuable'] = hosted_sessions.continuable(session)
         if hosted:
             # History opens the panel from Imprint's record; no transcript totals.

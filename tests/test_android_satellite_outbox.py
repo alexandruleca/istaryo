@@ -41,9 +41,10 @@ class OutboxTests(unittest.TestCase):
         self.call = calling.start()
         self.addCleanup(calling.stop)
 
-    def write(self, text, agent='a1', op='message', pin=60_000, **body):
+    def write(self, text, agent='a1', op='message', pin=60_000, counts=30, **body):
+        """``pin``: how long ago the PIN was entered, in ms; ``counts``: for how many minutes one counts."""
         payload = {'op': op, 'fingerprint': LAPTOP, 'body': {'agent': agent, 'text': text, 'waits': {'title': 'Uploads'}, **body}}
-        return json.loads(app.confirmed_action(json.dumps(payload), pin))
+        return json.loads(app.confirmed_action(json.dumps(payload), pin, counts * 60_000))
 
     def back(self, **answer):
         self.peer['online'] = True
@@ -122,6 +123,53 @@ class OutboxTests(unittest.TestCase):
         first, _ = self.texts()
         self.assertRegex(first, r'^\[Istaryo: the person wrote this in Ranyar on ".+" at .+ it answers nothing you asked .+\]\nyes, do it$')
         self.assertFalse(self.bodies()[0].keys() & {'confirmed', 'waited'})
+
+    def test_a_message_that_waits_is_covered_for_as_long_as_the_person_lets_a_pin_count(self):
+        """ADR 0693: a shorter time ends it sooner, a longer one never later than the laptop takes."""
+        for counts, age, covered in ((5, 299, True), (5, 301, False), (30, 1799, True), (30, 1801, False),
+                                     (240, 1799, True), (240, 1801, False)):
+            with self.subTest(counts=counts, age=age):
+                self.peer['online'], self.call.side_effect = False, AWAY
+                waiting = self.write('yes', pin=1000, counts=counts)['waiting']
+                self.clock += age - 1
+                self.assertEqual([item['confirmed'] for item in outbox.waiting()], [covered])
+                self.back()
+                outbox.deliver()
+                [body] = self.bodies()
+                self.assertEqual((body['key'], 'confirmed' in body), (waiting, covered))
+
+    def test_a_pin_asked_every_time_covers_what_goes_at_once_and_nothing_that_waits(self):
+        self.back()
+        self.write('yes', pin=0, counts=0)
+        self.clock += 0.5
+        self.assertEqual(self.bodies()[0]['confirmed'], {'pin_age': 0})
+        self.peer['online'], self.call.side_effect = False, AWAY
+        self.write('yes', pin=0, counts=0)
+        self.clock += 0.5
+        self.assertEqual([item['confirmed'] for item in outbox.waiting()], [False])
+
+    def test_a_shorter_time_reaches_the_messages_that_wait_and_a_longer_one_revives_none(self):
+        self.write('yes', counts=60)
+        self.clock += 300
+        self.assertTrue(outbox.waiting()[0]['confirmed'])
+        app.pin_counts(5 * 60_000)
+        self.assertFalse(outbox.waiting()[0]['confirmed'])
+        app.pin_counts(240 * 60_000)
+        self.assertFalse(outbox.waiting()[0]['confirmed'])
+
+    def test_a_pin_too_old_for_the_laptop_sends_an_ordinary_message(self):
+        """The laptop takes a PIN of half an hour at most for the person's own words (ADR 0629), and Ranyar claims no more."""
+        self.back(return_value={'message': {'id': 'm'}})
+        for op in ('message', 'prompt'):
+            for body in ({}, {'waits': None}):   # by the outbox, and past it, as with files
+                with self.subTest(op=op, body=body):
+                    self.call.reset_mock()
+                    self.assertEqual(self.write('go on', op=op, pin=30 * 60_000 + 1, counts=240, **body), {'message': {'id': 'm'}})
+                    [sent] = self.bodies()
+                    self.assertEqual((sent['text'], 'confirmed' in sent), ('go on', False))
+                    self.assertEqual(outbox.waiting(), [])
+                    self.write('go on', op=op, pin=30 * 60_000, counts=240, **body)
+                    self.assertEqual(self.bodies()[1]['confirmed'], {'pin_age': 1800})
 
     def test_a_refusal_holds_back_what_follows_until_the_person_takes_it_back(self):
         first = self.write('one')['waiting']

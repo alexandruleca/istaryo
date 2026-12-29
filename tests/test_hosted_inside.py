@@ -19,7 +19,7 @@ from imprint.dispatch import confined, grok, opencode, run_temp
 from imprint.hosted import clients, inside, record, sessions
 from test_hosted_sessions import HostedCase, wait_until
 from staging import outside_tmp
-from test_sandbox import _runs
+from test_sandbox import needs_bubblewrap
 
 STANDIN = Path(__file__).with_name('fake_confined_agent.py')
 GROK, OPENCODE = inside.GROK, inside.OPENCODE
@@ -292,7 +292,7 @@ class SignInEndTests(unittest.TestCase):
                 self.assertEqual(opencode.borrow(person, '/t'), ends and later)
 
 
-@unittest.skipUnless(_runs(), 'needs bubblewrap and leave to make its namespaces')
+@needs_bubblewrap
 class InsideCase(HostedCase):
     """Whole sessions: everything but the client itself is the real thing."""
 

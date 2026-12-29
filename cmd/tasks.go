@@ -52,11 +52,27 @@ func workspaceFolders(workspace string) []string {
 	return []string{filepath.Join("artifacts", workspace)}
 }
 
+// workspaceFiles are a workspace's other files: its write-ahead log, and which
+// chat exports were learned into it (imprint/cli_desktop_learn.py), without
+// which those exports could not be learned again.
+func workspaceFiles(workspace string) []string {
+	log := "wal.jsonl"
+	if workspace != "default" {
+		log = "wal_" + workspace + ".jsonl"
+	}
+	return []string{log, "desktop_exports_" + workspace + ".json"}
+}
+
+func removeWorkspaceFiles(dataDir, workspace string) {
+	for _, name := range workspaceFiles(workspace) {
+		removeFromData(dataDir, name)
+	}
+}
+
 // removeWorkspaceDatabases deletes a workspace's SQLite stores with their
 // -shm and -wal files, and its folders, saying what it removed and what it
-// could not. It reports whether every store is gone.
-func removeWorkspaceDatabases(dataDir, workspace string) bool {
-	gone := true
+// could not.
+func removeWorkspaceDatabases(dataDir, workspace string) {
 	for _, dbBase := range workspaceDatabases(workspace) {
 		for _, suffix := range []string{"", "-shm", "-wal"} {
 			path := filepath.Join(dataDir, dbBase+suffix)
@@ -64,7 +80,6 @@ func removeWorkspaceDatabases(dataDir, workspace string) bool {
 				continue
 			}
 			if err := os.Remove(path); err != nil {
-				gone = false
 				output.Warn("failed to remove " + filepath.Base(path) + ": " + err.Error())
 			} else {
 				output.Success("removed " + filepath.Base(path))
@@ -82,5 +97,4 @@ func removeWorkspaceDatabases(dataDir, workspace string) bool {
 			output.Success("removed " + filepath.ToSlash(folder))
 		}
 	}
-	return gone
 }

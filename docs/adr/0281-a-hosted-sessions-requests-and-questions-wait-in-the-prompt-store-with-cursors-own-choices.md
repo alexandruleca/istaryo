@@ -8,7 +8,9 @@ description: A hosted Cursor session's permission requests and cursor/ask_questi
 - Amends:
   - [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) — where a hosted session's permission requests wait and which answers they offer (no longer the panel alone, Allow once and Reject), and `cursor/ask_question`, which is answered instead of refused
   - [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — the prompt store also holds records the dashboard server writes and takes the answers of, without an expiry, and a later answer is told the first won after the record is gone
-- Amended by: [ADR 0477](0477-hosted-grok-and-opencode-run-in-istaryos-sandbox-and-keep-only-the-conversation.md) — its "Always allow": one that ends with the session (Grok, OpenCode) is offered in the client's words, without an allowlist entry
+- Amended by:
+  - [ADR 0477](0477-hosted-grok-and-opencode-run-in-istaryos-sandbox-and-keep-only-the-conversation.md) — its "Always allow": one that ends with the session (Grok, OpenCode) is offered in the client's words, without an allowlist entry
+  - [ADR 0703](0703-a-hosted-cursor-session-cannot-write-cursors-settings-and-istaryo-saves-allow-always.md) — in a confined session Istaryo writes the allowlist entry, not Cursor, and Always allow is offered only for an entry that means what the request shows
 - Related: [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) (terminal Cursor CLI calls in the same store, Deny only), [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md) (Needs you), [ADR 0232](0232-agents-get-their-own-desktop-window-and-a-fourth-orb-action.md) (the orb's and tray's count), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (paired devices answering, T-rehzr), Task T-4gtfy, design T-pwc9q (decisions 4, 14 and 17), Feature T-ner81
 
 ## Context

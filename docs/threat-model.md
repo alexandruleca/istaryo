@@ -43,6 +43,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   No GET route changes state or exports data, which covers browsers that send no `Sec-Fetch-Site`; the export download is a POST that needs the per-launch secret. The Dispatcher strip's status and the hosted session form's model list still run a client's program when their hourly answer has expired, which for a project in WSL can start its distribution at most once an hour.
   Every dashboard response tells browsers that only the dashboard's own origin may show it in a frame, so a page of another origin cannot put the dashboard inside itself ([ADR 0359](adr/0359-no-page-of-another-origin-may-frame-the-dashboard.md)).
   Writes made as the person need the per-launch secret ([ADRs 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)). `POST /api/live-link/claims` needs none: it makes the server carry one Task's records, which that pair's sync would carry anyway, to a paired device over its live link ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
+  `POST /api/live-link/connectors` answers with what a paired device's connector returned, so it needs a key of its own ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
   Qdrant needs the key in `data/qdrant.key` on every request except its health probes ([ADR 0345](adr/0345-imprints-qdrant-requires-a-key-every-imprint-client-sends.md)).
 - **Agents reach Istaryo through its MCP tools**, which write as the session.
   The checks for what only the person does run where the change is written ([`tasks/changes.py`](../imprint/tasks/changes.py), [`skills_tool.py`](../imprint/skills_tool.py)), so every path shares them.
@@ -102,6 +103,13 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 - Skills take the newest change and keep the replaced one in history.
 - Core memories take the newest change, but a received one keeps the tier this device holds, and a guideline is active only with the person's approval stamp ([ADR 0381](adr/0381-received-core-memories-keep-their-tier-and-a-guideline-is-active-only-with-its-approval.md)).
   A core memory without an origin, or naming `user` without that stamp, and a skill whose origin is missing or unknown, are kept as an agent's, not the person's.
+- What the person decided when agents asked becomes records and, only once they approve one, a guideline ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)).
+  Neither is an authorization: what allows a permission request, answers a Question or limits what Mend may decide reads neither.
+  An agent wrote what was asked, so the local model that drafts a guideline is given only what the person chose and said.
+  The option or command they chose is still an agent's wording, which is one more reason their approval is needed.
+- The decisions themselves, with the person's reasons and what they deleted, are not sent to a paired device or over the live link ([ADR 0705](adr/0705-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  Only the person's dashboard may list, explain or delete them.
+  A reason given beside an answer reaches an agent only when it refuses that agent's request; one for a Board Question reaches none.
 - Where a rule says *newest*, it compares the devices' clocks.
   A device whose clock is far off orders its changes wrongly against its peers, so keep clocks synchronised.
   Where a time a device takes from another meets its own clock, it counts as at most a day ahead, and the Board's clock never moves past that for an imported event, so a clock far ahead cannot keep a deletion past its retention, keep a copy from later deletions, advance a claim's progress past its renewal or push the Board's timestamps out of the format peers read ([ADR 0384](adr/0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md)).
@@ -126,7 +134,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   It holds no synchronized memories, facts or source snapshots.
   The UI requires the app's own PIN and closes when the Activity stops.
   It asks for it each time it comes to the screen, so someone who takes the phone unlocked meets the PIN unless Ranyar is on screen at that moment ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
-  Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry, or for as long as the person chose, 4 hours at most ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  A longer time takes the PIN before it counts, and only native code keeps it, so neither who holds the open phone, nor the page, nor a paired device can lengthen it ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
   Wrong PINs wait, up to 30 minutes each, and the PIN is kept only as an HMAC under a Keystore key.
   Someone who knows the device's screen lock can choose a new PIN.
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
@@ -135,7 +144,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Each data request needs the local origin and a fresh per-unlock credential.
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
   A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
-  Any app can start Ranyar, which then asks for the PIN and opens Home, or the agent request or Task a notification would name.
+  Any app can start Ranyar, which then asks for the PIN and opens Home, Needs you, or the agent request or Task a notification would name.
   Only the [floating button](android.md#floating-button), "Listen Echo" and Android's assistant gesture, with a key made anew in each run of the app, can have Echo listen once it opens ([ADR 0632](adr/0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md)).
 - **The floating button** lies over other apps only after the person allows it in Android's settings.
   It shows how many notifications wait and whether a meeting is recorded, never their text, and can stop a recording without the PIN, as the recording's notification can.
@@ -172,18 +181,18 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **"Listen Echo"** ([ADR 0647](adr/0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md)).
   Off until the person turns it on and chooses Ranyar as Android's assistant; then the microphone is open whenever the device charges, with a notification and Android's own microphone sign.
   Android's on-device recognizer writes down the first words of each burst of speech; Ranyar holds them in memory until they turn out not to begin with the phrase, about three seconds, and never logs or sends them.
-  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, unless one was entered in the last half hour and the screen is unlocked, and is then sent to Chat as the person's question.
+  Anyone the device hears, a television included, can set a timer, change the connected lights and heating, and hear what a thermostat measures; everything else waits for Ranyar's PIN, for two minutes at most, unless the last one still counts and the screen is unlocked, and is then sent to Chat as the person's question.
   The assistant role lets an app ask Android for the text and a picture of the screen. Ranyar turns both off and asks for neither, and it declares none of the other permissions Android gives an assistant except showing over other apps.
   The question is handed to the page inside Ranyar's process: another app that starts Ranyar cannot put one there.
 - **Echo over other apps** ([ADR 0652](adr/0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md)).
   It comes only on an unlocked screen, when the person makes the assistant's gesture or the device hears the phrase.
   Its page is part of the app, has no server, no credential and no way to the network, and gets only the words of the conversation.
   Before the PIN it changes lights and heating and sets timers.
-  A PIN lets it answer for half an hour, until the device locks ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
+  A PIN lets it answer for half an hour, or for as long as the person chose, until the device locks ([ADR 0659](adr/0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md)).
   In that time whoever takes the unlocked device, or speaks near it, can have chats and memories read aloud, have a speaker play music, and add a Note, a reminder or a Task.
   They still cannot open Ranyar, share into the person's memory or act on an agent.
   Android keeps the window out of screenshots and recordings, and the window learns nothing about the app under it.
-  While that half hour counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
+  While that PIN counts, its window also shows the last question and answer to whoever holds the unlocked device; locking it forgets them ([ADR 0668](adr/0668-echos-window-goes-on-with-the-last-conversation-while-the-pin-counts.md)).
 - **The model on the device** ([ADR 0646](adr/0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md)).
   The person downloads one file from a fixed address, and Ranyar uses it only when its SHA-256 matches the one built into the app.
   The engine, llama.cpp's own build pinned by its SHA-256, runs as Ranyar's user, so a fault in it reaches what Ranyar's own files hold; the only untrusted text it reads is what the person sends it.
@@ -204,19 +213,25 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
 - **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
-  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone sends an answer, message or stop request only within 30 minutes of the person's PIN, or asks for it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone sends an answer, message or stop request only while the person's PIN counts, 30 minutes unless they chose another time, or asks for it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 - **Automode.** The laptop allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-  Turning it on and each extension need the phone's PIN, entered within the last 30 minutes, and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  Turning it on and each extension need the phone's PIN, entered within the time it counts, and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The laptop takes it only from a phone it lets both answer its agents and turn on automode, two switches off by default and set only there, reads them again at every request, and ends automode when either goes off.
   It allows each request once, never Allow always, and never a question, a plan, a switch of mode or a Cursor CLI call; each answer names the phone with "(automode)".
   A stolen unlocked phone can therefore approve every permission request in those workspaces until it ends: **Turn off** on the laptop's Live page, or either switch, ends it at once, and no automatic answer is written once that has returned.
   Ending it from the laptop is a write as the person, so it takes the dashboard secret: a local agent cannot end it, nor turn it on, which only the phone's op does.
 - **The Dispatcher from another device.** A device lets a paired one control its Dispatcher only behind a switch of that pair, off by default and set only there, read again at every request ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
   With it, a stolen or compromised paired device can switch roles on and raise limits within their bounds, so agents run here on the person's plans; it cannot choose a command, a folder or a client's permissions.
+  On the asking device, reading and changing another device's Dispatcher both take the dashboard secret, and a Dispatched session is refused, so a program or an agent there cannot use the grant the person gave to themselves ([ADR 0681](adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
+  On a phone, only Android sends a change, and one that turns something on, raises a limit or chooses another client takes the phone's PIN, entered within the time it counts ([ADR 0701](adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
+  The phone judges that by what the laptop says its Dispatcher is at that moment, never by what its page claims; the laptop itself cannot check the PIN, so a phone whose app was changed can send any change its switch allows.
+  Whoever holds an open Ranyar can switch the Dispatcher off or lower a limit without the PIN.
 - **Remote search.** A laptop answers a satellite's search, recall, chat, ingest and note help only from the workspaces their pair covers, checked under the send lock before each frame is sealed, and only for a peer that paired as a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). Results are redacted as local results are. A satellite therefore reads, through the laptop, the memories it would have received as a full device.
 - **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
+  A visitor of a Public link is a stranger who can cause one, so it holds only fixed words, the Artifact's own title and its id from the link's record, and a laptop sends at most one for each Artifact every 10 minutes ([ADR 0700](adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
   Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.
   The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
+  A locked phone shows none of its text, nor a reminder's, whatever Android's own settings allow ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
 - **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
 
 ## Remote control
@@ -252,6 +267,10 @@ A controller is a browser the person pairs with one device; it acts for the pers
   Turning the switch on exposes that session only to controllers the person has already paired, and Live says the agent turned it on.
   Pairing a controller, and granting starts on a device, are the person's acts alone.
   What is left: an injected agent can show its own conversation to the person's controllers, or turn its switch off; it cannot give anyone else access.
+- **A switch that ends up on another conversation.** A Claude Code window goes on in another conversation after `/clear`, `/branch` or `/resume`, and its switch goes with it ([ADR 0699](adr/0699-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
+  The step counts only when the hook that reports it ran right below the Claude Code process that started the server, the same process by its start time, so another window, a later process or a client started inside the window moves nothing.
+  The switch goes off, and the terminal says so, when the conversation is another project's, when another running session has it open, or when Istaryo did not see where the window came from.
+  What is left: `/resume` to another conversation of the same project shows that one to the person's controllers while the switch is on; and a program that runs as the person can write such a report, as it can write the switch itself.
 - **Remote approval of commands.** Allowing a prompt from a controller or a paired device runs a command on the device.
   The device checks every request itself: the controller is not revoked or expired, it holds `approve`, the session is switched on and in scope, the prompt still waits, and the passkey's signature is valid.
   A paired device needs ADR 0252's grant instead ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)); a request forwarded to another device needs that device's grant to the forwarding device too, and names both.
@@ -263,8 +282,9 @@ A controller is a browser the person pairs with one device; it acts for the pers
   The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
   A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
   No agent can start one.
-  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only within 30 minutes of the person's PIN, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
-  What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow, and takes the peer's own start on the pairing alone, since what confirmed it on the phone is not visible there.
+  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only while the person's PIN counts, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+  A start from the peer's own dashboard needs that dashboard's launch secret and the person's press of **Start** there, and nothing on the device that runs it but its grant ([ADR 0698](adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
+  What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow, and takes the peer's own start on the pairing alone, since what confirmed it on the phone or in the peer's dashboard is not visible there.
 - **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
   The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.
   The subscription is a bearer capability kept with the local controller, sent only over its sealed join and excluded from replies, exports and logs.
@@ -309,6 +329,7 @@ What could forge a confirmed message, and what stops it:
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 
 - Whoever holds the phone with Ranyar on screen within 30 minutes of the PIN can approve.
+  A longer time chosen on the phone does not widen that: the laptop refuses an older PIN for this, and Ranyar asks for a new one ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
 - A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
 - Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 
@@ -349,6 +370,7 @@ What could go wrong, and what stops it:
 - **An agent's text passes for yours.** The Note, its searchable copy, the reminder and its alert name the agent, and other agents are told that you did not write it.
   An older paired device shows Echo or the dashboard instead of the agent's name; it does not rank such a Note's copy as your words either.
 - **It changes what you wrote or set.** No tool changes or deletes a Note, and `reminders` cancels only what agents set and you have not changed.
+  The dashboard's own routes for both refuse a request without its per-launch secret ([ADR 0686](adr/0686-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)).
 - **It floods you with alerts.** At most twenty reminders and timers set by agents wait in a workspace.
 - **A session nobody watches does it.** A Dispatched session is refused.
 - **A secret ends up in a Note.** Secrets are hidden before it is saved.
@@ -358,17 +380,27 @@ These risks stay:
 
 - An agent can write a Note or set a reminder that you did not ask for. You see whose it is, and delete it.
 - It reads the words of your own reminders in its workspace.
+- Chat takes no secret, so an agent that can run commands can ask Chat to set or cancel a reminder.
 - Programs running as the same user can do more: [see below](#what-istaryo-does-not-protect-against).
 
 ## Connectors
 
 A [connector](connectors.md) lets agents read a service the person signed in to, such as their mail.
 
-- **Reading only.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
+- **Reading, unless the person switches more on.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
   For a server the person added, Istaryo refuses every tool the server does not mark as reading, and that mark is the server's own word.
+- **Changing takes the person's own answer, each time** ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  The switch that lets agents ask is off for each connector until the person turns it on in the dashboard, with its per-launch secret and, where the service asks for more, a new sign-in.
+  No MCP tool, paired device or browser controller can turn it on.
+  With it on, every tool counts as changing that Istaryo does not know as reading at Google, or that a server the person added does not mark so.
+  Such a call waits in a store of its own until the person approves it in the dashboard, or in Ranyar under its PIN where that phone may answer agents; automode, "always allow", learned guidelines, Mend and the Dispatcher never see it.
+  They are shown the connector, its account, the tool and every argument, with characters that do not show spelled out.
+  The approval names that very call, counts once and ends after an hour, and with the switch or the sign-in.
+  A call whose answer got lost is not sent again.
+  What stays open: two letters that look alike in an address look alike here too, a server's own description of its tool may lie, and a sign-in that Google allowed more keeps that until it is ended there.
 - **The sign-in.** The browser returns to a listener on `127.0.0.1` that takes one answer, checks its `state` and closes after ten minutes at most.
   A sign-in goes only to the server and the token address it was made for, and no redirect takes it to another one.
-- **Who may use it.** Adding, signing in and removing need the dashboard's per-launch secret.
+- **Who may use it.** Adding, signing in, removing and letting agents ask for changes need the dashboard's per-launch secret.
   Dispatched sessions cannot use connectors at all.
 - **Which account.** A session in a project reads the connectors of the workspace that project uses and those shared with all, and cannot name another workspace, so a mail that tricks an agent does not lead it to another client's account.
   A session outside any project, such as a desktop app's or an agent opened in an ordinary folder, can name any.
@@ -376,17 +408,30 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Text from strangers.** A mail or an invitation can carry instructions for the agent that reads it.
   Istaryo marks each answer as data from outside and does not learn it, but the session that reads it has its other tools too, such as a shell or a browser, and could be talked into sending what it read elsewhere.
   Keep your client's approvals on in a session that reads mail.
+- **From another device.** Agents of a paired device read through this one only behind a switch of that pair, **Let `<device>` use my connectors**, off by default and set only here with the dashboard's per-launch secret ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+  Nothing the other device sends turns it on.
+  This device reads the switch, the pair and the connector's workspace again before each call and before it sends the answer, makes the request itself, and refuses a tool not marked as reading, also when its own agents may ask for changes.
+  No sign-in, address or account leaves it; the other device hears a name, the kind of service and whether it is signed in, and that only while the switch is on.
+  With it on, a stolen or compromised paired device can read everything those connectors can, such as the whole mailbox, while this device is on.
+  Turn the switch off or remove the pairing, and the next call is refused.
+  A phone or tablet running Ranyar gets none.
+  On the asking device the answer is marked as data from outside, whatever the other device says of it, and not learned.
+  The route its MCP server hands a call to takes a key from `data/connector-calls.json`, so another user's program cannot read the person's mail through the dashboard.
 
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.
   They can read the keys of [model connections](configuration.md#model-connections) too, from the keychain or from `data/connection-keys.json`, and the sign-ins of [connectors](connectors.md), from the keychain or from `data/connector-secrets.json`.
+  With the key in `data/connector-calls.json` they can read through the connectors a paired device lends this one.
+  Where the person let agents ask for changes, such a sign-in can change things too, without asking anyone: the approval holds back agents that use Istaryo's tools, not a program that takes the sign-in itself.
   A Dispatched session whose client has no OS sandbox, only a per-action check, is such a program for whatever that check allows, Istaryo's merge repository included.
   Istaryo's secrets keep out other users' programs and web pages, not malware in the person's own account.
 - **A compromised paired device.** It is trusted as the person's own device for the datasets the pairing offers. Remove its pairing ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
 - **Prompt injection.** Stored text can try to steer an agent that reads it.
   Istaryo labels where each result comes from and keeps the person's approvals out of agents' reach, but it cannot stop a model from following text it reads.
   Review what agents change, and keep Land's review step on.
+- **A private project's names in a public repository.** Agents are told to keep them out, and reviews look for them ([ADR 0687](adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
+  Nothing checks the text, and a branch is pushed before its review.
 - **An Artifact's page in a browser that ignores `Connection-Allowlist`.** A prompt-injected agent can put what it read into a page, and that page can send it out over WebRTC once you open it there ([the sandbox](artifacts.md#the-sandbox)).
 - **The relay's view of traffic.** It sees IP addresses, room IDs, message sizes and timing. Run your own relay if that matters.
 - **Network listeners you expose yourself.** An external Qdrant (`qdrant.no_spawn`) or a relay published beyond loopback must be secured by whoever runs it.

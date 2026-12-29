@@ -174,3 +174,29 @@ jobs:
           sort -k2 SHA256SUMS.new > SHA256SUMS
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber imprint-linux-arm64.tar.gz SHA256SUMS
           echo "Attached imprint-linux-arm64.tar.gz to $TAG"
+
+  # The website lists the files a release had when it was built, so it is built
+  # again once the newest stable release has its archive (ADR 0691). Not for an
+  # older release or a prerelease: the download button never offers those.
+  website:
+    needs: attach
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Rebuild the website for the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '[.[] | select((.draft or .prerelease) | not)][0].tag_name')
+          if [ "$TAG" != "$newest" ]; then
+            echo "$TAG is not the newest stable release ($newest): the website is not rebuilt"
+            exit 0
+          fi
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Started a website build, which will list $TAG's Linux arm64 archive"

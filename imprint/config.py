@@ -25,6 +25,7 @@ def get_data_dir() -> Path:
 # All settings now go through config_schema.resolve() which checks:
 #   env var > data/config.json > hardcoded default
 from . import page_reading
+from .text_files import read_shared, replace_shared
 from .config_schema import resolve as _resolve
 from . import model_profiles as _profiles
 from . import mlx_runtime
@@ -189,14 +190,39 @@ def _workspace_file() -> Path:
     return get_data_dir() / "workspace.json"
 
 
-def _read_workspace_config() -> dict:
+class WorkspaceFileError(ValueError):
+    """workspace.json exists but does not hold a list of workspaces Istaryo can read."""
+
+
+def _load_workspace_config() -> dict:
     wf = _workspace_file()
-    if wf.exists():
-        try:
-            return json.loads(wf.read_text(encoding='utf-8'))
-        except (json.JSONDecodeError, OSError):
-            pass
-    return {"active": "default", "known": ["default"]}
+    try:
+        cfg = json.loads(read_shared(wf))
+    except FileNotFoundError:
+        return {"active": "default", "known": ["default"]}
+    except (json.JSONDecodeError, OSError) as e:
+        raise WorkspaceFileError(f"cannot read {wf}: {e}") from e
+    if not isinstance(cfg, dict):
+        raise WorkspaceFileError(f"{wf} must hold a JSON object, not {type(cfg).__name__}")
+    return cfg
+
+
+def _read_workspace_config() -> dict:
+    try:
+        return _load_workspace_config()
+    except WorkspaceFileError:
+        return {"active": "default", "known": ["default"]}
+
+
+def _workspaces_for_change() -> dict:
+    """The workspaces for a change, which must not overwrite a list Istaryo
+    cannot read: that would drop every other workspace from it."""
+    try:
+        return _load_workspace_config()
+    except WorkspaceFileError as e:
+        raise WorkspaceFileError(f"{e}. Istaryo will not overwrite it, since that would drop your other "
+                                 "workspaces from the list. Fix the file, or delete it and switch to each workspace "
+                                 "by name again: their memories stay on disk") from e
 
 
 def _write_workspace_config(cfg: dict) -> None:
@@ -207,7 +233,7 @@ def _write_workspace_config(cfg: dict) -> None:
     try:
         os.write(fd, (json.dumps(cfg, indent=2) + "\n").encode())
         os.close(fd)
-        os.replace(tmp, str(wf))
+        replace_shared(tmp, wf)
     except Exception:
         try:
             os.close(fd)
@@ -227,7 +253,7 @@ def validate_workspace_name(name: str) -> str | None:
         return "name cannot be empty"
     if len(name) > 40:
         return "name too long (max 40)"
-    if not WORKSPACE_NAME_RE.match(name):
+    if not WORKSPACE_NAME_RE.fullmatch(name):  # `$` alone lets a line break end the name
         return "must be lowercase alphanumeric + hyphens, start with letter/digit"
     return None
 
@@ -246,8 +272,17 @@ def get_known_workspaces() -> list[str]:
     return list(page_reading.once("workspaces", _read_workspace_config).get("known", ["default"]))
 
 
+def has_workspace(name: str) -> bool:
+    """Whether this device has the workspace. A list that cannot be read
+    denies none: what was kept in one must not be refused for that."""
+    try:
+        return name == "default" or name in _load_workspace_config().get("known", ["default"])
+    except WorkspaceFileError:
+        return True
+
+
 def switch_workspace(name: str) -> None:
-    cfg = _read_workspace_config()
+    cfg = _workspaces_for_change()
     cfg["active"] = name
     if name not in cfg.get("known", []):
         cfg.setdefault("known", []).append(name)
@@ -256,7 +291,7 @@ def switch_workspace(name: str) -> None:
 
 def register_workspace(name: str) -> bool:
     """Add name to known list without switching active. Returns True if newly added."""
-    cfg = _read_workspace_config()
+    cfg = _workspaces_for_change()
     known = cfg.setdefault("known", [])
     if name in known:
         return False
@@ -266,7 +301,7 @@ def register_workspace(name: str) -> bool:
 
 
 def remove_workspace(name: str) -> None:
-    cfg = _read_workspace_config()
+    cfg = _workspaces_for_change()
     if name in cfg.get("known", []):
         cfg["known"].remove(name)
     if cfg.get("active") == name:

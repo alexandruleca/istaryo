@@ -408,6 +408,20 @@ def change(controller: str, *, name=None, permissions=None, workspaces=None) -> 
     return get(controller)
 
 
+def forget_workspace(workspace: str) -> None:
+    """Take a workspace that is being deleted from every controller: a later
+    one of its name is the person's to give. A controller left without any
+    reaches nothing until the person chooses one."""
+    if not path().exists():
+        return
+    with _writing() as conn:
+        for row in conn.execute('SELECT id, workspaces FROM controllers').fetchall():
+            held = json.loads(row['workspaces'])
+            if workspace in held:
+                conn.execute('UPDATE controllers SET workspaces = ? WHERE id = ?',
+                             (json.dumps([name for name in held if name != workspace]), row['id']))
+
+
 def revoke(controller: str, *, now: float | None = None) -> dict:
     """At once: the remote host refuses its next request, closes its join
     and stops announcing it."""

@@ -67,6 +67,7 @@ class Tokens:
     refresh: str = field(default="", repr=False)
     expires_at: float = 0.0  # 0: the server did not say
     scopes: tuple[str, ...] | None = None  # None: as asked
+    account: str = ""  # the email address in the ID token, when one was asked for
 
 
 @dataclass(frozen=True)
@@ -309,7 +310,19 @@ def _tokens(answer: dict) -> Tokens:
         raise ConnectorError("The sign-in server did not give a token Istaryo can use")
     seconds = float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds > 0 else 0.0
     return Tokens(access, refresh if isinstance(refresh, str) else "", time.time() + seconds if seconds else 0.0,
-                  _words(answer["scope"]) if isinstance(answer.get("scope"), str) else None)
+                  _words(answer["scope"]) if isinstance(answer.get("scope"), str) else None, _account(answer.get("id_token")))
+
+
+def _account(id_token: Any) -> str:
+    """Whose sign-in it is, to show the person. The token comes straight from
+    the server that gives the credentials, over TLS, so its signature adds
+    nothing (OpenID Connect Core, 3.1.3.7); nothing is allowed by it."""
+    try:
+        body = id_token.split(".")[1]
+        email = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("email")
+    except (AttributeError, IndexError, ValueError):
+        return ""
+    return email if isinstance(email, str) and email.isprintable() and len(email) <= 254 else ""
 
 
 def exchange(authority: Authority, client: Client, code: str, verifier: str, redirect_uri: str, resource: str) -> Tokens:

@@ -84,7 +84,7 @@ class ReviewOutcomeTests(LoopCase):
         self.assertIn('done.txt is empty', json.loads(self.record.read_text())['prompt'] + ''.join(
             e['data'].get('text', '') for e in tasks.history(self.task) if e['kind'] == 'comment'))
 
-    def test_a_reviewer_is_told_to_return_work_whose_tests_could_not_run(self):
+    def test_a_reviewer_is_told_to_leave_work_whose_tests_could_not_run_in_review(self):
         # T-bmz46: reviews passed changes whose Git-backed tests their sandbox refused.
         dispatched.run(self.task)
         self.assertNotIn('- Tests that must run here:', json.loads(self.record.read_text())['prompt'])
@@ -94,12 +94,14 @@ class ReviewOutcomeTests(LoopCase):
         self.assertIn('the test modules covering the files the reviewed diff changes', line)
         self.assertIn('do not pass the Task', line)
         self.assertIn('"checks could not run here"', line)
+        self.assertIn('leave the Task in Review', line)
 
         reviewing = dispatched.instructions().split('## Reviewing\n')[1].split('\n## ')[0]
-        [rule] = [part for part in reviewing.splitlines() if 'could not run' in part and 'Never pass' in part]
-        for told in ('setUp', 'git init', 'git push', 'refused on the base too', 'status="Ready"',
+        rule = reviewing[reviewing.index('**The tests that cover the change must have run here.**'):].split('\n7. ')[0]
+        for told in ('Never pass', 'setUp', 'git init', 'git push', 'refused on the base too', 'Do not move, release or assign',
                      '"checks could not run here"'):
             self.assertIn(told, rule)
+        self.assertNotIn('status="Ready"', rule)
 
     def test_two_failed_reviews_hand_the_task_to_the_person(self):
         self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_REVIEW_ROUNDS': '2'}))  # four by default (ADR 0255)
@@ -338,7 +340,7 @@ class DecidedReviewThenMovedTests(LoopCase):
         self.assertEqual(state['holder']['session'], other['session'])
         self.assertTrue(any('sent this Task back to Ready' in (c.get('text') or '')
                             for c in state['comments']))
-        self.assertFalse(any('sent this Task back 1 times' in (c.get('text') or '')
+        self.assertFalse(any('sent this Task back once' in (c.get('text') or '')
                              for c in state['comments']))
         self.assertEqual(guards.failures_in_a_row(), 0)
         self.assertNotIn('user', state['assignees'])
@@ -411,7 +413,7 @@ class DecidedReviewThenMovedTests(LoopCase):
         self.assertEqual(state['holder']['session'], other['session'])
         self.assertTrue(any('sent this Task back to Ready' in (c.get('text') or '')
                             for c in state['comments']))
-        self.assertFalse(any('sent this Task back 1 times' in (c.get('text') or '')
+        self.assertFalse(any('sent this Task back once' in (c.get('text') or '')
                              for c in state['comments']))
         self.assertEqual(guards.failures_in_a_row(), 0)
         self.assertNotIn('user', state['assignees'])
@@ -501,7 +503,7 @@ class DecidedReviewThenMovedTests(LoopCase):
         self.assertIsNone(state.get('holder'))
         self.assertTrue(any('sent this Task back to Ready' in (c.get('text') or '')
                             for c in state['comments']))
-        self.assertFalse(any('sent this Task back 1 times' in (c.get('text') or '')
+        self.assertFalse(any('sent this Task back once' in (c.get('text') or '')
                              for c in state['comments']))
         self.assertEqual(guards.failures_in_a_row(), 0)
         self.assertNotIn('user', state['assignees'])
@@ -527,7 +529,7 @@ class DecidedReviewThenMovedTests(LoopCase):
         self.assertIn('user', state['assignees'])
         self.assertTrue(any('sent this Task back to Ready' in (c.get('text') or '')
                             for c in state['comments']))
-        self.assertTrue(any('sent this Task back 1 times' in (c.get('text') or '')
+        self.assertTrue(any('sent this Task back once' in (c.get('text') or '')
                             for c in state['comments']))
         self.assertEqual(guards.failures_in_a_row(), 0)
 

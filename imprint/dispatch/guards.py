@@ -1143,8 +1143,11 @@ def reviewer(state: dict, choices: list[str], workspace: str, place: str | None 
     allowed and did not do the work; else the next allowed one in the
     Rotation of ``workspace`` at ``place`` other than the worker (ADR 0261,
     amended for per-role clients); else that client in a fresh session. An
-    unavailable Review pin falls back to the Rotation with the same skip."""
-    return choose_reviewer(worker_client(state, workspace), choices, workspace, place)
+    unavailable Review pin falls back to the Rotation with the same skip.
+    A client whose review could not run the change's checks is left out (ADR 0688)."""
+    from . import unchecked
+    return choose_reviewer(worker_client(state, workspace), unchecked.able(choices, unchecked.of(state, workspace), place),
+                           workspace, place)
 
 
 def choose_reviewer(did: str | None, choices: list[str], workspace: str, place: str | None = None) -> str | None:
@@ -1167,24 +1170,9 @@ def choose_reviewer(did: str | None, choices: list[str], workspace: str, place: 
     return did if did in choices else None
 
 
-def after_review(run: dict, outcome: str) -> None:
-    """A Task sent back by ``dispatch.review_rounds`` reviews, counted on
-    every paired device, goes to the person (ADRs 0221, 0234, 0255).
-
-    A late-recorded return still writes its round note and counts; the
-    automatic hand-off is skipped when another session already holds the
-    Task, it has left Ready, or the return being recorded is no longer the
-    operative Board move that put it there (ADR 0304). Ready, no live
-    holder, and that operative Ready placement are checked in the same
-    write as the assignment, so a claim or a Done-then-Ready cycle between
-    the count and the assign cannot still hand the Task over."""
-    if outcome != 'returned':
-        return
-    returned = sum(1 for end in run_ends(run['task'], run['workspace']).values()
-                   if end['role'] == 'review' and end['outcome'] == 'returned')
-    if returned < max(1, limit('dispatch.review_rounds')):
-        return
-
+def _still_returned(run: dict):
+    """A check for a write that changes what the review ``run`` left: raises
+    unless the Task is still in Ready through that review's own move (ADR 0304)."""
     # The Ready placement that put the Task in Ready (status_at): a later
     # Done→Ready updates it, and a same-status Ready move does not, so match
     # that event — not this run's latest Ready move (ADR 0304).
@@ -1193,7 +1181,7 @@ def after_review(run: dict, outcome: str) -> None:
     history = tasks.history(run['task'], workspace=run['workspace'])
     ours = claimcheck.holders(history, session_of(run['id']))
 
-    def still_operative_return(_conn, _uid, state):
+    def check(_conn, _uid, state):
         if 'user' in state['assignees'] or state.get('holder') or state['status'] != 'ready':
             raise PermissionError(f"{state['id']} is no longer at this return's Ready placement")
         status_at = state.get('status_at')
@@ -1206,13 +1194,51 @@ def after_review(run: dict, outcome: str) -> None:
         if (placed is None or placed['kind'] != 'moved' or placed.get('session') not in ours
                 or status_at < run['started_at']):
             raise PermissionError(f"{state['id']} is no longer at this return's Ready placement")
+    return check
+
+
+def after_unchecked(run: dict) -> None:
+    """A review that could not run the change's checks leaves its Task in
+    Review (ADR 0688): one its session moved to Ready all the same goes back,
+    before anyone works it, and one nobody can check goes to the person."""
+    from . import clients, unchecked
+    task, workspace, place = run['task'], run['workspace'], run.get('distro')
+    try:
+        if tasks.get(task, workspace=workspace)['status'] == 'ready':
+            tasks.move(task, 'review', actor=SYSTEM, workspace=workspace, check=_still_returned(run))
+    except PermissionError:
+        return  # somebody took it, or the person moved it since
+    state = tasks.get(task, workspace=workspace)
+    if state['status'] == 'review' and not state.get('holder') and 'user' not in state['assignees']:
+        unchecked.leave(state, unchecked.of(state, workspace), clients.allowed(where=place), workspace, place)
+
+
+def after_review(run: dict, outcome: str) -> None:
+    """A Task sent back by ``dispatch.review_rounds`` reviews, counted on
+    every paired device, goes to the person (ADRs 0221, 0234, 0255).
+
+    A late-recorded return still writes its round note and counts; the
+    automatic hand-off is skipped when another session already holds the
+    Task, it has left Ready, or the return being recorded is no longer the
+    operative Board move that put it there (ADR 0304). Ready, no live
+    holder, and that operative Ready placement are checked in the same
+    write as the assignment, so a claim or a Done-then-Ready cycle between
+    the count and the assign cannot still hand the Task over."""
+    if outcome == 'unchecked':
+        after_unchecked(run)
+    if outcome != 'returned':
+        return
+    returned = sum(1 for end in run_ends(run['task'], run['workspace']).values()
+                   if end['role'] == 'review' and end['outcome'] == 'returned')
+    if returned < max(1, limit('dispatch.review_rounds')):
+        return
 
     try:
         tasks.assign(run['task'], add=['user'], actor=SYSTEM, workspace=run['workspace'],
-                     check=still_operative_return)
+                     check=_still_returned(run))
     except PermissionError:
         return
-    tasks.comment(run['task'], f'Dispatched reviews sent this Task back {returned} times, so the Dispatcher leaves '
+    tasks.comment(run['task'], f"Dispatched reviews sent this Task back {'once' if returned == 1 else f'{returned} times'}, so the Dispatcher leaves "
                   'it to you: the reviews above say what they found. Mark it ready for pickup, or unassign yourself, '
                   'to let agents take it again.',
                   to=['user'], actor=SYSTEM, workspace=run['workspace'])

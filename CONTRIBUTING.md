@@ -65,6 +65,20 @@ CI runs on busy self-hosted machines, Windows and macOS VMs and an arm64 runner 
 
 `scripts/run-tests.py` runs its workers with the Hugging Face hub offline (`HF_HUB_OFFLINE=1`). A test that would load or download the embedding model fails on CI and on a machine without the model. A test that exercises indexing or learning stubs the embedding calls it reaches. `StorageTests`, `SourceFixture` and `LearnStoresTests` stub them all, `default_batch_size` included, because choosing a batch size loads the model to see whether it runs on a GPU. A test that needs a real model skips unless the model is there, as `test_diarize` does.
 
+### Tests run from an agent's session
+
+`scripts/run-tests.py` keeps the variables of the session it is run from, such as `CLAUDE_CODE_SESSION_ID`, out of its workers.
+CI has none of them, and a test could pass, or fail, only because of them.
+`python -m unittest` run by hand inherits them.
+
+### Files a test leaves open
+
+Windows cannot delete an open file, so a test that leaves one open in its `tempfile.TemporaryDirectory` fails there and used to pass everywhere else.
+On Linux `scripts/run-tests.py` fails such a test too: its workers look in `/proc/self/fd` when the folder is cleaned up, and the error names the files.
+A file a background thread has open for a moment gets five seconds.
+Close what the test opened before the folder goes: the dashboard's routes, for example, open the activity store, which `self.addCleanup(agent_activity.close)` closes.
+`python -m unittest` run by hand does not check this.
+
 ### Tests inside a Dispatched session
 
 A session the Dispatcher starts ([ADR 0220](docs/adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)) runs the Python suite with its own `IMPRINT_DISPATCH_RUN` and `IMPRINT_WORKSPACE` in the environment. A test that acts as the person, or switches the active workspace, removes them inside its patched environment (`patch.dict(os.environ, …)`, then `os.environ.pop(…, None)`), as `DispatchCase` and `TasksToolTests` do. Otherwise the tasks tool takes it for a Dispatched session, the CLI refuses `istaryo tasks dispatch` ([ADR 0229](docs/adr/0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md)), and the pin overrides the workspace switch. `python -m unittest discover -s tests` with both variables set must fail nothing that passes without them.

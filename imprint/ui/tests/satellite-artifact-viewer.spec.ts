@@ -1,4 +1,5 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
+import { androidBack } from './satellite-fixtures';
 import { NOW, openArtifact, phoneArtifacts, smallTargets, type FakeArtifact } from './satellite-artifacts-fixtures';
 
 // Ranyar's Artifact viewer (T-x3qvx): the desktop's deck and canvas stages
@@ -319,5 +320,35 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Artifact details' });
     await expect(sheet.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+  });
+
+  test("Android's Back leaves the full screen, a screen alone and the sheet before it leaves the Artifact", async ({ page }) => {
+    await phoneArtifacts(page, artifacts());
+    await openArtifact(page, 'Checkout redesign: three screens');
+    const back = await androidBack(page);
+    const viewer = page.getByRole('region', { name: 'Artifact' });
+    const board = page.getByRole('group', { name: 'Board: Checkout' });
+    const full = page.getByRole('group', { name: 'Full screen' });
+    const sheet = page.getByRole('dialog', { name: 'Artifact details' });
+    const goBack = async () => expect(await back.press()).toBe(false);
+
+    await page.getByRole('button', { name: 'Full screen' }).click();
+    await expect(full).toBeVisible();
+    await board.locator('[data-screen="pay"]').click();
+    await page.getByRole('button', { name: 'Open screen' }).click();
+    await expect(board).toBeHidden();
+    await goBack();
+    await expect(full).toBeHidden();
+    await expect(board).toBeHidden();
+    await goBack();
+    await expect(board).toBeVisible();
+    await page.getByRole('button', { name: 'Comment', exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await goBack();
+    await expect(sheet).toBeHidden();
+    await expect(viewer).toBeVisible();
+    await goBack();
+    await expect(viewer).toBeHidden();
+    expect(await back.press()).toBe(true);
   });
 });

@@ -176,8 +176,9 @@ from .voice_api import router as voice_router, sessions as voice_sessions
 app.include_router(voice_router)
 from .connections_api import router as connections_router  # noqa: E402
 app.include_router(connections_router)
-from .connectors_api import router as connectors_router  # noqa: E402
+from .connectors_api import link_router as connectors_link_router, router as connectors_router  # noqa: E402
 app.include_router(connectors_router)
+app.include_router(connectors_link_router)
 from .schedule_api import router as schedule_router
 app.include_router(schedule_router)
 from .person_notes_api import router as notes_router
@@ -294,6 +295,9 @@ async def _start_queue_dispatcher():
     # Files sent to sessions started in a terminal go once they are kept no longer (ADR 0601).
     from . import message_files
     app.state.message_files = asyncio.create_task(message_files.run())
+    # What agents asked to change in a connector is erased once it is over (ADR 0702).
+    from .connectors import changes as connector_changes
+    app.state.connector_changes = asyncio.create_task(connector_changes.run())
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
     from . import registry_files
     app.state.registry_pass = asyncio.create_task(registry_files.loop())
@@ -320,7 +324,7 @@ async def _stop_sync_worker():
     from . import hosted
     await asyncio.to_thread(hosted.stop_all)
     chat_replies.stop_all()
-    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass', 'message_files'):
+    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass', 'message_files', 'connector_changes'):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -649,6 +653,15 @@ def api_workspaces():
     }
 
 
+@app.get("/api/workspace/held")
+def api_workspace_held(workspace: str = ""):
+    """What deleting a workspace takes and no wipe does, for the dialog that asks (ADR 0704)."""
+    from . import workspace_removal
+    if workspace not in config.get_known_workspaces():
+        return JSONResponse({"error": "No such workspace"}, status_code=404)
+    return {"workspace": workspace, **workspace_removal.held(workspace)}
+
+
 @app.post("/api/workspace/switch")
 async def api_workspace_switch(request: Request):
     body = await request.json()
@@ -658,7 +671,10 @@ async def api_workspace_switch(request: Request):
     err = config.validate_workspace_name(name)
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    config.switch_workspace(name)
+    try:
+        config.switch_workspace(name)
+    except config.WorkspaceFileError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
     vs._client = None
     _reset_after_wipe()
     return {"ok": True, "active": config.get_active_workspace()}
@@ -673,7 +689,10 @@ async def api_workspace_create(request: Request):
     err = config.validate_workspace_name(name)
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    created = config.register_workspace(name)
+    try:
+        created = config.register_workspace(name)
+    except config.WorkspaceFileError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
     return {
         "ok": True,
         "created": created,
@@ -1344,6 +1363,9 @@ def api_chat_get_session(sid: str):
     if not sess:
         return JSONResponse({"error": "not found"}, status_code=404)
     sess["messages"] = chat_store.get_messages(unquote(sid))
+    for message in sess["messages"]:
+        if message["role"] == "tool":
+            message["failed"] = chat_mod.call_failed(message["tool_name"] or "", message["content"])
     sess["summary"] = chat_store.get_summary(unquote(sid))
     # A reply still being written is watched from /reply (ADR 0145), with
     # the question it waits on, if any (ADR 0159).
@@ -1675,9 +1697,10 @@ def _described(job: dict | None) -> dict | None:
 def api_queue(recent_limit: int = 20):
     data = job_queue.list_queue(recent_limit=recent_limit)
     background = _background_state()
-    from . import learning_health
+    from . import config, learning_health, permission_prompts
     return {
         "learning": learning_health.repeated(),
+        "prompts": permission_prompts.changed_at(config.get_data_dir()),
         "active": _described(_active_from_any_source()),
         "queued": [_described(job) for job in data["queued"]],
         "recent": [_described(job) for job in data["recent"]],
@@ -1884,6 +1907,54 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
         return JSONResponse({"error": text}, status_code=502)
 
 
+@app.get("/api/agents/remote/{fingerprint}/start-options")
+async def api_remote_start_options(fingerprint: str):
+    """What a linked device lets the person start on it from here (ADR 0698):
+    its workspaces, projects and clients, as that device gives them. It needs
+    the launch secret as a start does."""
+    return await _ask_to_start(fingerprint, "start_options")
+
+
+@app.post("/api/agents/remote/{fingerprint}/start")
+async def api_remote_start(fingerprint: str, request: Request):
+    """``{request, key}``: start a hosted session on a linked device, which
+    checks its grant itself; ``{session}`` once it runs, up to 90 seconds
+    later. 503 with ``state`` when that device cannot be asked now, 409 with
+    its reason when it refuses, and 504 with ``unanswered`` when no answer
+    came, so the session may have started. ``key``, 1 to 64 characters, is the
+    start's own: sent again under it, a device whose ``start.keys`` is true in
+    ``GET /api/agents/live`` answers with the first one."""
+    from . import remote_start
+    try:
+        body = await request.json()
+    except (ValueError, RecursionError):
+        body = None
+    key = body.get("key") if isinstance(body, dict) else None
+    if not isinstance(key, str) or not 0 < len(key) <= 64:
+        return JSONResponse({"error": "Give the request and a key of 1 to 64 characters"}, status_code=400)
+    try:
+        asked = remote_start.check(body.get("request"))
+    except remote_start.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    return await _ask_to_start(fingerprint, "start", {"request": asked, "key": key})
+
+
+async def _ask_to_start(fingerprint: str, op: str, body: dict | None = None):
+    from . import live_link, remote_start
+    try:
+        return await remote_start.ask(fingerprint, op, body)
+    except LookupError as error:
+        return JSONResponse({"error": str(error)}, status_code=404)
+    except PermissionError as error:
+        return JSONResponse({"error": str(error)}, status_code=403)
+    except remote_start.NotNow as error:
+        return JSONResponse({"error": str(error), "state": error.state}, status_code=503)
+    except live_link.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    except remote_start.Unanswered as error:
+        return JSONResponse({"error": str(error), "unanswered": True}, status_code=504)
+
+
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
     """Forward a dashboard action. The agent's device checks its grant (ADR 0252).
@@ -1950,17 +2021,40 @@ async def api_agent_prompt_answer(prompt_id: str, request: Request):
 
 
 @app.get("/api/agents/decisions")
-def api_person_decisions(before: float | None = None, limit: int = 50):
-    """What the person decided when agents asked them, newest first (ADR 0609)."""
-    from . import config, person_decisions
-    return {"decisions": person_decisions.listing(config.get_data_dir(), before=before, limit=limit)}
+def api_person_decisions(before: str = "", q: str = "", project: str = "", show: str = ""):
+    """What the person decided when agents asked them (ADR 0609) and on the
+    Boards, newest first and a page at a time, with what was learned from
+    each (ADR 0705): ``decision_diary.page``."""
+    from . import decision_diary
+    try:
+        return decision_diary.page(before=before, q=q, project=project, show=show)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
+@app.put("/api/agents/decisions/{decision_id}/why")
+async def api_person_decision_explain(decision_id: str, request: Request):
+    """The person's reason for one decision, given or changed afterwards;
+    ``{why: ""}`` takes it away. Answers with the reason as it is kept,
+    redacted; 404 when there is no such decision."""
+    from . import decision_diary
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or "why" not in body:
+            raise ValueError("why is required")
+        return await asyncio.to_thread(decision_diary.explain, decision_id, body["why"])
+    except LookupError as error:
+        return JSONResponse({"error": str(error)}, status_code=404)
+    except (ValueError, RuntimeError) as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
 
 
 @app.delete("/api/agents/decisions/{decision_id}")
 def api_person_decision_delete(decision_id: str):
-    """Delete one kept decision; 404 when there is none."""
-    from . import config, person_decisions
-    if not person_decisions.forget(config.get_data_dir(), decision_id):
+    """Delete one decision here: a kept answer altogether, one on a Board
+    from the page and from what is learned; 404 when there is none."""
+    from . import decision_diary
+    if not decision_diary.forget(decision_id):
         return JSONResponse({"error": "No such decision"}, status_code=404)
     return {"deleted": decision_id}
 
@@ -2362,6 +2456,8 @@ def _after_job(command: str, status: str) -> None:
         return
     if command in ("wipe", "migrate", "workspace", "retag", "scrub"):
         _reset_after_wipe()  # They mutate collections.
+    if command == "workspace":
+        chat_store.let_go_of_deleted()  # the space of its chats is given back only then
 
 
 def _reset_after_wipe():
@@ -2702,7 +2798,7 @@ async def api_sync_peers():
 async def api_sync_peer_control(pair_id: str, request: Request):
     from . import person_words_mod
     from .sync_pairs import (end, forget, remove, rename, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
-                             set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name,
+                             set_lets_peer_connectors, set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name,
                              set_takes_peer_words, pairs)
     try:
         body = await request.json()
@@ -2726,6 +2822,8 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_lets_peer_automode(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_dispatch':
             set_lets_peer_dispatch(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_connectors':
+            set_lets_peer_connectors(pair_id, body.get('enabled'))
         elif body.get('action') == 'shares_link_name':
             set_shares_link_name(pair_id, body.get('enabled'))
         elif body.get('action') == 'takes_peer_words':
@@ -2733,7 +2831,8 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             await asyncio.to_thread(person_words_mod.settle_quietly)
         else:
             raise ValueError('action must be enabled, name, lets_peer_answer, lets_peer_start, lets_peer_automode, '
-                             'lets_peer_dispatch, takes_peer_words, shares_link_name, end, end_here, forget or remove')
+                             'lets_peer_dispatch, lets_peer_connectors, takes_peer_words, shares_link_name, end, end_here, '
+                             'forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)

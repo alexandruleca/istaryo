@@ -518,7 +518,8 @@ def rows(workspace: str, *, now: float, row, base_red: set[tuple[str, str]] = fr
         waiting |= {(e['repo'], e['number']) for e in listed}
         failures = '; '.join(_say(key) for key in group['keys'][:3])
         prs_text = ', '.join(_pr_label(e) for e in listed[:-1]) + (' and ' if len(listed) > 1 else '') + _pr_label(listed[-1])
-        facts = (f"The same failure on {len(listed)} pull requests into {group['base']} within {window:g} hours: "
+        facts = (f"The same failure on {len(listed)} pull requests into {group['base']} within "
+                 f"{'an hour' if window == 1 else f'{window:g} hours'}: "
                  f"{failures}, on {prs_text}. It is likely {group['base']}'s own failure, not the pull requests'.")
         stamps = sorted(e.get('at') or now for e in listed)
         item = row(kind=BASE_FLAKE, key=group['id'], title=f"{group['repo']}@{group['base']}", facts=facts,

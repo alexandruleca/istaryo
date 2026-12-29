@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dictation, expectPageFrame, expectTouchTargets, rendersWhileTyping, spoken } from './satellite-fixtures';
+import { dictation, expectPageFrame, expectTouchTargets, rendersDuring, rendersWhileTyping, spoken } from './satellite-fixtures';
 import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 import { wholeSentences } from '../src/app/satellite/sentences';
@@ -28,7 +28,7 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: (string[]
     if (path.includes('/ask/')) {
       asked.push([op, body]);
       const reply = replies[op];
-      return route.fulfill({ json: typeof reply === 'function' ? reply(body) : reply ?? (op === 'chats' ? { home: [], phone: [] } : null) });
+      return route.fulfill({ json: typeof reply === 'function' ? await reply(body) : reply ?? (op === 'chats' ? { home: [], phone: [] } : null) });
     }
     await route.fulfill({ json: data[op] ?? {} });
   });
@@ -264,6 +264,33 @@ test('typing a question renders the box alone, not the conversation above it (T-
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'When is the launch?', level: 1 })).toBeVisible();
   expect(await rendersWhileTyping(reply, box, 'And who comes along?')).toBe(false);
+});
+
+// A busy CI runner typed slowly enough for these reads to land meanwhile, and each drew the conversation again (T-hasft).
+test('what the page reads by itself draws nothing in the conversation while it says the same', async ({ page }) => {
+  await page.clock.install();
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  let sent = false;
+  const late = (reply: object) => async () => { if (sent) await held; return reply; };
+  await phone(page, { home: late({ device: 'Laptop', cloud: null, keeps: true }), chats: late({ home: [], phone: [] }) }, [
+    [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'token', text: 'The launch is **Friday**.' })],
+  ]);
+  await expect(page.getByText('Answers come from Laptop, which keeps your chats.')).toBeVisible();
+  sent = true;
+  await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const reply = page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true });
+  await expect(reply).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'When is the launch?', level: 1 })).toBeVisible();
+  const read = new Set<string>();
+  page.on('requestfinished', request => read.add(new URL(request.url()).pathname.replace('/api/satellite/', '')));
+  expect(await rendersDuring(reply, async () => {
+    // Who answers and the chats, read after each reply; the status and the agents, every two and five seconds.
+    answer();
+    await page.clock.runFor(6000);
+    await expect.poll(() => [...read].sort()).toEqual(expect.arrayContaining(['ask/chats', 'ask/home', 'read/live', 'read/status']));
+  })).toBe(false);
 });
 
 // Files and images go with a question (T-k6p3k), in the shape desktop Chat posts.
@@ -654,11 +681,12 @@ test('a reply shows its tool calls as rows, three or more folded into one, live 
   await expect(run).toBeVisible();
   await expect(answer.getByLabel('Failed', { exact: true })).toHaveCount(1);
   await expect(answer.getByText('notes/venues/heron-hall.md')).toBeVisible();
+  await expect(answer.getByText('Could not read', { exact: true })).toBeVisible();
   await expect(answer.getByText('Heron hall booking')).toHaveCount(0);
   await run.click();
   await expect(answer.getByText('Heron hall booking')).toBeVisible();
   await expect(answer.getByText('Queried the knowledge graph')).toBeVisible();
-  await expect(answer.getByText('Found related memories')).toBeVisible();
+  await expect(answer.getByText('Looked for related memories')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
 
   // The stored chat opens with its calls in their place, folded the same way.
@@ -668,6 +696,22 @@ test('a reply shows its tool calls as rows, three or more folded into one, live 
   await expect(opened.getByText('At Heron hall, on Friday.')).toBeVisible();
   await expect(opened.getByRole('button', { name: '7 tool calls: Search 3, Read 3, Facts 1; 1 failed' })).toBeVisible();
   await expect(opened.getByText('From Laptop', { exact: true })).toBeVisible();
+});
+
+test('a call that failed on the laptop says what it did not do (T-kmqfy)', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const failures = [['store', 'Saved no memory'], ['kg_add', 'Recorded no fact'], ['kg_invalidate', 'Ended no fact'],
+    ['ingest_url', 'Could not fetch'], ['ask_user', 'Did not ask you'], ['take_note', 'Wrote no new note'], ['get_memory', 'Could not read memory']];
+  await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [{ id: 'c-1', title: 'Remember the launch', updated_at: Math.floor(Date.now() / 1000), kind: 'chat', device: 'fp' }], phone: [] },
+    'chat-open': { where: 'home', id: 'c-1', title: 'Remember the launch', messages: [{ role: 'user', content: 'Remember the launch' },
+      // Words between two calls keep them from folding into one row.
+      ...failures.flatMap(([name], i) => [{ role: 'tool', name, summary: '', failed: true }, { role: 'assistant', content: `Step ${i}.` }])] },
+  });
+  await page.getByRole('button', { name: 'Remember the launch' }).click();
+  await expect(page.getByText(`Step ${failures.length - 1}.`)).toBeVisible();
+  for (const [, label] of failures) await expect(page.getByText(label, { exact: true })).toBeVisible();
 });
 
 test("Ask's turns: calls end by name, a reply's words gather, and an opened chat's calls join the reply after them", () => {

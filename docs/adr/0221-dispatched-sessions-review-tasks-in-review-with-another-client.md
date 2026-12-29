@@ -15,6 +15,7 @@ description: The Dispatcher starts a reviewer session for Tasks in Review that a
   - [ADR 0298](0298-each-dispatcher-role-may-pin-its-own-client.md) — its reviewer: a Review pin is used when it did not do the work; otherwise the next allowed client
   - [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) — its "Pass": the branch a passing review names is deployed by a device with the Deploy role, else merged by the person
   - [ADR 0304](0304-a-review-run-that-returned-or-passed-finishes-even-when-the-task-moved-on.md) — its Pass and Fail: success is the review session's own move to Done or Ready during the run, not only the Task still being Done or Ready when the run is recorded
+  - [ADR 0688](0688-a-review-whose-tests-could-not-run-goes-to-another-client.md) — its reviewer and its Fail: a review that could not run the change's tests neither passes nor fails, and its client is left out of the next choice
 - Related: [ADR 0220](0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md) (the Dispatcher), [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (which clients), [ADR 0223](0223-dispatched-sessions-work-in-a-worktree-outside-the-project-and-never-push-or-merge.md) (branches and merging)
 
 ## Context

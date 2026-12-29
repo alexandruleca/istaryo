@@ -3,10 +3,11 @@ title: ADR 0668 — Echo's window goes on with the last conversation while the P
 description: The next window over other apps joins the same chat and shows its last question and answer, for half an hour after the last words; locking the device or asking for a new conversation ends it.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, on Android 13 and later
 - Amends: [ADR 0652](0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md) — the chat outlives the window
+- Amended by: [ADR 0693](0693-the-person-chooses-how-long-ranyars-pin-counts.md) — after how long a pause another conversation begins
 - Related: [ADR 0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) (how long the PIN counts), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context
