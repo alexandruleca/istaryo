@@ -56,6 +56,7 @@ description: Changes to expect when upgrading Istaryo.
 
 ### Privacy and security
 
+- **A hosted Cursor session can no longer change your Cursor settings**, even after another program saves them. What you **Always allow** there is added to Cursor's allowlist by Istaryo, exactly as you saw it ([Cursor's sandbox](agents/hosted-cursor.md#cursor)).
 - **Fixed: Wipe workspace in the dashboard wiped the active workspace, not the one you chose.** This affected v1.14.0 and earlier; until you update, use `istaryo wipe --workspace NAME` ([wiping](workspaces.md#wiping)).
 - `istaryo wipe --all` also removes your answers to agents, Organize's proposals and unfinished sync downloads, and says what stays.
 - Agents are told when a Task comes from another project's work, so that they keep that project's names out of the repository. The branch, pull request and merge Istaryo makes for it no longer show its title or review.
