@@ -13,7 +13,8 @@ after ``--timeout`` seconds prints every thread's stack and exits; the problems
 it had found by then are printed too. Workers run with the Hugging Face hub
 offline: a test that would download a model fails instead of fetching it, on CI
 and on a machine without it. ONNX Runtime's telemetry, which starts as it is
-imported, is off in them too. On Linux a worker fails a test that leaves a file
+imported, is off in them too. They do not get the variables of the agent session
+this may be run from, which CI has not either. On Linux a worker fails a test that leaves a file
 open in its temporary folder, as Windows does, which cannot delete an open file.
 
     python scripts/run-tests.py [-j N] [-v] [--record] [module ...]
@@ -35,6 +36,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DURATIONS = ROOT / 'scripts' / 'test-durations.json'
 MARK = '@@run-tests '
+SESSION_VARIABLES = ('CLAUDE', 'CODEX_', 'CURSOR_', 'GROK_', 'OPENCODE', 'IMPRINT_CLIENT_SESSION', 'IMPRINT_DISPATCH_',
+                     'IMPRINT_HOSTED_')
 SECONDS_OF = 'Seconds of each module on '  # then the platform and its durations, for --record-log
 
 
@@ -73,6 +76,12 @@ def record_log(log: Path) -> int:
     record(json.loads(found[2]), found[1])
     print(f'Recorded in {durations_file(found[1])}')
     return 0
+
+
+def without_session(variables) -> dict[str, str]:
+    """``variables`` without those of the agent session this is run from: a test would take that session, its inbox
+    and its Dispatched run for its own, and pass or fail otherwise than on CI."""
+    return {name: value for name, value in variables.items() if not name.upper().startswith(SESSION_VARIABLES)}
 
 
 def modules_in(start: Path) -> list[str]:
@@ -269,7 +278,7 @@ def main() -> int:
                        '--start-dir', str(start), '--timeout', str(args.timeout), *(['-v'] if args.verbose else []), *group]
             running.append((index, group, log, time.monotonic(),
                             subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1',
+                                             env={**without_session(os.environ), 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1',
                                                   'ORT_DISABLE_TELEMETRY': '1'})))
         print(f'{len(modules)} modules in {len(groups)} workers', flush=True)
         totals = {'ran': 0, 'failures': 0, 'errors': 0, 'skipped': 0}

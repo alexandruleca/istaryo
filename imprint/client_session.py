@@ -123,7 +123,7 @@ def served() -> list[str | None]:
         if now - at > KEEP_SECONDS and name != _state['last']:
             _retire(name)
     if own := fixed():
-        return [own, *_served]  # and those its window left
+        return [own, *(name for name in _served if name and name != own)]  # and those its window left
     return list(_served) or ([] if cursor_host() else [None])
 
 

@@ -115,6 +115,20 @@ class RunTests(unittest.TestCase):
             done = self.run_suite()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_a_worker_does_not_know_the_agent_session_the_suite_is_run_from(self):
+        self.module('test_session', '''
+            def test_unknown(self):
+                import os
+                self.assertEqual({name for name in os.environ if name.startswith(('CLAUDE', 'CODEX', 'IMPRINT_'))},
+                                 {'IMPRINT_TEST_KEPT'})
+        ''')
+        others = {name: value for name, value in os.environ.items() if not name.startswith('IMPRINT_')}
+        session = {'CLAUDE_CODE_SESSION_ID': 'one', 'CLAUDECODE': '1', 'CODEX_THREAD_ID': 'two',
+                   'IMPRINT_DISPATCH_RUN': 'three', 'IMPRINT_HOSTED_SESSION': 'four'}
+        with patch.dict(os.environ, {**others, **session, 'IMPRINT_TEST_KEPT': '1'}, clear=True):
+            done = self.run_suite()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     @unittest.skipUnless(sys.platform == 'linux', 'reads /proc; Windows fails such a test by itself')
     def test_a_file_left_open_in_a_temporary_folder_fails_its_test_as_on_windows(self):
         self.module('test_open', """

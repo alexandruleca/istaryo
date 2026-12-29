@@ -65,6 +65,12 @@ CI runs on busy self-hosted machines, Windows and macOS VMs and an arm64 runner 
 
 `scripts/run-tests.py` runs its workers with the Hugging Face hub offline (`HF_HUB_OFFLINE=1`). A test that would load or download the embedding model fails on CI and on a machine without the model. A test that exercises indexing or learning stubs the embedding calls it reaches. `StorageTests`, `SourceFixture` and `LearnStoresTests` stub them all, `default_batch_size` included, because choosing a batch size loads the model to see whether it runs on a GPU. A test that needs a real model skips unless the model is there, as `test_diarize` does.
 
+### Tests run from an agent's session
+
+`scripts/run-tests.py` keeps the variables of the session it is run from, such as `CLAUDE_CODE_SESSION_ID`, out of its workers.
+CI has none of them, and a test could pass, or fail, only because of them.
+`python -m unittest` run by hand inherits them.
+
 ### Files a test leaves open
 
 Windows cannot delete an open file, so a test that leaves one open in its `tempfile.TemporaryDirectory` fails there and used to pass everywhere else.
