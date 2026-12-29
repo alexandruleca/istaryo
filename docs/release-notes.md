@@ -22,8 +22,11 @@ description: Changes to expect when upgrading Istaryo.
 ### Ranyar
 
 - **Choose how long the PIN counts,** from every time to four hours, in **Settings → PIN**. It stays 30 minutes unless you change it ([unlock](android.md#unlock)).
+- **Control each laptop's Dispatcher from Ranyar's Agents page:** its roles, clients and limits. Turning something on or raising a limit takes your PIN, and switching off does not. The laptop must let this phone control its Dispatcher, under **Devices** ([what the phone does](android.md#what-the-phone-does)).
+- **Ranyar tells you when a visitor comments on an Artifact** you shared through a Public link, and opens the Artifact from there. The notification never holds the visitor's words or name ([a visitor's Comment](android.md#a-visitors-comment)).
 - **Notifications show no text of yours on a locked screen,** whatever Android's own setting says ([what the lock screen shows](android.md#what-the-lock-screen-shows)).
 - **Android's Back goes back inside Ranyar first,** and leaves the app only from a page that has no Back.
+- Fixed: a tapped notification could open Devices instead of what it was about, when Android had stopped Ranyar under its lock screen.
 
 ### Connectors
 
