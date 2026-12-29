@@ -1045,6 +1045,7 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
 
 CURSOR_WAIT_SECONDS = 10    # how long Cursor's own prompt waits for the dashboard; setup gives Cursor's timeout 5 s more
 CURSOR_EVENTS = ('beforeShellExecution', 'beforeMCPExecution')
+CURSOR_USER_SERVER = 'user-'  # Cursor 3.36.19's prefix for a server of the user's mcp.json (T-jsbr1)
 CURSOR_SKIP_FLAGS = {'-p', '--print', '-f', '--force', '--yolo', '--auto-review'}
 TERMINAL_ONLY = 'Cursor takes Allow only in its terminal: deny it here, or let the terminal ask now'
 _SHELL_SPLIT = re.compile(r'\|\||&&|[;|&\n]')
@@ -1153,14 +1154,24 @@ def _shell_commands(command: str) -> list[str]:
     return parts
 
 
+def _cursor_servers(server: str) -> list[str]:
+    """The names an MCP server of Cursor's payload goes by in its rules. From
+    Cursor 3.36.19 a server of the user's ``mcp.json`` may come as
+    ``user-<name>`` beside ``<name>``, and Cursor still settles it by the
+    rules for ``<name>`` (T-jsbr1)."""
+    plain = server[len(CURSOR_USER_SERVER):] if server.startswith(CURSOR_USER_SERVER) else ''
+    return [server, plain] if plain else [server]
+
+
 def _listed(payload: dict, rules: list[str]) -> str:
     """``"all"`` when the call is covered by these rules, ``"some"`` when a
     part of it is, else ``""``."""
     import fnmatch
     if payload.get('hook_event_name') == 'beforeMCPExecution':
-        name = f"{payload.get('mcp_server_name') or ''}:{payload.get('tool_name') or ''}"
+        tool = payload.get('tool_name') or ''
+        names = [f'{server}:{tool}' for server in _cursor_servers(payload.get('mcp_server_name') or '')]
         patterns = [p for p in (_cursor_rule('Mcp', r) for r in rules) if p]
-        return 'all' if any(fnmatch.fnmatchcase(name, p) for p in patterns) else ''
+        return 'all' if any(fnmatch.fnmatchcase(name, p) for name in names for p in patterns) else ''
     patterns = [p for p in (_cursor_rule('Shell', r) for r in rules) if p]
     commands = _shell_commands(payload.get('command') or '')
     hits = [any(_shell_matches(p, c) for p in patterns) for c in commands]
