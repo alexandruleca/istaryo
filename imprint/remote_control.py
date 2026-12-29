@@ -13,6 +13,8 @@ import os
 import sqlite3
 import time
 import uuid
+from contextlib import closing
+from pathlib import Path
 
 from . import agent_activity, client_session, config_schema
 from .page_reading import page_reading
@@ -188,6 +190,23 @@ def sessions(folder: str) -> list[dict]:
     """The CLI and dashboard see only local sessions in this exact folder."""
     with page_reading(), agent_activity.connection() as conn:
         return [_summary(r) for r in _sessions(conn, folder)]
+
+
+def chosen(database: Path, conversation: str) -> bool:
+    """Whether a running session of this conversation has its switch on
+    because somebody turned it on for that session, the person or their agent
+    for them, not the setting for every session. A hook asks this again and
+    again (ADR 0692), so it opens the store only to read and only for the
+    question. False when the store cannot say."""
+    try:
+        with closing(sqlite3.connect(f'{database.resolve().as_uri()}?mode=ro', uri=True, timeout=1)) as conn:
+            rows = conn.execute("""
+                SELECT s.pid FROM agent_remote_control r JOIN agent_sessions s ON s.id = r.session_id
+                WHERE r.conversation = ? AND r.enabled_by IN ('person', 'agent') AND s.ended_at IS NULL
+            """, (conversation,)).fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    return any(agent_activity.is_alive(pid) for (pid,) in rows)
 
 
 class SelectionError(LookupError):

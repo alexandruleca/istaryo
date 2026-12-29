@@ -627,7 +627,8 @@ def _imprint_activity(tool: str | None) -> dict:
 ANSWER_HINTS = {'choice': 'Answer it in its terminal', 'permission': 'May be waiting for your permission in its terminal',
                 'question': 'Asked you something'}
 PROMPT_FIELDS = ('id', 'tool', 'kind', 'description', 'preview', 'questions', 'suggestions', 'created_at', 'expires_at',
-                 'answered', 'answered_from', 'client', 'terminal_allow', 'hosted', 'project', 'allowlist', 'always', 'options')
+                 'answered', 'answered_from', 'client', 'terminal_allow', 'terminal_waits', 'remote_control', 'hosted', 'project',
+                 'allowlist', 'always', 'options')
 
 
 def prompts() -> list[dict]:
@@ -668,6 +669,8 @@ def _prompted(current: dict, prompt: dict) -> tuple[str, dict]:
     hint = 'Deny it here, or allow it in its terminal' if prompt.get('terminal_allow') else 'Answer it here or in its terminal'
     if prompt.get('client') == 'codex':  # Codex asks in its terminal only once its hook stops waiting (ADR 0533)
         hint = 'Allow or deny it here; its terminal asks once this closes'
+    if prompt.get('terminal_waits'):  # so does Claude Code's for a subagent in the background (ADR 0692)
+        hint = 'Answer it here; its terminal asks once this closes'
     if prompt.get('hosted'):
         hint = 'Answer it here'
     doing.update(hint=hint, prompt=_prompt_view(prompt), long=False)

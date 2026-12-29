@@ -1338,6 +1338,32 @@ test('a Codex request on the card is allowed or denied here before its terminal 
   expect(answered[1]).toEqual({ id: 'ffff000011112222', body: { decision: 'deny', message: 'not today' } });
 });
 
+// Claude Code's terminal shows a background subagent's dialog only once the request closes here (ADR 0692).
+test('a background subagent\'s request says that its terminal asks later', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const waits = { ...permission, id: '0123000011112222', created_at: now - 2, expires_at: now + 13, terminal_waits: true };
+  await mockLive(page, report([prompted('p1', permission), prompted('p3', waits)]));
+  const answered = await mockAnswers(page);
+  await page.goto('/agents/#live');
+  await expect(page.locator('li[data-agent="p1"]')).toContainText('Or answer it in its terminal; the first answer counts.');
+  const asking = page.locator('li[data-agent="p3"]');
+  await expect(asking).toContainText('Claude Code asks in its terminal if nobody answers here within 15 seconds of asking.');
+  await expect(asking).not.toContainText('the first answer counts');
+  await asking.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(asking.getByTestId('prompt-answered')).toContainText('waiting for Claude Code');
+  expect(answered).toEqual([{ id: waits.id, body: { decision: 'allow' } }]);
+});
+
+test('a background subagent\'s request says that its terminal waits while remote control is on', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const waits = { ...permission, id: '0123000011113333', created_at: now - 2, expires_at: now + 3598, terminal_waits: true, remote_control: true };
+  await mockLive(page, report([prompted('p3', waits)]));
+  await page.goto('/agents/#live');
+  const asking = page.locator('li[data-agent="p3"]');
+  await expect(asking).toContainText('Remote control is on for this session, so Claude Code asks in its terminal only if nobody answers here within an hour of asking, or once you switch it off.');
+  await expect(asking).not.toContainText('seconds');
+});
+
 test('Allow always applies Claude Code\'s suggestion, and a failed answer says why', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockLive(page, report([prompted('p1', permission)]));

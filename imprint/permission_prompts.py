@@ -11,7 +11,9 @@ that taken file, so a second tab cannot claim the first's acknowledgement.
 An answer the hook did not take when it ended was not delivered, and the API
 says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
-transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`, and
+transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`
+(:data:`BACKGROUND_WAIT_SECONDS` where the terminal's dialog shows only once
+the hook has ended, unless the session's remote control is on, ADR 0692), and
 removes the record and any answer it did not take as it ends. What the person
 decided outlives it, in ``person_decisions``: what they answered from Istaryo
 (ADR 0609), and what they answered in Claude Code's own dialog, read from the
@@ -49,6 +51,8 @@ from pathlib import Path
 
 FOLDER = 'prompts'
 WAIT_SECONDS = 3600         # how long a prompt waits for the dashboard; setup gives Claude Code's timeout a minute more
+BACKGROUND_WAIT_SECONDS = 15  # how long a background subagent's own dialog waits for the dashboard
+SWITCH_SECONDS = 2          # seconds between looks at the session's remote control while that dialog waits longer for it
 POLL = 0.5                  # seconds between looks at the answer file and the transcript
 READ_SECONDS = 0.15         # how long a file that Windows refuses is tried again
 PREVIEW_CHARS = 1500
@@ -97,6 +101,36 @@ def applies(payload, environ=None) -> bool:
         return False
     return (payload.get('hook_event_name') in (None, 'PermissionRequest') and isinstance(payload.get('tool_name'), str)
             and bool(payload.get('tool_name')) and isinstance(payload.get('session_id'), str) and bool(payload.get('session_id')))
+
+
+def _subagent_folder(transcript: Path) -> Path:
+    """Where Claude Code keeps the transcripts of a conversation's subagents."""
+    return transcript.parent / transcript.stem / 'subagents'
+
+
+def dialog_waits(payload: dict, environ=None) -> bool:
+    """Whether Claude Code shows this prompt's own dialog only once the hook
+    has ended, instead of beside it (ADR 0692): in its terminal, for a
+    subagent that runs in the background.
+
+    ``agent-<id>.meta.json`` beside a subagent's transcript, written before
+    the subagent begins, says how it runs. One that does not say
+    ``foreground`` counts as in the background: a dialog nobody sees is worse
+    than a short wait. The editor extension is asked beside the hook, however
+    the subagent runs."""
+    environ = os.environ if environ is None else environ
+    agent, transcript = payload.get('agent_id'), payload.get('transcript_path')
+    if not agent or environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-vscode':
+        return False
+    runs = _read(_subagent_folder(Path(transcript)) / f'agent-{agent}.meta.json') if transcript else None
+    return not runs or runs.get('requestShape') != 'foreground'
+
+
+def _controlled(data_dir, session: str) -> bool:
+    """Whether remote control was turned on for this very session, by which
+    the person says that they answer it from elsewhere (ADR 0692)."""
+    from . import remote_control
+    return remote_control.chosen(Path(data_dir) / 'agent_activity.sqlite3', session)
 
 
 # ── What the dashboard shows ──────────────────────────────────────────
@@ -622,7 +656,7 @@ class Settlement:
         self.shared = shared or (lambda at: False)
         self.result: dict | None = None
         self.main = Path(transcript) if transcript else None
-        self.asking = self._subagent_folder() / f'agent-{agent}.jsonl' if self.main and agent else self.main
+        self.asking = _subagent_folder(self.main) / f'agent-{agent}.jsonl' if self.main and agent else self.main
         self.baseline: dict[Path, int] = {}
         # Subagents' transcripts are watched once found, which can be after a
         # result came: only what each held when the hook started is old.
@@ -636,12 +670,9 @@ class Settlement:
         self.files[path] = max(0, size - TAIL_BYTES)
         self.baseline[path] = size
 
-    def _subagent_folder(self) -> Path:
-        return self.main.parent / self.main.stem / 'subagents'
-
     def _subagent_paths(self) -> list[Path]:
         try:
-            return list(self._subagent_folder().glob('*.jsonl'))
+            return list(_subagent_folder(self.main).glob('*.jsonl'))
         except OSError:
             return []
 
@@ -852,21 +883,43 @@ def _stop(signum, frame):  # noqa: ARG001 - signal handler signature
     raise _Stopped()
 
 
-def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: float = POLL) -> dict | None:
+def _client_ended():
+    """Tells, each time it is called, whether the client that runs this hook
+    has ended: its parent is another then. A client runs a hook through a
+    shell, in a process group of its own, and one that is killed leaves that
+    shell and this hook behind, so there the process above the shell is
+    watched too. On Windows it never says so."""
+    if os.name == 'nt':
+        return lambda: False
+    from .processes import ancestors, is_alive
+    parent = os.getppid()
+    above = ancestors(2)[1:] if os.getpgrp() == parent else []
+    return lambda: os.getppid() != parent or not all(map(is_alive, above))
+
+
+def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float = POLL) -> dict | None:
     """Record the prompt, wait for the dashboard's answer and return the
     hook's output; None when the terminal answered first (what the person
     chose there is kept when the transcript says it for certain), Claude Code
-    went away or the time ran out. The record and an answer it did not take are
+    went away or the time ran out: an hour beside the terminal's dialog, but
+    only :data:`BACKGROUND_WAIT_SECONDS` where the dialog waits for this hook,
+    and then the terminal asks. While remote control is on for the session,
+    that dialog waits an hour too, or until it is switched off. The record and
+    an answer it did not take are
     removed either way; a taken answer stays for the API to see, and the
     next listing removes it once it is old (:data:`ORPHAN_SECONDS`)."""
     record = describe(payload)
+    record['terminal_waits'] = dialog_waits(payload)
+    controlled = record['remote_control'] = record['terminal_waits'] and _controlled(data_dir, record['session'])
+    if wait_seconds is None:
+        wait_seconds = BACKGROUND_WAIT_SECONDS if record['terminal_waits'] and not controlled else WAIT_SECONDS
     record['expires_at'] = record['created_at'] + wait_seconds
     path = folder(data_dir) / f"{record['id']}.json"
     answer_path = _answer_paths(path)[0]
     settlement = Settlement(payload.get('transcript_path'), payload['tool_name'], payload.get('tool_input'),
                             started=record['created_at'], call=payload.get('tool_use_id'),
                             shared=lambda at: _shared(data_dir, record, at), agent=payload.get('agent_id'))
-    parent = os.getppid() if os.name != 'nt' else None
+    ended = _client_ended()
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         number = getattr(signal, name, None)
@@ -879,6 +932,7 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
         _write(path, record)
         _notify(path, record)
         deadline = time.monotonic() + wait_seconds
+        look = time.monotonic() + SWITCH_SECONDS
         while time.monotonic() < deadline:
             kept = take(path, record)
             if kept is not None:
@@ -887,8 +941,12 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
                 return output(payload, kept)
             if settlement.settled():
                 break
-            if parent is not None and os.getppid() != parent:
+            if ended():
                 break  # Claude Code ended
+            if controlled and time.monotonic() >= look:
+                if not _controlled(data_dir, record['session']):
+                    break  # the person is back at the terminal, which asks now
+                look = time.monotonic() + SWITCH_SECONDS
             time.sleep(poll)
     except _Stopped:
         pass
@@ -1132,7 +1190,7 @@ def _hold(record: dict, data_dir, wait_seconds: float, poll: float, mark_all: bo
     take are removed either way."""
     path = folder(data_dir) / f"{record['id']}.json"
     answer_path = _answer_paths(path)[0]
-    parent = os.getppid() if os.name != 'nt' else None
+    ended = _client_ended()
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         number = getattr(signal, name, None)
@@ -1151,7 +1209,7 @@ def _hold(record: dict, data_dir, wait_seconds: float, poll: float, mark_all: bo
                 if mark_all or kept.get('remote_device'):
                     _mark_answered(path, record, kept)
                 return kept
-            if parent is not None and os.getppid() != parent:
+            if ended():
                 return None  # the client ended
             time.sleep(poll)
         return None

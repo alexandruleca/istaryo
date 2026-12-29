@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from imprint import cli_sync, config, permission_prompts, sync_delta, sync_pairs, tasks, web_push
+from imprint import cli_sync, config, permission_prompts, remote_control, sync_delta, sync_pairs, tasks, web_push
 from imprint.tasks import push
 from dashboard_client import person_headers
 from test_sync_bundle import FakeClient
@@ -387,6 +387,17 @@ class AgentTests(PushCase):
         path, record = waiting.call_args.args
         self.assertEqual(path, permission_prompts.folder(self.data) / f"{record['id']}.json")
         self.assertEqual(record['tool'], 'Bash')
+
+    def test_a_background_subagents_prompt_is_announced_only_while_it_waits_long(self):
+        payload = {'session_id': 's1', 'agent_id': 'a1', 'tool_name': 'Bash', 'tool_input': {'command': 'make deploy'},
+                   'transcript_path': None, 'cwd': str(self.data)}
+        with patch.object(push, 'PROMPT_GRACE', 0.3), patch.object(permission_prompts, 'BACKGROUND_WAIT_SECONDS', 0.3), \
+                patch.object(permission_prompts, 'WAIT_SECONDS', 1.0), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(permission_prompts.wait(payload, self.data, poll=0.02))
+            self.assertEqual(self.sent(1, within=0.3), [])
+            with patch.object(remote_control, 'chosen', return_value=True):  # remote control is on for its session
+                self.assertIsNone(permission_prompts.wait(payload, self.data, poll=0.02))
+            self.assertEqual([m['title'] for m in self.sent(1)], ['Claude Code asks for your permission'])
 
     def test_a_failing_notification_never_stops_an_agent_from_asking(self):
         with patch.object(push, '_targets', side_effect=RuntimeError('the pairing database is locked')), \
