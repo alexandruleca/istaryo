@@ -18,6 +18,7 @@ class OriginTests(LoopCase):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch('imprint.handoff_decisions.text', return_value=''))  # it searches the memory
         self.agent = tasks.agent('conversation:finder', client='codex')
         self.worker = tasks.agent('conversation:worker', client='codex')
         self.private = tasks.create('Fix the till', project='till', status='ready', acceptance=['ok'])['id']
