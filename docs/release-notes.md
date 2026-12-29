@@ -7,6 +7,7 @@ description: Changes to expect when upgrading Istaryo.
 
 ### Agents and your answers
 
+- **A new page, Decisions, shows what you allowed, refused and answered,** day by day, with what Istaryo learned from it. Say why when you answer or at any time later, or delete one. The page stays on this device; what Istaryo learns from it reaches your paired devices ([decisions](dashboard.md#decisions)).
 - **Fixed: a subagent in the background could wait an hour for a permission nobody saw.** Claude Code shows its dialog only once Istaryo stops waiting, so Istaryo now stops after 15 seconds and the terminal asks you. To keep answering from Istaryo or your phone for up to an hour, turn on Remote control for the session ([requests](agents/live.md)).
 - **Fixed: `/clear` in Claude Code no longer loses the session.** After `/clear` or `/branch` it stays on the Agents page under its new conversation, with its messages, claims and Remote control. When Istaryo cannot be sure which conversation a window is in, Remote control goes off and the terminal says so. Restart Claude Code once after the update ([live](agents/live.md)).
 - **What you answer in Claude Code's own terminal is now kept too,** on this device like your answers from Istaryo, when it is certain what you chose.
