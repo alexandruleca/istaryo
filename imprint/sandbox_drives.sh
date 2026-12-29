@@ -1,31 +1,15 @@
 # Read /proc/mounts outside and /proc/self/mountinfo in the sandbox. The
 # latter distinguishes the root of a drive from a bind of a subdirectory.
 windows_drives() {
-	conf=/etc/wsl.conf
-	[ -e "$conf" ] || conf=/dev/null
 	LC_ALL=C awk -v probe="$1" '
-	BEGIN { root="/mnt" }
-	FILENAME == ARGV[1] {
-		sub(/^[ \t]+/, "")
-		if (/^\[/) automount = tolower($0) ~ /^\[automount\]/
-		if (automount && tolower($0) ~ /^root[ \t]*=/) {
-			sub(/^[^=]*=[ \t]*/, "")
-			if (sub(/^"/, "")) sub(/".*$/, "")
-			else sub(/[ \t]+[#;].*$/, "")
-			sub(/[ \t\r]+$/, "")
-			if (/^\//) {
-				sub(/\/+$/, "")
-				root=$0
-			}
-		}
-		next
-	}
 	{
 		if (probe) {
-			if ($4 != "/") next
 			for (i=7; i<=NF && $i!="-"; i++);
 			if (i+2 > NF) exit 1
 			source=$(i+2); target=$5; kind=$(i+1)
+			# WSL binds each virtiofs drive from a folder of one share, named by a GUID (ADR 0685).
+			share = kind == "virtiofs" && length($4) == 37 && $4 ~ /^\/[0-9A-Fa-f-]+$/
+			if ($4 != "/" && !share) next
 		} else {
 			source=$1; target=$2; kind=$3
 		}
@@ -38,10 +22,10 @@ windows_drives() {
 		gsub(/\\040/, " ", target)
 		gsub(/\\011/, "\t", target)
 		gsub(/\\134/, "\\", target)
-		# A tag may stand for a drive. Away from the automount root only
-		# the known WSL driver mount is exempt from the virtiofs rule.
-		parent=target
-		drive = sub(/\/[A-Za-z]$/, "", parent) && parent == root
-		if (letter || drive || (kind == "virtiofs" && target != "/usr/lib/wsl/drivers")) print target
-	}' "$conf" -
+		# WSL mounts these for itself. Any other source may be a drive or a
+		# Windows network share, whatever its tag and place.
+		own = source " " target
+		if (own == "drivers /usr/lib/wsl/drivers" || own == "lib /usr/lib/wsl/lib" || own == "tools /init") next
+		print target
+	}' -
 }

@@ -286,7 +286,8 @@ The records in force, by area. An amended record is listed with the records that
   On Linux and in WSL, bubblewrap confines the whole client and hides keys, Windows drives and sockets that run commands.
   A check tests the sandbox before each run.
   Istaryo's tools reach the client through two named pipes per connection.
-- [ADR 0582](0582-the-sandbox-recognises-windows-drives-by-mount-point.md) **The sandbox recognises Windows drives by mount point.** The launcher and check recognise tagged drives under the WSL automount root and hide unknown virtiofs shares.
+- [ADR 0582](0582-the-sandbox-recognises-windows-drives-by-mount-point.md) **The sandbox recognises Windows drives by mount point.** The launcher and check recognise tagged drives under the WSL automount root and hide unknown virtiofs shares. Amended by [ADR 0685](0685-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md) (every such share, wherever it is).
+- [ADR 0685](0685-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md) **The sandbox hides every Windows share but those WSL keeps for itself.** Each `9p`, `drvfs` and `virtiofs` mount is hidden whatever its source and place, except WSL's own `drivers`, `lib` and `tools` at their exact paths; the check also recognises a drive WSL binds from its one virtiofs share. Amends ADR 0582.
   Amends ADR 0448.
 - [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) **Each connection to Istaryo's server in the sandbox gets a server of its own, started ahead.** Each Linux and WSL connection gets private pipes and starts a spare for quick reconnects. Amends ADR 0448. Amended by [ADR 0592](0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md) (macOS too) and [ADR 0599](0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md) (one minute for the spare).
 - [ADR 0599](0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md) **A sandbox retires its unused spare server after 60 seconds.** After expiry the broker waits for the current server to end before replacing the spare on Linux, in WSL and on macOS. Amends ADRs 0567 and 0592.
@@ -1347,7 +1348,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0579](0579-mendings-have-a-daily-limit-of-their-own.md) | 2026-12-23 | Accepted | Mendings have a daily limit of their own |
 | [0580](0580-the-board-can-record-a-feature-branch-after-it-advances.md) | 2026-12-22 | Accepted | The Board can record a Feature branch after it advances |
 | [0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) | 2026-12-22 | Accepted | Land keeps settled pull request answers across restarts |
-| [0582](0582-the-sandbox-recognises-windows-drives-by-mount-point.md) | 2026-12-23 | Accepted | The sandbox recognises Windows drives by mount point |
+| [0582](0582-the-sandbox-recognises-windows-drives-by-mount-point.md) | 2026-12-23 | Amended by [ADR 0685](0685-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md) | The sandbox recognises Windows drives by mount point |
 | [0583](0583-shared-cursor-hosts-route-each-mcp-call-by-conversation.md) | 2026-12-22 | Accepted | Shared Cursor hosts route each MCP call by conversation |
 | [0584](0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md) | 2026-12-23 | Accepted | A spot in a box's gap names the content beside it |
 | [0585](0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md) | 2026-12-23 | Accepted | The person's pointer scrolls a box that a follower's copy scrolls sideways |
@@ -1450,6 +1451,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0682](0682-a-branch-that-took-its-base-in-is-numbered-from-its-own-earlier-commits.md) | 2026-12-29 | Accepted | A branch that took its base in is numbered from its own earlier commits |
 | [0683](0683-a-review-whose-tests-could-not-run-goes-to-another-client.md) | 2026-12-29 | Accepted | A review whose tests could not run goes to another client |
 | [0684](0684-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md) | 2026-12-29 | Accepted | The Dispatcher checks Codex's entry in a WSL distribution too |
+| [0685](0685-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md) | 2026-12-29 | Accepted | The sandbox hides every Windows share but those WSL keeps for itself |
 
 ## How to write and maintain ADRs
 
