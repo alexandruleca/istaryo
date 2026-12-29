@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — A branch that took its base in is numbered from its own earlier commits
+title: ADR 0682 — A branch that took its base in is numbered from its own earlier commits
 description: When a review merged the base into a Task branch and both had taken one ADR number, Land and scripts/land-adrs.py still number the branch's record, and tell its mentions from the base's by link target and by the lines the branch had before that merge.
 ---
 

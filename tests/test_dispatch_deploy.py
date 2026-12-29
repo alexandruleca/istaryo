@@ -416,7 +416,7 @@ class DeployTests(DeployCase):
 
     def test_a_branch_whose_review_took_the_base_in_is_numbered_and_not_fast_forwarded(self):
         """The merge kept both records 0002 and the base has not moved since, so a
-        fast-forward would publish them. Land numbers the Task's first (ADR 0681)."""
+        fast-forward would publish them. Land numbers the Task's first (ADR 0682)."""
         first = {1: ('first', 'First')}
         self.adr_base(first, [1])
         mine = {**first, 2: ('mine', 'Mine')}

@@ -1,4 +1,4 @@
-"""Integrate numbered ADRs into a landing tree (ADRs 0305, 0321 and 0681).
+"""Integrate numbered ADRs into a landing tree (ADRs 0305, 0321 and 0682).
 
 Number incoming records after the base's highest, rewrite their references,
 and merge the index by record. Combine additive amendments of an otherwise
@@ -302,7 +302,7 @@ class _Sides:
     """What tells the branch's mentions from the base's, for each number both
     gave a record: the changed files as the base has them, the lines that
     mention the number there, and the branch's lines from before it took that
-    base in (ADR 0681)."""
+    base in (ADR 0682)."""
     renumbered: dict[str, str]
     base: dict[str, str]
     published: dict[str, set[str]]

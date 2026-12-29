@@ -1094,7 +1094,7 @@ def _merge_and_push(folder: dict, task: str, branch: str, commit: str, remote: s
     vault = merge_repo.ensure(folder)
     merge_repo.take(folder, vault, task, {'target': target, 'work': commit})
     try:
-        # A review that took the base in left its records for Land to number (ADR 0681).
+        # A review that took the base in left its records for Land to number (ADR 0682).
         if git.is_ancestor(vault, target, commit) and not adr_landing.renumbers(vault, target, commit):
             how, pushed = f'a fast-forward of {remote}/{base}', commit
         else:
