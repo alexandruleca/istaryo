@@ -1,11 +1,12 @@
 """What the person decided when an agent asked them (ADR 0609).
 
-Each answer they give from Istaryo to a permission prompt or a question is
-kept here, in ``data/person-decisions.sqlite3``: what was asked, as the
-dashboard showed it, what they chose and what they said in their own words.
-``permission_prompts.take`` writes it, the one place every such answer goes
-through, whichever client asked. An answer automode gave is not theirs and
-is not kept.
+Each answer they give to a permission prompt or a question is kept here, in
+``data/person-decisions.sqlite3``: what was asked, as the dashboard showed
+it, what they chose and what they said in their own words.
+``permission_prompts`` writes it. ``take`` is the one place every answer given
+from Istaryo goes through, whichever client asked; ``wait`` reads one given in
+Claude Code's own dialog from the transcript (ADR 0682), and ``answered_in``
+says which it was. An answer automode gave is not theirs and is not kept.
 
 A kept decision says what the person chose once. It allows nothing: no
 prompt is answered from it.
@@ -22,13 +23,15 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from imprint import private_store
+
 FILE = 'person-decisions.sqlite3'
 WAIT = 0.5          # seconds a hook waits for another writer; the agent waits for the hook
 PAGE = 50
 MAX_PAGE = 200
 _JSON = ('questions', 'suggestions', 'answers')
 _FIELDS = ('id', 'at', 'asked_at', 'client', 'session', 'cwd', 'tool', 'kind', 'description', 'preview',
-           'questions', 'suggestions', 'decision', 'answers', 'message', 'answered_from')
+           'questions', 'suggestions', 'decision', 'answers', 'message', 'answered_from', 'answered_in')
 
 
 def _open(data_dir, timeout: float) -> sqlite3.Connection:
@@ -42,6 +45,8 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
                      'client TEXT NOT NULL, session TEXT, cwd TEXT, tool TEXT, kind TEXT NOT NULL, description TEXT, '
                      'preview TEXT, questions TEXT NOT NULL, suggestions TEXT NOT NULL, decision TEXT NOT NULL, '
                      'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
+        # Before ADR 0682 only what was answered from Istaryo was kept.
+        private_store.add_column(conn, 'decisions', 'answered_in', "TEXT NOT NULL DEFAULT 'istaryo'")
     except BaseException:
         # A busy or broken store would otherwise stay open until collected, and
         # on Windows its file could not be deleted meanwhile.
@@ -50,9 +55,10 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
     return conn
 
 
-def keep(data_dir, record: dict, answer: dict, at: float) -> None:
-    """Keep the person's ``answer`` to the prompt ``record``, once. It raises
-    when it cannot; ``permission_prompts`` only prints that."""
+def keep(data_dir, record: dict, answer: dict, at: float, answered_in: str = 'istaryo') -> None:
+    """Keep the person's ``answer`` to the prompt ``record``, once, with where
+    they gave it (``istaryo`` or ``terminal``). It raises when it cannot;
+    ``permission_prompts`` only prints that."""
     row = {
         'id': record['id'], 'at': at, 'asked_at': record.get('created_at'),
         'client': record.get('client') or 'claude-code', 'session': record.get('session'), 'cwd': record.get('cwd'),
@@ -61,6 +67,7 @@ def keep(data_dir, record: dict, answer: dict, at: float) -> None:
         'questions': record.get('questions') or [], 'suggestions': record.get('suggestions') or [],
         'decision': answer['decision'], 'answers': answer.get('answers') or [],
         'message': answer.get('message') or None, 'answered_from': answer.get('remote_device'),
+        'answered_in': answered_in,
     }
     values = [json.dumps(row[f], ensure_ascii=False) if f in _JSON else row[f] for f in _FIELDS]
     with closing(_open(data_dir, WAIT)) as conn, conn:

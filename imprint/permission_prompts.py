@@ -13,7 +13,9 @@ says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`, and
 removes the record and any answer it did not take as it ends. What the person
-decided outlives it, in ``person_decisions`` (ADR 0609).
+decided outlives it, in ``person_decisions``: what they answered from Istaryo
+(ADR 0609), and what they answered in Claude Code's own dialog, read from the
+transcript (ADR 0682).
 
 The record holds only what the dashboard shows, redacted by Imprint's rules:
 the tool, a preview of its input, a question's text and options, and what
@@ -262,6 +264,15 @@ def check_answer(record: dict, answer) -> dict:
     return {'decision': 'answer', 'answers': kept}
 
 
+def _asked(payload: dict) -> list[tuple[str, list[str], bool]]:
+    """Each question AskUserQuestion asks: its text and its options' labels,
+    whole and in the places the record gives them, and whether it takes several."""
+    tool_input = payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
+    return [(q['question'], [o['label'] for o in q.get('options') or [] if isinstance(o, dict) and isinstance(o.get('label'), str)],
+             bool(q.get('multiSelect')))
+            for q in tool_input.get('questions') or [] if isinstance(q, dict) and isinstance(q.get('question'), str)]
+
+
 def output(payload: dict, answer: dict) -> dict:
     """The hook's output for Claude Code: the payload's own input and
     suggestions, chosen by the answer (ADR 0249)."""
@@ -271,15 +282,12 @@ def output(payload: dict, answer: dict) -> dict:
         verdict = {'behavior': 'deny', 'message': message}
     elif decision == 'answer':
         tool_input = dict(payload.get('tool_input') or {})
-        questions = [q for q in tool_input.get('questions') or []
-                     if isinstance(q, dict) and isinstance(q.get('question'), str)]
         answers = {}
-        for question, given in zip(questions, answer['answers']):
-            labels = [o['label'] for o in question.get('options') or [] if isinstance(o, dict) and isinstance(o.get('label'), str)]
+        for (question, labels, _), given in zip(_asked(payload), answer['answers']):
             chosen = [labels[i] for i in given['options'] if i < len(labels)]
             if given.get('text'):
                 chosen.append(given['text'])
-            answers[question['question']] = ', '.join(chosen)
+            answers[question] = ', '.join(chosen)
         verdict = {'behavior': 'allow', 'updatedInput': {**tool_input, 'answers': answers}}
     else:
         verdict = {'behavior': 'allow'}
@@ -477,13 +485,13 @@ def take(path: Path, record: dict) -> dict | None:
     return kept
 
 
-def _keep_decision(path: Path, record: dict, answer: dict, at: float | None) -> None:
+def _keep_decision(path: Path, record: dict, answer: dict, at: float | None, answered_in: str = 'istaryo') -> None:
     """Keep what the person decided (ADR 0609). The answer is out of its file
     by now, so whatever goes wrong here is only printed: raised, it would end
     the hook, and the agent would never get the answer."""
     try:
         from imprint import person_decisions
-        person_decisions.keep(path.parent.parent, record, _own_words(answer), at or time.time())
+        person_decisions.keep(path.parent.parent, record, _own_words(answer), at or time.time(), answered_in)
     except Exception as error:  # noqa: BLE001 - the answer matters more than its record
         print(f'Istaryo could not keep this decision: {type(error).__name__}: {error}', file=sys.stderr)
 
@@ -592,10 +600,15 @@ class Settlement:
     just answered from the dashboard (``shared(at)`` tells), the result does
     not tell which prompt it settled: the prompt stays until every one of
     them has its result. A payload's ``tool_use_id``, where Claude Code gives
-    one, is the call."""
+    one, is the call.
+
+    ``result`` is the line with the asking call's result, only when nothing
+    else could be that call: no other call of exactly this input is without a
+    result, in any transcript read, and this one is in the transcript of the
+    agent that asked (``agent``, a subagent's id, else the main one)."""
 
     def __init__(self, transcript: str | None, tool: str, tool_input, started: float | None = None,
-                 call: str | None = None, shared=None):
+                 call: str | None = None, shared=None, agent: str | None = None):
         self.tool = tool
         self.input = tool_input if isinstance(tool_input, dict) else {}
         self.started = time.time() if started is None else started
@@ -607,7 +620,9 @@ class Settlement:
         self.found_in: dict[str, Path] = {}  # the transcript each of those calls is in
         self.done: set[str] = set()    # calls whose result came after the hook started
         self.shared = shared or (lambda at: False)
+        self.result: dict | None = None
         self.main = Path(transcript) if transcript else None
+        self.asking = self._subagent_folder() / f'agent-{agent}.jsonl' if self.main and agent else self.main
         self.baseline: dict[Path, int] = {}
         # Subagents' transcripts are watched once found, which can be after a
         # result came: only what each held when the hook started is old.
@@ -621,9 +636,12 @@ class Settlement:
         self.files[path] = max(0, size - TAIL_BYTES)
         self.baseline[path] = size
 
+    def _subagent_folder(self) -> Path:
+        return self.main.parent / self.main.stem / 'subagents'
+
     def _subagent_paths(self) -> list[Path]:
         try:
-            return list((self.main.parent / self.main.stem / 'subagents').glob('*.jsonl'))
+            return list(self._subagent_folder().glob('*.jsonl'))
         except OSError:
             return []
 
@@ -704,7 +722,14 @@ class Settlement:
                 calls = self.ids or self.near
                 if not results & calls:
                     return False
-                return bool(self.call) or calls <= self.done or not self.shared(_when(record))
+                shared = not self.call and self.shared(_when(record))
+                if shared and not calls <= self.done:
+                    return False
+                # What the line says of a decision is about its one result.
+                if len(results) == 1 and (self.call or not shared and results == self.ids
+                                          and all(self.found_in.get(call) == self.asking for call in results)):
+                    self.result = record
+                return True
             texts = [b.get('text') for b in content if isinstance(b, dict) and b.get('type') == 'text']
         else:
             texts = [content]
@@ -759,6 +784,64 @@ def _shared(data_dir, record: dict, at: float) -> bool:
     return False
 
 
+# ── What the person answered in the terminal (ADR 0682) ───────────────
+
+def terminal_answer(payload: dict, line: dict) -> dict | None:
+    """What the person chose in Claude Code's own dialog, as
+    :func:`check_answer` gives an answer, read from the transcript line with
+    the asking call's result; None when the line does not say it was their
+    choice. ``allow_session`` allows something for the rest of the session.
+
+    The line's ``permissionDecision`` names who decided: the person once or
+    for the session (``user_temporary``), the person for good
+    (``user_permanent``), or a mode, rule or classifier (``config``) or a hook.
+    A saved rule that matched later is ``user_permanent`` too, with a
+    ``reasonType``. A tool that ran and failed has the same field as one that
+    worked, so its error is never read as a refusal.
+
+    No without a reason and Esc leave one identical line, which Claude Code
+    calls an interrupted request and which has no ``permissionDecision``, and
+    neither has a call stopped while it ran: none of them is an answer here."""
+    given = line.get('permissionDecision')
+    if not isinstance(given, dict) or given.get('reasonType'):
+        return None
+    decision, source = given.get('decision'), given.get('source')
+    if decision == 'reject' and source == 'user_reject':
+        words = line.get('userFeedback')
+        return {'decision': 'deny', 'message': words.strip()[:ANSWER_CHARS] if isinstance(words, str) else ''}
+    if decision != 'accept' or source not in ('user_temporary', 'user_permanent'):
+        return None
+    if payload.get('tool_name') == 'AskUserQuestion':
+        answers = _terminal_choices(payload, line.get('toolUseResult'))
+        return {'decision': 'answer', 'answers': answers} if any(a['options'] or a['text'] for a in answers) else None
+    if source == 'user_permanent':
+        return {'decision': 'allow_always'}
+    scope = given.get('grantScope')
+    return {'decision': 'allow'} if scope == 'once' else {'decision': 'allow_session'} if scope == 'session' else None
+
+
+def _terminal_choices(payload: dict, outcome) -> list[dict]:
+    """The options chosen, by place, and the text typed for each question; one
+    the person passed over has neither. Empty when the dialog closed by itself
+    while the person was away (``afkTimeoutMs``)."""
+    given = outcome.get('answers') if isinstance(outcome, dict) and not outcome.get('afkTimeoutMs') else None
+    if not isinstance(given, dict):
+        return []
+    choices = []
+    for question, labels, several in _asked(payload):
+        rest = given.get(question)
+        rest = rest if isinstance(rest, str) else ''
+        # Claude Code joins several choices with ', ', the typed one last, and a label may
+        # hold that too: the longest label that fits is taken. One choice is a label or typed, whole.
+        chosen: list[int] = []
+        while fits := [i for i, label in enumerate(labels) if label and i not in chosen
+                       and (rest == label or several and rest.startswith(label + ', '))]:
+            chosen.append(max(fits, key=lambda i: len(labels[i])))
+            rest = rest[len(labels[chosen[-1]]) + 2:]
+        choices.append({'options': sorted(chosen), 'text': rest.strip()[:ANSWER_CHARS]})
+    return choices
+
+
 # ── The hook ──────────────────────────────────────────────────────────
 
 class _Stopped(Exception):
@@ -771,8 +854,9 @@ def _stop(signum, frame):  # noqa: ARG001 - signal handler signature
 
 def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: float = POLL) -> dict | None:
     """Record the prompt, wait for the dashboard's answer and return the
-    hook's output; None when the terminal answered first, Claude Code went
-    away or the time ran out. The record and an answer it did not take are
+    hook's output; None when the terminal answered first (what the person
+    chose there is kept when the transcript says it for certain), Claude Code
+    went away or the time ran out. The record and an answer it did not take are
     removed either way; a taken answer stays for the API to see, and the
     next listing removes it once it is old (:data:`ORPHAN_SECONDS`)."""
     record = describe(payload)
@@ -781,7 +865,7 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
     answer_path = _answer_paths(path)[0]
     settlement = Settlement(payload.get('transcript_path'), payload['tool_name'], payload.get('tool_input'),
                             started=record['created_at'], call=payload.get('tool_use_id'),
-                            shared=lambda at: _shared(data_dir, record, at))
+                            shared=lambda at: _shared(data_dir, record, at), agent=payload.get('agent_id'))
     parent = os.getppid() if os.name != 'nt' else None
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
@@ -802,13 +886,12 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
                 _mark_answered(path, record, kept)
                 return output(payload, kept)
             if settlement.settled():
-                return None
+                break
             if parent is not None and os.getppid() != parent:
-                return None  # Claude Code ended
+                break  # Claude Code ended
             time.sleep(poll)
-        return None
     except _Stopped:
-        return None
+        pass
     finally:
         # The record first: once it is gone, an answer still beside it was not
         # taken, and the API removes it if it comes after this one.
@@ -819,6 +902,10 @@ def wait(payload: dict, data_dir, wait_seconds: float = WAIT_SECONDS, poll: floa
                 signal.signal(number, previous)
             except (ValueError, OSError):
                 pass
+    chosen = terminal_answer(payload, settlement.result) if settlement.result else None
+    if chosen is not None:
+        _keep_decision(path, record, chosen, _when(settlement.result), 'terminal')
+    return None
 
 
 # ── Cursor CLI's shell and MCP calls (ADR 0277) ───────────────────────

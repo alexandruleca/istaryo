@@ -1,5 +1,6 @@
-"""What the person decided when an agent asked is kept (ADR 0609)."""
+"""What the person decided when an agent asked is kept (ADR 0609), also in Claude Code's own dialog (ADR 0682)."""
 import io
+import itertools
 import json
 import os
 import sqlite3
@@ -13,8 +14,27 @@ from unittest.mock import patch
 from imprint import automode, permission_prompts as pp, person_decisions
 
 from test_automode import StateCase
-from test_permission_prompts import (CURSOR_OPTIONS, GITHUB_TOKEN, WHERE, acp_call, bash_payload, codex_payload, cursor_shell,
-                                     question_payload)
+from test_permission_prompts import (CURSOR_OPTIONS, GITHUB_TOKEN, QUESTIONS, WHERE, DataCase, acp_call, bash_payload,
+                                     codex_payload, cursor_shell, line, question_payload, tool_result, tool_use)
+
+# What Claude Code 2.1.358 writes beside a call's result, by what was answered in its dialog.
+ONCE = {'permissionDecision': {'decision': 'accept', 'source': 'user_temporary', 'grantScope': 'once', 'reasonCode': 'unknown'}}
+SESSION = {'permissionDecision': {**ONCE['permissionDecision'], 'grantScope': 'session'}}
+ALWAYS = {'permissionDecision': {'decision': 'accept', 'source': 'user_permanent', 'reasonCode': 'unknown'}}
+REFUSED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, " \
+          'the new_string was NOT written to the file). '
+STOP = REFUSED + 'STOP what you are doing and wait for the user to tell you how to proceed.'
+INTERRUPT = {'type': 'user', 'message': {'role': 'user', 'content': [
+    {'type': 'text', 'text': '[Request interrupted by user for tool use]'}]}}
+
+
+def refused(words):
+    return {'toolUseResult': f'Error: {REFUSED}To tell you how to proceed, the user said:\n{words}', 'toolDenialKind': 'user-rejected',
+            'userFeedback': words, 'feedbackTyped': True, 'permissionDecision': {'decision': 'reject', 'source': 'user_reject'}}
+
+
+def answers(given, **outcome):
+    return {**ONCE, 'toolUseResult': {**QUESTIONS, 'answers': given, 'annotations': {}, **outcome}}
 
 
 class KeepTests(unittest.TestCase):
@@ -124,6 +144,172 @@ class KeepTests(unittest.TestCase):
         self.assertEqual([d['id'] for d in rest], newest_first[3:])
 
 
+class TerminalTests(DataCase):
+    numbers = itertools.count()
+
+    def ends(self, *records, to=None):
+        """What the prompt's transcript gets once the hook has begun to wait."""
+        def write(*_):
+            with open(to or self.transcript, 'a', encoding='utf-8') as handle:
+                handle.writelines(line(record) for record in records)
+        return patch.object(pp, '_notify', side_effect=write)
+
+    def asks(self, payload, *calls, to=None):
+        with open(to or self.transcript, 'a', encoding='utf-8') as handle:
+            handle.writelines(line(tool_use(call, payload['tool_name'], payload['tool_input'])) for call in calls)
+
+    def answered(self, fields, payload=None):
+        """The decisions kept once the terminal's dialog left this line for the asking call."""
+        payload = payload or bash_payload(self.transcript)
+        call = f'c{next(self.numbers)}'
+        self.asks(payload, call)
+        with self.ends({**tool_result(call), **fields}):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(self.records(), [])
+        kept = person_decisions.listing(self.data)
+        for decision in kept:
+            person_decisions.forget(self.data, decision['id'])
+        return kept
+
+    def test_what_the_person_chose_in_the_terminal_is_kept_as_from_there(self):
+        for fields, decision, message in ((ONCE, 'allow', None), (SESSION, 'allow_session', None), (ALWAYS, 'allow_always', None),
+                                          (refused('use pnpm here'), 'deny', 'use pnpm here')):
+            with self.subTest(decision=decision):
+                [kept] = self.answered({**fields, 'timestamp': '2099-01-02T03:04:05.000Z'})
+                self.assertEqual((kept['decision'], kept['message'], kept['answered_in'], kept['answered_from']),
+                                 (decision, message, 'terminal', None))
+                self.assertEqual((kept['client'], kept['tool'], kept['preview'], kept['session'], kept['cwd']),
+                                 ('claude-code', 'Bash', 'npm test', 'c0nv1', '/home/alex/shop'))
+                self.assertEqual(kept['at'], 4071006245.0)
+
+    def test_an_allowed_command_that_failed_is_an_allow(self):
+        result = tool_result('c1')
+        result['message']['content'][0].update(content=f'Exit code 3\n{REFUSED}', is_error=True)
+        payload = bash_payload(self.transcript)
+        self.asks(payload, 'c1')
+        with self.ends({**result, **ONCE, 'toolUseResult': f'Error: Exit code 3\n{REFUSED}'}):
+            pp.wait(payload, self.data, wait_seconds=5, poll=0.02)
+        self.assertEqual([d['decision'] for d in person_decisions.listing(self.data)], ['allow'])
+
+    def test_answers_to_questions_are_kept_by_place_with_what_was_typed(self):
+        for given, kept in (
+                ({'Which colour?': 'Red', 'Which extras?': 'Tests, Types, Lint, and more'}, [([1], ''), ([0, 2], 'Lint, and more')]),
+                ({'Which colour?': 'Blue, but darker', 'Which extras?': 'Docs'}, [([], 'Blue, but darker'), ([1], '')]),
+                ({'Which extras?': 'none of them'}, [([], ''), ([], 'none of them')])):
+            with self.subTest(given=given):
+                [decision] = self.answered(answers(given), question_payload(self.transcript))
+                self.assertEqual((decision['kind'], decision['decision'], decision['answered_in']), ('question', 'answer', 'terminal'))
+                self.assertEqual([(a['options'], a['text']) for a in decision['answers']], kept)
+
+    def test_a_label_with_a_comma_is_one_option(self):
+        payload = question_payload(self.transcript)
+        payload['tool_input'] = {'questions': [{'question': 'Which?', 'multiSelect': True, 'options': [
+            {'label': 'Red'}, {'label': 'Red, dark'}, {'label': 'Blue'}]}]}
+        [decision] = self.answered(answers({'Which?': 'Red, dark, Blue'}), payload)
+        self.assertEqual(decision['answers'], [{'options': [1, 2], 'text': ''}])
+
+    def test_what_is_not_certainly_the_persons_answer_is_not_kept(self):
+        by_person = {'toolUseResult': 'User rejected tool use', 'toolDenialKind': 'user-rejected'}
+        for name, fields in {
+                'No without a reason, or Esc': {**by_person, 'toolDenialBeforeRun': True, 'toolDenialByPerson': True},
+                'stopped while it ran': {**by_person, 'toolCallEnded': 'stopped_during_run'},
+                'skipped with its turn': {'toolDenialKind': 'cancelled'},
+                'the session ended': {'toolDenialKind': 'interrupted'},
+                'a mode allowed it': {'permissionDecision': {'decision': 'accept', 'source': 'config', 'reasonType': 'mode'}},
+                'a hook allowed it': {'permissionDecision': {'decision': 'accept', 'source': 'hook'}},
+                'a rule saved before': {'permissionDecision': {'decision': 'accept', 'source': 'user_permanent', 'reasonType': 'rule'}},
+                'a scope not known': {'permissionDecision': {**ONCE['permissionDecision'], 'grantScope': 'project'}},
+                'a version that did not say': {}}.items():
+            with self.subTest(name):
+                self.assertEqual(self.answered(fields), [])
+        for name, fields in {'the person was away': answers({'Which colour?': 'Red'}, afkTimeoutMs=60000),
+                             'nothing was answered': answers({}), 'no answers': ONCE}.items():
+            with self.subTest(name):
+                self.assertEqual(self.answered(fields, question_payload(self.transcript)), [])
+
+    def test_a_prompt_that_an_interrupt_ended_is_not_kept(self):
+        payload = bash_payload(self.transcript)
+        self.asks(payload, 'c1')
+        with self.ends(INTERRUPT, {**tool_result('c1'), **ONCE}):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [])
+
+    def test_a_result_that_may_be_an_identical_calls_is_not_kept(self):
+        payload = bash_payload(self.transcript)
+        self.asks(payload, 'c1', 'c2')
+        with self.ends({**tool_result('c1'), **refused('not now')}):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [])
+        with self.ends({**tool_result('c2'), **ONCE}):  # asked after the first was over: the only one left
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual([d['decision'] for d in person_decisions.listing(self.data)], ['allow'])
+
+    def test_a_result_just_after_an_identical_prompt_was_answered_from_istaryo_is_not_kept(self):
+        payload = bash_payload(self.transcript)
+        twin = pp.describe(payload, now=time.time() - 5)
+        pp._mark_answered(pp.folder(self.data) / f"{twin['id']}.json", twin)
+        self.asks(payload, 'c1')
+        with self.ends({**tool_result('c1'), **ONCE}):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [])
+
+    def test_a_result_of_another_command_with_the_same_tool_is_not_kept(self):
+        self.asks(bash_payload(command='npm run lint'), 'c1')
+        with self.ends({**tool_result('c1'), **ONCE}):
+            self.assertIsNone(pp.wait(bash_payload(self.transcript), self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [])
+
+    def test_two_results_in_one_line_are_not_kept(self):
+        payload = bash_payload(self.transcript)
+        self.asks(payload, 'c1', 'c2')
+        both = {**tool_result('c1'), **ONCE}
+        both['message']['content'] += tool_result('c2')['message']['content']
+        with self.ends(both):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [])
+
+    def test_a_subagents_prompt_is_read_from_its_own_transcript_only(self):
+        folder = self.root / 'c0nv1' / 'subagents'
+        folder.mkdir(parents=True)
+        own, other = folder / 'agent-a1.jsonl', folder / 'agent-b2.jsonl'
+        asked = bash_payload(self.transcript, agent_id='a1')
+        self.asks(asked, 's1', to=own)
+        with self.ends({**tool_result('s1'), **refused('leave it')}, to=own):
+            self.assertIsNone(pp.wait(asked, self.data, wait_seconds=5, poll=0.02))
+        [kept] = person_decisions.listing(self.data)
+        self.assertEqual(kept['message'], 'leave it')
+        for payload in (asked, bash_payload(self.transcript)):  # neither this subagent's call nor the main agent's
+            self.asks(asked, 's2', to=other)
+            with self.ends({**tool_result('s2'), **ONCE}, to=other):
+                self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertEqual(person_decisions.listing(self.data), [kept])
+
+    def test_a_secret_typed_in_the_terminal_is_redacted(self):
+        [denied] = self.answered(refused(f'use {GITHUB_TOKEN}'))
+        [answered] = self.answered(answers({'Which colour?': GITHUB_TOKEN}), question_payload(self.transcript))
+        self.assertNotIn(GITHUB_TOKEN, json.dumps([denied, answered]))
+        self.assertIn('[REDACTED:', denied['message'])
+        self.assertIn('[REDACTED:', answered['answers'][0]['text'])
+
+    def test_a_store_that_cannot_be_written_ends_the_hook_as_before(self):
+        (self.data / person_decisions.FILE).mkdir()
+        payload = bash_payload(self.transcript)
+        self.asks(payload, 'c1')
+        said = io.StringIO()
+        with self.ends({**tool_result('c1'), **ONCE}), redirect_stderr(said):
+            self.assertIsNone(pp.wait(payload, self.data, wait_seconds=5, poll=0.02))
+        self.assertIn('could not keep this decision', said.getvalue())
+        self.assertEqual(self.records(), [])
+
+    def test_what_was_kept_before_reads_as_answered_from_istaryo(self):
+        person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, 1.0)
+        with closing(sqlite3.connect(self.data / person_decisions.FILE)) as conn, conn:
+            conn.execute('ALTER TABLE decisions DROP COLUMN answered_in')
+        self.assertEqual([d['answered_in'] for d in person_decisions.listing(self.data)], ['istaryo'])
+        [new] = self.answered(ONCE)[:1]
+        self.assertEqual(new['answered_in'], 'terminal')
+
+
 class RouteTests(unittest.TestCase):
     def test_only_the_persons_dashboard_reads_and_deletes_them(self):
         from fastapi.testclient import TestClient
@@ -138,7 +324,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(bare.delete(f"/api/agents/decisions/{record['id']}").status_code, 403)
         client = dashboard_client(app)
         [kept] = client.get('/api/agents/decisions').json()['decisions']
-        self.assertEqual(kept['id'], record['id'])
+        self.assertEqual((kept['id'], kept['answered_in']), (record['id'], 'istaryo'))
         twin = pp.describe(bash_payload())
         person_decisions.keep(data, twin, {'decision': 'allow'}, 5.0)
         [newest] = client.get('/api/agents/decisions?limit=1').json()['decisions']
