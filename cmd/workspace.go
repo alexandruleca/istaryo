@@ -364,15 +364,7 @@ except Exception as e:
 		}
 	}
 
-	// Delete WAL file
-	walPath := filepath.Join(dataDir, fmt.Sprintf("wal_%s.jsonl", name))
-	if platform.FileExists(walPath) {
-		if err := os.Remove(walPath); err != nil {
-			output.Warn("failed to remove WAL: " + err.Error())
-		} else {
-			output.Success("removed " + filepath.Base(walPath))
-		}
-	}
+	removeWorkspaceFiles(dataDir, name)
 
 	if platform.FileExists(venvPython) {
 		_, err := runner.PythonOutput(venvPython, []string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir},

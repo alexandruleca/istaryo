@@ -297,7 +297,7 @@ istaryo workspace use [name]     # make this project use a workspace (writes .im
 istaryo workspace access [name] [--to LIST] [--from LIST]
                            # which workspaces' sessions may use which, while workspaces are locked
 istaryo wipe [--force]     # wipe active workspace
-istaryo wipe --all         # wipe everything (all workspaces)
+istaryo wipe --all         # wipe the memories of all workspaces; it lists what stays
 istaryo sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]
                            # expose one workspace for encrypted peer sync; add --remember on BOTH sides to pair
 istaryo sync <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
