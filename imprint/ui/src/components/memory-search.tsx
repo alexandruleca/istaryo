@@ -296,7 +296,7 @@ export function MemorySearch({ remote }: { remote?: RemoteSearch }) {
           </Button>)}
         </section>
         <section ref={details} aria-label="Memory details" className={cn("min-w-0 lg:sticky lg:top-8 lg:self-start", remote && !opened && "max-lg:hidden")}>
-          {selected && remote && <Button variant="outline" className="mb-3 lg:hidden" onClick={() => setOpened(false)}><ArrowLeft aria-hidden /> Back to results</Button>}
+          {selected && remote && <Button data-back variant="outline" className="mb-3 lg:hidden" onClick={() => setOpened(false)}><ArrowLeft aria-hidden /> Back to results</Button>}
           {selected && <Card><CardContent className="p-5 space-y-4">
             <h2 className="font-semibold break-words">{selected.label || "Memory details"}</h2>
             <p className="text-xs text-muted-foreground break-all">{selected.source || "Manual memory"}</p>

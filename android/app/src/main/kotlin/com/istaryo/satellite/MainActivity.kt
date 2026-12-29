@@ -63,6 +63,23 @@ class MainActivity : ComponentActivity() {
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = door.cancel()
     }
+    // The open page goes back itself while it said that it can (ADR 0683), so that Android shows the way out of Ranyar
+    // only where Back takes it.
+    private val pageBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val view = web ?: return
+            view.evaluateJavascript(PAGE_BACK) { left -> if (left == "true" && web === view && isEnabled) leave() }
+        }
+
+        /** The page had changed meanwhile: nothing is left to go back to in it. */
+        private fun leave() {
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+        }
+    }
+    private var pageGoesBack = false
+    // Of this window alone: Android can open Ranyar in a second one, as when its assistant is called over it.
+    private var pageReached = false
     private val scanner = registerForActivityResult(ScanContract()) { scan ->
         scanned = scan.contents
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
@@ -108,7 +125,8 @@ class MainActivity : ComponentActivity() {
             WindowInsets.CONSUMED
         }
         door = PinDoor(this, again = ::askToUnlock)
-        onBackPressedDispatcher.addCallback(this, back)
+        onBackPressedDispatcher.addCallback(this, pageBack)
+        onBackPressedDispatcher.addCallback(this, back)  // The later one goes first.
         // The lock lies over the page's frame, so nothing under it shows while it is up.
         setContentView(FrameLayout(this).apply {
             addView(frame)
@@ -229,6 +247,7 @@ class MainActivity : ComponentActivity() {
             if (canSave) view.evaluateJavascript(PageClose.SAVE, close::asked) else close.now()
         }
         pageDark = null
+        pageGoesBack = false
         showLock(LockScreen.State.LOCKED)
     }
 
@@ -262,8 +281,10 @@ class MainActivity : ComponentActivity() {
         showBars(pageDark)
     }
 
-    /** Keys and TalkBack reach the page only while no lock lies over it. */
+    /** Keys, TalkBack and Back reach the page only while no lock lies over it. */
     private fun reachPage(reach: Boolean) {
+        pageReached = reach
+        pageBack.isEnabled = reach && pageGoesBack
         frame.importantForAccessibility = if (reach) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         frame.descendantFocusability = if (reach) ViewGroup.FOCUS_BEFORE_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -448,6 +469,10 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "theme") {
                         pageDark = SystemBars.dark(value)
                         showBars(pageDark)
+                        result.confirm("")
+                    } else if (message == "back") {
+                        pageGoesBack = value == "on"
+                        pageBack.isEnabled = pageGoesBack && pageReached
                         result.confirm("")
                     } else if (message == "stop-recording") {
                         startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
@@ -661,6 +686,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OPEN = "open"
+        /** Whether the page left Back alone, having nothing to go back to. */
+        private const val PAGE_BACK = "dispatchEvent(new Event('ranyar-back',{cancelable:true}))"
         const val UPDATE = "update"
         /** The notification that opened Ranyar, which goes with that. */
         const val NOTICE = "notice"

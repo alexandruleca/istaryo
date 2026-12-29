@@ -88,7 +88,7 @@ export function Save({ children, submit, label, done, success }: {
 }
 
 export function Back({ close }: { close: () => void }) {
-  return <Button className="min-h-10 justify-self-start" variant="outline" onClick={close}>← Back</Button>;
+  return <Button data-back className="min-h-10 justify-self-start" variant="outline" onClick={close}>← Back</Button>;
 }
 
 const NOTHING: LocalApi = {};

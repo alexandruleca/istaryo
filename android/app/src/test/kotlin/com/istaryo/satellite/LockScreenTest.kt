@@ -100,6 +100,22 @@ class LockScreenTest {
         assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
     }
 
+    /** Android's Back (ADR 0683): Cancel on the lock screen first, then the page's own while no lock lies over it. */
+    @Test fun backReachesThePageOnlyWhileItShowsAndOnlyIfItCanGoBack() {
+        val source = sources.getValue("MainActivity.kt")
+        fun body(start: String) = source.substringAfter(start).substringBefore("\n    }\n")
+        // Of two that take it, Android asks the one added last.
+        assertTrue(source.indexOf("addCallback(this, pageBack)") in 0 until source.indexOf("addCallback(this, back)"))
+        assertTrue("OnBackPressedCallback(false)" in source.substringAfter("private val pageBack = ").substringBefore("\n"))
+        assertTrue("reachPage(false)" in body("private fun showLock("))
+        assertTrue("reachPage(true)" in body("private fun hideLock("))
+        assertTrue("pageBack.isEnabled = reach && pageGoesBack\n" in body("private fun reachPage("))
+        // The app's own pageOpen would do for one window; a second one under this has its lock up.
+        assertTrue("pageBack.isEnabled = pageGoesBack && pageReached\n" in source)
+        // The next page says for itself whether it can.
+        assertTrue("pageGoesBack = false" in body("private fun closeDashboard("))
+    }
+
     /** One PIN for all of Ranyar, and leaving Ranyar ends what its last entry covers (ADR 0623). */
     @Test fun leavingRanyarEndsWhatThePinCovers() {
         val app = sources.getValue("IstaryoApp.kt")

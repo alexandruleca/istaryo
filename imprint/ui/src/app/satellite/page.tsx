@@ -23,6 +23,7 @@ import { Settings, SETTINGS, type SettingsPart } from "./settings";
 import type { Look } from "./settings-cards";
 import type { Laptop } from "./who-answers";
 import { usePhoneTheme } from "./theme";
+import { useAndroidBack } from "./back";
 import { usePageScale, type SizeChoice } from "./size";
 import type { ThemeChoice } from "@/lib/theme";
 import { StartSheet, type StartTarget } from "./start";
@@ -86,6 +87,7 @@ export default function Satellite() {
   const [chosen, chooseTheme] = useState<ThemeChoice>();
   const theme = chosen ?? status.data?.theme ?? "system";
   usePhoneTheme(theme);
+  useAndroidBack();
   const [picked, chooseSize] = useState<SizeChoice>();
   const size = picked ?? status.data?.size ?? "auto";
   usePageScale(status.data?.scales?.[size]);

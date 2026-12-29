@@ -76,7 +76,7 @@ export function VersionText({ version, body, busy, now, onRestore, onBack }: {
         <span className="min-w-0 flex-1 basis-48">This is the note as it was {dayAndTime(version.edited_at, now)}{KEPT[version.reason] && `, ${KEPT[version.reason]}`}. {marks}</span>
         <span className="flex gap-2">
           <Button size="sm" className={TOUCH} disabled={busy} onClick={onRestore}>Restore</Button>
-          <Button variant="outline" size="sm" className={cn("lg:hidden", TOUCH)} onClick={onBack}>Back to now</Button>
+          <Button data-back variant="outline" size="sm" className={cn("lg:hidden", TOUCH)} onClick={onBack}>Back to now</Button>
         </span>
       </div>
       <h2 className="text-2xl font-semibold tracking-tight text-balance break-words">{version.heading || "New note"}</h2>

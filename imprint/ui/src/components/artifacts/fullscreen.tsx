@@ -163,7 +163,7 @@ export function FullscreenBar({ title, version, mode, open, onComments, onPresen
           </button>
         )}
         <Kbd className="hidden shrink-0 border-white/15 bg-white/10 text-white/70 sm:inline-flex">Esc</Kbd>
-        <Button ref={exit} size="sm" variant="secondary" className="shrink-0 rounded-full max-sm:px-2" onClick={onExit}>
+        <Button ref={exit} data-back size="sm" variant="secondary" className="shrink-0 rounded-full max-sm:px-2" onClick={onExit}>
           <Minimize /> <span className="sr-only sm:not-sr-only">Exit full screen</span>
         </Button>
       </div>

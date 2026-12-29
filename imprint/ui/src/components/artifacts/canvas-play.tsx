@@ -59,10 +59,10 @@ export function Prototype({ onScreen, board, first, view, sandbox, onExit, onChe
         <LinkedFrame screen={current} src={screenUrl(view, current.file)} sandbox={sandbox} onCheck={onCheck} onFollow={follow} onExit={onExit} />
       </div>
       <div className="flex shrink-0 items-center gap-1 border-t p-1.5 @3xl:px-4">
-        <Button variant="ghost" disabled={history.length === 1} onClick={() => setHistory(history.slice(0, -1))}><ArrowLeft /> Back</Button>
+        <Button data-back variant="ghost" disabled={history.length === 1} onClick={() => setHistory(history.slice(0, -1))}><ArrowLeft /> Back</Button>
         <Button variant="ghost" onClick={() => { setHistory([first]); setRestart(restart + 1); }}><RotateCcw /> Restart</Button>
         <span aria-live="polite" className="min-w-0 flex-1 truncate text-center text-sm font-medium">{current.title}</span>
-        <Button ref={exit} variant="outline" aria-label="Exit prototype" onClick={onExit}><X /> Exit</Button>
+        <Button ref={exit} data-back={history.length === 1 ? "" : undefined} variant="outline" aria-label="Exit prototype" onClick={onExit}><X /> Exit</Button>
       </div>
     </section>
   );

@@ -663,7 +663,7 @@ function Comments({ task, now, refs, onSend, onAnswer }: {
 
 function BackButton({ to, onBack }: { to: string; onBack: () => void }) {
   return (
-    <Button variant="ghost" size="xs" className="-ml-2 text-muted-foreground" onClick={onBack} aria-label={`Back to ${to}`}>
+    <Button data-back variant="ghost" size="xs" className="-ml-2 text-muted-foreground" onClick={onBack} aria-label={`Back to ${to}`}>
       <ArrowLeft aria-hidden /> <span className="font-mono">{to}</span>
     </Button>
   );

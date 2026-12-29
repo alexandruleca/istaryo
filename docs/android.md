@@ -132,6 +132,11 @@ Pickers of projects, workspaces, devices, clients and Versions open in a searcha
 That keeps the list in view above the on-screen keyboard.
 Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
+**Android's Back,** the gesture or the button, goes back inside Ranyar first ([ADR 0683](adr/0683-androids-back-runs-the-pages-own-back-before-it-leaves-ranyar.md)).
+It closes the menu, sheet or dialog on top, then does what the **Back** you see does: out of a chat, an agent's session, a part of **Settings**, a note, a Task or an Artifact.
+A page that shows no **Back**, such as Home, **More** or the list of settings, leaves Ranyar, and only there does a newer Android preview the home screen while you swipe.
+Over a PIN that Ranyar asks for in between, such as for an action on an agent, Back is **Cancel**; at the PIN that opens Ranyar, it leaves.
+
 ### Page by page
 
 - **Home.**
