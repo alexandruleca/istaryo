@@ -207,7 +207,9 @@ class BaseFlake(PullRequestCase):
                           '503': 'python\tRun\tFAIL: test_budget (test_loader.L.test_budget)'})
         [flake] = self.found(symptoms.BASE_FLAKE)
         self.assertEqual(sorted(pr['number'] for pr in flake['prs']), [94, 99])
-        self.assertIn('2 pull requests into dev', flake['facts'])
+        self.assertIn('2 pull requests into dev within 24 hours: ', flake['facts'])
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_BASE_FLAKE_HOURS': '1'}):
+            self.assertIn('2 pull requests into dev within an hour: ', self.found(symptoms.BASE_FLAKE)[0]['facts'])
         self.assertIn('#94', flake['facts'])
         self.assertIn('#99', flake['facts'])
         self.assertIsNone(flake['task'])

@@ -8,6 +8,7 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { Switch } from "@/components/ui/switch";
 import type { DispatchChange, DispatchRole, DispatchStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { plural } from "../format";
 
 /** The roles a device's Dispatcher can take on, each switched on its own (ADR 0237), in the order a pass
  * takes them: `short` describes it on the open strip, `hint` in full on hover, `verb` names a running session. */
@@ -201,7 +202,7 @@ export function Part({ title, count, children }: { title: string; count?: number
 export function Usage({ today, daily, className }: { today: number; daily: number; className?: string }) {
   const share = Math.min(1, daily > 0 ? today / daily : 0);
   return (
-    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)} title={`${today} of ${daily} sessions started today`}>
+    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)} title={`${today} of ${plural(daily, "session")} started today`}>
       <span aria-hidden className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
         <span className={cn("block h-full rounded-full", share >= 0.9 ? "bg-amber-500" : "bg-primary/70")} style={{ width: `${share * 100}%` }} />
       </span>

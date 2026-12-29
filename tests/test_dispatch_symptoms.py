@@ -377,6 +377,14 @@ class DeployConflictTests(BoardCase):
         self.assertIn('2 times', found['facts'])
         self.assertIn('a.py, b.py', found['facts'])
 
+    def test_one_conflict_in_one_hour_reads_right(self):
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DEPLOY_CONFLICTS': '1',
+                                                  'IMPRINT_DISPATCH_MEND_DEPLOY_CONFLICT_HOURS': '1'}))
+        now = time.time()
+        self.landing_run('cfl0', now - 600, ['a.py'])
+        [found] = self.conflicts(now)
+        self.assertIn('Land met conflicts on it once in the last hour, most recently in a.py.', found['facts'])
+
     def test_a_landing_without_conflicts_is_not_one(self):
         now = time.time()
         self.landing_run('stk0', now - 3600, [])

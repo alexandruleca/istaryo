@@ -150,8 +150,8 @@ test('the Board tab opens from its address and lays Tasks out by status', async 
   expect((await call).headers()['x-imprint-dashboard']).toBe('test-dashboard-secret');
   await expect(page).toHaveURL(/\/agents\/#board$/);
   await expect(agentsTab(page, 'Board')).toHaveAttribute('aria-current', 'page');
-  for (const [status, count] of [['Backlog', 1], ['Ready', 1], ['In progress', 2], ['Review', 0]] as const) {
-    await expect(page.getByRole('region', { name: `${status}, ${count} tasks` })).toBeVisible();
+  for (const column of ['Backlog, 1 task', 'Ready, 1 task', 'In progress, 2 tasks', 'Review, 0 tasks']) {
+    await expect(page.getByRole('region', { name: column, exact: true })).toBeVisible();
   }
   const working = page.locator('li[data-task="T-cccc3"]');
   await expect(working).toContainText('grimforge');
@@ -491,11 +491,48 @@ test('a long column scrolls on its own, its header in view', async ({ page }) =>
   expect((await heading.boundingBox())!.y).toBe(before);  // the header stays while the cards scroll
 });
 
+test('every count on the Board reads right for one', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const asked = { id: 'c1', text: 'Which bucket?', to: ['user'], by: { kind: 'agent' }, at: now };
+  await mockBoard(page, [task({ id: 'T-one01', title: 'Upload retries', status: 'in_progress', holder, comments: [asked], comment_count: 1 }),
+    task({ id: 'T-two02', title: 'Cache warmup', status: 'ready', comment_count: 2 })]);
+  const rows = [{ kind: 'comment', id: 'c1', task: 'T-one01', title: 'Upload retries', reason: 'grimforge wrote to you: Which bucket?', since: now, workspace: 'default' }];
+  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows } }));
+  await mockDispatch(page, { claim_hold: 'Buildbox paused the pairing', roles: ['work'],
+    limits: { today: 0, daily: 1, concurrency: 1 } });
+  await page.goto('/agents/#board');
+  await expect(page.getByRole('group', { name: 'What needs you' }).getByRole('button')).toHaveText(['1 comment for you']);
+  await expect(page.getByRole('region', { name: 'In progress, 1 task', exact: true })).toBeVisible();
+  await expect(page.locator('li[data-task="T-one01"]').getByLabel('1 comment', { exact: true })).toBeVisible();
+  await expect(page.locator('li[data-task="T-two02"]').getByLabel('2 comments', { exact: true })).toBeVisible();
+  const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  await expect(strip.getByRole('button', { name: '1 needs a look' })).toBeVisible();
+  await expect(strip.getByTitle('0 of 1 session started today')).toBeVisible();
+  // Two Tasks with one: the words follow.
+  rows.push({ ...rows[0], id: 'c2', task: 'T-two02', title: 'Cache warmup' });
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'What needs you' }).getByRole('button')).toHaveText(['2 comments for you']);
+});
+
+test('many comments on one Task are told in one notice that names it', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const comments = (tasks: string[]) => tasks.map((id, i) => ({ id: `c${i}-${id}`, task: id, title: 'Upload retries', text: `Question ${i}`, to: ['user'],
+    by: { kind: 'agent', name: 'grimforge', client: 'claude-code' }, at: now }));
+  await mockBoard(page, board(), { comments: comments(['T-cccc3', 'T-cccc3', 'T-cccc3', 'T-cccc3']) });
+  await page.goto('/agents/#board');
+  await expect(page.getByText('Agents wrote to you on T-cccc3. Needs you lists them; dismiss or answer each there.')).toBeVisible();
+  await expect(page.getByText('4 comments for you')).toBeVisible();
+  await mockBoard(page, board(), { comments: comments(['T-cccc3', 'T-cccc3', 'T-aaaa1', 'T-aaaa1', 'T-dddd4']) });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByText('Agents wrote to you on several tasks. Needs you lists them; dismiss or answer each there.')).toBeVisible();
+});
+
 test('Done and Cancelled unfold, and stay unfolded after a reload', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockBoard(page, [...board(), task({ id: 'T-ffff6', title: 'Shipped thing', status: 'done', ended_at: now - 60 })]);
   await page.goto('/agents/#board');
-  await page.getByRole('button', { name: 'Show Done, 1 tasks' }).click();
+  await page.getByRole('button', { name: 'Show Done, 1 task', exact: true }).click();
   await expect(page.locator('li[data-task="T-ffff6"]')).toBeVisible();
   await page.reload();
   await expect(page.locator('li[data-task="T-ffff6"]')).toBeVisible();
@@ -510,7 +547,7 @@ test('Backlog starts open, folds away, and stays folded after a reload', async (
   await expect(page.locator('li[data-task="T-bbbb2"]')).toBeVisible();  // a Backlog task
   await page.getByRole('button', { name: 'Fold Backlog' }).click();
   await expect(page.locator('li[data-task="T-bbbb2"]')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: /^Backlog, \d+ tasks, folded$/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Backlog, 1 task, folded', exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator('li[data-task="T-bbbb2"]')).toHaveCount(0);
   await page.getByRole('button', { name: /^Show Backlog/ }).click();
@@ -1038,10 +1075,10 @@ test('the Dispatcher strip shows one workspace claim hold, only while a role is 
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
   // Every role off: a backup device shows no standing amber for the hold (T-dam8y).
   await expect(strip).toContainText('Off. Switch on a role');
-  await expect(strip.getByRole('button', { name: /need a look/ })).toHaveCount(0);
+  await expect(strip.getByRole('button', { name: /needs? a look/ })).toHaveCount(0);
   await strip.getByRole('group', { name: 'Roles on this device' }).getByRole('button', { name: 'Work', exact: true }).click();
   await expect.poll(() => changes.length).toBe(1);
-  await strip.getByRole('button', { name: '1 need a look' }).click();
+  await strip.getByRole('button', { name: '1 needs a look' }).click();
   await expect(strip.getByText('Dispatched claims on hold · Buildbox paused the pairing, so it cannot receive Board changes')).toHaveCount(1);
 });
 
@@ -1055,7 +1092,7 @@ test('the Dispatcher strip shows this device\'s gh calls and the GitHub budget l
       graphql: { limit: 5000, remaining: 800, reset, read_at: reset - 1800 } }, notes: [note] } });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
-  await expect(strip.getByRole('button', { name: /1 need a look/ })).toBeVisible();
+  await expect(strip.getByRole('button', { name: '1 needs a look' })).toBeVisible();
   await strip.getByRole('button', { name: 'More' }).click();
   const usage = strip.getByTestId('github-usage');
   await expect(usage).toContainText('GitHub 42/h');

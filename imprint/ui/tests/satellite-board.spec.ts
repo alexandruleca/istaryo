@@ -124,14 +124,14 @@ test.describe('on a tablet', () => {
     const phone = await open(page);
     await reachBoard(page);
     // The desktop's columns and cards, from read/board.
-    const working = page.getByRole('region', { name: 'In progress, 1 tasks' });
+    const working = page.getByRole('region', { name: 'In progress, 1 task', exact: true });
     const card = working.locator('[data-task="T-a1b2c"]');
     await expect(card).toContainText('Rate limits for the sync relay');
     await expect(card).toContainText('#relay');
     await expect(card).toContainText('Ada');
     await expect(card.getByRole('button', { name: 'Relay hardening' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Backlog, 1 tasks' })).toContainText('Choose the backoff curve');
-    await expect(page.getByRole('region', { name: 'Done, 1 tasks, folded' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Backlog, 1 task', exact: true })).toContainText('Choose the backoff curve');
+    await expect(page.getByRole('region', { name: 'Done, 1 task, folded', exact: true })).toBeVisible();
     // The strip combines the live agents with the Board's request and Question.
     await expect(page.getByRole('heading', { name: 'Needs you (4)' })).toBeVisible();
     await expect(needs(page)).toContainText('Field agent on Workstation asks: Bash: Rate limits');

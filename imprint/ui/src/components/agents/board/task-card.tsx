@@ -10,7 +10,7 @@ import { TASK_STATUSES, type BoardCard, type TaskStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../status";
 import { STATUS_LABELS, ago, trouble, who } from "./format";
-import { clientName } from "../format";
+import { clientName, plural } from "../format";
 import { canWorkOnTask, HostedTaskActions } from "../hosted";
 import { canMend, mendThisTask } from "../mend";
 import { useDesktopBoard } from "./device";
@@ -122,7 +122,7 @@ export function TaskCard({ task, now, simple, dragging, showProject = true, show
             </span>
           )}
           {task.comment_count > 0 && (
-            <span className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={`${task.comment_count} comments`}>
+            <span className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={plural(task.comment_count, "comment")}>
               <MessageSquare className="size-3" aria-hidden /> {task.comment_count}
             </span>
           )}

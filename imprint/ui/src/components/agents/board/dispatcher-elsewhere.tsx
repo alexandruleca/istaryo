@@ -186,7 +186,7 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
           {usage}
           {live && view.roles.includes("mend") && mendDaily !== undefined && (
-            <span className="tabular-nums" title={`${view.mend_today} of ${mendDaily} mendings started today`}>Mend {view.mend_today}/{mendDaily}</span>
+            <span className="tabular-nums" title={`${view.mend_today} of ${plural(mendDaily, "mending")} started today`}>Mend {view.mend_today}/{mendDaily}</span>
           )}
           {toggle}
         </div>
