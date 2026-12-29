@@ -104,11 +104,12 @@ def _dashboard_secret() -> str:
     return os.environ.get(dashboard_auth.ENV, '').strip()
 
 
-def _request(method: str, path: str, body: dict | None = None, *, person: bool = False) -> dict:
+def _request(method: str, path: str, body: dict | None = None, *, person: bool = False,
+             headers: dict[str, str] | None = None, timeout: float = START_TIMEOUT) -> dict:
     state = _ui_state()
     url = f"http://127.0.0.1:{state['port']}{path}"
     data = None if body is None else json.dumps(body).encode('utf-8')
-    headers = {'Accept': 'application/json'}
+    headers = {'Accept': 'application/json', **(headers or {})}
     if data is not None:
         headers['Content-Type'] = 'application/json'
     if person:
@@ -117,7 +118,7 @@ def _request(method: str, path: str, body: dict | None = None, *, person: bool =
             headers[dashboard_auth.HEADER] = secret
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with loopback.urlopen(request, timeout=START_TIMEOUT) as response:
+        with loopback.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode('utf-8')
     except urllib.error.HTTPError as error:
         raw = error.read().decode('utf-8', errors='replace')

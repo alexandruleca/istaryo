@@ -180,7 +180,7 @@ var keptStores = []dataStore{
 	{"skills and personas", []string{"registry.sqlite3*"}},
 	{"reminders", []string{"schedule.sqlite3*"}},
 	{"bundles made with istaryo sync export", []string{"exports"}},
-	{"connectors of the default workspace, and shared ones", []string{"connectors.json", "connector-secrets.json"}},
+	{"connectors of the default workspace, and shared ones", []string{"connectors.json", "connector-secrets.json", "connector-calls.json"}},
 	{"settings, keys, paired devices and browsers, and approved folders", []string{"config.json", "connections.json",
 		"sync-pairs.sqlite3*", "browser-pairings.sqlite3*", "remote_controllers.sqlite3*", "link-name.sqlite3*", "workspace-policy.sqlite3*"}},
 	{"which memories you deleted, so that sync does not bring them back", []string{"sync-deletions.sqlite3*"}},

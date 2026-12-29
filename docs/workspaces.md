@@ -237,7 +237,7 @@ These stay:
 | Core memories and guidelines | `core-memories.sqlite3` | They describe you and belong to no workspace. Retire them on the Core memories page |
 | Skills, personas and reminders | `registry.sqlite3`, `schedule.sqlite3` | You wrote them, and they belong to no workspace |
 | Bundles from `istaryo sync export` | `exports` | They are your backup |
-| The connectors of `default`, and those shared with all workspaces | `connectors.json`, `connector-secrets.json` | You signed in to them; remove them under Connectors |
+| The connectors of `default`, and those shared with all workspaces | `connectors.json`, `connector-secrets.json`, `connector-calls.json` | You signed in to them; remove them under Connectors |
 | Settings, model connections, paired devices and browsers, your name on Public links, approved folders and purged sources | `config.json`, `connections.json`, `sync-pairs.sqlite3`, `browser-pairings.sqlite3`, `remote_controllers.sqlite3`, `link-name.sqlite3`, `workspace-policy.sqlite3` | They hold no memory. A purged source stays out when its folder is indexed again |
 | Which memories you deleted, by key | `sync-deletions.sqlite3` | A paired device would otherwise send them again |
 | What agents, the Dispatcher and jobs did, their messages and token use | `agent_activity.sqlite3`, `usage.sqlite3`, `dispatch.sqlite3`, `dispatch`, `queue.sqlite3`, `queue_logs`, `prompts` | The history of this device. Shortened calls and job logs in it can quote a memory |

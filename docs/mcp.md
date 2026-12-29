@@ -76,12 +76,14 @@ The [settings](configuration.md#all-settings) apply to new sessions, and [the bu
 | `connectors(action="call", connector="<id>", tool="<name>", arguments={…})` | What the service answered, marked as data from outside and cut at 60,000 characters. |
 
 A session gets the connectors of its workspace and those shared with all.
+It also gets those of a paired device that [lets this one use them](connectors.md#use-a-connector-from-another-device), with ids such as `work-mail@study-laptop`.
+A call to one goes through the dashboard server, so the dashboard must run here, and the device that signed in must be on.
 Unlike the other tools, this one refuses a session in a project that passes another workspace than its own; one outside any project, such as a desktop app's, may name any.
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a conversation without an approved workspace is refused, unless this device has only one.
 A tool that its server does not mark as reading is refused.
 When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
 Dispatched runs are refused.
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design and [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) the workspaces.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) the workspaces and [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) other devices.
 
 ### Search & retrieval
 

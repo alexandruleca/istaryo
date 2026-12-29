@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -21,6 +22,16 @@ CONNECT_SECONDS = 10.0
 TOOLS_SECONDS = 600.0  # how long a list of tools is good for
 ANSWER_CHARS = 60_000
 MAX_BYTES = 8 * 1024 * 1024
+ERROR_CHARS = 2000
+
+
+class ToolFailed(ConnectorError):
+    """A tool answered with an error. ``text`` is in the server's own words,
+    so the message marks it as outside data like any other answer."""
+
+    def __init__(self, name: str, text: str):
+        super().__init__(f"{name} answered with an error" + (f":\n{outside.wrap(name, text)}" if text else ""))
+        self.text = text
 
 
 class _Refused(Exception):
@@ -168,6 +179,14 @@ def tools(id: str) -> list[dict]:
     return listed
 
 
+def first_line(text: str) -> str:
+    """A tool's description as a list shows it: its first sentence."""
+    line = " ".join(text.split())
+    end = re.search(r"[.!?](?=\s|$)", line)
+    line = line[:end.end()] if end else line
+    return line if len(line) <= 200 else line[:199] + "…"
+
+
 def call(id: str, tool: str, arguments: dict | None = None) -> str:
     """What a reading tool answers, as text."""
     found = store.get(id)
@@ -176,8 +195,7 @@ def call(id: str, tool: str, arguments: dict | None = None) -> str:
     answer = _run(found, lambda client: client.call_tool(tool, arguments or {}, raise_on_error=False))
     text = _text(answer)
     if answer.is_error:
-        # The server's own words, so marked as outside data like any other answer.
-        raise ConnectorError(f"{found.name} answered with an error" + (f":\n{outside.wrap(found.name, text[:2000])}" if text else ""))
+        raise ToolFailed(found.name, text[:ERROR_CHARS])
     if len(text) > ANSWER_CHARS:
         text = f"{text[:ANSWER_CHARS]}\n[Cut at {ANSWER_CHARS:,} of {len(text):,} characters. Ask for fewer results or one item to see the rest.]"
     return text or "(an empty answer)"

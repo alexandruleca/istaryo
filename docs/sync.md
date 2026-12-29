@@ -440,6 +440,14 @@ Only the device where you give it shows it, in every workspace the two share, an
 It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
 Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 
+#### Your connectors on other devices
+
+A device's [connectors](connectors.md#use-a-connector-from-another-device) are told only to the paired devices the person switches on, with **Let `<device>` use my connectors** (`lets_peer_connectors` on the pair, off by default).
+While it is on, the paired snapshot carries `connectors`: up to 100 rows `{id, name, kind, ready}` of that pair's workspace and of those shared with all.
+It never holds an address, an account, a permission or a sign-in.
+The other device keeps the rows with the pair, as `peer_connectors`, and drops them at the first exchange without them.
+A satellite is not told, a device tells only its own connectors, and an earlier release ignores the field ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+
 #### Your link name on other devices
 
 The [name in your Public links](artifacts.md#your-name-in-links) goes only to the paired devices you switch on under **Link name** on the Artifacts page.
@@ -489,7 +497,7 @@ Devices names the push host and, for a host other than `push.quentistaryo.com`, 
 ### Live link between paired devices
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
-It carries another device's agents, token use and what waits for you there, claims and requests from a satellite.
+It carries another device's agents, token use and what waits for you there, claims, reads through a connector and requests from a satellite.
 A link that stays down for five minutes writes a line with the reason to the server's log (`data/imprint_ui.log`), and another once it is back; a phone's link, which ends whenever the phone sleeps, writes none.
 
 - **A room of its own.** The link meets in a relay room whose id is an HMAC of the pair's room keyed by its secret. It is the room of the active pair with the lowest id, so a device paired in several workspaces has one link with that device. The same key exchange on the pair's secret seals it end to end, the lower fingerprint opening the room; a device that answers there under another identity closes it.
@@ -556,6 +564,11 @@ A link that stays down for five minutes writes a line with the reason to the ser
   What is asked with it is done one at a time, in the order it came, and a change is made whole or not at all: this device locks its Dispatcher's store and its Board first, and commits them once the limits are saved.
   A store that stays busy, or fails, is answered as a refusal with its reason, and everything is as before; a change that waited longer than the 10 seconds the other device waits for its answer is not made.
   Reading and changing both need **Let `<device>` control this Dispatcher** on a pair both devices have on, read from this device's records at the request; `dispatches` lists the sending pairs with it on.
+  `connector` takes `{pair, connector, action, tool?, arguments?}` and reads through a connector the person signed in to on this device ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+  `action` is `tools`, which answers `{tools}`, or `call`, which answers `{text}`, or `{failed}` with a tool's own error.
+  It needs **Let `<device>` use my connectors** on a pair both devices have on, read from this device's records before the service is asked and again after it answered, and a pair paused while the answer waits to be sent refuses it too; a satellite is refused.
+  No frame advertises this switch: the other device knows of the connectors from the paired snapshot.
+  At most three of the eight requests a link handles at once may be reads through a connector, and one more is refused as `busy`.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   The receiving device checks them against **Let `<device>` start sessions here** as it checks a forwarded start, in every workspace that grant covers, with no controller scope: read at the request and again for the request's workspace right before anything is made.

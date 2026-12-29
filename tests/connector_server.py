@@ -82,9 +82,9 @@ class ConnectorServer:
             raise ValueError("no such note")
 
         @mcp.tool(annotations={"readOnlyHint": True})
-        def long(size: int) -> str:
+        def long(size: int, letter: str = "x") -> str:
             """Says a lot."""
-            return "x" * size
+            return letter * size
 
         @mcp.tool(annotations={"readOnlyHint": False})
         def delete_note(id: str) -> str:

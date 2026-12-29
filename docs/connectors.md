@@ -1,6 +1,6 @@
 ---
 title: Connectors
-description: Sign in to Gmail, Google Calendar or an MCP server once, and your agents on this computer can read from it, in one workspace or in all of them.
+description: Sign in to Gmail, Google Calendar or an MCP server once, and your agents on this computer, and on the paired devices you allow, can read from it.
 ---
 
 A **connector** is a service you sign in to once, so that your agents can read from it through Istaryo.
@@ -94,6 +94,31 @@ A tool counts as reading when its server marks it so (`readOnlyHint`).
 For Gmail and Google Calendar the sign-in itself allows nothing else.
 For a server you added, the mark is that server's word, so add only servers you trust and leave out permissions that allow changes.
 
+## Use a connector from another device
+
+Agents on a [paired device](sync.md) can read through the connectors you signed in to here, so you sign in once for all your computers.
+Nothing is lent until you allow it, on the computer that signed in:
+
+1. Open **Settings → Devices** there, and under the other device open **What `<device>` may do here**.
+2. Turn on **Let `<device>` use my connectors** beside the workspace.
+
+The agents in that workspace on the other device then have the workspace's connectors and those shared with all workspaces, reading only, within about a minute.
+They find them in the same list as their own, with the device in the id, such as `work-mail@study-laptop`.
+**Settings → Connectors** on the other device lists them under **On your other devices**, and here it names the devices that may use yours.
+
+The sign-in stays where you made it.
+Each request goes to that computer over the encrypted [live link](sync.md#live-link-between-paired-devices), which asks the service and sends the answer back.
+So Istaryo must be running on both, and paired both ways.
+When the computer that signed in is asleep, runs an earlier Istaryo or no longer allows it, the agent is told which device it is and what to ask you.
+
+The other device learns the name of each connector, which service it is and whether it is signed in.
+It does not learn its address or its account, nor of connectors in workspaces it may not use.
+It cannot pass them on to a third device.
+Turn the switch off, and the next request is refused.
+
+Anyone who uses the other device can have an agent read your mail through it, so think twice before you allow a colleague's computer.
+Istaryo Ranyar, the Android app, runs no agents and gets no connectors.
+
 ## Your data
 
 - **What a connector returns is not learned.** Istaryo leaves it out when it learns a session, so your mail and calendar do not end up in search or on your paired devices.
@@ -105,7 +130,9 @@ For a server you added, the mark is that server's word, so add only servers you 
 - **Sign-ins stay on this computer.** They are in Windows Credential Manager or the macOS Keychain, and in `connector-secrets.json` in the data directory on Linux or when the keychain refuses.
   When the keychain that holds one is locked or does not start, Istaryo says so and keeps the sign-in.
   The list of connectors, `connectors.json`, holds no credential.
-  Neither is synced to paired devices.
+  Neither is synced to paired devices: one you allow hears only [what the connectors are called](#use-a-connector-from-another-device).
+- **An answer for another device passes through this one** and is not kept here.
+  `live-requests.jsonl` in the data directory notes the time, the workspace and the device, without the question or the answer.
 
 **Sign out** deletes the sign-in here and asks the service to end it.
 Google ends every sign-in of a client at once, so while another connector still uses the same client, Istaryo only deletes the sign-in here.
@@ -113,4 +140,4 @@ Google ends every sign-in of a client at once, so while another connector still 
 A Google client goes with the last connector that uses it.
 [Uninstalling](installation.md#uninstall) Istaryo removes all of them.
 
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, and [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces, and [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) those for other devices.

@@ -1789,7 +1789,9 @@ asyncio.run(main())
 P1, P2 = '1f' * 16, '3a' * 16
 
 
-class TwoDeviceTests(unittest.TestCase):
+class TwoDevices(unittest.TestCase):
+    """Two device processes, each with its own data folder, paired in two workspaces over one relay."""
+
     def setUp(self):
         from imprint import agent_activity
         temp = tempfile.TemporaryDirectory()
@@ -1858,6 +1860,8 @@ class TwoDeviceTests(unittest.TestCase):
             events.append(json.loads(line))
         return events
 
+
+class TwoDeviceTests(TwoDevices):
     def test_remote_live_and_answers_for_a_hosted_cursor_session(self):
         from imprint import config, permission_prompts
 

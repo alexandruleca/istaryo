@@ -176,8 +176,9 @@ from .voice_api import router as voice_router, sessions as voice_sessions
 app.include_router(voice_router)
 from .connections_api import router as connections_router  # noqa: E402
 app.include_router(connections_router)
-from .connectors_api import router as connectors_router  # noqa: E402
+from .connectors_api import link_router as connectors_link_router, router as connectors_router  # noqa: E402
 app.include_router(connectors_router)
+app.include_router(connectors_link_router)
 from .schedule_api import router as schedule_router
 app.include_router(schedule_router)
 from .person_notes_api import router as notes_router
@@ -2709,7 +2710,7 @@ async def api_sync_peers():
 async def api_sync_peer_control(pair_id: str, request: Request):
     from . import person_words_mod
     from .sync_pairs import (end, forget, remove, rename, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
-                             set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name,
+                             set_lets_peer_connectors, set_lets_peer_dispatch, set_lets_peer_start, set_shares_link_name,
                              set_takes_peer_words, pairs)
     try:
         body = await request.json()
@@ -2733,6 +2734,8 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_lets_peer_automode(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_dispatch':
             set_lets_peer_dispatch(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_connectors':
+            set_lets_peer_connectors(pair_id, body.get('enabled'))
         elif body.get('action') == 'shares_link_name':
             set_shares_link_name(pair_id, body.get('enabled'))
         elif body.get('action') == 'takes_peer_words':
@@ -2740,7 +2743,8 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             await asyncio.to_thread(person_words_mod.settle_quietly)
         else:
             raise ValueError('action must be enabled, name, lets_peer_answer, lets_peer_start, lets_peer_automode, '
-                             'lets_peer_dispatch, takes_peer_words, shares_link_name, end, end_here, forget or remove')
+                             'lets_peer_dispatch, lets_peer_connectors, takes_peer_words, shares_link_name, end, end_here, '
+                             'forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)

@@ -186,6 +186,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's and hold in every workspace.
     You do so there in the Board's [Dispatcher strip](board.md), by choosing this device ([ADR 0681](../adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
     Turning it off refuses the next request; roles already switched stay as they are.
+  - **Let `<device>` use my connectors** is a switch of its own, off by default, which a phone or tablet running Ranyar does not have ([ADR 0685](../adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+    That device's agents can then read through the [connectors](../connectors.md#use-a-connector-from-another-device) of that workspace and those shared with all, such as your mail.
+    This device makes each request, and the sign-ins stay on it.
+    Turning it off refuses the next request.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
     The phone can then turn on automode here for 1, 8 or 24 hours.
     **Extend** on the phone adds 1, 8 or 24 hours to the current end, up to 24 hours from now ([ADR 0565](../adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).

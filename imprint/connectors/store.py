@@ -138,6 +138,11 @@ def visible(workspace: str) -> list[Connector]:
     return [found for found in every() if found.workspace in ("", workspace)]
 
 
+def of(workspace: str, id: str) -> Connector | None:
+    """The connector with that id among those the agents of a workspace may use."""
+    return next((found for found in visible(workspace) if found.id == id), None)
+
+
 def _known(workspace: Any) -> str:
     """The workspace a change names, or else the one open in the dashboard."""
     workspace = str(workspace or "") or config.get_active_workspace()
@@ -247,7 +252,7 @@ def _clean_name(raw: Any) -> str:
     return name
 
 
-def _id(name: str) -> str:
+def id_of(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
 
@@ -274,19 +279,19 @@ def add(kind: Any, name: Any = "", url: Any = "", workspace: Any = "", google: A
         raise ConnectorError("Unknown kind of connector")
     workspace, secret = _known(workspace), ""
     name = _clean_name(name or ("" if kind == "server" else service.title))
-    if not _id(name):
+    if not id_of(name):
         raise ConnectorError("Use at least one letter or number in the name")
-    _refuse_taken(_id(name), workspace)
+    _refuse_taken(id_of(name), workspace)
     if service.url:
         google = google if isinstance(google, dict) else {}
         client_id = str(google.get("client_id") or "").strip()
         if google.get("client_secret") or client_id not in google_clients():
             client_id, secret = _typed_google_client(client_id, google.get("client_secret"))
-        found = Connector(_id(name), name, str(kind), service.url, workspace, scopes=service.scopes, client_id=client_id)
+        found = Connector(id_of(name), name, str(kind), service.url, workspace, scopes=service.scopes, client_id=client_id)
     else:
         url = oauth.clean_url(url)
         said = oauth.discover(url)
-        found = Connector(_id(name), name, str(kind), url, workspace, scopes=_to_ask(said),
+        found = Connector(id_of(name), name, str(kind), url, workspace, scopes=_to_ask(said),
                           offered=tuple(dict.fromkeys((*said.needed, *said.offered))), open=said.authority is None)
     with _locked():
         _refuse_taken(found.id, workspace)
