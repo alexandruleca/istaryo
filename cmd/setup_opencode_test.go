@@ -352,3 +352,94 @@ ses_0main1111111 ses_0main1111111
 `
 	expectPluginSays(t, want, node, host, folder)
 }
+
+// While a workspace is required, a session outside a project file's folder
+// leaves nothing and hears its notices with the replies (ADR 0642), as the
+// other clients' notice hook has it. The plugin an earlier release wrote is
+// replaced when setup runs again, which an update does.
+func TestOpenCodePluginLeavesNothingOfASessionWithoutARequiredWorkspace(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	home := openCodeHome(t)
+	dir := t.TempDir()
+	data := filepath.Join(dir, "data")
+	folder := filepath.Join(data, "prompt-notices")
+	garden, elsewhere := filepath.Join(dir, "garden"), filepath.Join(dir, "elsewhere")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{folder, filepath.Join(garden, "src"), elsewhere, filepath.Join(home, ".config", "opencode")} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(garden, ".imprint", "workspace.json"), "{}")
+	write(platform.OpenCodePluginPath(), "// an earlier release's plugin\n")
+	SetupOpenCode(func() backendPaths { return backendPaths{ProjectDir: dir, VenvPython: node, DataDir: data} })
+	plugin, err := os.ReadFile(platform.OpenCodePluginPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(dir, "imprint.mjs"), string(plugin))
+	host := filepath.Join(dir, "host.mjs")
+	write(host, `import plugin from "./imprint.mjs"
+import { readdirSync, rmSync, writeFileSync } from "node:fs"
+process.emitWarning("a warning of Node's own, on stderr")
+const [data, garden, src, elsewhere] = process.argv.slice(2)
+const folder = data + "/prompt-notices/"
+const at = { ses_0garden11111: garden, ses_0src11111111: src, ses_0child111111: src, ses_0outside1111: elsewhere, ses_0outsidechild: elsewhere, ses_0relative111: "garden" }
+const parents = { ses_0child111111: "ses_0garden11111", ses_0outsidechild: "ses_0outside1111" }
+const hooks = {}
+const stop = await plugin.setup({
+  location: { directory: garden },
+  event: { async *subscribe() {} },
+  session: { get: async ({ sessionID }) => {
+    if (sessionID === "ses_0busy1111111") throw new Error("busy")
+    return { parentID: parents[sessionID], location: at[sessionID] && { directory: at[sessionID] } }
+  } },
+  tool: { hook: async (name, run) => { hooks[name] = run } },
+})
+async function left(sessionID) {
+  writeFileSync(folder + sessionID + ".notice", JSON.stringify("waits"))
+  const e = { tool: "shell", sessionID, codemode: false, status: "completed", result: { content: "done" } }
+  await hooks["execute.before"](e)
+  hooks["execute.after"](e)
+  const files = readdirSync(folder).sort()
+  for (const file of files) rmSync(folder + file)
+  return files.join(" ") + (e.result.content === "done" ? "" : " told")
+}
+const sessions = [...Object.keys(at), "ses_0unknown1111", "ses_0busy1111111"]
+for (const required of [true, false]) {
+  if (required) writeFileSync(data + "/workspace-required", "")
+  else rmSync(data + "/workspace-required")
+  for (const session of sessions) console.log(await left(session))
+}
+stop()
+`)
+	want := `ses_0garden11111.hook ses_0garden11111.notice-by told
+ses_0src11111111.hook ses_0src11111111.notice-by told
+ses_0child111111.notice-by ses_0child111111.root ses_0garden11111.hook told
+ses_0outside1111.notice
+ses_0outsidechild.notice
+ses_0relative111.notice
+ses_0unknown1111.notice
+ses_0busy1111111.notice
+ses_0garden11111.hook ses_0garden11111.notice-by told
+ses_0src11111111.hook ses_0src11111111.notice-by told
+ses_0child111111.notice-by ses_0child111111.root ses_0garden11111.hook told
+ses_0outside1111.hook ses_0outside1111.notice-by told
+ses_0outside1111.hook ses_0outsidechild.notice-by ses_0outsidechild.root told
+ses_0relative111.hook ses_0relative111.notice-by told
+ses_0unknown1111.hook ses_0unknown1111.notice-by told
+ses_0busy1111111.hook ses_0busy1111111.notice-by told
+`
+	expectPluginSays(t, want, node, host, data, garden, filepath.Join(garden, "src"), elsewhere)
+}
