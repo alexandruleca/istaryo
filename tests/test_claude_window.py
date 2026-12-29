@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import time
 import unittest
@@ -18,6 +19,8 @@ from imprint.artifacts import comment_notices, comments  # noqa: F401 - the noti
 
 ONE, TWO, THREE = (f'{letter * 8}-1111-4111-8111-111111111111' for letter in 'abc')
 WINDOW, OTHER_WINDOW = 4242, 5151
+# What Windows puts between a hook and the shell that ran it: a venv's python.exe, and Git's second bash.exe.
+BELOW_THE_SHELL = (8, 9)[:1 + (sys.prefix != sys.base_prefix)] if sys.platform == 'win32' else ()
 
 
 def board(conversation):
@@ -431,10 +434,10 @@ class CertainLinkTests(WindowTests):
 
     def test_a_client_started_inside_the_window_that_names_no_process(self):
         """An older Claude Code: its hooks inherit the outer window's process."""
-        self.check(('startup', TWO), ('clear', THREE), above=[7, 6001, 6000, WINDOW])
+        self.check(('startup', TWO), ('clear', THREE), above=[*BELOW_THE_SHELL, 7, 6001, 6000, WINDOW])
 
     def test_the_same_where_the_shell_gives_way_to_the_hook(self):
-        self.check(('startup', TWO), ('clear', THREE), above=[6001, 6000, WINDOW])
+        self.check(('startup', TWO), ('clear', THREE), above=[*BELOW_THE_SHELL, 6001, 6000, WINDOW])
 
     def test_a_hook_of_another_conversation_than_its_environment_names(self):
         self.check(('clear', TWO), CLAUDE_CODE_SESSION_ID=THREE)

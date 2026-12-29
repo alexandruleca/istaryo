@@ -19,7 +19,8 @@ from test_organize import Fixture
 from test_permission_prompts import GITHUB_TOKEN, bash_payload
 from test_tasks import TasksTestCase
 
-SHOP, SITE = '/home/user/code/shop', '/home/user/code/site'
+CODE = r'C:\Users\user\code' if os.name == 'nt' else '/home/user/code'
+SHOP, SITE = os.path.join(CODE, 'shop'), os.path.join(CODE, 'site')
 WORKER = tasks.agent('session-w', name='worker', client='claude-code')
 MANAGER = 'Which package manager should this project use?'
 
