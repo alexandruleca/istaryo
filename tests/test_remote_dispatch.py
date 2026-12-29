@@ -138,6 +138,48 @@ class WholeChangeTests(DataCase):
             remote_dispatch.change('default', self.CHANGE, 'Pixel', until=time.monotonic() - 1)
         self.assertEqual(self.everything(), self.before)
 
+    # What the strip of this device sends to its own route, in the order it is applied.
+    OWN = {'roles': ['work', 'land'], 'role_clients': {'work': 'codex'}, 'keep': True, 'mend_decides': True}
+
+    def switch_here(self, **change):
+        from dashboard_client import dashboard_client
+        from imprint.api import app
+        api = dashboard_client(app)
+        self.addCleanup(api.close)
+        return api.put('/api/tasks/dispatch', json=change)
+
+    def assert_not_switched(self, answer, reason: str) -> None:
+        self.assertEqual(answer.status_code, 503, answer.text)
+        self.assertRegex(answer.json()['error'], f'nothing was changed: .*{reason}')
+        self.assertEqual(self.everything(), self.before)
+
+    def test_this_devices_own_change_is_made_whole_or_not_at_all_too(self):
+        failing = sqlite3.OperationalError('disk I/O error')
+        for step in ('dispatch.store.set_roles', 'dispatch.stopgaps.resolve_key', 'dispatch.store.set_role_clients',
+                     'tasks.set_keep_to_device', 'dispatch.store.set_mend_decides'):
+            with self.subTest(step), patch(f'imprint.{step}', side_effect=failing):
+                self.assert_not_switched(self.switch_here(**self.OWN), 'disk I/O error')
+        with patch.object(tasks, 'announce_dispatching', side_effect=[None, failing]):  # the last step of all
+            self.assert_not_switched(self.switch_here(**self.OWN), 'disk I/O error')
+        for path in (store._db_path(), config.tasks_db_path('default')):
+            with self.subTest(path.name), closing(sqlite3.connect(path)) as busy, \
+                    patch.object(store, '_TIMEOUT', 0.05), patch('imprint.tasks.store._TIMEOUT', 0.05):
+                busy.execute('BEGIN IMMEDIATE')
+                self.assert_not_switched(self.switch_here(**self.OWN), 'locked')
+        refused = self.switch_here(**{**self.OWN, 'role_clients': {'work': 'vim'}})  # found out after the roles were set
+        self.assertEqual((refused.status_code, self.everything()), (400, self.before), refused.text)
+
+        shown = self.switch_here(**self.OWN)
+        self.assertEqual(shown.status_code, 200, shown.text)
+        self.assertEqual([shown.json()[key] for key in ('roles', 'keep', 'mend_decides')], [['work', 'land'], True, True])
+
+    def test_a_temporary_switch_goes_with_the_rest_of_its_change(self):
+        change = {'roles': ['work', 'review'], 'until_date': '2099-01-01', 'mend_decides': True}
+        with patch.object(store, 'set_mend_decides', side_effect=sqlite3.OperationalError('disk I/O error')):
+            self.assert_not_switched(self.switch_here(**change), 'disk I/O error')
+        [temporary] = self.switch_here(**change).json()['stopgaps']
+        self.assertEqual((temporary['role'], temporary['until_value']), ('work', '2099-01-01'))
+
 
 C, D, E = 'cccccccc', 'dddddddd', 'eeeeeeee'
 
