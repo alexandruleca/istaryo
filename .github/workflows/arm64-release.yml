@@ -176,7 +176,7 @@ jobs:
           echo "Attached imprint-linux-arm64.tar.gz to $TAG"
 
   # The website lists the files a release had when it was built, so it is built
-  # again once the newest stable release has its archive (ADR 0681). Not for an
+  # again once the newest stable release has its archive (ADR 0691). Not for an
   # older release or a prerelease: the download button never offers those.
   website:
     needs: attach

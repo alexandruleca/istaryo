@@ -137,7 +137,7 @@ A release publishes every archive except Linux arm64.
 Each night [`arm64-nightly.yml`](../.github/workflows/arm64-nightly.yml) checks the newest stable release and the newest prerelease for a missing `imprint-linux-arm64.tar.gz` ([ADR 0334](adr/0334-linux-arm64-is-tested-and-attached-to-each-release-nightly.md)).
 For each missing archive, the tag's full Python suite runs on native Linux x64 and its Go checks, Python runtime and packaging tests and archive smoke run under arm64 emulation ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).
 All must pass before the workflow attaches the archive and updates `SHA256SUMS`.
-Once the newest stable release has its archive, the workflow starts a [website build](#website-deployment), so the download page offers it the same night ([ADR 0681](adr/0681-the-nightly-arm64-run-rebuilds-the-website-once-it-attached-the-newest-stable-archive.md)).
+Once the newest stable release has its archive, the workflow starts a [website build](#website-deployment), so the download page offers it the same night ([ADR 0691](adr/0691-the-nightly-arm64-run-rebuilds-the-website-once-it-attached-the-newest-stable-archive.md)).
 Run `gh workflow run arm64-nightly.yml -f tag=vX.Y.Z` to build one release now.
 
 Analysis reads every commit since the last stable tag with Git's NUL record delimiter. A later fix or documentation commit cannot hide an earlier feature/breaking change. `scripts/test-release-versioning.py` exercises the actual workflow script against disposable Git histories: precedence, a forced bump, the first release, dev prerelease numbering, the dev skip rules, and the branch policy that admits only `main` and `dev` to packaging.

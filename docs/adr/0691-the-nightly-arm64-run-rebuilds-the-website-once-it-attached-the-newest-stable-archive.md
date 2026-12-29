@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — The nightly arm64 run rebuilds the website once it attached the newest stable archive
+title: ADR 0691 — The nightly arm64 run rebuilds the website once it attached the newest stable archive
 description: After arm64-release.yml attached the newest stable release's Linux arm64 archive, a job of its own starts pages.yml on main with a token that may only read contents and start workflows; no other night starts a website build.
 ---
 
