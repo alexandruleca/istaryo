@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { askHost } from "./host";
-import { change, hint, request, Save } from "./local";
+import { change, hint, request, Save, unlessSame } from "./local";
 import { PageCard } from "./frame";
 import { DownloadError, DownloadPart, RemovePart, type OptionalPart } from "./optional-download";
 
@@ -33,7 +33,7 @@ export function useHome(every = 0) {
   const put = useCallback((next: Home | undefined, at: number) => {
     if (at < shown.current) return;
     shown.current = at;
-    setHome(next);
+    setHome(now => unlessSame(now, next));
   }, []);
   const refresh = useCallback(() => {
     const at = ++asked.current;

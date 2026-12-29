@@ -110,13 +110,24 @@ export const phoneWaitingAgents = (asking = true) => [
     report: { agents: [agent('a2', 'Bo', 'Docs pass', 'atlas', 'needs_answer', [prompt('docs', 'npm run docs')])] } },
 ];
 
-/** Whether typing `text` into `box` renders `target` again (T-w81en). React
- * gives a host element a new props object only when the component that
- * renders it runs again, so the same object after typing means the
- * conversation stayed as it was while only the box changed. It first waits
- * for `target` to settle: a reply's words gather for a while after it ends,
- * and focus opens the keyboard, which draws the page once. */
+/** Whether typing `text` into `box` renders `target` again (T-w81en), and not the box alone. */
 export async function rendersWhileTyping(target: Locator, box: Locator, text: string) {
+  await box.focus();
+  const before = await box.inputValue();
+  return rendersDuring(target, async () => {
+    await box.pressSequentially(text);
+    await expect(box).toHaveValue(before + text);
+  });
+}
+
+/** Whether React renders `target` again while `act` runs. React gives a host
+ * element a new props object only when the component that renders it runs
+ * again, so the same object afterwards means it stayed as it was. Whatever
+ * renders it counts: on a slow machine also what the page reads by itself
+ * meanwhile (T-hasft). It first waits for `target` to settle: a reply's words
+ * gather for a while after it ends, and focus opens the keyboard, which draws
+ * the page once. */
+export async function rendersDuring(target: Locator, act: () => Promise<unknown>) {
   const mark = () => target.evaluate(element => {
     const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
     (window as unknown as { probe: unknown[] }).probe = [element, (element as unknown as Record<string, unknown>)[key]];
@@ -126,16 +137,15 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
     const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
     return probed !== element || (element as unknown as Record<string, unknown>)[key] !== props;
   });
-  await box.focus();
   await expect.poll(async () => {
     await mark();
     await target.page().waitForTimeout(500);
     return rendered();
   }, { timeout: 10_000 }).toBe(false);
   await mark();
-  const before = await box.inputValue();
-  await box.pressSequentially(text);
-  await expect(box).toHaveValue(before + text);
+  await act();
+  // What arrived last is drawn by the next frame.
+  await target.page().evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))));
   return rendered();
 }
 

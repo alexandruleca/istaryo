@@ -27,6 +27,10 @@ export function readView<T>(view: string, fields: object = {}): Promise<T> {
 // a completed exchange, leaving any editor and its original revision intact.
 export const LastExchange = createContext("");
 
+/** What to show for a new answer: `now` still when it says the same, so that it draws nothing. The page reads its
+ * status every two seconds, and one new object would draw the open conversation again. */
+export const unlessSame = <T,>(now: T, next: T): T => JSON.stringify(now) === JSON.stringify(next) ? now : next;
+
 /** Polls never overlap and a late response from a previous view is ignored. */
 export function useLocal<T>(view: string, fields: object = {}, refresh: number | "sync" = 0) {
   const last = useContext(LastExchange);
@@ -40,8 +44,7 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
     async function read() {
       try {
         const data = await request("read/" + view, body);
-        // The same answer to a poll draws nothing: Home's status is read every two seconds.
-        if (!closed) setResult(now => now?.body === body && now.data !== undefined && JSON.stringify(now.data) === JSON.stringify(data) ? now : { body, data });
+        if (!closed) setResult(now => unlessSame(now, { body, data }));
       } catch (e) {
         if (!closed) setResult({ body, error: String(e) });
       }
