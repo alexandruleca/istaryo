@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         pairScanned()
     }
     // From a notification or the floating button: what to open after unlock (ADR 0513), and an update to offer.
-    private var target: String? = null
+    private val next = NextPage()
     // Where the visit after one to Android's own settings opens.
     private var returnTo: QuickAction? = null
     private var offerUpdate = false
@@ -149,16 +149,19 @@ class MainActivity : ComponentActivity() {
 
     /** An open dashboard follows the link at once; a locked one after unlock. */
     private fun take(intent: Intent) {
-        (QuickAction.take(intent) ?: PushNotice.validTarget(intent.getStringExtra(OPEN)))?.let { open ->
+        val quick = QuickAction.take(intent)
+        (quick ?: PushNotice.validTarget(intent.getStringExtra(OPEN)))?.let { open ->
             val view = web?.takeUnless { pickerLocked }
             if (view != null) view.evaluateJavascript("location.hash = ${JSONObject.quote("open=$open")}", null)
-            else target = open
+            else if (quick != null) next.quick(quick)
+            else next.notified(open)
         }
         if (intent.getBooleanExtra(UPDATE, false)) {
             if (web != null && !pickerLocked) Updates.offer(this) else offerUpdate = true
         }
         // Also after a tap on the short line, which stood for it (ADR 0694).
-        if (intent.hasExtra(NOTICE)) app.needs.cancel(setOf(NoticeId(Push.NOTICE, intent.getIntExtra(NOTICE, 0))))
+        if (intent.hasExtra(NOTICE))
+            app.needs.cancel(setOf(NoticeId(intent.getStringExtra(NOTICE_TAG) ?: Push.NOTICE, intent.getIntExtra(NOTICE, 0))))
         intent.removeExtra(NOTICE)
         intent.removeExtra(OPEN)
         intent.removeExtra(UPDATE)
@@ -182,8 +185,8 @@ class MainActivity : ComponentActivity() {
         generation++
         gate.cancel()
         recordAsked = null
-        if (QuickAction.ends(target)) target = null
-        returnTo?.let { target = it.target }
+        next.left()
+        returnTo?.let { next.quick(it.target) }
         returnTo = null
         microphone.cancel()
         door.stop()
@@ -217,8 +220,7 @@ class MainActivity : ComponentActivity() {
         hideLock()
         picker.choices.resumeResult()
         replies.resume().forEach(::deliver)
-        target?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
-        target = null
+        next.take()?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
         if (offerUpdate) Updates.offer(this)
         offerUpdate = false
     }
@@ -342,9 +344,8 @@ class MainActivity : ComponentActivity() {
                     } else {
                         dashboard = server
                         // Asked with "Listen Echo" while Ranyar was locked: its answer comes first.
-                        if (ListenEcho.asked.waits) target = QuickAction.TALK.target
-                        showDashboard(url + (target?.let { "&open=$it" } ?: ""))
-                        target = null
+                        if (ListenEcho.asked.waits) next.quick(QuickAction.TALK.target)
+                        showDashboard(url + (next.take()?.let { "&open=$it" } ?: ""))
                         unlocked()
                         pairScanned()
                     }
@@ -464,6 +465,10 @@ class MainActivity : ComponentActivity() {
                         result.confirm(model.card(value))
                     } else if (message == "voices") {
                         result.confirm(app.voices.card(value))
+                    } else if (message == "looked-at" && value != null) {
+                        // An Artifact, as a notification's target names it: the next visitor's Comment on it is told again (ADR 0697).
+                        app.needs.cancel(setOf(PushNotice.commentsOn(value)))
+                        result.confirm("")
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -691,6 +696,7 @@ class MainActivity : ComponentActivity() {
         const val UPDATE = "update"
         /** The notification that opened Ranyar, which goes with that. */
         const val NOTICE = "notice"
+        const val NOTICE_TAG = "notice-tag"
         /** A page that ends twice within this time would only end again. */
         private const val REOPEN_MS = 30_000L
     }

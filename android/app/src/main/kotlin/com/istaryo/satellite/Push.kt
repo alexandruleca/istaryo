@@ -171,7 +171,7 @@ internal object Push {
     private fun show(context: Context, notice: PushNotice) {
         val needs = context.app.needs
         needs.shade.importance()
-        val at = NoticeId(NOTICE, notice.event.hashCode())
+        val at = notice.at
         fun opening(request: Int, intent: Intent) = PendingIntent.getActivity(context, request, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val page = Intent(context, MainActivity::class.java)
@@ -180,10 +180,12 @@ internal object Push {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(open)
             .setAutoCancel(true)
-        val open = opening(at.id, Intent(page).putExtra(MainActivity.OPEN, notice.open).putExtra(MainActivity.NOTICE, at.id))
+        val open = opening(at.id, Intent(page).putExtra(MainActivity.OPEN, notice.open).putExtra(MainActivity.NOTICE, at.id)
+            .putExtra(MainActivity.NOTICE_TAG, at.tag))
         // The short line stands for all that wait.
-        val all = if ((needs.shade.texts() - at).isEmpty()) open else opening(2, Intent(page).putExtra(MainActivity.OPEN, PushNotice.ALL))
-        needs.post(at,
+        val waiting = needs.shade.texts() + at
+        val all = if (waiting.size == 1) open else opening(2, Intent(page).putExtra(MainActivity.OPEN, PushNotice.all(waiting)))
+        needs.post(at, notice.once,
             text = builder(open).setContentTitle(notice.heading).setContentText(notice.text),
             short = builder(all).setContentTitle("Istaryo").setContentText("Something needs you"))
         OrbService.refresh()

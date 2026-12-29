@@ -266,6 +266,26 @@ test.describe('on a phone', () => {
     await expect.poll(() => reads.opened.at(-1)).toBe('A-r7k2m');
     await back(page).click();
     await expect(cardOf(page, 'Tidewater Q1 roadmap review')).toBeVisible();
+    // Where several wait and all are visitors' Comments, the lock screen's line opens the library.
+    await page.evaluate(() => { window.location.hash = 'open=page:needs'; });
+    await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
+    await page.evaluate(() => { window.location.hash = 'open=page:artifacts'; });
+    await expect(cardOf(page, 'Tidewater Q1 roadmap review')).toBeVisible();
+  });
+
+  test('Android hears which Artifact the person looks at, so that its notification goes', async ({ page }) => {
+    await page.addInitScript(() => {
+      const looked: string[] = [];
+      Object.assign(window, { looked });
+      window.prompt = (message, value) => { if (message === 'looked-at') looked.push(value!); return ''; };
+    });
+    const looked = () => page.evaluate(() => (window as unknown as { looked: string[] }).looked);
+    const reads = await open(page, 'phone');
+    await expect(cardOf(page, 'Tidewater Q1 roadmap review')).toBeVisible();
+    expect(await looked()).toEqual([]);
+    await cardOf(page, 'Tidewater Q1 roadmap review').click();
+    await expect.poll(() => reads.opened).toEqual(['A-r7k2m']);
+    await expect.poll(looked).toEqual(['artifact:A-r7k2m']);
   });
 
   test('a search result opens its Artifact', async ({ page }) => {

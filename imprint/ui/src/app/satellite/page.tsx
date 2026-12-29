@@ -220,6 +220,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     if (action === "record") return go("Recordings");
     if (action === "agents") return go("Agents");
     if (action === "needs") return seeNeeds();
+    if (action === "artifacts") return go("Artifacts");
     if (action === "google-home") return openSettings("home");
     if (action === "echo") return openSettings("echo");
     go("Ask", action === "ask" ? "composer" : undefined);

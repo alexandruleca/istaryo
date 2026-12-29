@@ -794,6 +794,7 @@ One-time reminders and timers still ring at the same moment.
 ## Push notifications
 
 A laptop tells the phone when an agent has waited 15 seconds for your answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+It also tells the phone when a visitor of a [Public link](artifacts.md#comments-from-a-public-links-visitors) commented on an Artifact ([below](#a-visitors-comment)).
 It says nothing of a request that its terminal takes over by then: Codex's, Cursor's and that of a Claude Code subagent in the background.
 It does tell the phone of such a subagent's request while **Remote control** is on for the session, because it then waits for up to an hour ([Live](agents/live.md)).
 The laptop where it happens sends it, so several laptops do not notify for the same event.
@@ -808,9 +809,23 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 
 After the first unlock, the app asks for permission to show notifications.
 On the lock screen it reads only "Something needs you".
-Tapping it opens an agent's session at its request, or the Board at that Task, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**.
+Tapping it opens an agent's session at its request, the Board at that Task, or the Artifact, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**, or **Artifacts** when all are about visitors' Comments.
 **Settings → Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
+
+### A visitor's Comment
+
+When a visitor comments on an Artifact through a Public link, the laptop that took the Comment tells the phone ([ADR 0697](adr/0697-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+Your own Comments, what agents do with a Comment and new Versions send nothing.
+
+- **It reads "A visitor commented"** with the Artifact's title, and never what the visitor wrote or the name they gave.
+- **Tapping it opens the Artifact**, where the Comment is.
+- **One stands for each Artifact.**
+  While it does, more Comments on that Artifact neither add one nor sound; it goes when you tap it, swipe it away or open the Artifact in Ranyar.
+- **The laptop sends at most one message for each Artifact every 10 minutes**, however many visitors comment: the first at once, the others together when that time is over, if you have not resolved or deleted them by then.
+  So one more can come within 10 minutes about Comments you have just read in Ranyar.
+
+It follows the settings of the other notifications, and it needs a laptop and a Ranyar that both have it: an earlier Ranyar shows nothing for it, and an earlier laptop does not send it.
 
 ### What the lock screen shows
 

@@ -463,6 +463,8 @@ A satellite makes no links and is not told, and a device of an earlier release i
 The device where a Question was asked, a Task entered Review for the person, or an agent or Istaryo addressed a comment to `user` sends the notification after the Board commits the change.
 Review follows Needs you and skips Tasks a Dispatcher will review here or on another device.
 Importing the same events by sync or live link sends nothing.
+The device that takes a Public link visitor's Comment sends one too, at most one for each Artifact every 10 minutes: the first Comment's at once, then one for all that came since, if any of them is still open ([ADR 0697](adr/0697-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+The person's own Comments, agents' changes and new Versions send none.
 The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing, nor do the 15-second ones of Codex and of a Claude Code subagent in the background of a terminal, unless remote control was turned on for its session.
 Run `istaryo config set sync.push false` on a sending device to silence it while keeping sync on.
 On a phone this also withdraws the request for notifications at its next exchange with each device.
@@ -475,7 +477,7 @@ Only active, unpaused pairs that send this workspace to the phone can notify it.
 The subscription stays with the other pair credentials in the private pairing database and is omitted from the dashboard, CLI listings and snapshot exports.
 Exclude that database and the device's private VAPID signing key `data/vapid.pem` from portable backups.
 
-The [sender](../imprint/web_push.py) encrypts the kind, redacted Task title, Task id, stable Task uid and event id (for an agent, its prompt's id) with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and authenticates the request with VAPID.
+The [sender](../imprint/web_push.py) encrypts the kind, redacted Task title, Task id, stable Task uid and event id (for an agent, its prompt's id; for a visitor's Comment, the Artifact's redacted title and id alone) with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and authenticates the request with VAPID.
 It sends only visible notifications at high urgency, with a five-minute lifetime.
 Delivery runs in the background and can be missed if the service is unreachable, the queue fills or the sending process exits.
 The phone can still catch up by sync.
@@ -493,7 +495,8 @@ With Google Play services, and an APK built with the Firebase configuration ([AD
 Otherwise it registers with a UnifiedPush distributor such as ntfy, and failing that it relies on WorkManager polling.
 One key set, sealed by the Android Keystore, serves both transports.
 The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you", whatever Android's own settings allow there ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
-Tapping it unlocks the app and opens Needs you at the agent's prompt, or the Board at the Task. A short sync then brings the details over the pair.
+Tapping it unlocks the app and opens Needs you at the agent's prompt, the Board at the Task, or the Artifact.
+A phone drops a message of a kind it does not know, so an earlier Ranyar shows nothing for a visitor's Comment. A short sync then brings the details over the pair.
 Devices names the push host and, for a host other than `push.quentistaryo.com`, the `sync.push_hosts` command to run on each laptop.
 
 ### Live link between paired devices

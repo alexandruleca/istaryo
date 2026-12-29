@@ -26,20 +26,36 @@ class NoticesTest {
     @Test fun theTextAndTheShortLineStandTogetherAndTheOneThatCanBeReadSounds() {
         val shown = Shown()
         val notices = Notices(shown)
-        notices.post(bank, "Call the bank", "Reminder")
+        notices.post(bank, text = "Call the bank", short = "Reminder")
         assertEquals("Reminder", shown.short)
         shown.locked = true
-        notices.post(bread, "Buy bread", "Reminder")
+        notices.post(bread, text = "Buy bread", short = "Reminder")
         assertEquals(mapOf(bank to "Call the bank", bread to "Buy bread"), shown.texts)
         assertEquals("Reminder", shown.short)
         assertEquals(listOf("Call the bank", "Reminder"), shown.sounded)
     }
 
+    @Test fun aTextThatIsToldOnceIsSilentUntilThePersonLooked() {
+        for (locked in listOf(false, true)) {
+            val shown = Shown(locked)
+            val notices = Notices(shown)
+            repeat(3) { notices.post(bank, once = true, "A visitor commented", "Something needs you") }
+            assertEquals(1, shown.sounded.size)
+            assertEquals(mapOf(bank to "A visitor commented"), shown.texts)
+            notices.cancel(setOf(bank))
+            notices.post(bank, once = true, "A visitor commented", "Something needs you")
+            assertEquals(2, shown.sounded.size)
+            // Every other one sounds each time.
+            repeat(2) { notices.post(bread, text = "Buy bread", short = "Reminder") }
+            assertEquals(4, shown.sounded.size)
+        }
+    }
+
     @Test fun theShortLineGoesWithTheLastTextHoweverThatWent() {
         val shown = Shown()
         val notices = Notices(shown)
-        notices.post(bank, "Call the bank", "Reminder")
-        notices.post(bread, "Buy bread", "Reminder")
+        notices.post(bank, text = "Call the bank", short = "Reminder")
+        notices.post(bread, text = "Buy bread", short = "Reminder")
         notices.cancel(setOf(bank))
         assertEquals(setOf(bread), shown.texts())
         notices.cancel()
@@ -47,7 +63,7 @@ class NoticesTest {
         shown.texts.clear()  // The person swiped it away, and Ranyar started again for that.
         Notices(shown).cancel()
         assertEquals(null, shown.short)
-        notices.post(bank, "Call the bank", "Reminder")
+        notices.post(bank, text = "Call the bank", short = "Reminder")
         notices.cancel(setOf(bank, bread))
         assertEquals(null, shown.short)
     }
