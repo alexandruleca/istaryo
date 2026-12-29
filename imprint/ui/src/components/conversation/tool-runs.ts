@@ -63,7 +63,9 @@ export function stepKind(step: RunStep): string {
 }
 
 const isTool = (step: Step): step is RunStep => step.kind === "tool" || step.kind === "action";
-const failed = (step: RunStep) => (step.kind === "action" ? step.state : step.remote?.state) === "error";
+/** Whether a memory tool's call did not do what it is named for, on this device or on the one that ran it. */
+export const toolFailed = (step: ToolStep) => (step.remote ? step.remote.state === "error" : !!step.failed);
+const failed = (step: RunStep) => (step.kind === "action" ? step.state === "error" : toolFailed(step));
 
 /** Whether a memory tool's call still runs: until its result comes, or for
  * one another device ran (ToolStep.remote), until that device says it ended. */

@@ -177,6 +177,23 @@ test('a stored reply folds its forty tool calls into one row that opens to each 
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test('a folded run says how many of its calls failed, and shows them', async ({ page }) => {
+  await mockChat(page, {
+    sessions: [{ id: 'long', title: 'Long research', created_at: now, updated_at: now }],
+    messages: { long: [
+      { role: 'user', content: 'Find the billing port' },
+      storedSearch('port'), { ...storedSearch('billing'), failed: true }, storedSearch('service'),
+      { role: 'assistant', content: 'Billing runs on port 8101.' },
+    ] },
+  });
+  await page.goto('/chat/');
+  const run = page.getByRole('button', { name: '3 tool calls: Search 3; 1 failed' });
+  await expect(run).toContainText('1 failed');
+  await expect(run).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Could not search memory for “billing”' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Searched memory/ })).toHaveCount(0);
+});
+
 test('a run folds as it streams: the newest call shows under it, and opened it stays open (T-macxn)', async ({ page }) => {
   await mockChat(page, { sessions: [{ id: 'chat1', title: 'Research', created_at: now, updated_at: now }] });
   await page.addInitScript(() => {

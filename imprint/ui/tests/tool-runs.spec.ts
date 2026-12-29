@@ -71,6 +71,13 @@ test('a failed step stays in view under its folded run', () => {
   expect(run.summary.failed).toBe(1);
 });
 
+test("a run counts Istaryo's own calls that failed, and keeps them in view, as it does an agent's", () => {
+  const failed: ToolStep = { ...search('b', 'Error: the index is locked'), failed: true };
+  const [run] = runs(groupSteps([search('a', '1'), failed, search('c', '3'), text('Done.')]));
+  expect(run.summary.failed).toBe(1);
+  expect(run.shown.map(item => item.step)).toEqual([failed]);
+});
+
 test('while a run still grows its newest step stays in view; once anything follows, it folds', () => {
   const steps: Step[] = [text('Looking.'), search('a', '1'), search('b', '2'), search('c')];
   // The reply streams (or is the last turn) and the run ends it: the newest call shows.
