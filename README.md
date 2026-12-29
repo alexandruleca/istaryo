@@ -269,6 +269,8 @@ istaryo rc on|off [session]
 istaryo rc start <client> [folder]
                            # open New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
                            # this folder and remote control filled in; you write the first message and press Start
+istaryo rc take [session]  # open Continue on your dashboard for a Claude Code or Codex conversation that ended in a
+                           # terminal: the last one in this folder, or the one with that id; you write the next message
 istaryo rc pair [--relay <url>]
                            # show a QR code for a phone's browser, then type the code it shows: it becomes
                            # a controller of this device (the dashboard must be running)

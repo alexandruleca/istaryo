@@ -1560,6 +1560,25 @@ class DevicesTests(unittest.TestCase):
             now=self.NOW)['devices']
         self.assertEqual(device['truncated'], 12)
 
+    def test_each_device_says_whether_a_session_starts_on_it_from_here_and_why_not(self):
+        """ADR 0698: that device's switch, and a start's key an earlier
+        release does not read. A phone runs none, so it says nothing."""
+        with patch.dict(os.environ, IMPRINT_DEVICE_NAME='desk'):
+            out = agents_live.with_devices(self.local(), [
+                self.peer('aaaa', 'a-open', start_workspaces=['default'], start_keys=True),
+                self.peer('bbbb', 'b-earlier', start_workspaces=['default']),
+                self.peer('cccc', 'c-closed', start_workspaces=[], start_keys=True),
+                self.peer('dddd', 'd-asleep', online=False, start_workspaces=[]),
+                self.peer('eeee', 'e-phone', start_workspaces=[], satellite=True)], now=self.NOW)
+        self.assertEqual([device['start'] for device in out['devices']], [
+            {'state': 'ready', 'why': None, 'keys': True},
+            {'state': 'ready', 'why': None, 'keys': False},
+            {'state': 'refused', 'keys': True, 'why': (
+                "c-closed doesn't let this device start sessions there. On c-closed, open Devices, then What desk may do here, "
+                'and turn on Let desk start sessions here. If it has no such switch, update Istaryo there.')},
+            {'state': 'offline', 'keys': False, 'why': 'd-asleep is offline. Open Istaryo there to start a session on it.'},
+            None])
+
 
 
 if __name__ == '__main__':

@@ -218,6 +218,8 @@ Usage:
                              Turn remote control on or off for one session in this folder
   istaryo rc start <client> [folder]
                              Open New session on your dashboard with remote control on (cursor, grok, opencode, claude or codex)
+  istaryo rc take [session]  Open Continue on your dashboard for a Claude Code or Codex conversation that ended in a terminal
+                             (the last one in this folder, or the one with that id)
   istaryo rc pair [--relay <url>]
                              Show a QR code that pairs a phone's browser as a controller
   istaryo rc controllers     List the browsers that control this device

@@ -1072,12 +1072,14 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
     with (ADR 0251), online or not, with its name, when it was last heard and
     the agents of its last pushed report, in Live's own shape. A device whose
     report has not come yet or is older than REPORT_FRESH, or that is
-    offline, has none.
+    offline, has none. ``start`` says whether the person may start a session
+    there from here, and why not (ADR 0698); None for a phone.
 
     A Board holder the device's report shows as an agent leaves ``others``,
     where the rest stay: those of offline, unlinked or not yet reported
     devices, and those in workspaces the link does not share.
     ``counts.others`` counts both, as the "on other devices" chip does."""
+    from . import remote_start
     if peers is None:
         from . import live_link
         peers = live_link.peers()
@@ -1096,6 +1098,7 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
             'online': bool(peer.get('online')), 'since': _number(peer.get('since')), 'seen_at': _number(peer.get('seen_at')),
             'answer_workspaces': peer.get('answer_workspaces', []) if peer.get('online') else [],
             'attachments': peer.get('attachments') is True,  # it takes files with a message (ADR 0596)
+            'start': remote_start.access(peer),
             'workspace_map': peer.get('workspace_map', {}),
             'needs_you': (pushed or {}).get('needs_you', []),
             'report_at': at if pushed is not None else None,
@@ -1317,7 +1320,7 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
         session['tasks'] = claims.get(board, [])
         session['outcome'] = (run or {}).get('outcome')
         session['dispatched_role'] = (run or {}).get('role')
-        # An ended terminal Claude Code conversation can go on as a hosted one (ADR 0530).
+        # An ended terminal conversation of Claude Code or Codex can go on as a hosted one (ADRs 0530, 0697).
         session['continuable'] = hosted_sessions.continuable(session)
         if hosted:
             # History opens the panel from Imprint's record; no transcript totals.

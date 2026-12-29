@@ -161,6 +161,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Conversation** opens an agent's trail from its own device.
     **Message**, **Stop run**, **Stop the turn** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
+  - **New session** beside a device's name starts a hosted session on it ([below](#start-a-session-on-a-linked-device)).
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
     Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
     Files sent to another device's agent show by name, kind and size, since only that device keeps them.
@@ -182,7 +183,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Turning the switch off, or revoking the controller on the peer, stops the next request.
   - **Let `<device>` start sessions here** is a switch of its own in the same list, off by default, for the workspace named beside it ([ADR 0531](../adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
     It lets a browser controller paired with that peer, with its **start** permission and its passkey, start a new hosted session here, with remote control on, in a project this device knows a folder for or on a new idea.
-    It lets that peer itself start one too: the Android app does, from its start sheet, under the app's PIN while it counts ([ADR 0622](../adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+    It lets that peer itself start one too: the Android app does, from its start sheet, under the app's PIN while it counts ([ADR 0622](../adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)), and its dashboard does from [Live](#start-a-session-on-a-linked-device).
     A new idea gets a folder of its own under `remote.ideas_dir` (`~/istaryo-ideas` by default, [configuration](../configuration.md#all-settings)), named by the date and a few words of the idea, and made a fresh git repository.
     On Windows that folder is in WSL, where hosted sessions run: `~` is the default WSL distribution's home.
     The session counts against `agents.hosted_max`, and its conversation and first prompt name who started it, as "`<controller>` (remote control) via `<device>`", or as the device's name for its own start.
@@ -211,6 +212,30 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - In the simple dashboard, Live has token figures behind **Details**.
   It has **Sessions you start here** and **New session** too, with the same form and panel ([ADR 0297](../adr/0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md)).
   `istaryo rc start <client> [folder]` opens **New session** on the dashboard with the client, the folder's project and remote control filled in, and the person's Start there starts it; where the terminal holds the dashboard's secret, as in a container, the command starts it itself ([hosted sessions](hosted-cursor.md)).
+  `istaryo rc take` opens **Continue in a hosted session** there on a conversation that ended in this folder's terminal ([how it continues](hosted-cursor.md#continue-a-terminal-conversation)).
+
+## Start a session on a linked device
+
+**New session** beside a linked device's name on Live starts a hosted session on that device, and you talk to it here ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
+
+1. On the other device, open **Devices**, then **What `<this device>` may do here**, and turn on **Let `<this device>` start sessions here**.
+   Until then its section says so and has no **New session**.
+2. Choose the workspace, a project or a new idea, the agent and its mode.
+   All of them are what the other device has.
+3. Write the first message and press **Start**.
+   Nothing is asked on the other device.
+
+The session opens here once that device reports it, in a few seconds, with remote control on.
+To write to it from here, that device must also let this one answer its agents; the form says so when it does not.
+
+- A start can take up to 90 seconds.
+  You can close the form meanwhile; a message then says how it ended.
+- When no answer comes, the session may run there all the same, and the form says so.
+  Look for it under that device first.
+  **Ask again** asks about the same start and never starts a second session.
+  **Start another** starts a new one.
+  A device of an earlier release has only that.
+- A device that is offline starts nothing: open Istaryo on it.
 
 ## Who started a session
 

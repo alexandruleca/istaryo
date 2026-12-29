@@ -752,6 +752,37 @@ def get_session(session_id: str) -> dict | None:
     return _session(row) if row else None
 
 
+# Terminal sessions: not one that Istaryo hosts, nor the MCP server inside one.
+_TERMINAL = "s.hosted_id IS NULL AND s.hosted_run IS NULL AND COALESCE(s.client, '') NOT LIKE '%-hosted'"
+
+
+def terminal_folders() -> list[str]:
+    """The folders terminal sessions are recorded in, as they were given."""
+    if not _db_path().exists():
+        return []
+    with connection() as conn:
+        return [row["directory"] for row in fetch(
+            conn, f"SELECT DISTINCT s.directory FROM agent_sessions s WHERE s.directory IS NOT NULL AND {_TERMINAL}")]
+
+
+def terminal_sessions(*, folders: list[str] | None = None, conversation: str | None = None, limit: int = 100) -> list[dict]:
+    """Terminal sessions recorded in one of ``folders``, or that held the
+    client's ``conversation``: running ones first, then the last to end."""
+    if not _db_path().exists():
+        return []
+    if conversation is not None:
+        # Its transcript is named after it (``hosted.sessions.CONVERSATION_FILES``).
+        name = conversation.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where, params = "(s.board_session = ? OR s.transcript LIKE ? ESCAPE '\\')", [f"conversation:{conversation}", f"%{name}.jsonl"]
+    else:
+        where, params = f"s.directory IN ({','.join('?' * len(folders or []))})", list(folders or [])
+    with connection() as conn:
+        live = _running(conn)
+        rows = fetch(conn, f"SELECT {_SESSION_COLUMNS} FROM agent_sessions s WHERE {where} AND {_TERMINAL}"
+                           " ORDER BY s.ended_at IS NOT NULL, s.ended_at DESC, s.last_seen DESC LIMIT ?", (*params, limit))
+    return [_session(row, live) for row in rows]
+
+
 def session_calls(session_id: str, limit: int = 200, before: int | None = None) -> list[dict]:
     """A session's calls, newest first; ``before`` pages back by call id."""
     if not _db_path().exists():

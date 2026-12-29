@@ -27,6 +27,9 @@ class RouteMatchTests(unittest.TestCase):
             with self.subTest(action=action):
                 self.assertTrue(dashboard_auth.person_action(
                     'POST', f'/api/agents/remote/fp/session/actions/{action}'))
+        # A start on a linked device, and what that device offers (ADR 0698).
+        self.assertTrue(dashboard_auth.person_action('GET', '/api/agents/remote/fp/start-options'))
+        self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/remote/fp/start'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/stop'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/messages'))

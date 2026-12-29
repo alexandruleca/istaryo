@@ -1,8 +1,8 @@
 """Claude Code and Codex as hosted sessions through their ACP adapters (ADR
 0530): how each starts, the modes it is set to and those it is never run in,
-the questions it asks as ACP elicitation forms, and a terminal Claude Code
-conversation continued as a hosted one. Sessions are driven
-against the fake ACP agent of ``test_hosted_sessions``."""
+the questions it asks as ACP elicitation forms, and a terminal conversation
+continued as a hosted one, from History or as ``istaryo rc take`` asked for it
+(ADR 0697). Sessions are driven against the fake ACP agent of ``test_hosted_sessions``."""
 import os
 import sys
 import time
@@ -10,7 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, hook_entry, hosted, permission_prompts as pp
+from fastapi.testclient import TestClient
+
+from dashboard_client import dashboard_client
+from imprint import agent_activity, hook_entry, hosted, hosted_api, permission_prompts as pp
+from imprint.api import app
 from imprint.hosted import adapters, clients, sessions
 from test_hosted_sessions import FAKE, PromptCase, wait_until
 
@@ -216,7 +220,8 @@ class AdapterSessionCase(PromptCase):
 
     def setUp(self):
         super().setUp()
-        argv = patch.object(type(self.client), 'argv', lambda client, found, distro: [sys.executable, str(FAKE)])
+        # For every adapter, so that no test starts a real one.
+        argv = patch.object(adapters.Adapter, 'argv', lambda client, found, distro: [sys.executable, str(FAKE)])
         argv.start()
         self.addCleanup(argv.stop)
         env = patch.dict(os.environ, {'IMPRINT_DISPATCH_CLAUDE_CODE_COMMAND': sys.executable,
@@ -314,29 +319,41 @@ if __name__ == '__main__':
 
 
 CONVERSATION = '0b6f2c1e-9d4a-4e51-8f3b-2a7c6d5e4f10'
+THREAD = '01a2c0b4-94b9-7022-8fa2-473973e10fda'
 
 
-class CarryOnTests(AdapterSessionCase):
-    """An ended terminal Claude Code conversation goes on as a hosted session
-    in the folder it ran in, which Claude Code finds it by."""
+class TerminalCase(AdapterSessionCase):
+    """Ended terminal conversations of a folder that is not the project's
+    mapped one: a session goes on where it ran."""
 
     def setUp(self):
         super().setUp()
         root = self.project_dir.parent
-        self.folder = root / 'shop-feature'   # not the project's mapped folder: the session runs where it ran
+        self.folder = root / 'shop-feature'
         self.folder.mkdir()
         self.transcript = root / 'claude-projects' / f'{CONVERSATION}.jsonl'
         self.transcript.parent.mkdir()
         self.transcript.write_text('{}\n', encoding='utf-8')
+        self.rollout = root / 'codex-sessions' / f'rollout-2026-01-02T03-04-05-{THREAD}.jsonl'
+        self.rollout.parent.mkdir()
+        self.rollout.write_text('{}\n', encoding='utf-8')
 
-    def terminal(self, sid='term-1', *, client='claude-code', directory=None, transcript=None, ended=True, pid=None, hosted_id=None):
+    def terminal(self, sid='term-1', *, client='claude-code', directory=None, transcript=None, ended=60, pid=None, hosted_id=None,
+                 board=None, settled=True):
+        """A session that ended ``ended`` seconds ago, or runs; ``settled``:
+        its transcript found and saved, as History does."""
         now = time.time()
         agent_activity._write(
             'INSERT INTO agent_sessions (id, pid, client, directory, workspace, started_at, last_seen, ended_at, transcript,'
-            ' hosted_id, totals_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',   # its transcript found and saved, as History does
-            (sid, pid or 999_999_999, client, str(directory or self.folder), 'default', now - 600, now - 60,
-             now - 60 if ended else None, str(transcript or self.transcript), hosted_id, now - 30))
+            ' hosted_id, totals_at, board_session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (sid, pid or 999_999_999, client, str(directory or self.folder), 'default', now - 600, now - (ended or 0),
+             now - ended if ended else None, str(transcript or self.transcript) if settled else None, hosted_id,
+             now if settled else None, board))
         return sid
+
+
+class CarryOnTests(TerminalCase):
+    """It goes on in the folder it ran in, which Claude Code finds it by."""
 
     def test_it_loads_the_conversation_where_it_ran_and_sends_the_next_message(self):
         view = hosted.carry_on(self.terminal(), 'What was left to do?')
@@ -349,7 +366,7 @@ class CarryOnTests(AdapterSessionCase):
         self.assertEqual([m['params']['modeId'] for m in self.received() if m.get('method') == 'session/set_mode'], ['default'])
         # Its record begins with what it continues; the replayed terminal turns stay out of it.
         kinds = [(e['kind'], e.get('text')) for e in self.entries(session)]
-        self.assertEqual(kinds[0], ('notice', sessions.CARRIED))
+        self.assertEqual(kinds[0], ('notice', sessions.CARRIED.format(client='Claude Code')))
         self.assertNotIn('Loaded prior conversation.', str(kinds))
         meta = sessions._read(sessions.folder() / f'{session.id}.json')
         self.assertEqual((meta['directory'], meta['carried_from'], meta['acp_session'], meta['project']),
@@ -375,24 +392,60 @@ class CarryOnTests(AdapterSessionCase):
 
     def test_what_cannot_continue_is_refused_with_why(self):
         cases = [
-            (self.terminal('open', ended=False, pid=os.getpid()), ValueError, 'still open in its terminal'),
-            (self.terminal('codex', client='codex'), ValueError, 'Only a Claude Code conversation'),
+            (self.terminal('open', ended=None, pid=os.getpid()), ValueError, 'still open in its terminal: end it there first$'),
+            (self.terminal('codex-open', client='codex-mcp-client', transcript=self.rollout, ended=None, pid=os.getpid()), ValueError,
+             'Codex lets go of one about a minute after its terminal closes'),
+            (self.terminal('grok', client='grok'), ValueError, 'Only a Claude Code or Codex conversation'),
+            # A Codex transcript is named by when it began and its thread's id, not by an id alone.
+            (self.terminal('codex-named', client='codex'), ValueError, 'transcript Istaryo found'),
             (self.terminal('hosted', client='claude-code-hosted', hosted_id='abc'), ValueError, 'reopen it instead'),
             (self.terminal('worktree', directory='/home/a/.imprint/worktrees/shop/T-abcde'), ValueError, 'worktree Istaryo keeps'),
+            (self.terminal('resumed', transcript=self.transcript.parent / 'aaaaaaaa.jsonl'), ValueError, 'still open in its terminal'),
             (self.terminal('gone', transcript=self.transcript.parent / f'{CONVERSATION[:-1]}9.jsonl'), LookupError, 'no longer on this device'),
             (self.terminal('odd', transcript=self.transcript.parent / 'notes.txt'), ValueError, 'transcript Istaryo found'),
             ('nobody', LookupError, 'No such agent session'),
         ]
+        # The conversation of ``resumed`` was resumed in another terminal since, which is still open.
+        (self.transcript.parent / 'aaaaaaaa.jsonl').write_text('{}\n', encoding='utf-8')
+        self.terminal('again', ended=None, pid=os.getpid(), settled=False, board='conversation:aaaaaaaa')
         for sid, kind, why in cases:
             with self.subTest(sid), self.assertRaisesRegex(kind, why):
                 hosted.carry_on(sid, 'Go on')
         self.assertEqual(sessions.running(), [])
         self.assertEqual([sid for sid, *_ in cases if sid != 'nobody' and sessions.continuable(agent_activity.get_session(sid))],
-                         ['gone'])   # History offers it from the record; the file is checked when asked
+                         ['resumed', 'gone'])   # History offers them from the record; the rest is checked when asked
+
+    def test_a_codex_conversation_loads_by_its_threads_id_in_its_own_sandbox(self):
+        session = hosted.get(hosted.carry_on(self.terminal(client='codex-mcp-client', transcript=self.rollout), 'Go on')['id'])
+        self.wait_state(session, 'waiting')
+        self.assertEqual(session.view()['client'], 'codex-hosted')
+        sent = [m for m in self.received() if m.get('method') in ('session/load', 'session/set_mode', 'session/prompt')]
+        self.assertEqual([m['method'] for m in sent], ['session/load', 'session/set_mode', 'session/prompt'])
+        self.assertEqual((sent[0]['params']['sessionId'], sent[0]['params']['cwd']), (THREAD, str(self.folder)))
+        # Whatever it ran with in the terminal, full access included, its next turn runs in the sandbox.
+        self.assertEqual(sent[1]['params']['modeId'], 'workspace-write')
+        self.assertIn('Continues the Codex conversation', self.entries(session)[0]['text'])
+
+    def test_a_conversation_codex_still_holds_is_waited_for_and_the_message_then_goes(self):
+        held = 'Invalid request: This Codex session is in use by another Codex client (the Codex app, the CLI or an IDE extension).'
+        with patch.dict(os.environ, {'FAKE_ACP_HOLDS': f'2:{held}'}), patch.object(sessions, 'HELD_ASK', 0.05):
+            session = hosted.get(hosted.carry_on(self.terminal(client='codex', transcript=self.rollout), 'Go on')['id'])
+            self.wait_state(session, 'waiting')
+        self.assertEqual([m['method'] for m in self.received() if m.get('method') in ('session/load', 'session/prompt')],
+                         ['session/load'] * 3 + ['session/prompt'])
+        notices = [e['text'] for e in self.entries(session) if e['kind'] == 'notice']
+        self.assertEqual(len([n for n in notices if 'still holds this conversation' in n]), 1)   # said once
+
+    def test_one_that_codex_never_lets_go_of_ends_with_codexs_own_words(self):
+        held = 'This Codex session is in use by another Codex client. Close the session there'
+        with patch.dict(os.environ, {'FAKE_ACP_HOLDS': f'99:{held}'}), patch.object(sessions, 'HELD_ASK', 0.05), \
+                patch.object(sessions, 'HELD_SECONDS', 0.2):
+            session = hosted.get(hosted.carry_on(self.terminal(client='codex', transcript=self.rollout), 'Go on')['id'])
+            self.wait_state(session, 'ended')
+        self.assertIn('Codex did not reopen: This Codex session is in use by another Codex client', session.detail)
+        self.assertEqual(self.prompts_sent(), [])
 
     def test_the_api_continues_it_and_history_offers_it(self):
-        from dashboard_client import dashboard_client
-        from imprint.api import app
         api = dashboard_client(app)
         sid = self.terminal()
         started = api.post('/api/agents/hosted', json={'continue': sid, 'text': 'Carry on', 'remote_control': False})
@@ -402,5 +455,112 @@ class CarryOnTests(AdapterSessionCase):
         self.assertEqual((both.status_code, both.json()['error']), (400, 'Continue a conversation or work on a Task, not both'))
         self.assertEqual(api.post('/api/agents/hosted', json={'continue': 'nobody', 'text': 'x'}).status_code, 409)
         from imprint import agents_live
-        rows = agents_live.history([agent_activity.get_session(sid), agent_activity.get_session(self.terminal('codex', client='codex'))])
-        self.assertEqual([(r['id'], r['continuable']) for r in rows], [(sid, True), ('codex', False)])
+        rows = agents_live.history([agent_activity.get_session(s) for s in (
+            sid, self.terminal('codex', client='codex', transcript=self.rollout), self.terminal('grok', client='grok'))])
+        self.assertEqual([(r['id'], r['continuable']) for r in rows], [(sid, True), ('codex', True), ('grok', False)])
+
+
+class TakeTests(TerminalCase):
+    """``istaryo rc take``: which conversation it means, and the request it
+    leaves for the person's dashboard, which continues nothing (ADR 0697)."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, hosted_api, '_request', None)
+        self.anyone = TestClient(app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))   # no dashboard secret
+
+    def ask(self, **body):
+        answer = self.anyone.post('/api/agents/hosted/request', json=body)
+        return answer.status_code, answer.json()
+
+    def taken(self, **body):
+        status, answer = self.ask(**body)
+        self.assertEqual(status, 200, answer)
+        return answer['request']
+
+    def file(self, name):
+        path = self.transcript.parent / f'{name}.jsonl'
+        path.write_text('{}\n', encoding='utf-8')
+        return path
+
+    def test_the_last_to_end_in_the_folder_is_taken(self):
+        other = self.project_dir.parent / 'other'
+        other.mkdir()
+        self.terminal('older', ended=500, transcript=self.file('aaaaaaaa'))
+        self.terminal('last', ended=300)
+        self.terminal('elsewhere', ended=10, directory=other, transcript=self.file('bbbbbbbb'))
+        self.terminal('grok', client='grok', ended=20)
+        self.terminal('hosted', client='claude-code-hosted', hosted_id='abc', ended=20)
+        self.terminal('left', ended=30, transcript=self.transcript.parent / 'cccccccc.jsonl')   # its transcript is gone
+        request = self.taken(folder=str(self.folder))
+        self.assertEqual((request['continue']['id'], request['client'], request['cwd'], request['project'], request['remote_control']),
+                         ('last', 'claude-code', str(self.folder), 'shop-feature', True))
+        self.assertEqual(self.anyone.get('/api/agents/hosted/request').json()['request'], request)
+        # A Codex conversation that ended later is the last one.
+        self.terminal('codex', client='codex-mcp-client', ended=5, transcript=self.rollout)
+        request = self.taken(folder=str(self.folder), remote_control=False)
+        self.assertEqual((request['continue']['id'], request['client'], request['remote_control']), ('codex', 'codex', False))
+        self.assertEqual(sessions.running(), [])
+
+    def test_a_folder_reached_through_a_link_is_the_same_folder(self):
+        link = self.project_dir.parent / 'linked'
+        try:
+            link.symlink_to(self.folder, target_is_directory=True)
+        except OSError:
+            self.skipTest('this system does not let the test make a link')
+        self.terminal('linked', directory=link)
+        self.assertEqual(self.taken(folder=str(self.folder))['continue']['id'], 'linked')
+
+    def test_one_that_ended_just_now_has_its_transcript_looked_for(self):
+        # History has not shown it yet: only what the client's hook recorded says where its transcript is.
+        self.terminal('older', ended=500, transcript=self.file('aaaaaaaa'))
+        agent_activity.record_transcript(CONVERSATION, 'claude-code', str(self.folder), str(self.transcript))
+        self.terminal('now', ended=2, settled=False, board=f'conversation:{CONVERSATION}')
+        self.assertEqual(self.taken(folder=str(self.folder))['continue']['id'], 'now')
+
+    def test_a_dispatched_sessions_conversation_is_not_the_persons_last_one(self):
+        self.terminal('mine', ended=300)
+        self.terminal('dispatched', ended=10, transcript=self.file('aaaaaaaa'), board='conversation:aaaaaaaa')
+        run = {'conversation': 'aaaaaaaa', 'session': None, 'outcome': 'done', 'role': 'triage'}
+        with patch('imprint.agents_live._dispatch_runs', return_value=[run]):
+            self.assertEqual(self.taken(folder=str(self.folder))['continue']['id'], 'mine')
+
+    def test_either_id_names_one_in_any_folder(self):
+        self.terminal('last', ended=5, transcript=self.file('aaaaaaaa'))
+        self.terminal('term-1', ended=300)
+        self.terminal('codex', client='codex', ended=300, transcript=self.rollout)
+        for name, session in (('term-1', 'term-1'), (CONVERSATION, 'term-1'), ('codex', 'codex'), (THREAD, 'codex')):
+            with self.subTest(name):
+                self.assertEqual(self.taken(**{'continue': name})['continue']['id'], session)
+
+    def test_what_cannot_be_taken_says_why_and_leaves_no_request(self):
+        folder = str(self.folder)
+        status, answer = self.ask(folder=folder)
+        self.assertEqual((status, answer['error'].split(' of ')[0]), (409, 'No ended Claude Code or Codex conversation'))
+        self.terminal('open', ended=None, pid=os.getpid(), settled=False, board=f'conversation:{CONVERSATION}')
+        for body in ({'folder': folder}, {'continue': 'open'}, {'continue': CONVERSATION}):
+            status, answer = self.ask(**body)
+            self.assertEqual(status, 409 if 'folder' in body else 400, body)
+            self.assertIn('is still open in its terminal: end it there first', answer['error'])
+        self.assertEqual(self.ask(**{'continue': 'nobody'})[0], 409)
+        self.terminal('ended', transcript=self.file('bbbbbbbb'))
+        self.assertEqual(self.ask(**{'continue': 'bbbb'})[0], 409)   # the whole id, not the end of one
+        for body in ({}, {'continue': 'ended', 'folder': folder}, {'continue': ''}, {'folder': 'shop'}, {'folder': 7},
+                     {'continue': 'ended', 'text': 'rm -rf ~'}, {'continue': 'ended', 'client': 'codex'},
+                     {'continue': 'ended', 'remote_control': 'yes'}):
+            self.assertEqual(self.ask(**body)[0], 400, body)
+        self.assertIsNone(self.anyone.get('/api/agents/hosted/request').json()['request'])
+
+    def test_only_the_person_continues_what_was_asked_for(self):
+        self.terminal()
+        session = self.taken(folder=str(self.folder))['continue']['id']
+        refused = self.anyone.post('/api/agents/hosted', json={'continue': session, 'text': 'Go on'})
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual((sessions.running(), self.received()), ([], []))
+        started = dashboard_client(app).post('/api/agents/hosted', json={'continue': session, 'text': 'Go on', 'remote_control': True})
+        self.assertEqual(started.status_code, 200, started.text)
+        hosted_session = hosted.get(started.json()['session']['id'])
+        self.wait_state(hosted_session, 'waiting')
+        self.assertEqual(self.prompts_sent(), ['Go on'])
+        # It runs now, so it cannot be taken again.
+        self.assertIn('already runs as a hosted session', self.ask(**{'continue': session})[1]['error'])

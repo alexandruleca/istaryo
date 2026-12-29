@@ -24,6 +24,7 @@ A browser controller with the **start** permission starts one too, from **New se
 It starts on the device it paired with, or on a linked device that grants **Let `<device>` start sessions here**, in a project or on a new idea, which gets a fresh git repository under `remote.ideas_dir`.
 Remote control is on for it, and a passkey confirms each start.
 The Android app starts one on a paired device that grants that switch, from its own start sheet, after Android's fingerprint or screen-lock confirmation instead of a passkey ([Android](../android.md#what-the-phone-does), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+Your own dashboard starts one on a linked device that grants it too, from that device's section on [Live](live.md#start-a-session-on-a-linked-device) ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
 
 When you start a project from Ranyar, the agent works on the device you chose, in the folder mapped to that project or, without a mapping, the most recent session folder outside linked Git worktrees.
 For a Git project, this uses the main checkout and leaves its current branch in place.
@@ -35,7 +36,7 @@ While a WSL distribution is stopped, the list shows only its mapped projects and
 The session works in the project's folder, inside its WSL distribution on Windows and natively on Linux; Cursor also on macOS, where Claude Code and Codex are unchecked.
 A project with its folder on Windows itself is listed but cannot be chosen.
 A session runs only here: a terminal cannot continue it.
-The other way works for Claude Code: a conversation you had in a terminal can go on here ([below](#continue-a-terminal-conversation)).
+The other way works for Claude Code and Codex: a conversation you had in a terminal can go on here ([below](#continue-a-terminal-conversation)).
 At most `agents.hosted_max` (4 by default) run at once on this device; the form says when that many run.
 
 On the [Board](board.md), **Work on this** offers the clients found for the Task's project ([ADR 0485](../adr/0485-hosted-task-sessions-use-linked-worktrees.md)).
@@ -168,12 +169,20 @@ A reopened session asks again for what you had always allowed in it.
 
 ### Continue a terminal conversation
 
-**Continue in a hosted session**, on the History row of a Claude Code conversation you had in a terminal, opens it again as a hosted Claude Code session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+**Continue in a hosted session**, on the History row of a Claude Code or Codex conversation you had in a terminal, opens it again as a hosted session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 - The terminal session must have ended, and Istaryo must have found its transcript.
 - It is not offered for a session that ran in a worktree Istaryo keeps for its agents, which may be gone or in use.
 - The panel starts from there: the earlier turns stay in History under the terminal session.
 - Resuming the same conversation in a terminal while it runs here would split it.
-- A Codex conversation cannot continue this way.
+- Codex holds a conversation for about a minute after its terminal closes.
+  The panel says so, and your message goes once Codex lets go.
+- A Codex conversation goes on in Codex's own sandbox and asks before it leaves it, whatever you had allowed in the terminal.
+
+`istaryo rc take` asks for the same from the terminal ([ADR 0697](../adr/0697-istaryo-rc-take-leaves-an-ended-terminal-conversation-for-the-person-to-continue.md)).
+It opens **Continue in a hosted session** on your dashboard, whichever page that shows, with **Remote control** on; nothing goes on until you write the next message there and press Continue.
+Without an argument it takes the conversation that ended last in the current folder.
+`istaryo rc take <session>` takes the one with that id from any folder: Istaryo's id of the agent session, or the id Claude Code or Codex gives the conversation.
+In a container, whose terminal holds the dashboard's secret, it opens the dialog all the same: unlike `istaryo rc start`, it never carries on by itself.
 
 ## On a paired device
 
