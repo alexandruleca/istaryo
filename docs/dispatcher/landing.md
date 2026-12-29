@@ -245,6 +245,9 @@ The Task stays available past its usual archive date until Land records its depl
 
 In a project that keeps architecture decision records in `docs/adr/` with their index in `docs/adr/README.md`, as this one does, Land first numbers a Task's new records after the base's highest and merges the index record by record, rebuilding its decision log.
 A number another Task took meanwhile, or a conflict in the index alone, therefore needs no separate conflict-resolution session.
+A branch's records are numbered as it lands, also when its review merged the base into it first and both sides had taken one number.
+That merge keeps both records and their index entries.
+Land then numbers the branch's record, changes the branch's own mentions and leaves those of the base's record ([ADR 0682](../adr/0682-a-branch-that-took-its-base-in-is-numbered-from-its-own-earlier-commits.md)).
 Land numbers the ADRs in a stack using only the selected patches and preserves each pick's original commit ID.
 If those patches also conflict, the session resolves the remaining conflicts and checks that the records and index agree.
 Land combines independent amendment links on the same published record when the rest of the record agrees.

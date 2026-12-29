@@ -11,6 +11,7 @@ _GIT_BUDGET = 3.0
 _MAX_STACK_COMMITS = 64
 _OBJECT_NAME = re.compile(r'[0-9a-fA-F]{4,64}')
 _TASK_ID = re.compile(rf'task/([{ID_ALPHABET}]{{{ID_LENGTH}}})(?:-|$)')
+_NAMED = re.compile(rf'\b(?:T-|Task/)([{ID_ALPHABET}]{{{ID_LENGTH}}})\b', re.IGNORECASE)
 
 
 def observe(state: dict, branch: str, commit: str, actor: dict, workspace: str | None) -> dict:
@@ -117,10 +118,26 @@ def _observe(
         dev = guards.integration_tip(listing, base, git.listed_remote(listing, base), branch)
         if dev and dev != base_tip:
             integrated.append(f'^{dev}')
-    exclusive = git.run(
-        path, 'rev-list', '--reverse', f'--max-count={_MAX_STACK_COMMITS}', tip, *integrated,
-    ).splitlines()
-    if not exclusive:
+    # rev-list and not log, which could run a program the repository's settings name:
+    # keeping it from that takes another git process out of the budget.
+    history = git.run(path, 'rev-list', f'--max-count={_MAX_STACK_COMMITS}', '--format=%P%x1f%B%x1e',
+                      tip, *integrated)
+    exclusive, work = set(), {}  # work: the commits that are no merge, newest first, with their messages
+    for record in history.split('\x1e'):
+        header, _, rest = record.strip('\n').partition('\n')  # "commit <id>"
+        if not header:
+            continue
+        oid = header.removeprefix('commit ')
+        exclusive.add(oid)
+        parents, _, message = rest.partition('\x1f')
+        # A merge carries no work of its own: what it brought in is here beside it.
+        if ' ' not in parents:
+            work[oid] = message
+    # A commit that names only this Task is this Task's, whichever branch was made from it.
+    unsettled = [oid for oid, message in work.items()
+                 if not _names(message, state['id'], branch)
+                 or {match.lower() for match in _NAMED.findall(message)} - {state['id'][2:].lower()}]
+    if not unsettled:
         outcome['stacked_on'] = []
         return
 
@@ -130,10 +147,10 @@ def _observe(
         if (item.get('last_checkpoint') or {}).get('branch')
     }
 
-    shared = _task_refs_containing(path, exclusive, remote_names)
+    shared = _task_refs_containing(path, unsettled, remote_names)
     with_tip = {name for name, _ in _task_refs_containing(path, [tip], remote_names)}
 
-    stacked_on = set()
+    others: dict[str, dict[str, set[str]]] = {}
     for name, other_tip in shared:
         if name == branch:
             continue
@@ -144,8 +161,43 @@ def _observe(
         task = checkpoint_tasks.get(name) or (f'T-{match[1]}' if match else None)
         if task is None or task == state['id']:
             continue
+        others.setdefault(task, {}).setdefault(name, set()).add(other_tip)
+
+    stacked_on = set()
+    for task, refs in others.items():
+        naming = {oid for oid in unsettled if any(_names(work[oid], task, name) for name in refs)}
+        ours = {oid for oid in unsettled if oid not in naming and _names(work[oid], state['id'], branch)}
+        earlier = [] if naming else _saved_before(state['id'], task, exclusive, workspace)
+        if ours or earlier:
+            theirs = git.run(path, 'rev-list', *sorted(set().union(*refs.values())), *integrated,
+                             *(f'^{oid}' for oid in earlier)).splitlines()
+            if not (set(unsettled) - ours).intersection(theirs):
+                continue
         stacked_on.add(task)
     outcome['stacked_on'] = sorted(stacked_on)
+
+
+def _names(message: str, task: str, branch: str) -> bool:
+    """Whether a commit's message names the Task, as Land reads it (``pr_landing.naming``)."""
+    from ..dispatch import guards
+
+    message = message.lower()
+    return any(needle.lower() in message for needle in guards._evidence_needles(task, branch))
+
+
+def _saved_before(task: str, other: str, commits: set[str], workspace: str | None) -> list[str]:
+    """The ``commits`` this Task checkpointed before anybody first claimed the
+    other: they and what they are built on are not the other's work."""
+    from .. import tasks
+
+    try:
+        claimed = [event['hlc'] for event in tasks.history(other, workspace=workspace) if event['kind'] == 'claimed']
+    except LookupError:  # the branch of a Task this Board does not have
+        return []
+    if not claimed:
+        return []
+    return sorted({event['data'].get('commit') for event in tasks.history(task, workspace=workspace)
+                   if event['kind'] == 'checkpoint' and event['hlc'] < min(claimed)} & commits)
 
 
 def _branch_from_ref(ref: str, remote_names: list[str]) -> str | None:

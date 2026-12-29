@@ -11,7 +11,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from emulation import git_budget
 from imprint import agent_activity, config, tasks
+from imprint.tasks import checkpoint_git
 
 
 class TasksToolTests(unittest.TestCase):
@@ -31,6 +33,10 @@ class TasksToolTests(unittest.TestCase):
                                                      'project': '/home/u/code/imprint'})):
             patcher.start()
             self.addCleanup(patcher.stop)
+        # What a checkpoint sees takes several Git processes, which a busy Windows runner does
+        # not finish in the product's time. That limit has its own test (..._error_or_timeout).
+        self.git_budget = checkpoint_git._GIT_BUDGET
+        self.enterContext(git_budget())
         # Checkpoint's folder resolve can open agent_activity's process-wide connection on
         # this temp data dir; close it before TemporaryDirectory removes the file (Windows).
         agent_activity.close()
@@ -185,8 +191,8 @@ class TasksToolTests(unittest.TestCase):
         with patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': conversation}):
             return self.call(*calls)[1]
 
-    def _checkpoint_repository(self):
-        repo = self.data / 'repo'
+    def _checkpoint_repository(self, name='repo'):
+        repo = self.data / name
         repo.mkdir()
 
         def git(*args):
@@ -238,12 +244,6 @@ class TasksToolTests(unittest.TestCase):
         self.assertIs(saved['pushed'], True)
 
     def test_a_release_checkout_excludes_published_dev_but_not_unlanded_work(self):
-        from emulation import slack
-        from imprint.tasks import checkpoint_git
-
-        # This checks branch ancestry across several Git processes. On a busy Windows
-        # runner they can exhaust the local deadline, which has its own tests below.
-        self.enterContext(patch.object(checkpoint_git, '_GIT_BUDGET', slack(checkpoint_git._GIT_BUDGET)))
         git = self._checkpoint_repository()
         task, branch = self._git_checkpoint_task()
         git('branch', 'main')
@@ -297,6 +297,70 @@ class TasksToolTests(unittest.TestCase):
         self.assertNotIn('Warning:', reply)
         self.assertEqual(saved['stacked_on'], [])
 
+    def _forked_tasks(self, git, message, *, saved=False):
+        """Task B branched from Task A's first commit, and each went on: (A, its branch, B, its branch)."""
+        first, first_branch = self._git_checkpoint_task()
+        git('switch', '-qc', first_branch)
+        git('commit', '-qm', message.format(first), '--allow-empty')
+        if saved:
+            self._git_checkpoint(first, first_branch, git('rev-parse', 'HEAD'))
+        second = tasks.create('Forked work', project='imprint', workspace='default')['id']
+        self.as_session('fork-worker', ('task_edit', {'action': 'claim', 'task': second}))
+        second_branch = f'task/{second[2:]}-fork'
+        git('switch', '-qc', second_branch)
+        git('commit', '-qm', message.format(second), '--allow-empty')
+        git('switch', '-q', first_branch)
+        git('commit', '-qm', message.format(first) + ' again', '--allow-empty')
+        return first, first_branch, second, second_branch
+
+    def _stacked_on(self, git, session, task, branch):
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'dispatch-run'}):  # no push check
+            [(failed, reply)] = self.as_session(session, ('task_edit', {
+                'action': 'checkpoint', 'task': task, 'branch': branch, 'commit': git('rev-parse', branch),
+                'text': 'Work saved', 'workspace': 'default'}))
+        self.assertFalse(failed, reply)
+        found = tasks.get(task, workspace='default')['last_checkpoint']['stacked_on']
+        self.assertEqual('Warning: stacked' in reply, bool(found), reply)
+        return found
+
+    def test_a_task_is_not_stacked_on_one_that_branched_from_it(self):
+        """Git shows the same shared commit from both sides. Its message says whose it is, or,
+        when it names no Task, the checkpoint made before the other Task was claimed (T-mefrk)."""
+        for case, message, saved in (('named', 'Work of {}', False),
+                                     ('named beside another Task', 'Work of {}, after T-zzzzz', False),
+                                     ('saved first', 'Work', True)):
+            with self.subTest(case):
+                git = self._checkpoint_repository(case.replace(' ', '-'))
+                first, first_branch, second, second_branch = self._forked_tasks(git, message, saved=saved)
+                self.assertEqual(self._stacked_on(git, 'git-worker', first, first_branch), [])
+                self.assertEqual(self._stacked_on(git, 'fork-worker', second, second_branch), [first])
+
+                git('switch', '-q', 'dev')
+                git('commit', '-qm', 'Newer dev', '--allow-empty')
+                git('switch', '-q', first_branch)
+                git('merge', '-q', '--no-ff', '-m', 'Take dev in', 'dev')
+                self.assertEqual(self._stacked_on(git, 'git-worker', first, first_branch), [])
+                git('commit', '-qm', message.format(first) + ' after the merge', '--allow-empty')
+                self.assertEqual(self._stacked_on(git, 'git-worker', first, first_branch), [])
+                self.assertEqual(self._stacked_on(git, 'fork-worker', second, second_branch), [first])
+
+                git('update-ref', 'refs/heads/dev', first_branch)  # the first Task lands
+                self.assertEqual(self._stacked_on(git, 'fork-worker', second, second_branch), [])
+
+    def test_a_task_that_took_in_another_ones_work_stays_stacked_on_it(self):
+        git = self._checkpoint_repository()
+        first, first_branch, second, second_branch = self._forked_tasks(git, 'Work of {}')
+        git('merge', '-q', '--no-ff', '-m', f'Take in the fork for {first}', second_branch)
+        git('switch', '-q', second_branch)
+        git('commit', '-qm', f'More work of {second}', '--allow-empty')
+        self.assertEqual(self._stacked_on(git, 'git-worker', first, first_branch), [second])
+
+    def test_a_shared_commit_nothing_tells_apart_still_warns_both_tasks(self):
+        git = self._checkpoint_repository()
+        first, first_branch, second, second_branch = self._forked_tasks(git, 'Work')
+        self.assertEqual(self._stacked_on(git, 'git-worker', first, first_branch), [second])
+        self.assertEqual(self._stacked_on(git, 'fork-worker', second, second_branch), [first])
+
     def test_checkpoint_can_identify_a_remote_task_branch_from_its_checkpoint(self):
         git = self._checkpoint_repository()
         task, branch = self._git_checkpoint_task()
@@ -347,8 +411,10 @@ class TasksToolTests(unittest.TestCase):
         task, branch = self._git_checkpoint_task()
         from imprint.dispatch import git as dispatch_git
 
+        self.assertEqual(self.git_budget, 3)
         commit = git('rev-parse', 'HEAD')
-        with patch.object(dispatch_git.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 3)) as run:
+        with patch.object(checkpoint_git, '_GIT_BUDGET', self.git_budget), \
+                patch.object(dispatch_git.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 3)) as run:
             reply, saved = self._git_checkpoint(task, branch, commit)
         self.assertNotIn('Warning:', reply)
         self.assertNotIn('commit_missing', saved)
@@ -357,7 +423,7 @@ class TasksToolTests(unittest.TestCase):
         self.assertEqual(argv[:2], ['git', '--no-replace-objects'])
         self.assertIn('-C', argv)
         self.assertGreater(run.call_args.kwargs['timeout'], 0)
-        self.assertLessEqual(run.call_args.kwargs['timeout'], 3)
+        self.assertLessEqual(run.call_args.kwargs['timeout'], self.git_budget)
         self.assertEqual(run.call_args.kwargs['env']['GIT_ALLOW_PROTOCOL'], '')
 
     def test_checkpoint_without_a_remote_leaves_pushed_unknown(self):
@@ -407,7 +473,6 @@ class TasksToolTests(unittest.TestCase):
         commit = git('rev-parse', 'HEAD')
         git('remote', 'add', 'origin', '.')
         from imprint.dispatch import git as dispatch_git
-        from imprint.tasks import checkpoint_git
 
         def push_then_raise(state, named_branch, named_commit, actor, workspace, outcome):
             outcome['pushed'] = False

@@ -13,8 +13,9 @@ from unittest.mock import patch
 
 from imprint import agent_activity, cli_tasks, config, tasks, tasks_tool
 from imprint.dispatch import deploy, git, guards
-from imprint.tasks import state as projection, store
+from imprint.tasks import checkpoint_git, state as projection, store
 from imprint.tasks.actors import SYSTEM, USER
+from emulation import git_budget
 from test_dispatch_features import FeatureSwitchCase
 from test_dispatch_remote import RemoteCase, _git, _remote_tip
 
@@ -252,6 +253,8 @@ class CliTests(FeatureBranchesCase):
 class ManualCheckpointTests(RemoteCase):
     def setUp(self):
         super().setUp()
+        self.git_budget = checkpoint_git._GIT_BUDGET
+        self.enterContext(git_budget())
         self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
         self.actor = tasks.agent('manual:worker', name='Finch', client='claude-code')
         self.feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
@@ -377,7 +380,7 @@ class ManualCheckpointTests(RemoteCase):
         # Charge each local read (including any setup) for a slow WSL call.
         # The checkout, object, ref listing and ancestry check fit the budget.
         read = git.result
-        with patch.object(git, 'time') as clock:
+        with patch.object(checkpoint_git, '_GIT_BUDGET', self.git_budget), patch.object(git, 'time') as clock:
             clock.monotonic.return_value = 0
 
             def slow_read(*args, **kwargs):

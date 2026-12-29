@@ -10,6 +10,7 @@ commits as well.
 from __future__ import annotations
 
 import sys
+import time
 
 from .. import tasks
 from ..tasks.actors import SYSTEM
@@ -19,6 +20,11 @@ from . import folders, git, guards
 WALK = 200
 # Starts the one comment to the person.
 SKIPPED = 'The Dispatcher starts no Work on this Task: its work is already in the base'
+# When ``landed`` last fetched a base, by (folder, remote, base), and the Tasks whose work it
+# found in that base then. Such a Task is skipped on every pass, so its base is fetched once a
+# ``guards.FETCH_EVERY``. Any other Task may start, which takes a base fetched now.
+_fetched: dict[tuple[str, str, str], float] = {}
+_held: set[tuple[tuple[str, str, str], str]] = set()
 
 
 def through(path: str, state: dict, work: str, tip: str, *, branch: str | None, made: str | None,
@@ -72,9 +78,11 @@ def _sent_back(state: dict, workspace: str) -> bool:
 
 def landed(state: dict, workspace: str) -> dict | None:
     """Where the work of a Task that would go to a Work session already is:
-    its ``base``, as ``<remote>/<branch>`` fetched now, and the commit
-    ``through`` which it got there. None when it is not there and whenever
-    this device cannot tell, so Work starts as it would without this check."""
+    its ``base``, as ``<remote>/<branch>`` fetched now, or less than a
+    ``guards.FETCH_EVERY`` ago when the last check found the work there, and
+    the commit ``through`` which it got there. None when it is not there and
+    whenever this device cannot tell, so Work starts as it would without this
+    check."""
     from . import deploy
     try:
         if not state.get('checkpoints') or not _sent_back(state, workspace):
@@ -89,7 +97,12 @@ def landed(state: dict, workspace: str) -> dict | None:
             branch = None  # its tip is everybody's work
         if not handoff.get('commit'):
             return None
-        git.fetch_branch(path, remote, base)
+        there, now = (path, remote, base), time.monotonic()
+        held = (there, state['id'])
+        if held not in _held or now - _fetched[there] >= guards.FETCH_EVERY:
+            _held.discard(held)
+            git.fetch_branch(path, remote, base)
+            _fetched[there] = now
         tip = git.tip_of(path, f'refs/remotes/{remote}/{base}')
         guards.fetch_work(state['id'], folders.resolve(state['project'], workspace), workspace, handoff)
         work = guards.work_commit(path, handoff['commit'], branch, remote=remote)
@@ -102,7 +115,11 @@ def landed(state: dict, workspace: str) -> dict | None:
         code, url, _ = git.result(path, 'remote', 'get-url', remote)
         found = through(path, state, work, tip, branch=branch, made=guards.made_from(state['id'], workspace),
                         remote_url=url.strip() if code == 0 else None)
-        return {'base': f'{remote}/{base}', 'through': found} if found else None
+        if not found:
+            _held.discard(held)
+            return None
+        _held.add(held)
+        return {'base': f'{remote}/{base}', 'through': found}
     except Exception as error:  # Work starts as before when the check itself fails
         print(f"[imprint] dispatcher could not check whether the base holds {state['id']}'s work: {error}",
               file=sys.stderr, flush=True)

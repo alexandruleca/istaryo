@@ -17,6 +17,9 @@ from test_dispatch_run import _git
 class BaseHoldsCase(RemoteCase):
     def setUp(self):
         super().setUp()
+        for kept in (base_holds._fetched, base_holds._held):
+            kept.clear()
+            self.addCleanup(kept.clear)
         store.switch('default', True)
 
     def land(self, branch, *, squash=False, message=None):
@@ -40,6 +43,21 @@ class BaseHoldsCase(RemoteCase):
 
     def told(self):
         return [c for c in tasks.get(self.task)['comments'] if base_holds.SKIPPED in c['text']]
+
+    def fetches(self):
+        """The branches fetched from here on, one entry a fetch."""
+        fetched, fetch = [], git.fetch_branch
+
+        def counted(path, remote, branch, *args, **kwargs):
+            fetched.append(branch)
+            return fetch(path, remote, branch, *args, **kwargs)
+
+        self.enterContext(patch.object(git, 'fetch_branch', counted))
+        return fetched
+
+    def a_while_later(self):
+        for there in base_holds._fetched:
+            base_holds._fetched[there] -= base_holds.guards.FETCH_EVERY
 
     def assertStarts(self):
         run = self.dispatcher.dispatch()
@@ -65,6 +83,36 @@ class SkippedWorkTests(BaseHoldsCase):
     def test_a_landed_task_is_not_started_and_the_person_is_told_once(self):
         worked = self.sent_back()
         self.assertSkipped(self.land(worked['branch']))
+
+    def test_a_skipped_task_has_its_base_fetched_once_an_interval(self):
+        self.land(self.sent_back()['branch'])
+        first = self.task
+        self.task = tasks.create('Also landed', project='shop', status='ready', acceptance=['ok'])['id']
+        with patch.dict(os.environ, {'FAKE_WRITE': json.dumps({'also.txt': 'also'})}):
+            self.land(self.sent_back()['branch'])
+        self.task = first
+        fetched = self.fetches()
+        for _ in range(5):
+            self.assertIsNone(self.dispatcher.dispatch())
+        before = fetched.count('dev')
+        self.assertLessEqual(before, 2)  # each Task's work is looked for once in a base fetched then
+        self.a_while_later()
+        for _ in range(5):
+            self.assertIsNone(self.dispatcher.dispatch())
+        self.assertEqual(fetched.count('dev') - before, 1)
+        self.assertEqual(len(store.list_pass_overs('default')), 2)
+
+    def test_a_task_that_may_start_has_its_base_fetched_each_time(self):
+        """Work landed a moment after another check fetched the base must not start a session."""
+        worked = self.sent_back()
+        fetched = self.fetches()
+        state = tasks.get(self.task)
+        self.assertIsNone(base_holds.landed(state, 'default'))
+        self.land(worked['branch'])
+        self.assertIsNotNone(base_holds.landed(state, 'default'))
+        self.assertEqual(fetched.count('dev'), 2)
+        self.assertSkipped(git.run(str(self.other), 'rev-parse', 'HEAD'))
+        self.assertEqual(fetched.count('dev'), 2)
 
     def test_a_squash_that_names_the_task_counts(self):
         worked = self.sent_back()
@@ -102,6 +150,7 @@ class SkippedWorkTests(BaseHoldsCase):
         self.assertIsNone(self.dispatcher.dispatch())
         _git(self.other, 'revert', '--no-edit', '-m', '1', landing)
         _git(self.other, 'push', '-q', 'origin', 'dev')
+        self.a_while_later()
         run = self.dispatcher.dispatch()
         self.assertEqual((run['task'], run['role']), (self.task, 'work'))
         self.settle()
