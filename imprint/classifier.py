@@ -65,6 +65,22 @@ _COMPILED = {
     for mtype, patterns in MARKERS.items()
 }
 
+# What the person lets an agent do without asking them, or wants to be asked first.
+_AUTHORIZES = re.compile(r"\bwithout asking\b|\b(?:don['’]?t|do not|no need to|stop) ask(?:ing)?\b|\bask me (?:first|before)\b",
+                         re.IGNORECASE)
+
+
+def authorizes(text: str, record: dict, events: list[dict]) -> bool:
+    """Whether the person settles, in one chunk of a conversation, what an
+    agent may do without asking them ("push to dev without asking"). Such a
+    chunk is a preference, which Organize reads for core memories.
+
+    ``text`` is the whole conversation, ``record`` the chunk's place in it and
+    ``events`` those it holds. Only the person's messages count: an agent, a
+    command or a file says "without asking" of something else."""
+    return any(_AUTHORIZES.search(text[max(event['start'], record['source_start']):min(event['end'], record['source_end'])])
+               for event in events if event['role'] == 'user' and event['kind'] == 'message')
+
 
 def classify(text: str) -> tuple[str, float]:
     """Classify text into a memory type.

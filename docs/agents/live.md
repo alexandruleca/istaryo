@@ -87,6 +87,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The terminal still asks too, and the first answer counts; one given in the terminal leaves the card within seconds.
   The conversation panel shows the same controls below the conversation.
   What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
+  Organize reads it for [recorded core memories](../dashboard.md#core-memories), which quote what was asked and what you said and reach your paired devices ([ADR 0685](../adr/0685-what-the-person-decides-becomes-records-that-name-their-decisions.md)); the answers themselves stay here.
   What you answer in Claude Code's own terminal is kept too, marked as from there, when its transcript says for certain what you chose ([ADR 0684](../adr/0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)).
   **No** without a reason and **Esc** are not kept, because Claude Code records both alike, nor is an answer that may belong to another, identical call.
   Dispatched sessions and print-mode runs keep deciding as before.

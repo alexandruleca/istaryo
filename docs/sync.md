@@ -179,6 +179,8 @@ A received core memory is kept only in a state a change on a device could give i
 One held here keeps its tier, since no change moves a core memory between guidelines and records.
 A guideline is active only with the stamp the person's approval gives it (`approved_at`); one that arrives active without it waits as a proposal on the Core memories page.
 A core memory without an origin, or that names `user` without that stamp, is kept as an agent's.
+A record Organize made from what the person decided ([ADR 0685](adr/0685-what-the-person-decides-becomes-records-that-name-their-decisions.md)) carries excerpts of what was asked and of their own words, redacted; the kept answers themselves are not synced.
+Two devices that both hold a Board's Question make the same record of its answer.
 
 ### Meeting recordings
 

@@ -8,7 +8,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, RowError, type RowContext, type RowParts } from "@/components/review/review-list";
-import type { CoreKind, CoreMemory } from "@/lib/api";
+import type { CoreEvidence, CoreKind, CoreMemory } from "@/lib/api";
 import { useLocalData } from "@/lib/data-source";
 import { ago } from "@/lib/queue";
 
@@ -21,6 +21,27 @@ export const EVERYWHERE = "*";
 export const scopeLabel = (scope: string) => (scope === EVERYWHERE ? "Every project" : scope);
 
 export const isRecord = (memory: CoreMemory) => memory.tier === "record";
+
+/** What the person chose or said in a record made from their decision: its
+ * text up to what an agent asked them (core_memories.ASKED). A guideline
+ * starts from this part alone. */
+export const personsPart = (text: string) => text.split(" — in answer to: ", 1)[0];
+
+/** The decisions a record was made from: when each was, what an agent asked
+ * and recommended, and what the person chose and said. */
+function Decisions({ evidence }: { evidence: CoreEvidence[] }) {
+  return (
+    <ul aria-label="Decisions it comes from" className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
+      {evidence.map((e) => (
+        <li key={e.decision}>
+          <p>{[e.at && new Date(e.at).toLocaleDateString(undefined, { dateStyle: "medium" }), e.project].filter(Boolean).join(" · ")}</p>
+          <p>An agent asked: “{e.asked}”{e.recommended && <> and recommended “{e.recommended}”</>}</p>
+          <p className="text-foreground">You: {e.chose}{e.quote && <> “{e.quote}”</>}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** What a guideline takes of a session's budget, in tokens of about four
  * characters: its line, "- text" (with " (in project)" for one project),
@@ -54,6 +75,8 @@ export const coveredBy = (memory: CoreMemory, byId: ReadonlyMap<string, CoreMemo
 /** The guideline a proposal would replace, while it is listed. */
 export const amended = (memory: CoreMemory, byId: ReadonlyMap<string, CoreMemory>) =>
   (memory.amends ? byId.get(memory.amends) : undefined);
+
+const decisionsOf = (memory: CoreMemory) => memory.evidence.filter((e) => e.decision);
 
 /** Where a core memory came from: its own evidence, else, for a guideline,
  * the evidence of the records it generalises. */
@@ -226,18 +249,21 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
     </>
   ) : <ActionButton icon={<RotateCcw />} label="Restore" hint="Restore (A)" tabIndex={ctx.tabIndex} onClick={() => o.onState("active")} />;
   const readable = source && o.onRead;
-  const details = ctx.expanded && !o.editing && (covers.length > 0 || readable) ? (
+  const decided = decisionsOf(memory);
+  const details = ctx.expanded && !o.editing && (covers.length > 0 || decided.length > 0 || readable) ? (
     <div className="mt-1 space-y-2 rounded-lg border border-border bg-background p-3 text-sm">
       {covers.length > 0 && (
         <div role="group" aria-label="Recorded core memories it generalises" className="space-y-1">
           <p className="text-xs font-medium text-muted-foreground">Recorded core memories it generalises</p>
           {covers.map((m) => (
-            <p key={m.id} className="border-l-2 border-border pl-2 leading-relaxed">
-              {m.text}{m.state === "retired" && <span className="text-xs text-muted-foreground"> · retired</span>}
-            </p>
+            <div key={m.id} className="space-y-1 border-l-2 border-border pl-2 leading-relaxed">
+              <p>{m.text}{m.state === "retired" && <span className="text-xs text-muted-foreground"> · retired</span>}</p>
+              {decisionsOf(m).length > 0 && <Decisions evidence={decisionsOf(m)} />}
+            </div>
           ))}
         </div>
       )}
+      {decided.length > 0 && <Decisions evidence={decided} />}
       {readable && (
         <Button variant="outline" size="sm" tabIndex={ctx.tabIndex} onClick={o.onRead}>
           <BookOpenText /> Read where it came from <Kbd>O</Kbd>

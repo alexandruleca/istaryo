@@ -305,8 +305,9 @@ def change(task: str, decision: str, how: str, *, option=None, text: str = '', a
             _append(conn, uid, kind, data, _actor(SYSTEM) if kind == 'comment' else actor)
         if how != 'follow_up':
             _append(conn, uid, 'comment', {'text': f'{_SAID[how]}: {did}.', 'to': ['holder']}, actor)
+        # A follow-up is the one way here that carries the person's own words.
         _append(conn, uid, CHANGED, {'of': made['id'], 'decision': made['data']['decision'], 'how': how,
-                                     **({'follow_up': follow_up} if follow_up else {})}, actor)
+                                     **({'follow_up': follow_up, 'text': text} if follow_up else {})}, actor)
         _project(conn, uid)
         view = _view(conn)
         shown = view.public(view.by_uid[uid])

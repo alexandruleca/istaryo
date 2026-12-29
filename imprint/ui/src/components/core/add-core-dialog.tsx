@@ -5,12 +5,12 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { EVERYWHERE, KindScope } from "@/components/core/core-row";
+import { EVERYWHERE, KindScope, personsPart } from "@/components/core/core-row";
 import type { CoreKind, CoreMemory } from "@/lib/api";
 
 /** Write a guideline: the user's, so active at once. With `covers`, it is
- * made from those recorded core memories and starts as the first one's text
- * and kind. The page remounts it (a new key) to start from other records. */
+ * made from those recorded core memories and starts as the first one's text,
+ * without what an agent asked, and kind. The page remounts it (a new key) to start from other records. */
 export function AddCoreDialog({ open, onOpenChange, projects, maxText, covers = [], onAdd }: {
   open: boolean; onOpenChange: (open: boolean) => void; projects: string[]; maxText: number;
   covers?: CoreMemory[];
@@ -18,7 +18,7 @@ export function AddCoreDialog({ open, onOpenChange, projects, maxText, covers = 
   onAdd: (text: string, kind: CoreKind, scope: string, covers: string[]) => Promise<boolean>;
 }) {
   const first = covers[0];
-  const [text, setText] = useState(first?.text ?? "");
+  const [text, setText] = useState(personsPart(first?.text ?? ""));
   const [kind, setKind] = useState<CoreKind>(first?.kind ?? "preference");
   const [scope, setScope] = useState(first && covers.every((m) => m.scope === first.scope) ? first.scope : EVERYWHERE);
   const [busy, setBusy] = useState(false);

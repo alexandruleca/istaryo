@@ -2,8 +2,8 @@
 their preferences and standing instructions, in two tiers.
 
 - **Records** are the specific statements agents and Organize find in what
-  the user said. They are kept for reference and need no approval, and no
-  session receives them.
+  the user said and decided (ADR 0685). They are kept for reference and
+  need no approval, and no session receives them.
 - **Guidelines** generalise records ("When suggesting recipes, keep them
   gluten-free"); each names the records it covers. Organize drafts them and
   the user approves them, or the user writes one. The MCP server and the
@@ -39,8 +39,14 @@ MAX_TEXT = 600
 SESSION_BUDGET = 3000
 CHARS_PER_TOKEN = 4
 MAX_COVERS = 500
-_EVIDENCE_ITEMS = 5
+EVIDENCE_ITEMS = 5
 _QUOTE = 300
+# A record made from a decision (ADR 0685) names it, when it was, what was
+# asked and recommended (an agent's words) and what the person chose; their
+# own words are its ``quote``.
+_EVIDENCE = ('memory_id', 'source', 'project', 'quote', 'decision', 'at', 'asked', 'recommended', 'chose')
+# What such a record's text puts between the person's part and what was asked.
+ASKED = ' — in answer to: '
 _ID = re.compile(r'[0-9a-f]{32}')
 _FIELDS = ('id', 'text', 'kind', 'scope', 'state', 'evidence', 'origin', 'created_at', 'updated_at',
            'approved_at', 'device', 'tier', 'amends', 'covers', 'conflicts')
@@ -135,7 +141,7 @@ def _conflicts(items) -> list[dict]:
     """The older core memories a newer one contradicts, each once: its id,
     the model's short reason and how the user settled it."""
     kept, seen = [], set()
-    for item in list(items or [])[:_EVIDENCE_ITEMS * 4]:
+    for item in list(items or [])[:EVIDENCE_ITEMS * 4]:
         if not isinstance(item, dict) or not _ID.fullmatch(str(item.get('id'))) or item['id'] in seen:
             continue
         resolution = item.get('resolution') or ''
@@ -143,6 +149,12 @@ def _conflicts(items) -> list[dict]:
         kept.append({'id': item['id'], 'reason': ' '.join(str(item.get('reason') or '').split())[:_REASON],
                      'resolution': resolution if resolution in RESOLUTIONS else ''})
     return kept
+
+
+def persons_part(text: str) -> str:
+    """What the person chose or said in a record's text, without what an
+    agent asked them (``ASKED``): all that a guideline is drafted from."""
+    return text.split(ASKED, 1)[0]
 
 
 def _tier_of(record: dict) -> str:
@@ -157,9 +169,9 @@ def _tier_of(record: dict) -> str:
 def _evidence(items) -> list[dict]:
     """At most a few short pointers to where a proposal came from."""
     kept = []
-    for item in list(items or [])[:_EVIDENCE_ITEMS]:
+    for item in list(items or [])[:EVIDENCE_ITEMS]:
         if isinstance(item, dict):
-            entry = {key: str(item[key])[:_QUOTE] for key in ('memory_id', 'source', 'project', 'quote') if item.get(key)}
+            entry = {key: str(item[key])[:_QUOTE] for key in _EVIDENCE if item.get(key)}
             if entry:
                 kept.append(entry)
     return kept
@@ -191,10 +203,10 @@ def get(memory_id: str) -> dict | None:
 
 
 def _insert(conn, text: str, kind: str, scope: str, state: str, evidence: list[dict], origin: str,
-            tier: str, covers=(), amends: str = '', conflicts=()) -> dict:
+            tier: str, covers=(), amends: str = '', conflicts=(), memory_id: str = '', at: float | None = None) -> dict:
     now = time.time()
-    record = {'id': uuid.uuid4().hex, 'text': text, 'kind': kind, 'scope': scope, 'state': state,
-              'evidence': evidence, 'origin': origin, 'created_at': now, 'updated_at': now,
+    record = {'id': memory_id or uuid.uuid4().hex, 'text': text, 'kind': kind, 'scope': scope, 'state': state,
+              'evidence': evidence, 'origin': origin, 'created_at': now if at is None else at, 'updated_at': now,
               'approved_at': now if state == 'active' and tier == 'guideline' else None, 'device': _device(),
               'tier': tier, 'amends': amends, 'covers': _covers(covers), 'conflicts': _conflicts(conflicts)}
     conn.execute(f'INSERT INTO core ({", ".join(_FIELDS)}) VALUES ({", ".join("?" * len(_FIELDS))})',
@@ -202,10 +214,12 @@ def _insert(conn, text: str, kind: str, scope: str, state: str, evidence: list[d
     return record
 
 
-def _held(conn, text: str, tier: str) -> bool:
-    """Whether a statement is already held in this tier, in any state."""
-    return any(_normal(row['text']) == _normal(text)
-               for row in conn.execute('SELECT text FROM core WHERE tier=?', (tier,)))
+def _held(conn, text: str, tier: str, scope: str) -> bool:
+    """Whether a statement is already held in this tier, in any state. One
+    for a single project is another statement than the same words for another
+    project; one for every project is not."""
+    return any(_normal(row['text']) == _normal(text) and (scope == EVERYWHERE or row['scope'] in (EVERYWHERE, scope))
+               for row in conn.execute('SELECT text, scope FROM core WHERE tier=?', (tier,)))
 
 
 def add(text: str, kind: str = 'preference', scope: str = EVERYWHERE, covers=()) -> dict:
@@ -216,18 +230,23 @@ def add(text: str, kind: str = 'preference', scope: str = EVERYWHERE, covers=())
         return _insert(conn, text, kind, scope, 'active', [], 'user', 'guideline', covers)
 
 
-def record(text: str, kind: str = 'preference', scope: str = EVERYWHERE, evidence=(), origin: str = 'agent') -> dict | None:
+def record(text: str, kind: str = 'preference', scope: str = EVERYWHERE, evidence=(), origin: str = 'agent',
+           *, record_id: str = '', at: float | None = None) -> dict | None:
     """A specific statement about the user an agent or Organize found, kept
     as a record at once. One already recorded, a retired one included, is
-    not recorded again; None then, as for a statement that is not valid."""
+    not recorded again; None then, as for a statement that is not valid.
+    ``record_id`` is the id of one that paired devices each make from the
+    same evidence, so that they hold it once; ``at`` is when the user said
+    it, which says what is newer (ADR 0144)."""
     try:
         text, kind, scope = _text(text), _kind(kind), _scope(scope)
     except ValueError:
         return None
     with _db() as conn:
-        if _held(conn, text, 'record'):
+        if _held(conn, text, 'record', scope) or conn.execute('SELECT 1 FROM core WHERE id=?', (record_id,)).fetchone():
             return None
-        return _insert(conn, text, kind, scope, 'active', _evidence(evidence), origin, 'record')
+        return _insert(conn, text, kind, scope, 'active', _evidence(evidence), origin, 'record',
+                       memory_id=record_id, at=at)
 
 
 def propose_guideline(text: str, kind: str = 'preference', scope: str = EVERYWHERE, covers=(), amends: str = '',
@@ -244,7 +263,7 @@ def propose_guideline(text: str, kind: str = 'preference', scope: str = EVERYWHE
     if amends and not _ID.fullmatch(amends):
         raise ValueError('amends must name a guideline')
     with _db() as conn:
-        if _held(conn, text, 'guideline'):
+        if _held(conn, text, 'guideline', scope):
             return None
         return _insert(conn, text, kind, scope, 'proposed', [], origin, 'guideline', covers, amends, conflicts)
 

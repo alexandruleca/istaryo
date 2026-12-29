@@ -1,6 +1,7 @@
 """Organize (ADR 0130): a job that writes a short profile of each project,
 proposes a project for the sources sitting in catch-alls, records core
-memories (ADR 0129) and drafts guidelines from them (ADR 0143).
+memories (ADR 0129), those from the person's decisions included (ADR 0685),
+and drafts guidelines from them (ADR 0143).
 
 A placement backed by strong evidence applies by itself (ADR 0133): the
 source names exactly one project's registered folder, or one distinctive
@@ -80,6 +81,10 @@ AMEND_SIMILARITY = 0.6
 # Model calls one pass makes for guidelines and conflicts; the rest wait
 # for the next pass.
 GUIDELINE_CALLS = 160
+# Where ``passes`` keeps what the last pass over the person's decisions saw
+# (ADR 0685): they are read for every workspace at once, and no workspace has
+# this name.
+DECISIONS = ':decisions'
 # Pairs one group's conflict check may send on to be confirmed.
 CONFLICT_PAIRS = 3
 _KINDS = ['preference', 'instruction', 'fact']
@@ -783,6 +788,27 @@ def record_core(workspace: str, llm=None, *, should_stop=None) -> int:
     return made
 
 
+def _decisions_new() -> bool:
+    """Whether the person decided something since the last pass read it."""
+    from . import decision_records
+    try:
+        return decision_records.signature() != (_passed(DECISIONS) or '')
+    except Exception:
+        return False
+
+
+def record_decisions() -> int:
+    """Recorded core memories from what the person decided when agents asked
+    them (ADR 0685), by rules, so with or without the model. Returns how many
+    were recorded."""
+    from . import decision_records
+    signature = decision_records.signature()
+    made = decision_records.learn()
+    with _db() as conn:
+        conn.execute('INSERT OR REPLACE INTO passes VALUES (?,?,?)', (DECISIONS, signature, time.time()))
+    return made
+
+
 # ── Guidelines (ADR 0143) ───────────────────────────────────────
 
 def _vectors(texts: list[str]):
@@ -838,9 +864,12 @@ def _generalises_here() -> bool:
 
 def _open_records() -> tuple[list[dict], list[dict], set[str]]:
     """Active records, all guidelines, and the ids of records no active or
-    proposed guideline covers and no pass looked at yet."""
+    proposed guideline covers and no pass looked at yet. A record's
+    ``theirs`` is the part a guideline may be drafted from: not what an agent
+    asked the person (ADR 0685)."""
     from . import core_memories
-    records = core_memories.list_all('active', 'record')
+    records = [{**record, 'theirs': core_memories.persons_part(record['text'])}
+               for record in core_memories.list_all('active', 'record')]
     guidelines = core_memories.list_all(tier='guideline')
     covered = {rid for g in guidelines if g['state'] in ('active', 'proposed') for rid in g['covers']}
     with _db() as conn:
@@ -878,8 +907,10 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
     guideline; drafts that repeat each other are merged. A group's newer
     records that contradict its older ones are noted as conflicts, and a
     rewrite that follows newer statements against an approved guideline
-    says so. Everything waits for the user. Returns how many proposals were
-    made or revised, and how many conflicts were noted."""
+    says so. A record of one project drafts only for that project: it joins
+    no record or guideline of another scope (ADR 0685). Everything waits for
+    the user. Returns how many proposals were made or revised, and how many
+    conflicts were noted."""
     import numpy as np
     from . import core_memories
     result = {'proposed': 0, 'conflicts': 0}
@@ -920,7 +951,8 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
             rows = [vectors[index[rid]] for rid in g['covers'] if rid in index]
             centre = np.mean([*rows, text_vector], axis=0)
             centres.append(centre / (np.linalg.norm(centre) or 1))
-        likeness = vectors @ np.array(centres).T
+        fits = [[r['scope'] in (core_memories.EVERYWHERE, g['scope']) for g in targets] for r in records]
+        likeness = np.where(fits, vectors @ np.array(centres).T, -np.inf)
         for rid in new:
             best = int(np.argmax(likeness[index[rid]]))
             if likeness[index[rid], best] >= AMEND_SIMILARITY:
@@ -935,7 +967,7 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
         pending = next((g for g in guidelines if g['state'] == 'proposed' and g['amends'] == target_id), None)
         base = target if target['state'] == 'proposed' else pending
         rids = oldest_first(rids)
-        statements = [records[index[rid]]['text'] for rid in rids]
+        statements = [records[index[rid]]['theirs'] for rid in rids]
         answer = ask(_NOTES + _AMEND.format(guideline=(base or target)['text']) + _numbered(statements), _REWRITE, 200)
         if answer is None:
             break
@@ -967,10 +999,15 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
     free = [r['id'] for r in records if r['id'] not in covered and r['id'] not in taken]
     drafts = []
     if free and not stopping():
-        rows = [index[rid] for rid in free]
-        groups = sorted(_groups(vectors[rows] @ vectors[rows].T), key=len, reverse=True)
-        for group in groups:
-            rids = oldest_first(free[i] for i in group)
+        by_scope: dict[str, list[str]] = {}
+        for rid in free:
+            by_scope.setdefault(records[index[rid]]['scope'], []).append(rid)
+        groups = []
+        for held in by_scope.values():
+            rows = [index[rid] for rid in held]
+            groups += [[held[i] for i in group] for group in _groups(vectors[rows] @ vectors[rows].T)]
+        for group in sorted(groups, key=len, reverse=True):
+            rids = oldest_first(group)
             if not new.intersection(rids):
                 continue
             if len(rids) < 2:
@@ -978,7 +1015,7 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
                 continue
             if stopping():
                 break
-            statements = _numbered(records[index[rid]]['text'] for rid in rids)
+            statements = _numbered(records[index[rid]]['theirs'] for rid in rids)
             found = ask(_NOTES + _CONFLICT + statements, _PAIRS, 300)
             if found is None:
                 break
@@ -997,8 +1034,8 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
                 if stopping():
                     break
                 earlier, later = rids[older - 1], rids[newer - 1]
-                confirmed = ask(_CONFIRM.format(earlier=records[index[earlier]]['text'],
-                                                newer=records[index[later]]['text']), _CHANGED, 120)
+                confirmed = ask(_CONFIRM.format(earlier=records[index[earlier]]['theirs'],
+                                                newer=records[index[later]]['theirs']), _CHANGED, 120)
                 if confirmed is None:
                     break
                 if (confirmed.get('changed') is True
@@ -1013,9 +1050,10 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
             text, chosen = _statement(answer.get('guideline')), _picked(answer.get('covers'), rids)
             if text and len(chosen) >= 2:
                 kind = answer.get('kind') if answer.get('kind') in _KINDS else 'preference'
-                drafts.append({'text': text, 'kind': kind, 'covers': chosen})
-    # The merge runs past the call limit: its drafts are made already.
-    if len(drafts) > 1 and not failed and not (should_stop is not None and should_stop()):
+                drafts.append({'text': text, 'kind': kind, 'covers': chosen, 'scope': records[index[rids[0]]]['scope']})
+
+    def merged_drafts(drafts: list[dict]) -> list[dict]:
+        """One scope's drafts, with those that repeat each other as one."""
         answer = ask(_MERGE + _numbered(d['text'] for d in drafts), _MERGES, 600) or {}
         merged, used = [], set()
         for merge in answer.get('merges') or []:
@@ -1026,11 +1064,19 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
                 continue
             used.update(group)
             parts = [drafts[n - 1] for n in group]
-            merged.append({'text': text, 'kind': parts[0]['kind'],
+            merged.append({**parts[0], 'text': text,
                            'covers': list(dict.fromkeys(rid for part in parts for rid in part['covers']))})
-        drafts = merged + [d for n, d in enumerate(drafts, 1) if n not in used]
-    for draft in drafts:
-        if core_memories.propose_guideline(draft['text'], draft['kind'], covers=draft['covers']):
+        return merged + [d for n, d in enumerate(drafts, 1) if n not in used]
+
+    # The merge runs past the call limit: its drafts are made already.
+    proposals = []
+    for scope in dict.fromkeys(draft['scope'] for draft in drafts):
+        alike = [draft for draft in drafts if draft['scope'] == scope]
+        if len(alike) > 1 and not failed and not (should_stop is not None and should_stop()):
+            alike = merged_drafts(alike)
+        proposals += alike
+    for draft in proposals:
+        if core_memories.propose_guideline(draft['text'], draft['kind'], draft['scope'], covers=draft['covers']):
             made += 1
     if looked:
         now = time.time()
@@ -1210,8 +1256,9 @@ def reopen(workspace: str, items: list[dict]) -> dict:
 
 def run(workspace: str | None = None, *, use_model: bool = True) -> dict:
     """The queued Organize job: every profile written again, then
-    placements, recorded core memories and guideline proposals. Asked for,
-    it drafts guidelines on any device (ADR 0143)."""
+    placements, recorded core memories (from the person's decisions, those of
+    every workspace) and guideline proposals. Asked for, it drafts guidelines
+    on any device (ADR 0143)."""
     from .progress import Task
     ws = _workspace(workspace)
     llm = _model() if use_model else None
@@ -1229,7 +1276,7 @@ def run(workspace: str | None = None, *, use_model: bool = True) -> dict:
         summary['pending'], summary['moved'] = placed['pending'], placed['moved']
         task.advance()
         task.update(detail='Core memories')
-        summary['core'] = record_core(ws, llm)
+        summary['core'] = record_core(ws, llm) + record_decisions()
         task.advance()
         task.update(detail='Guidelines')
         drafted = propose_guidelines(llm)
@@ -1293,12 +1340,13 @@ def _passed(workspace: str) -> str | None:
 
 
 def background_due() -> int:
-    """How many workspaces have something new for Organize, and one more
-    when recorded core memories wait for a guideline pass; 0 when the
-    background setting is off."""
+    """How many workspaces have something new for Organize, one more when
+    recorded core memories wait for a guideline pass, and one more when the
+    person decided something since the last pass; 0 when the background
+    setting is off."""
     if not background_enabled():
         return 0
-    due = int(guidelines_due())
+    due = int(guidelines_due()) + int(_decisions_new())
     try:
         workspaces = _workspaces()
     except Exception:
@@ -1314,8 +1362,9 @@ def background_due() -> int:
 def background(should_stop) -> int:
     """One background pass over each workspace with something new: the
     profiles due, the new or changed catch-all sources, the preference
-    memories not read yet. Returns 0, or ``tag_backlog.YIELDED`` when
-    ``should_stop`` said a job waits."""
+    memories not read yet; then the person's new decisions, and guidelines.
+    Returns 0, or ``tag_backlog.YIELDED`` when ``should_stop`` said a job
+    waits."""
     from .progress import Task
     from .tag_backlog import COMMAND, YIELDED
     llm = _LazyModel() if _model_available() else None
@@ -1355,6 +1404,8 @@ def background(should_stop) -> int:
         with _db() as conn:
             conn.execute('INSERT OR REPLACE INTO passes VALUES (?,?,?)', (workspace, signature, now))
             conn.execute('INSERT OR REPLACE INTO runs VALUES (?,?,?)', (workspace, now, json.dumps(summary)))
+    if _decisions_new() and not should_stop():
+        print(f'Recorded {record_decisions()} core memories from what you decided', flush=True)
     # Core memories belong to no workspace: one guideline pass after them.
     if guidelines_due() and not should_stop():
         print('Drafting guidelines from recorded core memories', flush=True)

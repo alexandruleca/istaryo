@@ -433,6 +433,14 @@ export interface CoreConflict {
   /** "" while open. */
   resolution: "" | CoreKeep;
 }
+/** Where a core memory came from. One made from what the person decided when
+ * an agent asked them names that decision: what was `asked` and `recommended`
+ * is the agent's, `chose` and the `quote` are theirs (ADR 0685). */
+export interface CoreEvidence {
+  memory_id?: string; source?: string; project?: string; quote?: string;
+  decision?: string; at?: string; asked?: string; recommended?: string; chose?: string;
+}
+
 export interface CoreMemory {
   id: string;
   text: string;
@@ -451,7 +459,7 @@ export interface CoreMemory {
    * entry is open while its resolution is ""; a proposed rewrite's (its id is
    * the guideline it amends) while the proposal is still proposed. */
   conflicts: CoreConflict[];
-  evidence: { memory_id?: string; source?: string; project?: string; quote?: string }[];
+  evidence: CoreEvidence[];
   /** "user", "agent" or "organize". */
   origin: string;
   created_at: number;
