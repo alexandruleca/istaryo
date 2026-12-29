@@ -8,9 +8,14 @@ from Istaryo goes through, whichever client asked; ``wait`` reads one given in
 Claude Code's own dialog from the transcript (ADR 0684), and ``answered_in``
 says which it was. An answer automode gave is not theirs and is not kept.
 
+``message`` is why they decided so, in their words: a refusal's reason, which
+the agent read, or the reason they gave beside another answer or later
+(``explain``, ADR 0703), which only this store and what is learned hold.
+
 A kept decision says what the person chose once. It allows nothing: no
 prompt is answered from it. Organize reads them for core memory records
-(``decision_records``, ADR 0696).
+(``decision_records``, ADR 0696), and the dashboard's Decisions page shows
+them (``decision_diary``).
 
 Stdlib only, as ``permission_prompts`` is: a client's hook imports it. The
 text is redacted by the rules before it comes here.
@@ -28,8 +33,6 @@ from imprint import private_store
 
 FILE = 'person-decisions.sqlite3'
 WAIT = 0.5          # seconds a hook waits for another writer; the agent waits for the hook
-PAGE = 50
-MAX_PAGE = 200
 _JSON = ('questions', 'suggestions', 'answers')
 _FIELDS = ('id', 'at', 'asked_at', 'client', 'session', 'cwd', 'tool', 'kind', 'description', 'preview',
            'questions', 'suggestions', 'decision', 'answers', 'message', 'answered_from', 'answered_in')
@@ -48,6 +51,8 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
                      'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
         # Before ADR 0684 only what was answered from Istaryo was kept.
         private_store.add_column(conn, 'decisions', 'answered_in', "TEXT NOT NULL DEFAULT 'istaryo'")
+        # When the reason was last given or changed after the answer (ADR 0703).
+        private_store.add_column(conn, 'decisions', 'explained_at', 'REAL')
     except BaseException:
         # A busy or broken store would otherwise stay open until collected, and
         # on Windows its file could not be deleted meanwhile.
@@ -67,7 +72,7 @@ def keep(data_dir, record: dict, answer: dict, at: float, answered_in: str = 'is
         'description': record.get('description'), 'preview': record.get('preview'),
         'questions': record.get('questions') or [], 'suggestions': record.get('suggestions') or [],
         'decision': answer['decision'], 'answers': answer.get('answers') or [],
-        'message': answer.get('message') or None, 'answered_from': answer.get('remote_device'),
+        'message': answer.get('message') or answer.get('why') or None, 'answered_from': answer.get('remote_device'),
         'answered_in': answered_in,
     }
     values = [json.dumps(row[f], ensure_ascii=False) if f in _JSON else row[f] for f in _FIELDS]
@@ -76,29 +81,40 @@ def keep(data_dir, record: dict, answer: dict, at: float, answered_in: str = 'is
                      f'VALUES ({", ".join("?" * len(_FIELDS))})', values)
 
 
-def listing(data_dir, *, before: float | None = None, before_seq: int | None = None, limit: int = PAGE) -> list[dict]:
-    """The kept decisions, newest first. The next page takes the ``at`` and
-    the ``seq`` of the last one read as ``before`` and ``before_seq``: several
-    decisions can share a time, and ``before`` alone passes over the rest of
-    those."""
+def listing(data_dir) -> list[dict]:
+    """The kept decisions, newest first, fetched at once (``sqlite_rows``)."""
+    from imprint.sqlite_rows import fetch
     if not (Path(data_dir) / FILE).exists():
         return []
-    limit = max(1, min(MAX_PAGE, limit))
     with closing(_open(data_dir, 10)) as conn:
-        rows = conn.execute('SELECT rowid AS seq, * FROM decisions '
-                            'WHERE :at IS NULL OR at < :at OR (at = :at AND rowid < :seq) '
-                            'ORDER BY at DESC, rowid DESC LIMIT :limit',
-                            {'at': before, 'seq': before_seq, 'limit': limit}).fetchall()
-    return [{**dict(row), **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
+        rows = fetch(conn, 'SELECT * FROM decisions ORDER BY at DESC, rowid DESC')
+    return [{**row, **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
 
 
 def version(data_dir) -> tuple:
-    """Another value once a decision is kept or deleted; empty without any."""
+    """Another value once a decision is kept, explained or deleted; empty
+    without any."""
     if not (Path(data_dir) / FILE).exists():
         return ()
     with closing(_open(data_dir, 10)) as conn:
-        count, latest = conn.execute('SELECT COUNT(*), MAX(at) FROM decisions').fetchone()
-    return (count, latest) if count else ()
+        found = tuple(conn.execute('SELECT COUNT(*), MAX(at), MAX(explained_at) FROM decisions').fetchone())
+    return found if found[0] else ()
+
+
+def explain(data_dir, decision_id: str, why: str, at: float) -> float | None:
+    """Give, change or, with an empty ``why``, take away the reason for one
+    kept decision; when, or None when there is none such. Each change is
+    stamped after the last, even within one tick of a coarse clock, so that
+    ``version`` sees it."""
+    if not (Path(data_dir) / FILE).exists():
+        return None
+    with closing(_open(data_dir, 10)) as conn, conn:
+        conn.execute('PRAGMA secure_delete = ON')
+        conn.execute('BEGIN IMMEDIATE')
+        at = max(at, (conn.execute('SELECT MAX(explained_at) FROM decisions').fetchone()[0] or 0) + 0.001)
+        changed = conn.execute('UPDATE decisions SET message = ?, explained_at = ? WHERE id = ?',
+                               (why or None, at, decision_id)).rowcount
+    return at if changed else None
 
 
 def forget(data_dir, decision_id: str) -> bool:

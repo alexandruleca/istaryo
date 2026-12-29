@@ -82,7 +82,7 @@ for (const width of [1280, 390]) {
     await expect(list).toContainText('Cursor (hosted) in shop');
     await expect(list).toContainText('echo hi');
     const always = "Always allow Shell(echo) (adds it to Cursor's allowlist for every session)";
-    await expect(list.getByTestId('prompt-answer').getByRole('button')).toHaveText(['Allow once', always, 'Reject']);
+    await expect(list.getByTestId('prompt-answer').getByRole('button')).toHaveText(['Allow once', always, 'Reject', 'Why?']);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await list.getByRole('button', { name: 'Reject' }).click();

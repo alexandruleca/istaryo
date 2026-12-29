@@ -135,7 +135,8 @@ def answer(task: str, text: str = '', *, option=None, question: str | None = Non
     """The person answers a Question on ``task``: ``option`` (its number
     from 1, or its text) or their own ``text``. Unblocks the Task and leaves
     the answer as the person's Comment for its next holder. Returns
-    ``{'task', 'reopened', 'follow_up'}``: when the answer differs from an
+    ``{'task', 'question', 'reopened', 'follow_up'}``, with the id of the
+    Question it answered: when the answer differs from an
     assumption already acted on, any claim on the open Task ends so the old
     run cannot submit, work In progress or in Review goes back to Ready
     (``reopened``, also when a held Task was Ready already), and Done work
@@ -221,7 +222,7 @@ def answer(task: str, text: str = '', *, option=None, question: str | None = Non
             tags=['assumption'], feature=shown.get('feature'), blockers=[state['id']], actor=actor,
             workspace=workspace)
         follow_up = made['id']
-    return {'task': shown, 'reopened': reopened, 'follow_up': follow_up}
+    return {'task': shown, 'question': asked['id'], 'reopened': reopened, 'follow_up': follow_up}
 
 
 def due(workspace: str | None = None, *, hours: float | None = None, now: float | None = None,

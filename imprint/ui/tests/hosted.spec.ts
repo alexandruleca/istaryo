@@ -186,7 +186,7 @@ for (const width of [1280, 390]) {
     const asks = panel.getByRole('region', { name: 'It asks you' });
     await expect(asks).toContainText('Shell: Not in allowlist: pytest');
     await expect(asks).toContainText('pytest -q');
-    await expect(asks.getByRole('button')).toHaveText(['Allow once', ALWAYS, 'Reject']);
+    await expect(asks.getByRole('button')).toHaveText(['Allow once', ALWAYS, 'Reject', 'Why?']);
     await asks.getByRole('button', { name: ALWAYS }).click();
     await expect.poll(() => asked.find(a => a.path === '/api/agents/prompts/p1/answer')?.body).toEqual({ decision: 'allow_always' });
     await expect(panel.getByRole('region', { name: 'It asks you' })).toHaveCount(0);

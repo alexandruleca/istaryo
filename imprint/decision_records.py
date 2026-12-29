@@ -9,7 +9,9 @@ something about them into records (``core_memories``), by rules alone:
 - they gave a reason or an answer in their own words;
 - they chose the same ``REPEATED`` times in a row when asked the same.
 
-A single allow, and an answer that took the recommendation, says nothing.
+A single allow, and an answer that took the recommendation, says nothing,
+until they say why (ADR 0703). A reason given after the decision has made its
+record is put into that record (``reword``).
 
 An agent wrote what was asked; the person only chose and spoke. A record
 keeps the two apart: its text opens with the person's part, and what was asked
@@ -23,7 +25,6 @@ Question or tells Mend what it may decide.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -34,7 +35,9 @@ from . import client_scope, config, core_memories, person_decisions
 from .redaction import redact_all
 
 REPEATED = 3
-_ALLOWED = ('allow', 'allow_always', 'allow_session')
+ALLOWED = ('allow', 'allow_always', 'allow_session')
+# What the person did with a request: allowed or refused the call they were asked for.
+_CALLS = ('Allowed', 'Refused')
 # Claude Code tells its model to end the label of the option it recommends with this.
 _RECOMMENDED = re.compile(r'\s*\(recommended\)\s*$', re.IGNORECASE)
 _MEND = {'undo': 'Undid what Mend had decided', 'take': 'Took a Task back from Mend',
@@ -48,11 +51,12 @@ class Decision(NamedTuple):
     at: float
     project: str           # '' when no project is known
     asked: str             # what was asked; the agent's words
-    did: str               # what the person did, before what they chose: ``Chose``, ``Refused a request``
+    did: str               # what the person did, before what they chose: ``Chose``, ``Refused``
     chose: str = ''        # the option, or the call they allowed or refused
-    said: str = ''         # their own words
+    said: str = ''         # their own words: an answer they typed, their reason, or both
     recommended: str = ''
     against: str = ''      # what they decided against: the recommendation, or what Mend had decided
+    since: float = 0       # when they last changed the reason; ``at`` until they do
 
     @property
     def telling(self) -> bool:
@@ -62,91 +66,83 @@ class Decision(NamedTuple):
 
 # ── Where decisions are kept ─────────────────────────────────────
 
+def _words(*said: str | None) -> str:
+    """An answer they typed and their reason, as one."""
+    return ' — '.join(filter(None, said))
+
+
+def recommended_option(label: str) -> tuple[str, bool]:
+    """An option's label without its mark, and whether it had one."""
+    plain = _RECOMMENDED.sub('', label)
+    return plain, plain != label
+
+
 def _answers(kept: dict, project: str) -> list[Decision]:
     """What the person decided in one kept answer to a prompt: one decision
-    for each question they answered, else one for the request."""
+    for each question they answered, else one for the request. Their reason is
+    for the whole answer, so each of its decisions has it."""
+    why, since = kept['message'] or '', kept['explained_at'] or kept['at']
     if kept['decision'] == 'answer':
         found = []
         for place, (question, given) in enumerate(zip(kept['questions'], kept['answers'])):
-            labels = [option['label'] for option in question['options']]
-            offered = {i for i, label in enumerate(labels) if _RECOMMENDED.search(label)}
-            labels = [_RECOMMENDED.sub('', label) for label in labels]
+            marked = [recommended_option(option['label']) for option in question['options']]
+            labels, offered = [label for label, _ in marked], {i for i, (_, best) in enumerate(marked) if best}
             chosen = [i for i in given['options'] if i < len(labels)]
             if chosen or given['text']:
                 found.append(Decision(
                     f"{kept['id']}/{place}", kept['at'], project, question['question'], 'Chose' if chosen else 'Answered',
-                    ', '.join(labels[i] for i in chosen), given['text'], ', '.join(labels[i] for i in sorted(offered)),
-                    'the recommendation' if chosen and offered and not offered.intersection(chosen) else ''))
+                    ', '.join(labels[i] for i in chosen), _words(given['text'], why),
+                    ', '.join(labels[i] for i in sorted(offered)),
+                    'the recommendation' if chosen and offered and not offered.intersection(chosen) else '', since))
         return found
     asked = ' '.join(question['question'] for question in kept['questions']) or \
         f"{kept['tool']}: {kept['preview'] or kept['description'] or ''}"
-    if kept['decision'] in _ALLOWED:
-        return [Decision(kept['id'], kept['at'], project, asked, 'Allowed', asked)]
-    if kept['decision'] == 'deny':
-        if kept['message']:
-            return [Decision(kept['id'], kept['at'], project, asked, 'Refused a request', said=kept['message'])]
-        return [Decision(kept['id'], kept['at'], project, asked, 'Refused', asked)]
-    return []
+    if kept['decision'] == 'skip':  # without a reason it says nothing, however often
+        return [Decision(kept['id'], kept['at'], project, asked, 'Skipped a question', said=why, since=since)] if why else []
+    did = 'Allowed' if kept['decision'] in ALLOWED else 'Refused' if kept['decision'] == 'deny' else ''
+    return [Decision(kept['id'], kept['at'], project, asked, did, asked, why, since=since)] if did else []
+
+
+def project_of(folder: str) -> str:
+    """The project a session's folder holds; '' when none is known."""
+    from .tasks.validation import folder_project
+    try:
+        return folder_project(folder) if folder else ''
+    except ValueError:  # a path this device cannot take apart
+        return ''
 
 
 def _prompts() -> list[Decision]:
     """The answers kept on this device, but for those of a client or in a
     folder that nothing is learned from here (ADRs 0638, 0639)."""
-    from .tasks.validation import folder_project
-    projects: dict[str, str] = {}
-    found, page = [], {}
-    while rows := person_decisions.listing(config.get_data_dir(), limit=person_decisions.MAX_PAGE, **page):
-        page = {'before': rows[-1]['at'], 'before_seq': rows[-1]['seq']}
-        for kept in rows:
-            folder = kept['cwd'] or ''
-            if not (client_scope.allows_client(kept['client']) and client_scope.allows_folder(folder)):
-                continue
-            if folder not in projects:
-                try:
-                    projects[folder] = folder_project(folder) if folder else ''
-                except ValueError:  # a path this device cannot take apart
-                    projects[folder] = ''
-            found += _answers(kept, projects[folder])
-    return found
+    kept = [answer for answer in person_decisions.listing(config.get_data_dir())
+            if client_scope.allows_client(answer['client']) and client_scope.allows_folder(answer['cwd'] or '')]
+    projects = {folder: project_of(folder) for folder in {answer['cwd'] or '' for answer in kept}}
+    return [decision for answer in kept for decision in _answers(answer, projects[answer['cwd'] or ''])]
+
+
+def against(held: dict) -> str:
+    """What the person's answer to a Question on the Board went against, or ''."""
+    if held['chose'] is None:
+        return ''
+    if held['chose'] != held['recommended']:
+        return 'the recommendation'
+    return 'what Mend had chosen' if held['mend'] is not None and held['chose'] != held['mend'] else ''
 
 
 def _board(workspace: str) -> list[Decision]:
-    """The person's answers to a Board's Questions, and their changes to what
-    Mend decided there. What Istaryo assumed, or Mend answered, is not theirs."""
-    from .sqlite_rows import fetch
-    from .tasks.questions import recommended
-    from .tasks.settlements import CHANGED
-    from .tasks.store import _event, _reading, _states
+    """What the person decided on a Board (``tasks.decided``)."""
+    from .tasks import decided
     found = []
-    with _reading(workspace) as conn:
-        if conn is None:
-            return []
-        states = {state['uid']: state for state in _states(conn)}
-        for state in states.values():
-            for asked in state.get('questions') or []:
-                answer = asked.get('answer') or {}
-                if answer.get('assumed') is not False or answer['by']['kind'] != 'user':
-                    continue
-                chosen, mends = answer.get('option') is not None, asked.get('assumption') or {}
-                against = ''
-                if chosen and answer['option'] != asked.get('recommendation'):
-                    against = 'the recommendation'
-                elif chosen and mends and answer['option'] != mends.get('option'):
-                    against = 'what Mend had chosen'
-                found.append(Decision(
-                    asked['id'], answer['at'], state.get('project') or '', asked['text'], 'Chose' if chosen else 'Answered',
-                    answer['text'] if chosen else '', '' if chosen else answer['text'], recommended(asked), against))
-        rows = fetch(conn, 'SELECT changed.*, made.data AS made FROM events changed JOIN events made '
-                           "ON made.id = json_extract(changed.data, '$.of') WHERE changed.kind = ? AND changed.actor = 'user'",
-                     (CHANGED,))
-        for event in map(_event, rows):
-            state, how = states.get(event['task']), event['data'].get('how')
-            if state is None or how not in _MEND:
-                continue
-            made = json.loads(event['made'])
-            asked = ' '.join(filter(None, (made.get('changed'), made.get('why') and f"({made['why']})")))
-            found.append(Decision(event['id'], event['recorded_at'], state.get('project') or '', asked, _MEND[how],
-                                  said=event['data'].get('text') or '', against='what Mend had decided'))
+    for held in decided.decided(workspace):
+        said, since = _words(held['said'], held['why']), held['explained_at'] or held['at']
+        if held['how'] != 'answer':
+            found.append(Decision(held['id'], held['at'], held['project'], held['asked'], _MEND[held['how']], said=said,
+                                  against='what Mend had decided', since=since))
+            continue
+        options, chose = dict(enumerate(held['options'])), held['chose']
+        found.append(Decision(held['id'], held['at'], held['project'], held['asked'], 'Answered' if chose is None else 'Chose',
+                              options.get(chose, ''), said, options.get(held['recommended'], ''), against(held), since))
     return found
 
 
@@ -161,21 +157,16 @@ def decisions() -> list[Decision]:
 
 
 def signature() -> str:
-    """What ``learn`` depends on, read cheaply: it has nothing new to do while
-    this stays the same. Empty without a single decision."""
-    from .tasks.settlements import CHANGED
-    from .tasks.store import _reading
-    counts = {}
-    for name in config.get_known_workspaces():
-        with _reading(name) as conn:
-            if conn is not None:
-                counts[name] = conn.execute("SELECT COUNT(*) FROM events WHERE actor = 'user' AND kind IN ('answered', ?)",
-                                            (CHANGED,)).fetchone()[0]
+    """What ``learn`` and ``reword`` depend on, read cheaply: they have
+    nothing new to do while this stays the same. Empty without a single
+    decision."""
+    from .tasks import decided
+    boards = {name: version for name in config.get_known_workspaces() if (version := decided.version(name))}
     prompts = person_decisions.version(config.get_data_dir())
-    if not prompts and not any(counts.values()):
+    if not prompts and not boards:
         return ''
     limits = [client_scope.workspace_locked(), str(client_scope.clients()), client_scope.folders()]
-    return hashlib.sha256(repr([prompts, sorted(counts.items()), limits]).encode()).hexdigest()
+    return hashlib.sha256(repr([prompts, sorted(boards.items()), limits]).encode()).hexdigest()
 
 
 # ── What says something ──────────────────────────────────────────
@@ -183,18 +174,19 @@ def signature() -> str:
 def _telling(found: list[Decision]) -> list[list[Decision]]:
     """The decisions that each make a record: every telling one, with those
     that said just the same, and the latest run of the same choice wherever
-    the same was asked in a project."""
+    the same was asked in a project. A telling one ends a run: it has a
+    record of its own."""
     told, alike = defaultdict(list), defaultdict(list)
     for decision in found:
         if decision.telling:
-            told[decision._replace(id='', at=0)].append(decision)
+            told[decision._replace(id='', at=0, since=0)].append(decision)
         alike[decision.project, core_memories._normal(decision.asked)].append(decision)
     runs = list(told.values())
     for asked in alike.values():
         def same(decision, last=asked[-1]):
-            return (decision.did, decision.chose) == (last.did, last.chose)
+            return not decision.telling and (decision.did, decision.chose) == (last.did, last.chose)
         run = list(takewhile(same, reversed(asked)))[::-1]
-        if len(run) >= REPEATED and not any(decision.telling for decision in run):
+        if len(run) >= REPEATED:
             runs.append(run)
     return sorted(runs, key=lambda run: run[-1].at)
 
@@ -206,8 +198,13 @@ def _short(text: str, limit: int) -> str:
 
 def _statement(decision: Decision, repeated: bool) -> str:
     """The record's text: the person's part, then what was asked. A call they
-    allowed or refused is what they chose, so it is not said again."""
+    allowed or refused is what they chose, so it is not said again. With
+    their reason it is only what was asked: the reason is what they said, and
+    a guideline is drafted from that, not from the agent's command."""
     text = decision.did + (f' “{_short(decision.chose, _CHOICE)}”' if decision.chose else '')
+    if decision.did in _CALLS and decision.said:
+        decision = decision._replace(chose='')
+        text = f'{decision.did} a request'
     if decision.chose and decision.against:
         text += f' against {decision.against}'
     if decision.said:
@@ -222,28 +219,91 @@ def _statement(decision: Decision, repeated: bool) -> str:
 
 
 def _evidence(decision: Decision) -> dict:
-    chose = decision.did if decision.did in ('Allowed', 'Refused') else decision.chose or decision.did
+    if decision.did in _CALLS:
+        chose = f'{decision.did} a request' if decision.said else decision.did
+    else:
+        chose = decision.chose or decision.did
     return {'decision': decision.id, 'at': datetime.fromtimestamp(decision.at, timezone.utc).isoformat(timespec='seconds'),
             'project': decision.project, 'asked': decision.asked, 'recommended': decision.recommended, 'chose': chose,
             'quote': decision.said}
 
 
-def learn() -> int:
+def _redacted(decision: Decision) -> Decision:
+    fields = ('asked', 'chose', 'said', 'recommended')
+    return decision._replace(**dict(zip(fields, redact_all([getattr(decision, field) for field in fields]))))
+
+
+def _named() -> dict[str, list[tuple[dict, dict]]]:
+    """The records that name each decision, with what they say of it."""
+    named = defaultdict(list)
+    for record in core_memories.list_all(tier='record'):
+        for item in record['evidence']:
+            if item.get('decision'):
+                named[item['decision']].append((record, item))
+    return named
+
+
+def _alone(record: dict) -> bool:
+    """Whether a record is of one decision only, not of the same one made several times."""
+    return len(record['evidence']) == 1
+
+
+def _quoted(item: dict, decision: Decision) -> bool:
+    """Whether a record's evidence holds what the person said with this decision."""
+    return item.get('quote', '') == decision.said[:core_memories.QUOTE]
+
+
+def _record_id(name: str) -> str:
+    return hashlib.sha256(name.encode()).hexdigest()[:32]
+
+
+def learn(found: list[Decision] | None = None) -> int:
     """Make the records that the decisions kept so far give and that are not
     held yet; how many were made. A record names its decisions and is kept
     when the person retires it, so none is made twice from the same ones, here
-    or on a paired device, which derives the same id."""
-    used = {item['decision'] for record in core_memories.list_all(tier='record')
-            for item in record['evidence'] if item.get('decision')}
-    made = 0
-    for run in _telling(decisions()):
-        if used.intersection(decision.id for decision in run):
+    or on a paired device, which derives the same id.
+
+    One thing makes a second record: a reason given later for one of several
+    decisions that a record names together (ADR 0703). That record is of what
+    they do again and again, and the reason is for one of those times."""
+    named, made = _named(), 0
+    for run in _telling(decisions() if found is None else found):
+        held = [pair for decision in run for pair in named[decision.id]]
+        if held and (not run[-1].said or any(_alone(record) or _quoted(item, run[-1]) for record, item in held)):
             continue
-        run = [decision._replace(**dict(zip(('asked', 'chose', 'said', 'recommended'), redact_all(
-            [decision.asked, decision.chose, decision.said, decision.recommended])))) for decision in run]
-        newest = run[-core_memories.EVIDENCE_ITEMS:]
+        run = [_redacted(decision) for decision in run]
+        if any(_quoted(item, run[-1]) for _, item in held):
+            continue
+        record_id = _record_id(f'decision {run[0].id}')
+        if run[-1].said and core_memories.get(record_id):  # it is of all the times they decided the same
+            record_id = _record_id(f'explained {run[0].id}')
         made += core_memories.record(
-            _statement(run[-1], len(run) > 1), scope=run[-1].project, evidence=[_evidence(decision) for decision in newest],
-            origin='organize', at=run[-1].at,
-            record_id=hashlib.sha256(f'decision {run[0].id}'.encode()).hexdigest()[:32]) is not None
+            _statement(run[-1], len(run) > 1), scope=run[-1].project,
+            evidence=[_evidence(decision) for decision in run[-core_memories.EVIDENCE_ITEMS:]],
+            origin='organize', at=run[-1].at, record_id=record_id) is not None
     return made
+
+
+def reword(found: list[Decision] | None = None) -> list[str]:
+    """Put a reason the person gave or changed later into the record of that
+    one decision (ADR 0703); the ids of the records reworded. One they edited
+    or retired stays as they left it, and so does what a record says when
+    they take the reason away, as when they delete the decision."""
+    named, changed = _named(), []
+    for decision in decisions() if found is None else found:
+        for record, item in named[decision.id] if decision.said else ():
+            # Of two devices that each hold a reason, the later one's stands.
+            newer = not item.get('quote') or decision.since > record['updated_at']
+            if not (_alone(record) and record['state'] == 'active' and newer) or _quoted(item, decision):
+                continue
+            now = _redacted(decision)
+            before = now._replace(said=item.get('quote', ''))
+            if _quoted(item, now) or core_memories._normal(record['text']) != core_memories._normal(_statement(before, False)):
+                continue
+            try:
+                core_memories.update(record['id'], text=_statement(now, False), evidence=[_evidence(now)],
+                                     version=record['updated_at'])
+            except (KeyError, core_memories.Changed):
+                continue  # changed as it was read: the person's change stands
+            changed.append(record['id'])
+    return changed

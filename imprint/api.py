@@ -2012,18 +2012,40 @@ async def api_agent_prompt_answer(prompt_id: str, request: Request):
 
 
 @app.get("/api/agents/decisions")
-def api_person_decisions(before: float | None = None, before_seq: int | None = None, limit: int = 50):
-    """What the person decided when agents asked them, newest first (ADR 0609)."""
-    from . import config, person_decisions
-    return {"decisions": person_decisions.listing(config.get_data_dir(), before=before, before_seq=before_seq,
-                                                  limit=limit)}
+def api_person_decisions(before: str = "", q: str = "", project: str = "", show: str = ""):
+    """What the person decided when agents asked them (ADR 0609) and on the
+    Boards, newest first and a page at a time, with what was learned from
+    each (ADR 0703): ``decision_diary.page``."""
+    from . import decision_diary
+    try:
+        return decision_diary.page(before=before, q=q, project=project, show=show)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
+@app.put("/api/agents/decisions/{decision_id}/why")
+async def api_person_decision_explain(decision_id: str, request: Request):
+    """The person's reason for one decision, given or changed afterwards;
+    ``{why: ""}`` takes it away. Answers with the reason as it is kept,
+    redacted; 404 when there is no such decision."""
+    from . import decision_diary
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or "why" not in body:
+            raise ValueError("why is required")
+        return await asyncio.to_thread(decision_diary.explain, decision_id, body["why"])
+    except LookupError as error:
+        return JSONResponse({"error": str(error)}, status_code=404)
+    except (ValueError, RuntimeError) as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
 
 
 @app.delete("/api/agents/decisions/{decision_id}")
 def api_person_decision_delete(decision_id: str):
-    """Delete one kept decision; 404 when there is none."""
-    from . import config, person_decisions
-    if not person_decisions.forget(config.get_data_dir(), decision_id):
+    """Delete one decision here: a kept answer altogether, one on a Board
+    from the page and from what is learned; 404 when there is none."""
+    from . import decision_diary
+    if not decision_diary.forget(decision_id):
         return JSONResponse({"error": "No such decision"}, status_code=404)
     return {"deleted": decision_id}
 

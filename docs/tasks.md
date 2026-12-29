@@ -638,6 +638,10 @@ The line belongs to the revision its checkpoint names, or for a comment to the o
 An agent that needs your choice blocks its Task with a **Question** instead of free text: the question, two to four options, the one it recommends, and a category ([ADR 0256](adr/0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md)).
 Needs you shows it with its options: tap one or write your own answer.
 Your answer unblocks the Task and reaches the next agent that takes it as your comment, in its Dispatched prompt or when it claims the Task.
+**Why?** takes a reason with it, if you like.
+The reason stays on this device, beside the Board and not on the Task, so neither the agent nor a paired device reads it ([ADR 0703](adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+Your answers, and what you changed after Mend, are also on the [Decisions](dashboard.md#decisions) page.
+Deleting one there leaves the Task as it is.
 A Dispatched session that ends its run on its own Question stopped for you; it did not fail.
 A Dispatched session that links a missing Blocker and ends also stopped; it did not fail, and the Task is offered again once that Blocker is Done and its work has reached the base ([ADR 0284](adr/0284-a-dispatched-session-that-links-a-missing-blocker-and-stops-is-not-a-failure.md)).
 

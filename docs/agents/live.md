@@ -96,7 +96,11 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Remote control that `remote.sessions` turned on for every session does not change the wait.
   The editor extension asks at once for every subagent, so there the request waits here as the others do.
   The conversation panel shows the same controls below the conversation.
-  What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
+  **Why?** after the buttons takes a reason with any answer, and none is ever needed ([ADR 0703](../adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  It is kept with your decision; the agent reads it only when you deny, and a hosted session's client is not told.
+  A paired device's request and a Cursor CLI call have no **Why?**.
+  What you answer from Istaryo, to any client, is kept on this device with what was asked and your reason, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
+  The [Decisions](../dashboard.md#decisions) page shows them all, where you can add a reason later or delete one.
   Organize reads it for [recorded core memories](../dashboard.md#core-memories), which quote what was asked and what you said and reach your paired devices ([ADR 0696](../adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)); the answers themselves stay here.
   What you answer in Claude Code's own terminal is kept too, marked as from there, when its transcript says for certain what you chose ([ADR 0684](../adr/0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)).
   **No** without a reason and **Esc** are not kept, because Claude Code records both alike, nor is an answer that may belong to another, identical call, nor what you answer there for a background subagent once its request can no longer be answered here.

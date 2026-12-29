@@ -257,16 +257,30 @@ def check_answer(record: dict, answer) -> dict:
     Cursor's own prompt ask at once (ADR 0277). A Codex request takes allow
     and deny only (ADR 0533). A hosted session's request takes the choices
     its client offered, and its question options or ``{"decision": "skip"}``
-    (ADR 0281)."""
+    (ADR 0281).
+
+    Any answer may also say ``why`` (ADR 0703). It is kept with the decision;
+    the agent reads it only as the ``message`` of a refusal that has none."""
     if not isinstance(answer, dict):
         raise ValueError('An answer is an object with a decision')
-    decision = answer.get('decision')
-    message = answer.get('message')
-    if message is not None and not isinstance(message, str):
+    message, why = (_reason(answer.get(field)) for field in ('message', 'why'))
+    kept = _check_decision(record, answer.get('decision'), message, answer.get('answers'))
+    if not why or kept['decision'] == 'terminal':
+        return kept
+    if 'message' in kept:
+        return {**kept, 'message': kept['message'] or why}
+    return {**kept, 'why': why}
+
+
+def _reason(text) -> str:
+    if text is not None and not isinstance(text, str):
         raise ValueError('A reason is text')
-    message = (message or '').strip()[:ANSWER_CHARS]
+    return (text or '').strip()[:ANSWER_CHARS]
+
+
+def _check_decision(record: dict, decision, message: str, answers) -> dict:
     if record.get('hosted'):  # a session Imprint hosts takes only its client's own choices (ADR 0281)
-        return _check_hosted(record, decision, answer.get('answers'))
+        return _check_hosted(record, decision, answers)
     if decision == 'deny':
         return {'decision': 'deny', 'message': message}
     if record.get('terminal_allow'):  # Cursor: Allow is given in its terminal (ADR 0277)
@@ -285,7 +299,6 @@ def check_answer(record: dict, answer) -> dict:
         return {'decision': 'allow_always'}
     if decision != 'answer' or record.get('kind') != 'question':
         raise ValueError('The decision is allow, allow_always, deny or, for a question, answer')
-    answers = answer.get('answers')
     questions = record.get('questions') or []
     if not isinstance(answers, list) or len(answers) != len(questions):
         raise ValueError(f'Answer each of the {len(questions)} questions')
@@ -581,8 +594,9 @@ def _keep_decision(path: Path, record: dict, answer: dict, at: float | None, ans
 def _own_words(answer: dict) -> dict:
     """The answer with what the person typed redacted, as it is kept."""
     words = dict(answer)
-    if words.get('message'):
-        words['message'] = _redact(words['message'])
+    for reason in ('message', 'why'):
+        if words.get(reason):
+            words[reason] = _redact(words[reason])
     if words.get('answers'):
         words['answers'] = [{**given, 'text': _redact(given.get('text') or '')} for given in words['answers']]
     return words

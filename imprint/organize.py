@@ -800,11 +800,15 @@ def _decisions_new() -> bool:
 def record_decisions() -> int:
     """Recorded core memories from what the person decided when agents asked
     them (ADR 0696), by rules, so with or without the model. Returns how many
-    were recorded."""
+    were recorded. One that a later reason rewords (ADR 0703) is looked at
+    for a guideline again."""
     from . import decision_records
     signature = decision_records.signature()
-    made = decision_records.learn()
+    found = decision_records.decisions()
+    reworded = decision_records.reword(found)
+    made = decision_records.learn(found)
     with _db() as conn:
+        conn.executemany('DELETE FROM guideline_seen WHERE record_id=?', [(record,) for record in reworded])
         conn.execute('INSERT OR REPLACE INTO passes VALUES (?,?,?)', (DECISIONS, signature, time.time()))
     return made
 

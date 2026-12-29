@@ -23,6 +23,7 @@ class RouteMatchTests(unittest.TestCase):
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/prompts/deadbeef/answer'))
         self.assertTrue(dashboard_auth.person_action('GET', '/api/agents/decisions'))
         self.assertTrue(dashboard_auth.person_action('DELETE', '/api/agents/decisions/deadbeef'))
+        self.assertTrue(dashboard_auth.person_action('PUT', '/api/agents/decisions/deadbeef/why'))  # ADR 0703
         for action in ('answer', 'message', 'stop', 'prompt', 'cancel'):
             with self.subTest(action=action):
                 self.assertTrue(dashboard_auth.person_action(

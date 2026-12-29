@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { useAddWhy, useWhy } from "@/components/decisions/why-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Timestamp } from "@/components/timestamp";
 import type { TaskQuestion } from "@/lib/api";
-import { useApi } from "@/lib/data-source";
+import { useApi, useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 
 /** What each category means for the wait (ADR 0256). A decision gets a
@@ -37,6 +38,8 @@ function untilText(until: number, now: Date): string {
  * unblocks the Task and reaches its next holder as your comment. A
  * Question Imprint already answered by its recommendation can still be
  * answered: a different answer sends work done on the assumption back.
+ * "Why?" takes a reason with either, kept with the decision on this device
+ * and not on the Task (ADR 0703), so the phone does not ask for one.
  */
 export function QuestionAnswer({ task, workspace, question, now, onAnswered, className }: {
   task: string; workspace?: string; question: TaskQuestion; now: Date;
@@ -46,13 +49,19 @@ export function QuestionAnswer({ task, workspace, question, now, onAnswered, cla
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [typed, setTyped] = useState("");
+  const keptHere = useLocalData() === null;
+  const reasoned = useWhy({ disabled: busy, hint: "Kept with your decision on this device. The task’s agent reads only your answer." });
+  const addWhy = useAddWhy();
 
   async function send(answer: { option?: number; text?: string }, said: string) {
     setBusy(true);
+    const why = keptHere ? reasoned.why : undefined;
     try {
-      const { reopened, follow_up } = await api.answerQuestion(task, { ...answer, question: question.id, workspace });
+      const { reopened, follow_up, decision, why_kept } = await api.answerQuestion(task, { ...answer, question: question.id, workspace, ...(why && { why }) });
       setDone(true);
+      if (why && why_kept === false) toast.warning("Your reason was not kept", { description: "Your answer was given. You can add why on the Decisions page." });
       toast.success(said, {
+        ...(!why && !answer.text && addWhy(decision)),
         description: follow_up ? `${follow_up} changes what was done on the assumption.`
           : reopened ? "The work followed a different assumption, so it goes back to Ready."
           : "Its next holder gets your answer.",
@@ -109,7 +118,9 @@ export function QuestionAnswer({ task, workspace, question, now, onAnswered, cla
         <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or write your own answer" maxLength={2000}
           aria-label={`Your own answer to: ${question.text}`} className="h-7 text-xs" />
         <Button type="submit" size="xs" variant="outline" disabled={busy || !typed.trim()}>Answer</Button>
+        {keptHere && reasoned.word}
       </div>
+      {keptHere && reasoned.field}
     </form>
   );
 }

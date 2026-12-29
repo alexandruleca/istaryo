@@ -29,6 +29,9 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Ready for pickup** hands an entry's task back to agents, as on Home.
 - **Dismiss all N** is one call too, also when the list holds comments from other workspaces.
   It says **Dismissed N entries** only when that call worked; otherwise it shows the error and the entries stay.
+- **Why?** beside the buttons that answer an agent's request or Question opens a field for your reason ([ADR 0703](../adr/0703-the-person-sees-explains-and-deletes-their-decisions-on-one-page.md)).
+  You never have to give one, and pressing Enter in it answers nothing.
+  An agent whose request you deny reads it, unless its session is hosted; otherwise it is only kept with your [decision](../dashboard.md#decisions).
 - A **Workspace to approve** entry is an agent's `use_workspace` for a project folder this device has not approved for that workspace ([ADR 0386](../adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
   It names the folder, the workspace and the client that asked; **Approve** does what `istaryo workspace use` does in the folder, **Approve and share** when other workspaces' roots cover it.
   **Decline**, or **×**, forgets the request and changes nothing; running `istaryo workspace use` in the folder clears it too.
