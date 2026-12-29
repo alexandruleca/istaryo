@@ -36,6 +36,8 @@ A new pull request for prepared work or a numbered ADR integration uses `land/<t
 Land can advance an existing head when the result builds on it.
 Its title starts with the Task id.
 Its body names the Task, quotes the review that passed it, and lists its commits and, from a stacked branch, what it leaves out.
+For a Task that [comes from work in another project](../tasks.md#work-that-comes-from-another-project), the title is the id with "details on the Board", and the body leaves out the Task's title, the review's comment and the notes of a landing session.
+The merge that Land writes for such a Task is `Land T-<id>` ([ADR 0682](../adr/0682-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 It shows under Needs you's **Waiting to land** as waiting for your merge, with its link.
 A closed, unmerged pull request shows how to reopen it or ask Land to try again, with its link when it matches the project's repository.
 A device with a checkout can verify the link against its Git remote.
@@ -132,6 +134,7 @@ Adding a Task after landing reopens only its repository, on a fresh branch.
 The next review and landing cover only the new work ([ADR 0469](../adr/0469-feature-publications-are-recorded-per-repository.md)).
 
 Where a GitHub repository requires a pull request, Land opens one for the Feature and lists its Tasks, reusing any draft from CI.
+A Task that comes from work in another project is listed by its id alone.
 The Feature details link to the pull request for you to merge.
 Land checks the reviewed head, target and reported merge commit on the remote base before recording the landing, including after a squash merge.
 If you need one pull request per Task, list the project in `dispatch.per_task_pr_projects` before starting the Feature.

@@ -16,6 +16,7 @@ from imprint.dispatch import deploy, git, merge_repo
 WHO = {'GIT_AUTHOR_NAME': 'Person', 'GIT_AUTHOR_EMAIL': 'person@example.invalid',
        'GIT_COMMITTER_NAME': 'Person', 'GIT_COMMITTER_EMAIL': 'person@example.invalid'}
 POISON = 'NOT WHAT THE REVIEW SAW'
+MESSAGE = 'Merge task/abcde-work (T-abcde)'
 
 
 def sh(folder, *args, check=True):
@@ -77,11 +78,12 @@ class MergeRepoTests(unittest.TestCase):
         return sh(self.remote, 'show', 'dev:f.txt')
 
     def test_a_merge_lands_the_reviewed_content_with_the_persons_identity(self):
-        outcome = deploy._merge_and_push(self.folder, 'T-abcde', 'task/abcde-work', self.work, 'origin', 'dev',
+        outcome = deploy._merge_and_push(self.folder, 'T-abcde', MESSAGE, self.work, 'origin', 'dev',
                                          self.target)
         self.assertEqual(outcome[0], 'pushed', outcome)
         self.assertEqual(self.remote_file(), '1\nreviewed\n3\n4\n5\n6\nbase moved')
         merged = outcome[2]
+        self.assertEqual(sh(self.remote, 'log', '-1', '--format=%B', merged).strip(), MESSAGE)
         self.assertEqual(sh(self.remote, 'log', '-1', '--format=%P', merged).split(), [self.target, self.work])
         self.assertEqual(sh(self.remote, 'log', '-1', '--format=%an <%ae>', merged), 'Person <person@example.invalid>')
         vault = Path(merge_repo.location(self.folder))
@@ -97,7 +99,7 @@ class MergeRepoTests(unittest.TestCase):
         # The merge repository takes objects only through index-pack, which names
         # the rewritten content by its own id: the reviewed one is missing.
         with self.assertRaises(git.GitError):
-            deploy._merge_and_push(self.folder, 'T-abcde', 'task/abcde-work', self.work, 'origin', 'dev',
+            deploy._merge_and_push(self.folder, 'T-abcde', MESSAGE, self.work, 'origin', 'dev',
                                    self.target)
         self.assertNotIn(POISON, self.remote_file())
         self.assertEqual(sh(self.remote, 'rev-parse', 'dev'), self.target)
@@ -117,7 +119,7 @@ class MergeRepoTests(unittest.TestCase):
         sh(self.repo, 'push', '-q', 'origin', 'dev')
         sh(self.repo, 'fetch', '-q', 'origin')
         target = sh(self.repo, 'rev-parse', 'refs/remotes/origin/dev')
-        outcome = deploy._merge_and_push(self.folder, 'T-abcde', 'task/abcde-work', self.work, 'origin', 'dev', target)
+        outcome = deploy._merge_and_push(self.folder, 'T-abcde', MESSAGE, self.work, 'origin', 'dev', target)
         self.assertEqual(outcome, ('conflict', ['f.txt']))
         self.assertEqual(sh(self.remote, 'rev-parse', 'dev'), target)
 
@@ -156,7 +158,7 @@ class MergeRepoTests(unittest.TestCase):
         sh(self.repo, 'push', '-q', 'origin', 'dev')
         sh(self.repo, 'fetch', '-q', 'origin')
         target = sh(self.repo, 'rev-parse', 'refs/remotes/origin/dev')
-        self.assertEqual(deploy._merge_and_push(self.folder, 'T-abcde', 'task/abcde-work', self.work, 'origin',
+        self.assertEqual(deploy._merge_and_push(self.folder, 'T-abcde', MESSAGE, self.work, 'origin',
                                                 'dev', target)[0], 'pushed')
         vault = Path(merge_repo.location(self.folder))
         first = self.objects(vault)
@@ -167,7 +169,7 @@ class MergeRepoTests(unittest.TestCase):
         sh(self.repo, 'commit', '-qm', 'two')
         work = sh(self.repo, 'rev-parse', 'HEAD')
         target = sh(self.repo, 'rev-parse', 'refs/remotes/origin/dev')
-        self.assertEqual(deploy._merge_and_push(self.folder, 'T-fghij', 'task/fghij-two', work, 'origin', 'dev',
+        self.assertEqual(deploy._merge_and_push(self.folder, 'T-fghij', MESSAGE, work, 'origin', 'dev',
                                                 target)[0], 'pushed')
         self.assertGreater(first, 300)
         self.assertLess(self.objects(vault) - first, 20)

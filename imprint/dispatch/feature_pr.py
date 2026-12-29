@@ -3,14 +3,20 @@ from __future__ import annotations
 
 from html import escape
 
+from ..tasks import origins
 from . import git, guards, prs
+
+
+def shown(states: list, workspace: str) -> list:
+    """The Feature and its Tasks, each with the title its pull request may show, if any (ADR 0682)."""
+    return [{**state, 'title': origins.public_title(state, workspace)} for state in states]
 
 
 def _body(feature: dict, group: list, existing: str) -> str:
     """Replace only the managed Task list, preserving any notes from the person."""
     start = f"<!-- istaryo {feature['id']} -->"
     end = f"<!-- /istaryo {feature['id']} -->"
-    tasks = [f"- {t['id']} · {escape(' '.join(t['title'].split()), quote=False)}" for t in group]
+    tasks = [f"- {t['id']}" + (f" · {escape(' '.join(t['title'].split()), quote=False)}" if t['title'] else '') for t in group]
     block = '\n'.join([start, f"Tasks in {feature['id']}", '', *tasks, end])
     prefix, found, rest = existing.partition(start)
     if found and end in rest:
@@ -31,7 +37,7 @@ def ensure(url: str, repo: str, branch: str, base: str, head: str, feature: dict
     existing = (pr or {}).get('body') or ''
     body = _body(feature, group, existing)
     if not pr:
-        pr = prs.create(url, base=base, head=branch, title=f"{feature['title']} ({feature['id']})",
+        pr = prs.create(url, base=base, head=branch, title=f"{feature['title'] or 'Feature'} ({feature['id']})",
                         body=body, draft=not ready)
         existing = body
     if pr.get('state') != 'OPEN' or not _matches(pr, branch, base, head):

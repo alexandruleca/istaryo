@@ -1,6 +1,6 @@
 ---
 title: ADR 0682 — The Board says when a Task comes from another project's work
-description: Whoever works a Task that was filed while working in another project, or whose text names another project's Task, is told to keep that project's names out of the repository; the Board works it out from its own records, a branch Istaryo makes for it leaves the title out, and the built-in skills and the review instructions hold the rule.
+description: Whoever works a Task that was filed while working in another project, or whose text names another project's Task, is told to keep that project's names out of the repository; the Board works it out from its own records, what Istaryo itself publishes for it leaves the title out, and the built-in skills and the review instructions hold the rule.
 ---
 
 - Status: Accepted
@@ -41,6 +41,15 @@ Where Istaryo itself makes the Task's branch, for a Dispatched session or a host
 Land's own branch for it is then `land/T-<id>-work`.
 A branch that exists keeps its name, and so does the head of a pull request that Land already opened.
 
+**Its pull request and merge name the id alone.**
+A pull request that Land opens for the Task is titled `T-<id>: details on the Board`.
+Its body names the Task by its id and lists the commits, which the branch has published already.
+The title, the review's comment and what a landing session wrote stay on the Board, and the body says so.
+A Feature's pull request lists the Task by its id.
+The merge that Land writes is `Land T-<id>`, since a branch made earlier can hold the title's words.
+A pull request that is already open keeps its title, and its body changes when Land next updates it.
+Land finds landed work by the id in these messages, as before.
+
 ## Rejected alternatives
 
 - **Name the branch `task/<id>` alone.** Earlier releases do not take that for the Task's own branch. A review on a paired device would make a second one from the title, and a takeover would not continue the work.
@@ -54,7 +63,8 @@ A branch that exists keeps its name, and so does the head of a pull request that
 - Two projects of the same owner that build on each other get the line too. It is right there as well: only one of them may be public.
 - Nothing checks the text. A session can overlook the rule, and its branch is pushed before a review reads it.
 - A Task whose session claimed nothing, and whose text names no Task, gets no line. That holds for one a mending files, unless it names the Task it looked at.
-- A pull request that Land opens still carries the Task's title and the review's comment, so the rule also covers the title of a Task filed for another repository.
+- Whoever merges such a pull request on GitHub reads on the Board what it is about, and GitHub's own squash takes the same bare title.
+- What Istaryo cannot tell comes from elsewhere still shows its title, so the rule also covers the title of a Task filed for another repository.
 - A Feature's shared branch keeps the words of the Feature's title. Every device has to arrive at the same name for it, and what each knows of other projects' work can differ.
 - A paired device with an earlier release continues on such a branch, but still names the ones it makes itself after the title.
 - A person's own fork of a skill keeps its old text; the line in the prompt still reaches its sessions.
@@ -70,7 +80,8 @@ A branch that exists keeps its name, and so does the head of a pull request that
 On 2026-12-29, on Linux x64:
 
 - `tests/test_task_origins.py` files a Task from another project's work and reads the line in the claim, the detail, the Handoff and the prompts for work, review, refinement and mending. It also covers work that has ended, a Task the person filed, the same project, a Task named only in the text, a Task moved to another project, a deleted source, two names of one repository and a run whose claim was not taken over.
-- `tests/test_published_task_titles.py` starts a Dispatched and a hosted session on such a Task and reads the branch each works on. It also covers a branch that keeps its name and the name Land gives its own branch.
+- `tests/test_published_task_titles.py` starts a Dispatched and a hosted session on such a Task and reads the branch each works on. It also covers a branch that keeps its name, the name Land gives its own branch, a new and an already open pull request, a Feature's pull request, the merge's message, and that Land finds the work by the id in the merge and in a squash that took the pull request's title.
+- `tests/test_dispatch_pull_requests.py` checks that a landing session's notes stay out of the pull request.
 - `tests/test_builtin_skills.py` checks the wording in both skills and among the review's findings.
 
-Not run: a Dispatched session with a real client that follows the new wording.
+Not run: a Dispatched session with a real client that follows the new wording, and a pull request on GitHub itself.

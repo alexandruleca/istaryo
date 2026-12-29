@@ -57,6 +57,7 @@ import time
 import uuid
 
 from .. import adr_landing, tasks
+from ..tasks import origins
 from ..tasks.actors import SYSTEM
 from . import (base_ci, feature_trials, feature_work, folders, git, github, guards, landing_session, merge_repo,
                pr_landing, prs, store, worktrees)
@@ -732,8 +733,10 @@ def _landing_plan(path: str, state: dict, workspace: str, history: list[dict], *
     return landing_session.plan(into, target, work, stacked, own, merge=merge)
 
 
-def _message(branch: str, task: str) -> str:
-    return f'Merge {branch} ({task})'
+def _message(branch: str, task: str, workspace: str) -> str:
+    """The message of Land's merge. A branch may hold words of its Task's
+    title, so for work from another project it names the Task alone (ADR 0682)."""
+    return f'Land {task}' if origins.elsewhere(task, workspace) else f'Merge {branch} ({task})'
 
 
 def _numbered(renumbered: dict[str, str]) -> str:
@@ -870,7 +873,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                 noted = pr_landing.noted_head(history)
                 if (noted and noted[1] == pr_head and pr_landing.ADR_PREPARED in noted[0]['data']['text']
                         and pr_work == pr_landing.prepared_head(noted, pr_head)):
-                    adr_result = adr_landing.land(path, target, pr_work, _message(pr_head, task))
+                    adr_result = adr_landing.land(path, target, pr_work, _message(pr_head, task, workspace))
                 if adr_result and adr_result.commit:
                     can_open_pr, pr_work, prepared = True, None, None
                 elif prepared and prepared.get('pr_head') == pr_head and prepared.get('pr_tip') == pr_work:
@@ -895,7 +898,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                 conflicted, merge = [], None
                 if not stacked:
                     # Direct Land only previews here. The published commits are made in its vault.
-                    adr_result = adr_landing.land(path, target, work, _message(branch or work[:12], task),
+                    adr_result = adr_landing.land(path, target, work, _message(branch or work[:12], task, workspace),
                                                   sign=None if can_open_pr else ())
                     if adr_result is None:
                         conflicted = pr_landing.conflicts(path, target, work)
@@ -917,7 +920,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                         if direct and merge:
                             # This renumbered source becomes a parent of the resolved merge.
                             # Only the preview version can stay unsigned.
-                            merge = adr_landing.land(path, target, work, _message(branch or work[:12], task)).source
+                            merge = adr_landing.land(path, target, work, _message(branch or work[:12], task, workspace)).source
                         return start_landing(_landing_plan(
                             path, state, workspace, history, into=into, target=target, work=work, stacked=stacked,
                             own=own, branch=branch, pr_remote=(remote, remote_url) if can_open_pr else None,
@@ -997,7 +1000,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                         or fresh['project'] != state['project'] or _feature_hold(fresh, into, workspace)
                         or guards.recorded_base(task, workspace) != into):
                     return None
-            outcome = _merge_and_push(folder, task, pr_head if pr_work else branch or work[:12],
+            outcome = _merge_and_push(folder, task, _message(pr_head if pr_work else branch or work[:12], task, workspace),
                                       pr_work or (prepared or {}).get('tip') or work, remote, into, target)
             if outcome is None:
                 return None  # the base moved meanwhile: the next pass tries again
@@ -1083,7 +1086,7 @@ def _failed(task: str, workspace: str, run_id: str, folder: dict, remote: str, b
           f'The Dispatcher on this device {first}. {then} {_merge_link(folder, remote, base, branch)}', to=['user'])
 
 
-def _merge_and_push(folder: dict, task: str, branch: str, commit: str, remote: str, base: str,
+def _merge_and_push(folder: dict, task: str, message: str, commit: str, remote: str, base: str,
                     target: str) -> tuple | None:
     """Merge ``commit`` onto ``<remote>/<base>`` in Imprint's own merge
     repository and push it: ('pushed', how, commit pushed), ('conflict',
@@ -1098,12 +1101,12 @@ def _merge_and_push(folder: dict, task: str, branch: str, commit: str, remote: s
             how, pushed = f'a fast-forward of {remote}/{base}', commit
         else:
             sign = merge_repo.signing(folder, vault)
-            if landed := adr_landing.land(vault, target, commit, _message(branch, task), sign=sign):
+            if landed := adr_landing.land(vault, target, commit, message, sign=sign):
                 if not landed.commit:
                     return ('conflict', landed.conflicts)
                 how, pushed = f'merged into {remote}/{base}' + _numbered(landed.renumbered), landed.commit
             else:
-                merged, conflicted = merge_repo.merge(vault, target, commit, _message(branch, task), sign)
+                merged, conflicted = merge_repo.merge(vault, target, commit, message, sign)
                 if conflicted:
                     return ('conflict', conflicted)
                 how, pushed = f'merged into {remote}/{base}', merged

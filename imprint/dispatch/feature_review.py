@@ -11,7 +11,7 @@ import re
 import sys
 
 from .. import tasks
-from . import feature_ci, feature_work, folders, git, guards, prs
+from . import feature_ci, feature_pr, feature_work, folders, git, guards, prs
 
 _OBJECT = re.compile(r'^[ \t]*(?=\{)', re.M)
 
@@ -137,7 +137,8 @@ def _observe(feature: dict, entry: dict, group: list, workspace: str) -> None:
     ready = review == 'passed' and not entry.get('paused')
     if ready and any(t['blockers'] for t in group):
         ready = not _blocked(group, tasks.listing(feature=feature['id'], archived=True, workspace=workspace), workspace)
-    ci = feature_ci.check(path, remote, branch, base, head, feature, passed=ready, group=group)
+    named, *members = feature_pr.shown([feature, *group], workspace)
+    ci = feature_ci.check(path, remote, branch, base, head, named, passed=ready, group=members)
     result = dict(inputs, **ci, review=review, rounds=0 if waiting else previous.get('rounds', 0))
     if previous.get('manual'):
         result.update(manual=True, pull=result.get('pull') or previous['pull'])
