@@ -61,6 +61,22 @@ def _landlock() -> bool:
     return ctypes.CDLL(None).syscall(444, None, 0, 1) >= 2
 
 
+def needs_bubblewrap(case):
+    """Skip a test class where bubblewrap does not run. With IMPRINT_TEST_REQUIRE_SANDBOX=1 it fails
+    there instead, so a CI job that sets it cannot pass without having tried the real sandbox."""
+    if _runs():
+        return case
+    if os.environ.get('IMPRINT_TEST_REQUIRE_SANDBOX', '') in ('', '0'):
+        return unittest.skip('bubblewrap does not run here')(case)
+
+    def refuse(cls):
+        raise AssertionError('IMPRINT_TEST_REQUIRE_SANDBOX is set, and bubblewrap does not run here: '
+                             'it is not installed, or may not make a user namespace')
+
+    case.setUpClass = classmethod(refuse)
+    return case
+
+
 def late_reconnect(connect):
     """Keep the first connection open across expiry. Only the unused server
     can have ended when we use the first connection a second time."""
@@ -312,7 +328,37 @@ class LandlockTests(unittest.TestCase):
         self.assertEqual(self.steps('refer')[:2], (0, ['push 0', 'rename 0', 'move 0', '']))
 
 
-@unittest.skipUnless(_runs(), 'bubblewrap does not run here')
+class NeedsBubblewrapTests(unittest.TestCase):
+    def outcome(self, runs: bool, **env) -> unittest.TestResult:
+        class Case(unittest.TestCase):
+            def test_it(self):
+                pass
+
+        with patch(f'{__name__}._runs', return_value=runs), patch.dict(os.environ, env):
+            if not env:
+                os.environ.pop('IMPRINT_TEST_REQUIRE_SANDBOX', None)
+            case = needs_bubblewrap(Case)
+        result = unittest.TestResult()
+        unittest.defaultTestLoader.loadTestsFromTestCase(case)(result)
+        return result
+
+    def test_without_bubblewrap_the_tests_are_skipped(self):
+        for env in ({}, {'IMPRINT_TEST_REQUIRE_SANDBOX': '0'}):
+            result = self.outcome(False, **env)
+            self.assertEqual((len(result.skipped), result.wasSuccessful()), (1, True), env)
+
+    def test_a_job_that_requires_the_sandbox_fails_without_it(self):
+        result = self.outcome(False, IMPRINT_TEST_REQUIRE_SANDBOX='1')
+        self.assertEqual((result.testsRun, len(result.skipped), len(result.errors)), (0, 0, 1))
+        self.assertIn('bubblewrap does not run here', result.errors[0][1])
+
+    def test_with_bubblewrap_they_run_either_way(self):
+        for env in ({}, {'IMPRINT_TEST_REQUIRE_SANDBOX': '1'}):
+            result = self.outcome(True, **env)
+            self.assertEqual((result.testsRun, len(result.skipped), result.wasSuccessful()), (1, 0, True), env)
+
+
+@needs_bubblewrap
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
 

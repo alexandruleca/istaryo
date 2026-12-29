@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from imprint import agent_activity, cli_tasks, registry, tasks, workspace_policy
 from imprint.dispatch import dispatched, runners, store, symptoms, worktrees
+from imprint.tasks import push
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -455,6 +456,8 @@ class DispatchCase(unittest.TestCase):
         # A Needs-you read may start landing's background Git and database work.
         # Let it finish while the fixture's environment and files still exist.
         landing_settled()
+        # An event for the person is looked up in the device's pairs on a thread of its own.
+        push._pending.join()
         super().tearDown()
 
     def recorded(self):

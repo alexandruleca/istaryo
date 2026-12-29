@@ -89,12 +89,38 @@ That removes the Branch tests suite duration from the wait for CI on dev and mai
 On 2026-12-02, the push of `dev` at `450659d0` met full contention: seven Branch tests runs held or waited for the trusted Linux runners, five in progress and two queued.
 The canceler run `46855531241` cancelled all seven between 09:53:32 and 09:53:36 UTC, and `ci.yml` run `46855531177`, created at 09:53:18 UTC, started its first self-hosted jobs at 09:54:06 to 09:54:08 UTC (**about 50 seconds**), measured from the Actions API's run and job timestamps (T-5ek5z).
 
+## How the Python suite is packed
+
+`scripts/run-tests.py` gives each worker whole modules, the longest first to the worker with the least so far, by recorded durations ([ADR 0333](adr/0333-the-python-suite-runs-in-parallel-workers-in-ci.md)).
+Windows has a file of its own, `scripts/test-durations-windows.json`; every other platform uses `scripts/test-durations.json`.
+Starting a process takes far longer on Windows: the Dispatcher's modules, which run git hundreds of times, take ten times as long there as on a Linux workstation, or more, and most others two to six times.
+Packed by the general file, the slowest of the four Windows workers ran 4 to 10 minutes longer than the average one in ten runs of December 2026, whose workers averaged 51 to 65 minutes.
+
+The first Windows file (T-py6sg) is partly an estimate, since a job's log then listed only its ten slowest modules.
+Fourteen modules, over half of the time, are medians of those lists.
+The rest is fitted to the workers' measured totals; left out of the fit, a run's workers came out 3% off on average and 6% at most.
+Record the first job that lists every module.
+
+To record new durations, save the log of a job that finished and run:
+
+```bash
+python scripts/run-tests.py --record-log job.log
+```
+
+Each job on GitHub Actions ends its test step with the seconds of every module, in the group **Seconds of each module on …**, and the command writes them to the file of the job's platform.
+`--record` does the same for a run on your own computer; its proportions can differ from CI's.
+
 ## Known gaps
 
 - The native test jobs run the Python suite in parallel workers with `python scripts/run-tests.py -v` ([ADR 0333](adr/0333-the-python-suite-runs-in-parallel-workers-in-ci.md)) and get 60 minutes, or 120 on Windows.
   A worker still running after 45 minutes prints its stacks and fails, with 90 minutes allowed on Windows.
   A worker prints its output when it ends and the logs group the output of passing workers.
+  A worker cut at that limit, or one that crashes, still shows the problems it had found and names the modules it had not finished.
   The summary lists reasons for skips, including relay tests that need Go on `PATH` or `IMPRINT_TEST_RELAY`.
+  On Linux a worker fails a test that leaves a file open in its temporary folder, as Windows does ([Files a test leaves open](../CONTRIBUTING.md#files-a-test-leaves-open)).
+- The Linux runners have no bubblewrap that may make user namespaces, so CI skips every test that tries Istaryo's sandbox for real ([ADR 0448](adr/0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md)).
+  A job on a runner that can sets `IMPRINT_TEST_REQUIRE_SANDBOX=1`: those tests, in `test_sandbox`, `test_dispatch_opencode`, `test_dispatch_grok` and `test_hosted_inside`, then fail where bubblewrap does not run instead of being skipped.
+  No job sets it yet.
 - In [`arm64-release.yml`](../.github/workflows/arm64-release.yml), the full Python suite runs on native Linux x64 for the exact release tag.
   Individual tests have fixed deadlines that can expire under qemu even when the worker finishes in time ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).
   The arm64 job runs Go checks and the tag's Python runtime and packaging tests with two Python workers and the usual 45-minute worker limit.

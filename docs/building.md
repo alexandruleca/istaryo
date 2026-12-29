@@ -137,6 +137,7 @@ A release publishes every archive except Linux arm64.
 Each night [`arm64-nightly.yml`](../.github/workflows/arm64-nightly.yml) checks the newest stable release and the newest prerelease for a missing `imprint-linux-arm64.tar.gz` ([ADR 0334](adr/0334-linux-arm64-is-tested-and-attached-to-each-release-nightly.md)).
 For each missing archive, the tag's full Python suite runs on native Linux x64 and its Go checks, Python runtime and packaging tests and archive smoke run under arm64 emulation ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).
 All must pass before the workflow attaches the archive and updates `SHA256SUMS`.
+Once the newest stable release has its archive, the workflow starts a [website build](#website-deployment), so the download page offers it the same night ([ADR 0691](adr/0691-the-nightly-arm64-run-rebuilds-the-website-once-it-attached-the-newest-stable-archive.md)).
 Run `gh workflow run arm64-nightly.yml -f tag=vX.Y.Z` to build one release now.
 
 Analysis reads every commit since the last stable tag with Git's NUL record delimiter. A later fix or documentation commit cannot hide an earlier feature/breaking change. `scripts/test-release-versioning.py` exercises the actual workflow script against disposable Git histories: precedence, a forced bump, the first release, dev prerelease numbering, the dev skip rules, and the branch policy that admits only `main` and `dev` to packaging.
@@ -323,7 +324,7 @@ Electron is pinned to 45.0.0. The Apple Silicon app/pkg requires macOS 14 for ML
 ## Website deployment
 
 `pages.yml` builds `site/` and deploys it to GitHub Pages on its own: no CI run, test or Release has to pass first ([ADR 0429](adr/0429-the-website-deploys-by-hand-from-main-or-dev-without-ci.md)).
-It runs on pushes to `main` that touch `site/`, `docs/`, `README.md` or `BENCHMARK.md`, after each completed Release on `main` (so the download page lists the new assets), and by hand from `main` or `dev` at any time:
+It runs on pushes to `main` that touch `site/`, `docs/`, `README.md` or `BENCHMARK.md`, after each completed Release on `main` (so the download page lists the new assets), once a night's run has attached the newest stable release's Linux arm64 archive, and by hand from `main` or `dev` at any time:
 
 ```bash
 gh workflow run pages.yml --ref dev     # publish dev's site now

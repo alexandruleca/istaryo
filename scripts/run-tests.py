@@ -2,22 +2,28 @@
 """Run the Python test suite in parallel worker processes (ADR 0333).
 
 Every module discovery would load (``tests/test*.py``) goes to one of N workers,
-packed by its recorded duration (``scripts/test-durations.json``) so the workers
-end together. A worker loads its modules as ``python -m unittest discover -s
-tests`` does (the start folder first on ``sys.path``, the repository as the
-working directory) and runs them one after another, so a module's tests still
-share one process. Each worker's output is printed whole when it ends, folded
-into a group on GitHub Actions; the exit status is 1 when any worker failed.
-A worker still running after ``--timeout`` seconds prints every thread's stack
-and exits. Workers run with the Hugging Face hub offline: a test that would
-download a model fails instead of fetching it, on CI and on a machine without it.
-ONNX Runtime's telemetry, which starts as it is imported, is off in them too.
+packed by its recorded duration (``scripts/test-durations.json``, or
+``test-durations-windows.json`` on Windows) so the workers end together. A worker
+loads its modules as ``python -m unittest discover -s tests`` does (the start
+folder first on ``sys.path``, the repository as the working directory) and runs
+them one after another, so a module's tests still share one process. Each
+worker's output is printed whole when it ends, folded into a group on GitHub
+Actions; the exit status is 1 when any worker failed. A worker still running
+after ``--timeout`` seconds prints every thread's stack and exits; the problems
+it had found by then are printed too. Workers run with the Hugging Face hub
+offline: a test that would download a model fails instead of fetching it, on CI
+and on a machine without it. ONNX Runtime's telemetry, which starts as it is
+imported, is off in them too. On Linux a worker fails a test that leaves a file
+open in its temporary folder, as Windows does, which cannot delete an open file.
 
     python scripts/run-tests.py [-j N] [-v] [--record] [module ...]
+    python scripts/run-tests.py --record-log LOG    # the durations a CI job's log lists
 """
 import argparse
+import errno
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -29,6 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DURATIONS = ROOT / 'scripts' / 'test-durations.json'
 MARK = '@@run-tests '
+SECONDS_OF = 'Seconds of each module on '  # then the platform and its durations, for --record-log
 
 
 def default_jobs() -> int:
@@ -37,6 +44,35 @@ def default_jobs() -> int:
     except AttributeError:  # Windows and macOS
         cpus = os.cpu_count() or 1
     return max(1, min(8, cpus))
+
+
+def durations_file(platform: str) -> Path:
+    """Where ``platform``'s durations are recorded. Starting a process takes far longer on Windows, so
+    the modules that run git hundreds of times are a much larger part of the suite there."""
+    return DURATIONS.with_name('test-durations-windows.json') if platform == 'win32' else DURATIONS
+
+
+def recorded_durations(platform: str) -> dict[str, float]:
+    try:
+        return json.loads(durations_file(platform).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def record(measured: dict[str, float], platform: str) -> None:
+    durations = dict(sorted({**recorded_durations(platform), **measured}.items()))
+    durations_file(platform).write_text(json.dumps(durations, indent=1) + '\n', encoding='utf-8', newline='\n')
+
+
+def record_log(log: Path) -> int:
+    """Record the durations a CI job's log lists, for the platform the job ran on."""
+    found = re.search(re.escape(SECONDS_OF) + r'(\w+): (\{[^}]*\})', log.read_text(encoding='utf-8', errors='replace'))
+    if not found:
+        print(f'{log} lists no durations: the job was cut off, or ran before they were printed')
+        return 1
+    record(json.loads(found[2]), found[1])
+    print(f'Recorded in {durations_file(found[1])}')
+    return 0
 
 
 def modules_in(start: Path) -> list[str]:
@@ -57,25 +93,102 @@ def pack(modules: list[str], durations: dict[str, float], jobs: int) -> list[lis
     return [sorted(group) for group in groups if group]
 
 
+def open_files_in(folder: str) -> list[str]:
+    """The files under ``folder`` this process holds open, from Linux's /proc."""
+    root, held = os.path.realpath(folder) + os.sep, set()
+    for descriptor in os.listdir('/proc/self/fd'):
+        try:
+            path = os.readlink(f'/proc/self/fd/{descriptor}')
+        except OSError:  # closed since the listing, as the listing's own is
+            continue
+        if path.startswith(root) and not path.endswith(' (deleted)'):
+            held.add(path[len(root):])
+    return sorted(held)
+
+
+def fail_on_open_files(grace: float = 5) -> None:
+    """Make ``TemporaryDirectory.cleanup`` fail on a file still open in the folder, as it does on
+    Windows. A file a background thread has open for a moment gets ``grace`` seconds. The folder is
+    removed all the same, so a failing test leaves nothing behind."""
+    cleanup = tempfile.TemporaryDirectory.cleanup
+    now, sleep = time.monotonic, time.sleep  # a test may have put its own in the module
+
+    def checked(self):
+        if self._ignore_cleanup_errors:
+            return cleanup(self)
+        until = now() + grace
+        while (held := open_files_in(self.name)) and now() < until:
+            sleep(0.05)
+        cleanup(self)
+        if held:
+            raise PermissionError(errno.EACCES, f'still open in a temporary folder at its cleanup, which fails on Windows: '
+                                                f'{", ".join(held)}', self.name)
+
+    tempfile.TemporaryDirectory.cleanup = checked
+
+
+class Result(unittest.TextTestResult):
+    """Reports each problem at once: a worker that is cut at the time limit, or crashes, never gets
+    to print them at its end."""
+
+    def __init__(self, stream, verbosity: int, report):
+        super().__init__(stream, True, verbosity)
+        self._report = report
+        self._reported = {'errors': 0, 'failures': 0}
+
+    def startTest(self, test):
+        # Start without the activity store an earlier test left open. While it is open, a test that
+        # uses it opens nothing in its own folder, so what it leaves open would show only in a worker
+        # where no earlier test had opened the store.
+        if sys.platform == 'linux' and (activity := sys.modules.get('imprint.agent_activity')):
+            activity.close()
+        super().startTest(test)
+
+    def _report_new(self) -> None:
+        for kind, label in (('errors', 'ERROR'), ('failures', 'FAIL')):
+            found = getattr(self, kind)
+            for test, trace in found[self._reported[kind]:]:
+                self._report({'problem': kind, 'text': f'{label}: {self.getDescription(test)}\n{trace}'})
+            self._reported[kind] = len(found)
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self._report_new()
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self._report_new()
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        self._report_new()
+
+
 def work(modules: list[str], start: Path, verbosity: int, timeout: float) -> int:
-    """One worker: run ``modules`` in order and report each one's duration."""
+    """One worker: run ``modules`` in order, reporting each one's duration and each problem at once."""
     import faulthandler
     if timeout > 0:
         faulthandler.dump_traceback_later(timeout, exit=True)
+    if sys.platform == 'linux':
+        fail_on_open_files()
     # As `python -m unittest discover -s tests` from the repository: the start folder, then the
     # working folder, where this script's own folder would otherwise be.
     sys.path[0:1] = [str(start), os.getcwd()]
+    stdout = sys.stdout  # a test that fails may have put its own in place
+
+    def report(event: dict) -> None:
+        print(MARK + json.dumps(event), file=stdout, flush=True)
+
     loader = unittest.TestLoader()
     stream = unittest.runner._WritelnDecorator(sys.stderr)
-    result = unittest.TextTestResult(stream, True, verbosity)
-    durations: dict[str, float] = {}
+    result = Result(stream, verbosity, report)
     began = time.perf_counter()
     result.startTestRun()
     try:
         for name in modules:
             clock = time.perf_counter()
             loader.loadTestsFromName(name)(result)
-            durations[name] = round(time.perf_counter() - clock, 2)
+            report({'module': name, 'seconds': round(time.perf_counter() - clock, 2), 'ran': result.testsRun})
     finally:
         result.stopTestRun()
     taken = time.perf_counter() - began
@@ -91,10 +204,36 @@ def work(modules: list[str], start: Path, verbosity: int, timeout: float) -> int
     reasons: dict[str, int] = {}
     for _, reason in result.skipped:
         reasons[reason] = reasons.get(reason, 0) + 1
-    print(MARK + json.dumps({'durations': durations, 'ran': result.testsRun, 'failures': len(result.failures),
-                             'errors': len(result.errors), 'skipped': len(result.skipped), 'reasons': reasons}),
-          flush=True)
+    report({'ran': result.testsRun, 'failures': len(result.failures), 'errors': len(result.errors),
+            'skipped': len(result.skipped), 'reasons': reasons, 'seconds': round(taken, 2)})
     return 0 if result.wasSuccessful() else 1
+
+
+def read_log(log) -> tuple[list[str], list[dict]]:
+    """A worker's own output, and the events it reported between, which can follow a test's dots."""
+    output, events = [], []
+    for line in log:
+        before, mark, event = line.partition(MARK)
+        if mark:
+            try:
+                events.append(json.loads(event))
+            except ValueError:  # a test printed the mark
+                before = line
+        if before:
+            output.append(before)
+    return output, events
+
+
+def unfinished(group: list[str], finished: list[str], problems: list[str]) -> str:
+    """What is known of a worker that was cut or crashed: where it was, and what had failed by then."""
+    left = [module for module in group if module not in finished]
+    lines = ['', f'The worker ended before its report, with {len(finished)} of its {len(group)} modules done; '
+                 f'not finished: {" ".join(left) or "none"}']
+    if problems:
+        lines.append(f'Problems it had found: {len(problems)}')
+        for problem in problems:
+            lines += [Result.separator1, problem.rstrip()]
+    return '\n'.join(lines) + '\n'
 
 
 def main() -> int:
@@ -104,7 +243,9 @@ def main() -> int:
     parser.add_argument('-v', '--verbose', action='store_true', help='name each test as it runs')
     parser.add_argument('--start-dir', default='tests', help='folder of test modules (default: tests)')
     parser.add_argument('--timeout', type=float, default=45 * 60, help='seconds before a worker dumps its stacks and exits (0: none)')
-    parser.add_argument('--record', action='store_true', help=f'write the measured durations to {DURATIONS.relative_to(ROOT)}')
+    parser.add_argument('--record', action='store_true',
+                        help=f'write the measured durations to {durations_file(sys.platform).relative_to(ROOT)}')
+    parser.add_argument('--record-log', type=Path, metavar='LOG', help="write the durations a CI job's log lists, and run nothing")
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     start = (ROOT / args.start_dir).resolve()
@@ -114,12 +255,10 @@ def main() -> int:
 
     # Workers write UTF-8; a console that cannot show a character gets an escape, not a crash.
     sys.stdout.reconfigure(errors='backslashreplace')
+    if args.record_log:
+        return record_log(args.record_log)
     modules = args.modules or modules_in(start)
-    try:
-        recorded = json.loads(DURATIONS.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        recorded = {}
-    groups = pack(modules, recorded, args.jobs)
+    groups = pack(modules, recorded_durations(sys.platform), args.jobs)
     github = os.environ.get('GITHUB_ACTIONS') == 'true'
     began = time.monotonic()
     running = []
@@ -142,24 +281,27 @@ def main() -> int:
                 code = process.wait()
                 taken = time.monotonic() - started
                 log.seek(0)
-                output, report = [], None
-                for line in log:
-                    if line.startswith(MARK):
-                        report = json.loads(line[len(MARK):])
-                    else:
-                        output.append(line)
+                output, events = read_log(log)
                 log.close()
+                done = [event for event in events if 'module' in event]
+                problems = [event for event in events if 'problem' in event]
+                report = next((event for event in events if 'reasons' in event), None)
+                measured.update((event['module'], event['seconds']) for event in done)
                 if report:
-                    measured.update(report['durations'])
+                    taken = report['seconds']  # it may have ended while an earlier worker ran on
                     for key in totals:
                         totals[key] += report[key]
-                    for reason, count in report.get('reasons', {}).items():
+                    for reason, count in report['reasons'].items():
                         reasons[reason] = reasons.get(reason, 0) + count
+                else:
+                    totals['ran'] += done[-1]['ran'] if done else 0
+                    for event in problems:
+                        totals[event['problem']] += 1
                 title = f"worker {index}: {len(group)} modules, {'passed' if code == 0 else f'FAILED (exit {code})'} in {taken / 60:.1f} min"
                 if code != 0:
                     failed.append((index, title))
                     if report is None:
-                        output.append(f'\nThe worker ended before its report; its modules were: {" ".join(group)}\n')
+                        output.append(unfinished(group, [event['module'] for event in done], [event['text'] for event in problems]))
                 if github and code == 0:
                     print(f'::group::{title}', flush=True)
                     sys.stdout.writelines(output)
@@ -184,8 +326,10 @@ def main() -> int:
         print('Skipped, by reason:')
         for reason, count in sorted(reasons.items(), key=lambda item: -item[1]):
             print(f'  {count:5d}  {reason}')
+    if github:
+        print(f'::group::{SECONDS_OF}{sys.platform}\n{SECONDS_OF}{sys.platform}: {json.dumps(measured)}\n::endgroup::')
     if args.record and measured:
-        DURATIONS.write_text(json.dumps(dict(sorted({**recorded, **measured}.items())), indent=1) + '\n', encoding='utf-8')
+        record(measured, sys.platform)
     for index, title in failed:
         print(f'::error::{title}' if github else title)
     return 1 if failed else 0
