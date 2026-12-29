@@ -818,6 +818,18 @@ class QuestionToolTests(unittest.TestCase):
         for text in ('Question for the person (decision', 'Which format?', '1. CSV', '2. JSON (recommended)'):
             self.assertIn(text, got)
 
+    def test_a_wait_of_one_hour_reads_as_one(self):
+        from imprint.dispatch import store
+        from imprint.tasks import questions
+        store.set_roles('default', {'work'})
+        made = tasks.create('Pick a format', project='imprint', status='ready', acceptance=['Picked'], workspace='default')['id']
+        with patch.object(questions, 'wait_hours', return_value=1.0):
+            _, [(failed, asked)] = self.call(
+                ('task_edit', {'action': 'block', 'task': made, 'text': 'Which?', 'options': ['CSV', 'JSON'],
+                               'recommendation': 'JSON', 'category': 'decision'}))
+        self.assertFalse(failed, asked)
+        self.assertIn('If nobody answers within an hour, Istaryo assumes', asked)
+
     def test_a_decision_promises_no_deadline_where_no_device_has_work_on(self):
         # Only a Dispatcher with the Work role assumes a recommendation (ADR 0256); a
         # paired device that announces Work counts, one that only reviews does not.

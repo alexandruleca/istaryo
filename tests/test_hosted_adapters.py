@@ -314,10 +314,6 @@ class CodexSessionTests(AdapterSessionCase):
         self.assertIn('agent-full-access mode', session.detail)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 CONVERSATION = '0b6f2c1e-9d4a-4e51-8f3b-2a7c6d5e4f10'
 THREAD = '01a2c0b4-94b9-7022-8fa2-473973e10fda'
 
@@ -564,3 +560,7 @@ class TakeTests(TerminalCase):
         self.assertEqual(self.prompts_sent(), ['Go on'])
         # It runs now, so it cannot be taken again.
         self.assertIn('already runs as a hosted session', self.ask(**{'continue': session})[1]['error'])
+
+
+if __name__ == '__main__':
+    unittest.main()
