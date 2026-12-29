@@ -3,10 +3,11 @@ title: ADR 0322 — A hosted Cursor session runs inside Cursor's own sandbox hel
 description: Imprint starts a hosted session's whole cursor-agent acp process under the cursorsandbox helper that ships beside Cursor's binary, so its writes stay in the project, /tmp and Cursor's own folders whatever Cursor's allowlist lets run; reads and the network stay open; a session started from a Task, which needs Imprint's tools, and a place where the helper cannot confine run as before, and the notice says why.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-02
 - Scope: Linux and WSL, observed with Cursor CLI 2026.12.01-2cce722 and 2026.12.02-5c6ebdc. macOS runs the same helper over Seatbelt and the same code path, but was not tried.
 - Amends: [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) — its "No sandbox": a hosted session is confined where Cursor's helper runs, and its notice says whether it is
+- Amended by: [ADR 0703](0703-a-hosted-cursor-session-cannot-write-cursors-settings-and-istaryo-saves-allow-always.md) — what a session may write in `~/.cursor`: only what Cursor keeps of its sessions, because a file held read-only opened again when a program outside replaced it
 - Related: [ADR 0247](0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md) and [ADR 0269](0269-the-dispatcher-starts-cursor-cli-on-macos-where-its-sandbox-runs.md) (the Dispatcher's Cursor runs in Cursor's sandbox and probes the same helper), [ADR 0281](0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md) (Allow always), [ADR 0297](0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md) (a session from a Task claims it with Imprint's tools), [ADR 0264](0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md) (Cursor's Imprint entry), [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md) (what a local process may do on the dashboard API), design T-pwc9q decision 13, Feature T-ner81
 
 ## Context

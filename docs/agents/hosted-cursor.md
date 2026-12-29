@@ -55,7 +55,7 @@ Claude Code and Codex run as they do in your terminal ([below](#claude-code-and-
 | | Cursor | Grok and OpenCode |
 | --- | --- | --- |
 | Sandbox | Cursor's own helper, where it runs; else none, and the panel says why | Istaryo's, always: where it does not hold, the session does not start |
-| Writes | the project, `/tmp`, `~/.cursor` and Cursor's sign-in folder | the project and a folder of the session's own |
+| Writes | the project, temporary folders, Cursor's sign-in folder and what Cursor keeps of its sessions; your Cursor settings are read-only | the project and a folder of the session's own |
 | Commits | yes | only in a linked worktree on a branch with a slash in its name, such as `fix/rounding`: a main checkout's git folder is read-only, and a branch without a slash lies beside `main` |
 | Your key files and sign-ins | can be read | hidden, except what the agent itself signs in with; API keys in environment variables can be read |
 | Other files, network | can be read; open | can be read; open |
@@ -66,7 +66,10 @@ Claude Code and Codex run as they do in your terminal ([below](#claude-code-and-
 ### Cursor
 
 Cursor ignores its own sandbox in this mode, so Istaryo starts the whole session inside Cursor's sandbox helper, `cursorsandbox`, beside Cursor's binary ([ADR 0322](../adr/0322-a-hosted-cursor-session-runs-inside-cursors-own-sandbox-helper.md)).
-In `~/.cursor`, `mcp.json`, `hooks.json`, `rules/`, `skills/`, `agents/`, `commands/` and `imprint-wsl` stay read-only.
+In `~/.cursor` the session writes only `acp-sessions/`, `projects/` and `credential-locks/`, which Cursor needs while it runs.
+Everything else there stays read-only, such as your allowlist, `mcp.json`, `hooks.json` and `rules/`, also when a file is replaced while the session runs or did not exist when it started ([ADR 0703](../adr/0703-a-hosted-cursor-session-cannot-write-cursors-settings-and-istaryo-saves-allow-always.md)).
+Cursor saves its own settings in a folder of the session's, `~/.imprint/tmp/<session id>`, which goes when the session ends.
+On native Linux with `XDG_CONFIG_HOME` set, Cursor keeps your allowlist in its sign-in folder, which it must be able to write: the session could change it there, and its notice says so.
 Windows programs do not start from WSL, and even a command you allow fails to write anywhere else.
 Each start checks the sandbox first.
 Where it cannot confine (no helper, no Landlock, a test command that did not run, as with Cursor CLI 2026.12.15 in WSL, or a test write that got through), the session runs without it.
@@ -113,8 +116,11 @@ They count toward the floating button's and the tray's number, and the first ans
 - A request offers **Allow once** and **Reject** when the agent offers those choices.
 - **Always allow** differs by agent.
   - In Cursor it reads **Always allow `<entry>` (adds it to Cursor's allowlist for every session)**, such as `Shell(npm)` or `Write(<path>)`.
-    Cursor adds the entry to `~/.cursor/cli-config.json` itself, so your terminal sessions stop asking for it too; Istaryo never writes that file.
-    For requests that omit the entry, such as an empty shell allowlist or an MCP request with only a display name, the dashboard explains why it is unavailable.
+    The entry goes into your `~/.cursor/cli-config.json`, so later sessions stop asking for it, those in your terminal too.
+    A session in Cursor's sandbox cannot write that file, so Istaryo adds the entry you were shown, and changes nothing else in it.
+    If it cannot, for example because the file is not valid JSON, the entry holds for this session and the conversation says why it was not saved.
+    Without the sandbox, Cursor saves the entry itself.
+    Where a request names no entry (an empty shell allowlist, an MCP tool), or one that would allow more than you see (a `*` in a path, a shell such as `bash`), the dashboard says that it is unavailable, and **Allow once** still works.
   - In Grok and OpenCode it is named as the agent words it, and it ends with the session.
   - In Claude Code and Codex it is named as the agent words it too, such as **Yes, allow all edits during this session** or **Yes, and don't ask again for commands that start with …**.
 - A question shows its options like Claude Code's, single or multiple choice, without a typed answer, and with **Skip**, which leaves it unanswered.

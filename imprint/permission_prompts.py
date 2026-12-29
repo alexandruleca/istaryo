@@ -1437,13 +1437,52 @@ def _subject(title: str) -> str:
     return title.split(' ', 1)[1].strip() if ' ' in title else title
 
 
+# Cursor names a program by its name alone, these with their first argument too ("git status"), and never a shell,
+# whose arguments are commands of their own (its ``generateAllowlistPatterns``, 2026.12.14).
+_BY_FIRST_WORD = frozenset({'git', 'npm', 'yarn', 'pnpm', 'docker', 'pip', 'systemctl', 'uv', 'cargo', 'bun', 'npx'})
+_SHELLS = frozenset({'ash', 'bash', 'csh', 'dash', 'fish', 'ksh', 'powershell', 'pwsh', 'sh', 'tcsh', 'zsh', 'cmd'})
+_PROGRAM = re.compile(r'[\w./@%+~-]+( [\w./@%+=~-]+)?')
+_PATTERN = re.compile(r'[*?\[\]{}\\\x00-\x1f\x7f]|[@+!]\(')   # in an entry these match more, or other things, than they say
+_KEYWORDS = re.compile(r'^(?:(?:if|then|elif|else|while|until|do|time|!|\{)\s+)+')
+
+
+def _runs(command: str, named: list[str]) -> bool:
+    """Whether the shown command runs each of the programs a request names,
+    each named as Cursor names one."""
+    import shlex
+    commands = [' '.join(_KEYWORDS.sub('', part).split()) + ' ' for part in _shell_commands(command)]
+    for name in named:
+        words = name.split(' ')
+        program = words[0].rsplit('/', 1)[-1].lower().removesuffix('.exe')
+        if (not _PROGRAM.fullmatch(name) or program in _SHELLS or (len(words) > 1 and words[0] not in _BY_FIRST_WORD)
+                or not any(part.startswith(f'{name} ') for part in commands)):
+            return False
+    try:   # the names come joined by ", ", which an argument may hold: git "x, rm" would name two
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    return not any(f'{first.split(" ")[-1]}, {second}' in word for first, second in zip(named, named[1:]) for word in words)
+
+
 def allowlist_entries(call: dict, options: list[dict]) -> list[str]:
-    """What Cursor writes into its allowlist when Allow always is chosen, as
-    it names the entries (``Shell(echo)``), read from its request: the
-    commands its "Not in allowlist" reason names, the file a write, edit,
-    delete or read is for, a web fetch's domain or
-    a web search's term; a subagent's web request names its own. Empty where
-    the request does not say (Cursor's ``persistAllowlistEntry``, 2026.11.22)."""
+    """What Allow always adds to Cursor's allowlist, as Cursor names the
+    entries (``Shell(echo)``), read from its request. Empty where the request
+    names none, or where one could allow more than the request shows: then
+    Allow always is not offered, never for a part of them (ADR 0703)."""
+    entries = _named_entries(call, options)
+    values = [entry.partition('(')[2][:-1] for entry in entries]
+    if any(not value.strip() or _PATTERN.search(value) for value in values):
+        return []
+    if call.get('kind') == 'execute' and not _runs(_subject(str(call.get('title') or '')), values):
+        return []
+    return entries
+
+
+def _named_entries(call: dict, options: list[dict]) -> list[str]:
+    """The entries a request names: the commands its "Not in allowlist"
+    reason lists, the file a write, edit, delete or read is for, a web
+    fetch's domain or a web search's term; a subagent's web request names its
+    own (Cursor's ``persistAllowlistEntry``, 2026.11.22)."""
     from urllib.parse import urlsplit
     kind = call.get('kind')
     title = str(call.get('title') or '')
