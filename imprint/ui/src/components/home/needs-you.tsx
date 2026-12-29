@@ -41,26 +41,33 @@ function writeFolded(next: boolean) {
 }
 
 type Kind = NeedsYouRow["kind"];
-/** Each reason: its icon, what one row of it is, and the filter's name for them, in the order the filters show. */
-export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: string }> = {
-  answer: { icon: CircleHelp, label: "Waiting for your answer", plural: "Answers" },
-  question: { icon: MessagesSquare, label: "Question for you", plural: "Questions" },
-  workspace: { icon: FolderCheck, label: "Workspace to approve", plural: "Workspaces" },
-  copy: { icon: Copy, label: "Copy to approve", plural: "Copies" },
-  comment: { icon: MessageSquare, label: "Comment for you", plural: "Comments" },
+/** Each reason: its icon, what one row of it is, and the filter's name for them, in the order the filters show;
+ * `one` is that name after a 1, where it differs. */
+export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: string; one?: string }> = {
+  answer: { icon: CircleHelp, label: "Waiting for your answer", plural: "Answers", one: "Answer" },
+  question: { icon: MessagesSquare, label: "Question for you", plural: "Questions", one: "Question" },
+  workspace: { icon: FolderCheck, label: "Workspace to approve", plural: "Workspaces", one: "Workspace" },
+  copy: { icon: Copy, label: "Copy to approve", plural: "Copies", one: "Copy" },
+  comment: { icon: MessageSquare, label: "Comment for you", plural: "Comments", one: "Comment" },
   assigned: { icon: UserRound, label: "Assigned to you", plural: "Assigned" },
   review: { icon: Eye, label: "To review", plural: "To review" },
   fed: { icon: Hand, label: "Waiting for your move", plural: "Your move" },
   stale: { icon: Clock, label: "Stale", plural: "Stale" },
-  blocker: { icon: Hand, label: "Waiting for a blocker to land", plural: "Blockers" },
-  blocker_cycle: { icon: CircleAlert, label: "Blocker cycle", plural: "Blocker cycles" },
+  blocker: { icon: Hand, label: "Waiting for a blocker to land", plural: "Blockers", one: "Blocker" },
+  blocker_cycle: { icon: CircleAlert, label: "Blocker cycle", plural: "Blocker cycles", one: "Blocker cycle" },
   merge: { icon: GitMerge, label: "Ready to merge", plural: "To merge" },
   landing: { icon: GitMerge, label: "Waiting to land", plural: "Waiting to land" },
-  symptom: { icon: Bot, label: "Symptom", plural: "Symptoms" },
-  digest: { icon: Wrench, label: "Mend digest", plural: "Mend digests" },
+  symptom: { icon: Bot, label: "Symptom", plural: "Symptoms", one: "Symptom" },
+  digest: { icon: Wrench, label: "Mend digest", plural: "Mend digests", one: "Mend digest" },
   dispatcher: { icon: Bot, label: "Dispatcher", plural: "Dispatcher" },
 };
 export const KIND_ORDER = Object.keys(KINDS) as Kind[];
+
+/** What a count of a reason says after its number: "1 answer", "2 answers", "1 assigned". */
+function counted(kind: Kind, count: number): string {
+  const { plural, one = plural } = KINDS[kind];
+  return (count === 1 ? one : plural).toLowerCase();
+}
 
 /** Dismissing a folder or a copy declines it on its own device. Ranyar only reads
  * the other device-only rows, too. Its agents still have their own dismissal. */
@@ -441,8 +448,8 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
               {counts.map(({ kind, count }) => (
                 <li key={kind}>
                   <Button variant="outline" size="xs" className="h-6 gap-1 font-normal" onClick={() => seeAll(kind)}
-                    aria-label={`${count} ${KINDS[kind].plural.toLowerCase()}: show them all`}>
-                    <span className="font-semibold tabular-nums">{count}</span> {KINDS[kind].plural.toLowerCase()}
+                    aria-label={`${count} ${counted(kind, count)}: show ${count === 1 ? "it" : "them all"}`}>
+                    <span className="font-semibold tabular-nums">{count}</span> {counted(kind, count)}
                   </Button>
                 </li>
               ))}

@@ -241,6 +241,20 @@ for (const size of ['tablet', 'phone'] as const) {
       expect(phone.laptop).toEqual([]);
     });
 
+    test('Home names one comment and two answers in words that fit, and each opens its list', async ({ page }) => {
+      const comment = { kind: 'comment', id: 'comment:1', task: 'T-k7m8n', title: 'Retry banner copy', since: now - 60,
+        reason: 'Ada wrote to you: Which banner?', workspace: 'default', project: 'harbor' };
+      await open(page, size, { needs: [...NEEDS, comment] });
+      const reasons = homeNeeds(page).getByRole('list', { name: 'Needs you by reason' }).getByRole('button');
+      await expect(reasons).toHaveText(['2 answers', '1 question', '1 comment', '1 assigned']);
+      for (const [name, filter] of [['1 comment: show it', 'Comments 1'], ['2 answers: show them all', 'Answers 2']]) {
+        await homeNeeds(page).getByRole('button', { name, exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
+        await expect(page.getByRole('button', { name: filter, pressed: true })).toBeVisible();
+        await goHome(page);
+      }
+    });
+
     test('Home lists the same entries, answers a Question in place and opens the whole list on a reason', async ({ page }) => {
       const phone = await open(page, size, { live: [] });
       const needs = homeNeeds(page);
@@ -250,7 +264,7 @@ for (const size of ['tablet', 'phone'] as const) {
       await expect(item(needs, 'Choose the backoff curve').getByTestId('question-answered')).toBeVisible();
       expect(phone.writes).toEqual([['question', { id: 'T-g5h6j', question: 'q1', option: 1 }]]);
       // Its reasons open the page on that reason, as the desktop's Home does.
-      await needs.getByRole('button', { name: '1 assigned: show them all' }).click();
+      await needs.getByRole('button', { name: '1 assigned: show it' }).click();
       await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Assigned 1', pressed: true })).toBeVisible();
       await expect(list(page).getByRole('listitem')).toHaveCount(1);
