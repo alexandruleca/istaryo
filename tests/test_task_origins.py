@@ -1,7 +1,8 @@
 """A Task that comes from another project's work says so to whoever works it (ADR 0682)."""
 import unittest
+from unittest.mock import patch
 
-from imprint import config, tasks, tasks_tool
+from imprint import config, tasks, tasks_tool, workspace_policy
 from imprint.dispatch import dispatched
 from imprint.tasks import origins
 
@@ -82,6 +83,30 @@ class OriginTests(LoopCase):
         self.assertEqual(self.from_(task), [])
         tasks.edit(task, project='shop')
         self.assertEqual(self.from_(task), [(self.private, 'till')])
+
+    def test_two_names_of_one_repository_are_no_other_project(self):
+        tasks.claim(self.private, actor=self.agent)
+        task = self.file()
+        theirs, elsewhere = [(self.private, 'till')], 'https://example.com/acme/till.git'
+        tasks.record_project_source('till', elsewhere, 'main')
+        self.assertEqual(self.from_(task), theirs)  # nothing says where the other one is
+        tasks.record_project_source('shop', 'https://example.com/acme/shop.git', 'main')
+        self.assertEqual(self.from_(task), theirs)
+        tasks.record_project_source('till', 'git@example.com:acme/shop.git', 'dev')
+        self.assertEqual(self.from_(task), [])
+        self.assertEqual(self.told(task), [[]] * 4)
+
+    def test_two_names_this_device_keeps_in_one_folder_are_no_other_project(self):
+        tasks.claim(self.private, actor=self.agent)
+        task = self.file()
+        folders = {'shop': '/code/shop', 'till': '/code/till'}
+        with patch.object(workspace_policy, 'project_root', side_effect=lambda project, workspace: folders.get(project)):
+            self.assertEqual(self.from_(task), [(self.private, 'till')])
+            folders['till'] = '/code/shop'
+            self.assertEqual(self.from_(task), [])
+            tasks.record_project_source('till', 'https://example.com/acme/till.git', 'main')
+            tasks.record_project_source('shop', 'https://example.com/acme/shop.git', 'main')
+            self.assertEqual(self.from_(task), [(self.private, 'till')])  # what each is cloned from says more
 
     def test_a_deleted_source_and_an_empty_board_say_nothing(self):
         tasks.claim(self.private, actor=self.agent)

@@ -15,6 +15,7 @@ import sqlite3
 
 from .store import ID_ALPHABET, ID_LENGTH, _reading, _state, _uid
 from .text import one_line
+from .work import project_source
 
 _NAMED = re.compile(rf'\bT-[{ID_ALPHABET}]{{{ID_LENGTH}}}\b', re.IGNORECASE)
 _SHOWN = 3
@@ -36,8 +37,22 @@ def _worked_by_its_creator(conn: sqlite3.Connection, uid: str) -> str | None:
     return claimed['task'] if claimed else None
 
 
+def _one_repository(project: str, other: str, workspace: str | None) -> bool:
+    """Whether both names stand for one repository, as a renamed project's
+    old and new ones do: by where the Board says each is cloned from, and
+    without that for both by the folder this device maps them to."""
+    from .. import workspace_policy
+    from ..dispatch.setup import repository
+    sources = [project_source(name, workspace) for name in (project, other)]
+    if all(sources):
+        return repository(sources[0]['remote']) == repository(sources[1]['remote'])
+    folders = [workspace_policy.project_root(name, workspace) for name in (project, other)]
+    return None not in folders and folders[0] == folders[1]
+
+
 def elsewhere(task: str, workspace: str | None = None) -> list[dict]:
-    """The Tasks of other projects that ``task`` comes from, each with its ``id`` and ``project``."""
+    """The Tasks of other projects that ``task`` comes from, each with its
+    ``id`` and ``project``. Another name of the same repository is none."""
     with _reading(workspace) as conn:
         uid = _uid(conn, task)
         state = _state(conn, uid)
@@ -54,7 +69,7 @@ def elsewhere(task: str, workspace: str | None = None) -> list[dict]:
                                (other,)).fetchone()
             if row and row['project'] != state['project']:
                 others.append({'id': row['id'], 'project': row['project']})
-    return others
+    return [other for other in others if not _one_repository(state['project'], other['project'], workspace)]
 
 
 def notice(task: str, workspace: str | None = None) -> list[str]:

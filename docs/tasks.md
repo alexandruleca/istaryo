@@ -106,6 +106,7 @@ Whoever works such a Task is told which project it comes from, and to keep its n
 The line is in the reply to a claim, in the Task's detail and Handoff for agents, and in the prompt of a Dispatched session.
 
 A Task counts as coming from another project when the session that filed it had last claimed a Task there, or when its title, description or criteria name a Task there.
+Two project names for one repository, such as after a rename, do not count when Istaryo knows it from their remotes or your folder mapping.
 Istaryo reads this from the Board and does not ask a host whether a repository is public.
 
 The skills `imprint-tasks` and `imprint-dispatch` hold the rule for every Task, and a review sends back a branch that breaks it.

@@ -31,6 +31,9 @@ A Task comes from another project's work when, for a project other than its own,
 - its title, description or criteria name a Task there.
 
 The reply to a claim, the Task's detail and Handoff for an agent, and the prompt of each Dispatched session on it then name those Tasks and projects and repeat the rule in one line.
+Two project names that stand for one repository, such as a renamed project's old and new one, are no other project.
+The Board tells by the remote each is cloned from ([ADR 0253](0253-a-devices-dispatcher-sets-up-the-projects-it-has-work-for.md)), and without a remote for both, by the folder this device maps them to.
+
 It is worked out from the Board's events when it is read, so it also covers Tasks filed before this release and follows a Task that moves to another project.
 
 ## Rejected alternatives
@@ -58,7 +61,7 @@ It is worked out from the Board's events when it is read, so it also covers Task
 
 On 2026-12-29, on Linux x64:
 
-- `tests/test_task_origins.py` files a Task from another project's work and reads the line in the claim, the detail, the Handoff and the prompts for work, review, refinement and mending. It also covers work that has ended, a Task the person filed, the same project, a Task named only in the text, a Task moved to another project, a deleted source and a run whose claim was not taken over.
+- `tests/test_task_origins.py` files a Task from another project's work and reads the line in the claim, the detail, the Handoff and the prompts for work, review, refinement and mending. It also covers work that has ended, a Task the person filed, the same project, a Task named only in the text, a Task moved to another project, a deleted source, two names of one repository and a run whose claim was not taken over.
 - `tests/test_builtin_skills.py` checks the wording in both skills and among the review's findings.
 
 Not run: a Dispatched session with a real client that follows the new wording.
