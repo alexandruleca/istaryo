@@ -10,6 +10,7 @@ description: Specific core memories are recorded without approval and never sent
   - [ADR 0144](0144-newer-core-memories-that-contradict-older-ones-wait-for-the-user.md) — groups and rewrites are also checked for contradictions the user settles, statements reach the model oldest first, and a pass makes up to 160 model calls
   - [ADR 0381](0381-received-core-memories-keep-their-tier-and-a-guideline-is-active-only-with-its-approval.md) — a received version keeps the tier this device holds, and a received guideline is active only with its approval stamp
   - [ADR 0696](0696-what-the-person-decides-becomes-records-that-name-their-decisions.md) — records also come from the person's decisions, and records of one project draft guidelines for that project alone
+  - [ADR 0708](0708-cursor-and-grok-sessions-get-the-guidelines-from-the-session-start-hook.md) — Cursor and Grok sessions also receive the active guidelines in the session-start hook's context, for the conversation's folder
 - Related: [ADR 0099](0099-sources-can-belong-to-several-projects.md), [ADR 0130](0130-reorganization-is-proposed-by-a-background-job-and-reviewed.md), [ADR 0132](0132-organize-runs-in-the-idle-slot-after-background-tagging.md), [ADR 0136](0136-review-pages-use-paged-tabs-and-decisions-reopen.md), [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md), [dashboard](../dashboard.md), [sync](../sync.md)
 
 ## Context

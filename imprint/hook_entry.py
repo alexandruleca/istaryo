@@ -18,6 +18,11 @@ from pathlib import Path
 # itself, so the hooks of the client it runs (Claude Code, Codex) do not record it as a terminal session too.
 HOSTED = 'IMPRINT_HOSTED_SESSION'
 REMINDER = 'Istaryo Imprint memory is available. Search prior context before exploring; verify source files before making changes.'
+# Clients whose model meets the MCP handshake's instructions only as text about Istaryo's tools: Cursor's agent
+# host flattens them into an attribute of the tool namespace, and serves every folder from one server started
+# outside them. Their session-start context carries the person's guidelines for the conversation's folder too;
+# Claude Code's and Codex's stay in the handshake alone (ADR 0708).
+GUIDED_CLIENTS = frozenset({'cursor', 'grok'})
 
 
 def _cwd(payload):
@@ -242,8 +247,27 @@ def follow_window(payload):
 
 def session_context(payload):
     """The session-start reminder, with the session's workspace or the
-    question the agent should ask the user about it. A payload that names no
+    question the agent should ask the user about it, and for a client of
+    :data:`GUIDED_CLIENTS` the person's guidelines. A payload that names no
     directory says nothing about it, so neither does the hook."""
+    return _reminder(payload) + _guidelines(payload)
+
+
+def _guidelines(payload):
+    """The person's guidelines for the session's folder, every project's and
+    its own, as the handshake words them, for a client whose model reads the
+    handshake as tool text (:data:`GUIDED_CLIENTS`); empty for any other, or
+    when they cannot be read: they never cost the session its reminder."""
+    if _client_of(payload) not in GUIDED_CLIENTS:
+        return ''
+    try:
+        from imprint import core_memories
+        return core_memories.guidance(cwd=_cwd(payload))
+    except Exception:  # noqa: BLE001 - the reminder matters more than the guidelines
+        return ''
+
+
+def _reminder(payload):
     from imprint import workspace_policy as policy
     if not _cwd(payload):
         return REMINDER

@@ -273,6 +273,7 @@ A single **Allow** and an answer that took the recommendation are not recorded u
 **Guidelines** generalise them: Organize drafts them from groups of alike records and you approve them, or you write one.
 Records of one project are drafted together and only for that project.
 Every agent session receives the active guidelines, through the MCP server's handshake instructions, the dashboard's chat and Echo.
+Cursor and Grok sessions also get them in the session-start hook's context, for the conversation's folder, since Cursor shows the handshake's instructions only as text about Istaryo's tools ([ADR 0708](adr/0708-cursor-and-grok-sessions-get-the-guidelines-from-the-session-start-hook.md)).
 Both layers sync to paired devices.
 A guideline that arrives active without your approval stamp waits under **Proposed** instead ([ADR 0381](adr/0381-received-core-memories-keep-their-tier-and-a-guideline-is-active-only-with-its-approval.md)).
 
