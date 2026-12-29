@@ -168,6 +168,26 @@ class DetectionTests(ClientsCase):
                 self.assertTrue(codex['available'], codex)
                 self.assertIn('codex', clients.allowed())
 
+    def test_in_a_distribution_the_codex_entry_must_forward_them_too(self):
+        (self.home / '.codex' / 'config.toml').write_text(codex_entry())  # this system's own entry plays no part there
+
+        def found(text):
+            with patch.object(clients, 'lookup', return_value=runners.Found('/usr/bin/codex')), \
+                 patch.object(clients, '_run', side_effect=lambda argv, where=None: 'codex-cli 0.171.0' if argv[-1] == '--version'
+                              else CODEX_HELP), \
+                 patch.object(clients, '_call', return_value=(0, '')), \
+                 patch.object(wsl, 'home', return_value='/home/me'), \
+                 patch.object(wsl, 'read', side_effect=lambda distro, path: {'/home/me/.codex/config.toml': text}.get(path)):
+                return clients.detect(runners.CODEX, 'Ubuntu')
+        for name, text in {'written before ADR 0401': codex_entry(), 'the run is missing': codex_entry('["IMPRINT_WORKSPACE"]')}.items():
+            with self.subTest(name):
+                stale = found(text)
+                self.assertFalse(stale['available'])
+                self.assertEqual(stale['reason'], "Istaryo's entry in Codex's config.toml in Ubuntu does not forward the session's "
+                                 'workspace and run. Please run `istaryo wsl setup --distribution Ubuntu --target codex`')
+        self.assertTrue(found(CODEX_ENTRY)['available'], found(CODEX_ENTRY))
+        self.assertIn('Istaryo is not connected to Codex in Ubuntu', found('[mcp_servers.other]\ncommand = "x"\n')['reason'])
+
     def test_the_codex_entry_is_read_where_codex_home_points(self):
         elsewhere = self.root / 'codex-home'
         elsewhere.mkdir()
@@ -887,7 +907,8 @@ class CursorDetectionTests(CursorCase):
         self.assertIn('cursor', clients.allowed())
 
     def test_in_a_distribution_the_entry_need_not_forward_them(self):
-        # The Windows server takes both variables from the wsl.exe that started the session (ADR 0264).
+        # The Windows server takes both variables from the wsl.exe that started the session (ADR 0264), unless the
+        # launcher names them, and setup wrote every such launcher beside an entry that forwards them (ADR 0684).
         from imprint.dispatch import wsl
         read = {'/home/me/.cursor/mcp.json': json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl'}}})}
         with patch.object(wsl, 'lookup', return_value=runners.Found('/home/me/.local/bin/agent')), \

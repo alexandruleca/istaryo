@@ -34,7 +34,7 @@ Cursor CLI runs only where its sandbox can (on Linux, a kernel with Landlock; on
 On Linux and in WSL, Cursor CLI is available only where a command in its sandbox runs and can write: once its sandbox helper's own check passes, the Dispatcher runs a command through the helper in a fresh temporary folder, which writes to `/dev/null` and to a file in that folder.
 Where that command does not run, as with Cursor CLI 2026.12.15 in WSL, or cannot write, the client list shows Cursor CLI unavailable with the helper's message, and work goes to your other clients ([ADR 0547](../adr/0547-cursor-cli-is-available-only-where-a-command-in-its-sandbox-runs-and-writes.md)).
 
-On the system running Istaryo, the Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
+The Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
 Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0591](../adr/0591-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
 
 - **Cursor CLI** forwards all three as references in `~/.cursor/mcp.json`.
@@ -43,9 +43,10 @@ Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops ren
 - **Codex** lists variables in `env_vars` in its `config.toml` (in `CODEX_HOME` when set).
   Setup includes the deadline, but the check still requires only the workspace and run.
   Run `istaryo connect codex` if either is missing ([ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
-- **WSL profiles registered from Windows** keep the existing check for an Istaryo entry.
-  The Dispatcher does not check which variables it forwards.
-  Run `istaryo wsl setup --distribution <name> --target cursor` from Windows to update the Cursor entry and its launcher together.
+- **WSL profiles registered from Windows** get the same check for Codex, in the distribution's `~/.codex/config.toml`.
+  If it fails, run `istaryo wsl setup --distribution <name> --target codex` from Windows, which writes the entry and its launcher together ([ADR 0684](../adr/0684-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md)).
+  For Cursor CLI there, the Dispatcher checks only that an Istaryo entry exists.
+  Run the same command with `--target cursor` to update that entry and its launcher.
 - **Grok** uses a server Istaryo starts with the run's environment, so the Dispatcher skips the forwarding check.
 
 On Linux and inside WSL, a Linux build of Codex runs with its network proxy and a permission profile that lets commands bind and connect on a loopback of their own, so tests that start their own local servers (Playwright, API tests) run, while the services running on your computer and every outside address stay out of reach; on Windows Codex's sandbox already allows loopback, so its command line is unchanged there, as it is for a Windows Codex that WSL would start, a Codex started through a wrapper script,

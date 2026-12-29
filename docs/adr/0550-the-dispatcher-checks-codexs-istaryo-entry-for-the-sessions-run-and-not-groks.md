@@ -3,9 +3,10 @@ title: ADR 0550 — The Dispatcher checks Codex's Istaryo entry for the session'
 description: On this system the Dispatcher treats Codex as unavailable, and says to run istaryo connect codex, while the imprint entry of its config.toml does not name IMPRINT_WORKSPACE and IMPRINT_DISPATCH_RUN in env_vars; Grok's entry is not checked, because a Dispatched Grok session's server never comes from it.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
 - Amends: [ADR 0546](0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md) — which clients' entries are checked: Codex's too, and not Grok's, which its Consequences named as depending on the same forwarding
+- Amended by: [ADR 0684](0684-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md) — where Codex's entry is checked: in a WSL distribution too
 - Related: [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) (setup writes Codex's `env_vars`), [ADR 0446](0446-grok-is-a-client-of-its-own-and-acts-once-beside-claude-code-and-cursor.md) (Grok's entry), [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) (a Dispatched Grok session's own home and server), [ADR 0264](0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md) (Cursor's forwarding), [clients](../dispatcher/clients.md)
 
 ## Context

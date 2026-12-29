@@ -220,8 +220,8 @@ def _codex_forwards(text: str | None) -> bool:
     return all(name in names for name in session_env.WORKSPACE_AND_RUN)
 
 
-# The clients whose entry on this system must forward the session's
-# variables: the file, the check, and what the client list says to fix.
+# The clients whose entry must forward the session's variables: the file
+# here, the check, and what the client list says to fix.
 # Grok is not among them: a Dispatched Grok session's server is Istaryo's
 # own, started with the run's environment, and the run's requirements make it
 # the only ``imprint`` entry, so the person's entry plays no part (ADR 0463).
@@ -231,23 +231,30 @@ _FORWARDING = {
 }
 
 
-def _stale_entry(runner: runners.Runner) -> str | None:
-    """Why this system's Istaryo entry for the client cannot serve a
-    Dispatched session, or None. Only Cursor CLI's and Codex's are checked
-    (ADR 0546, ADR 0550), and only on this system: in a WSL distribution
-    Cursor's Windows server inherits the environment of the wsl.exe that
-    started the session (ADR 0264)."""
-    if runner.client not in _FORWARDING:
+def _stale_entry(runner: runners.Runner, where: str | None = None) -> str | None:
+    """Why Istaryo's entry for the client, here or in the WSL distribution
+    ``where``, cannot serve a Dispatched session, or None. Only Cursor CLI's
+    and Codex's are checked (ADR 0546, ADR 0550), and in a distribution only
+    Codex's (ADR 0684): its launcher there names the run in WSLENV, so
+    Windows drops the value the wsl.exe that started the session carried
+    when Codex did not hand it one, and one release wrote that launcher
+    beside an entry that names nothing."""
+    if runner.client not in _FORWARDING or where and runner.client != 'codex':
         return None
     path, forwards, named, required = _FORWARDING[runner.client]
-    try:
-        text = path().read_text(encoding='utf-8')
-    except OSError:
-        text = None
+    if where:
+        from . import wsl
+        text = wsl.read(where, wsl.home(where) + '/.codex/config.toml')
+        named, fix = f'{named} in {where}', f'istaryo wsl setup --distribution {where} --target {runner.client}'
+    else:
+        fix = f'istaryo connect {runner.client}'
+        try:
+            text = path().read_text(encoding='utf-8')
+        except OSError:
+            text = None
     if forwards(text):
         return None
-    return (f"Istaryo's entry in {named} does not forward the session's {required}. "
-            f"Please run `istaryo connect {runner.client}`")
+    return f"Istaryo's entry in {named} does not forward the session's {required}. Please run `{fix}`"
 
 
 def _opencode_has_imprint(text: str | None) -> bool:
@@ -296,7 +303,7 @@ def detect(runner: runners.Runner, where: str | None = None) -> dict:
                                    f'run `istaryo wsl setup --distribution {where} --target {runner.client}`'}
     if not where and not connected(runner):
         return {**found, 'reason': f'Istaryo is not connected to {runner.label}: run `istaryo connect {runner.client}`'}
-    stale = None if where else _stale_entry(runner)
+    stale = _stale_entry(runner, where)
     if stale:
         return {**found, 'reason': stale}
     if runner.auth:
