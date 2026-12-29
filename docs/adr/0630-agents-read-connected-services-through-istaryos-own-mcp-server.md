@@ -9,6 +9,7 @@ description: The person signs in to Gmail, Google Calendar or an MCP server once
 - Amended by:
   - [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) — which agents get a connector, and how many Google clients there are
   - [ADR 0685](0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) — which devices read through a connector: also a paired one the person allows, through the device that signed in
+  - [ADR 0697](0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md) — "Reading only": an agent may ask for a change where the person allows it, and at Google only known tools count as reading once the sign-in allows more
 - Related: [ADR 0355](0355-the-dashboard-api-accepts-browser-requests-only-from-its-own-origin.md) and [ADR 0367](0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md) (what the dashboard's routes refuse), [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) (core tools), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (where keys are kept), [ADR 0588](0588-uninstall-removes-model-connection-keys-with-the-data.md) (uninstall), [connectors](../connectors.md)
 
 ## Context

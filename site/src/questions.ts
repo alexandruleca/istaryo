@@ -114,7 +114,7 @@ const agents: Page = {
     {
       id: 'mail-and-calendar',
       q: 'Can my agents read my mail and calendar?',
-      a: 'If you let them. Sign in to Gmail or Google Calendar once under Connectors, and every agent that uses Istaryo on that computer can read from it, but not send, change or delete anything. For Google you first make a client of your own, which takes a few minutes. You can add an MCP server by its address in the same place, and several accounts of one service. Each workspace has its own connectors unless you share one with all. Agents on another of your paired computers can read through this one when you allow that computer here, and your sign-in stays on this one. A mail can hold instructions meant for an agent, so keep your agent’s approvals on while it reads mail.',
+      a: 'If you let them. Sign in to Gmail or Google Calendar once under Connectors, and every agent that uses Istaryo on that computer can read from it. They change nothing unless you turn that on for a connector. Then an agent can ask, for example to write a draft or move an event, and you approve or decline each change after seeing all of it. For Google you first make a client of your own, which takes a few minutes. You can add an MCP server by its address in the same place, and several accounts of one service. Each workspace has its own connectors unless you share one with all. Agents on another of your paired computers can read through this one when you allow that computer here, and your sign-in stays on this one. A mail can hold instructions meant for an agent, so keep your agent’s approvals on while it reads mail.',
       links: [{ href: '/connectors/', text: 'How to add a connector' }],
     },
     {

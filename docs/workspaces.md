@@ -225,6 +225,7 @@ Qdrant keeps running, and the workspace stays, with its chats, its connectors an
 | Memories of a sync that did not finish | `sync-buffer.jsonl`, `sync-*.jsonl.tmp` |
 | Project links, what Organize proposed and read, and lists of memories to copy to another workspace | `project-associations.sqlite3`, `organize.sqlite3`, `workspace-copies.sqlite3` |
 | Your answers to agents' prompts and questions | `person-decisions.sqlite3` |
+| Changes agents asked to make in a connector | `connector-changes.sqlite3` |
 | The list of workspaces, and the connectors of every workspace but `default` | `workspace.json` |
 | Marks of running sessions | `.sessions` |
 

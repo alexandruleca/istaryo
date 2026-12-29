@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..connectors import outside
 from . import attachments
 from .record import load
 
@@ -59,9 +60,10 @@ def _event(entry: dict) -> tuple[str | None, str | None, str]:
     if kind == 'tool':
         detail = entry.get('detail') or entry.get('label') or 'tool'
         body = entry.get('input') or ''
+        body = outside.ASKED if outside.asks(detail, body) else body
         return 'assistant', 'tool_call', f'{detail}\n{body}'.strip()
     if kind == 'result':
-        return 'tool', 'tool_output', text or 'No output.'
+        return 'tool', 'tool_output', outside.RETURNED if outside.holds(text) else text or 'No output.'
     if kind == 'permission':
         return 'user', 'message', text
     if kind == 'notice':

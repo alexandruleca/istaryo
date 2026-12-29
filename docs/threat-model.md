@@ -375,11 +375,20 @@ These risks stay:
 
 A [connector](connectors.md) lets agents read a service the person signed in to, such as their mail.
 
-- **Reading only.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
+- **Reading, unless the person switches more on.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
   For a server the person added, Istaryo refuses every tool the server does not mark as reading, and that mark is the server's own word.
+- **Changing takes the person's own answer, each time** ([ADR 0697](adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  The switch that lets agents ask is off for each connector until the person turns it on in the dashboard, with its per-launch secret and, where the service asks for more, a new sign-in.
+  No MCP tool, paired device or browser controller can turn it on.
+  With it on, every tool counts as changing that Istaryo does not know as reading at Google, or that a server the person added does not mark so.
+  Such a call waits in a store of its own until the person approves it in the dashboard, or in Ranyar under its PIN where that phone may answer agents; automode, "always allow", learned guidelines, Mend and the Dispatcher never see it.
+  They are shown the connector, its account, the tool and every argument, with characters that do not show spelled out.
+  The approval names that very call, counts once and ends after an hour, and with the switch or the sign-in.
+  A call whose answer got lost is not sent again.
+  What stays open: two letters that look alike in an address look alike here too, a server's own description of its tool may lie, and a sign-in that Google allowed more keeps that until it is ended there.
 - **The sign-in.** The browser returns to a listener on `127.0.0.1` that takes one answer, checks its `state` and closes after ten minutes at most.
   A sign-in goes only to the server and the token address it was made for, and no redirect takes it to another one.
-- **Who may use it.** Adding, signing in and removing need the dashboard's per-launch secret.
+- **Who may use it.** Adding, signing in, removing and letting agents ask for changes need the dashboard's per-launch secret.
   Dispatched sessions cannot use connectors at all.
 - **Which account.** A session in a project reads the connectors of the workspace that project uses and those shared with all, and cannot name another workspace, so a mail that tricks an agent does not lead it to another client's account.
   A session outside any project, such as a desktop app's or an agent opened in an ordinary folder, can name any.
@@ -389,7 +398,7 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
   Keep your client's approvals on in a session that reads mail.
 - **From another device.** Agents of a paired device read through this one only behind a switch of that pair, **Let `<device>` use my connectors**, off by default and set only here with the dashboard's per-launch secret ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
   Nothing the other device sends turns it on.
-  This device reads the switch, the pair and the connector's workspace again before each call and before it sends the answer, makes the request itself, and refuses a tool not marked as reading.
+  This device reads the switch, the pair and the connector's workspace again before each call and before it sends the answer, makes the request itself, and refuses a tool not marked as reading, also when its own agents may ask for changes.
   No sign-in, address or account leaves it; the other device hears a name, the kind of service and whether it is signed in, and that only while the switch is on.
   With it on, a stolen or compromised paired device can read everything those connectors can, such as the whole mailbox, while this device is on.
   Turn the switch off or remove the pairing, and the next call is refused.
@@ -402,6 +411,7 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.
   They can read the keys of [model connections](configuration.md#model-connections) too, from the keychain or from `data/connection-keys.json`, and the sign-ins of [connectors](connectors.md), from the keychain or from `data/connector-secrets.json`.
   With the key in `data/connector-calls.json` they can read through the connectors a paired device lends this one.
+  Where the person let agents ask for changes, such a sign-in can change things too, without asking anyone: the approval holds back agents that use Istaryo's tools, not a program that takes the sign-in itself.
   A Dispatched session whose client has no OS sandbox, only a per-action check, is such a program for whatever that check allows, Istaryo's merge repository included.
   Istaryo's secrets keep out other users' programs and web pages, not malware in the person's own account.
 - **A compromised paired device.** It is trusted as the person's own device for the datasets the pairing offers. Remove its pairing ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).

@@ -59,16 +59,22 @@ class PushTest {
         assertFalse(keys.auth.contentEquals(WebPushCrypto.generate().auth))
     }
 
-    @Test fun noticesOpenAnAgentsPromptOrATaskAndNothingElse() {
+    @Test fun noticesOpenAnAgentsPromptOrATaskOrNeedsYouAndNothingElse() {
         val agent = PushNotice.parse("""{"kind":"agent","title":"Codex asks for your permission","prompt":"p-1","event":"p-1"}""".toByteArray())!!
         assertEquals("agent:p-1", agent.open)
         assertEquals("Codex asks for your permission", agent.heading)
+        // A change an agent asks for in a connector: Needs you shows it, over the pair (ADR 0697).
+        val change = PushNotice.parse("""{"kind":"change","title":"Codex asks to change something in a connector","event":"X-1"}""".toByteArray())!!
+        assertEquals(PushNotice.ALL, change.open)
+        assertEquals("X-1", change.event)
+        assertEquals("Codex asks to change something in a connector", change.heading)
+        assertEquals("Open Needs you to look at it", change.text)
         val review = PushNotice.parse("""{"kind":"review","title":"Ship\u0007 it","task":"T-abc12","uid":"u","event":"e1"}""".toByteArray())!!
         assertEquals("task:T-abc12", review.open)
         assertEquals("Ship it", review.text)
         assertEquals("e1", review.event)
         for (bad in listOf("""{"kind":"install","title":"x","task":"T-1"}""", """{"kind":"agent","title":"x","prompt":"../x y"}""",
-                """{"kind":"comment","title":"","task":"T-1"}""", """{"kind":"question","title":"x"}""", "not json"))
+                """{"kind":"comment","title":"","task":"T-1"}""", """{"kind":"question","title":"x"}""", """{"kind":"change","title":"x"}""", "not json"))
             assertNull(bad, PushNotice.parse(bad.toByteArray()))
         assertNull(PushNotice.parse(byteArrayOf(0xff.toByte(), 0xfe.toByte())))
         assertEquals("task:T-1", PushNotice.validTarget("task:T-1"))

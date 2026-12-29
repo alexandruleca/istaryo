@@ -38,6 +38,11 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Decline**, or **×**, copies nothing.
   One that stopped before the end says why, with **Try again** and **Put away**.
   Copies of a paired laptop appear with its name; decide on them there or in Ranyar.
+- A **Change to approve** entry is something an agent asks to change in a [connector](../connectors.md#let-agents-ask-to-change-things), such as a draft in your mail ([ADR 0697](../adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  It shows the connector and its account, the tool, and all that would be sent.
+  **Approve this once** makes that change, once; **Decline**, or **×**, makes none, and unanswered it is refused after an hour.
+  It is listed among the first, with the agents that wait for an answer, whatever workspace is on show, and Mend never decides it.
+  Decide in the dashboard of the computer whose agent asks, or in Ranyar.
 - With Mend and **Decides for you** on, an entry that has waited 30 minutes is offered to Mend, which settles it or leaves it with you ([Deciding for you](../tasks.md#deciding-for-you)).
   The tab then has three lists: **For you**, **Mend looks first** and **Settled by Mend**, each with its count and its own address (`?show=looking`, `?show=settled`).
   Without Mend it is the one list.

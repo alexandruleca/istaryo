@@ -37,6 +37,9 @@ class AgentActionsTest {
         assertEquals("Copy these to another workspace?", AgentActions.title("copy", body("""{"copy":"W-1","approve":true}""")))
         for (other in listOf(body("""{"copy":"W-1","approve":false}"""), body("{}"), null))
             assertEquals("Decline this copy?", AgentActions.title("copy", other))
+        assertEquals("Make this change now?", AgentActions.title("connector_change", body("""{"change":"C-1","approve":true}""")))
+        for (other in listOf(body("""{"change":"C-1","approve":false}"""), body("{}"), null))
+            assertEquals("Decline this change?", AgentActions.title("connector_change", other))
         assertNull(AgentActions.title("claim", null))
         assertNull(AgentActions.title(null, null))
     }

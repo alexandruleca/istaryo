@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Bot, ChevronDown, CircleAlert, CircleHelp, Clock, Copy, ExternalLink, Eye, FolderCheck, Forward, GitMerge, Hand, MessageSquare, MessagesSquare, RotateCw, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, CircleAlert, CircleHelp, Clock, Copy, ExternalLink, Eye, FolderCheck, Forward, GitMerge, Hand, MessageSquare, MessagesSquare, Plug, RotateCw, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +15,7 @@ import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
 import { WorkspaceCopyApproval } from "@/components/agents/workspace-copy";
+import { ConnectorChangeApproval } from "@/components/agents/connector-change";
 import { MendDigestLines, openMendLog } from "@/components/agents/mend";
 import { MendLine } from "@/components/agents/mend-line";
 import { ReviewEvidence } from "@/components/agents/board/review-evidence";
@@ -48,6 +49,7 @@ export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: stri
   question: { icon: MessagesSquare, label: "Question for you", plural: "Questions", one: "Question" },
   workspace: { icon: FolderCheck, label: "Workspace to approve", plural: "Workspaces", one: "Workspace" },
   copy: { icon: Copy, label: "Copy to approve", plural: "Copies", one: "Copy" },
+  change: { icon: Plug, label: "Change to approve", plural: "Changes", one: "Change" },
   comment: { icon: MessageSquare, label: "Comment for you", plural: "Comments", one: "Comment" },
   assigned: { icon: UserRound, label: "Assigned to you", plural: "Assigned" },
   review: { icon: Eye, label: "To review", plural: "To review" },
@@ -62,6 +64,8 @@ export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: stri
   dispatcher: { icon: Bot, label: "Dispatcher", plural: "Dispatcher" },
 };
 export const KIND_ORDER = Object.keys(KINDS) as Kind[];
+/** What an agent asks and the person decides right in the list. */
+const DECIDED: Kind[] = ["workspace", "copy", "change"];
 
 /** What a count of a reason says after its number: "1 answer", "2 answers", "1 assigned". */
 function counted(kind: Kind, count: number): string {
@@ -69,10 +73,10 @@ function counted(kind: Kind, count: number): string {
   return (count === 1 ? one : plural).toLowerCase();
 }
 
-/** Dismissing a folder or a copy declines it on its own device. Ranyar only reads
+/** Dismissing a folder, a copy or a change declines it on its own device. Ranyar only reads
  * the other device-only rows, too. Its agents still have their own dismissal. */
 export function canDismiss(row: NeedsYouRow, phone: boolean): boolean {
-  return !((row.kind === "workspace" || row.kind === "copy") && row.device) && !(phone && row.remote);
+  return !(DECIDED.includes(row.kind) && row.device) && !(phone && row.remote);
 }
 
 /** One Task's rows together (or one row without a Task), newest first (ADR 0248). */
@@ -104,10 +108,10 @@ export function groupNeedsYou(rows: NeedsYouRow[]): NeedsYouEntry[] {
       looking: sorted.every((r) => r.mend?.state === "looking"), why: sorted.find((r) => r.mend?.why)?.mend?.why ?? null,
     };
   });
-  // An agent waiting for an answer is blocked now; a Task's Question holds its work (ADR 0256).
+  // An agent waiting for an answer, or to change something in a connector, is blocked now; a Task's Question holds its work (ADR 0256).
   // Waiting-to-land entries older than a day come next (ADR 0288).
   const blocked = (e: NeedsYouEntry) => (
-    e.kinds.includes("answer") ? 0
+    e.kinds.includes("answer") || e.kinds.includes("change") ? 0
       : e.kinds.includes("question") ? 1
         : e.rows.some((r) => r.kind === "landing" && r.escalated) ? 2
           : 3
@@ -148,7 +152,7 @@ export function useNeedsYou() {
   const [gone, setGone] = useState<Set<string>>(new Set());
   // An older API answers without the list: nothing to show.
   const ready = !!list.data && Array.isArray(list.data.rows);
-  const rows = ready ? list.data!.rows.filter((row) => !gone.has(row.id) && (board || row.kind === "answer" || row.kind === "workspace" || row.kind === "copy")) : [];
+  const rows = ready ? list.data!.rows.filter((row) => !gone.has(row.id) && (board || row.kind === "answer" || DECIDED.includes(row.kind))) : [];
 
   /** Dismiss rows in one call; true once every one is dismissed, false when the call failed and they are back. */
   async function dismiss(dropped: NeedsYouRow[]): Promise<boolean> {
@@ -251,7 +255,9 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
   // So is a copy to another workspace that an agent prepared (ADR 0678).
   const copy = first.copy;
-  const plainTitle = approval || copy || (first.device?.name && !entry.task);
+  // And a change it asks to make in a connector (ADR 0697).
+  const change = first.change;
+  const plainTitle = approval || copy || change || (first.device?.name && !entry.task);
   // Ranyar's two-column Home can be narrower than a phone. In a narrow entry
   // the title wraps beside the time and Dismiss, and prompts get the full row below.
   const compactTitle = dense && "max-w-[60%] shrink-0 truncate @max-md/entry:max-w-full @max-md/entry:whitespace-normal";
@@ -283,7 +289,8 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           </span>
         )}
       </div>
-      <div className="col-start-2 min-w-0 @max-md/entry:col-span-full">
+      {/* What a change would send gets all the room there is. */}
+      <div className={cn("col-start-2 min-w-0 @max-md/entry:col-span-full", change && "col-end-4 max-sm:col-start-1")}>
         {(!dense || fullReason) && <p className={cn("text-xs break-words text-muted-foreground", !fullReason && "line-clamp-2")}>{first.reason}</p>}
         {/* A Question's own line says already that only the person answers its category. */}
         {!dense && entry.why && !(question?.mend?.state === "yours" && !elsewhere) && <WhyYou why={entry.why} className="mt-0.5" />}
@@ -325,6 +332,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
         {copy && (!first.device || phone)
           ? <WorkspaceCopyApproval key={copy.seal} copy={copy} onAnswered={() => onAnswered?.()} className="mt-2" />
           : first.kind === "copy" && first.device && <p className="mt-1 text-xs text-muted-foreground">Decide on {first.device.name}</p>}
+        {change && (!first.device || phone) && <ConnectorChangeApproval key={change.seal} change={change} onAnswered={onAnswered} className="mt-2" />}
         {question?.question && question.task && !elsewhere && (
           <QuestionAnswer key={question.question.id} task={question.task} workspace={question.workspace} question={question.question}
             now={now} onAnswered={onAnswered} className="mt-2" />

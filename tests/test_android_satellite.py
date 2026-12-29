@@ -165,11 +165,12 @@ class DashboardTests(unittest.TestCase):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
             # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539), and a new session (ADR 0542).
             # Automode too, which the device keeps on for the hours given (ADR 0554).
-            # So is the decision on a copy to another workspace (ADR 0678).
-            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode', 'copy'):
+            # So is the decision on a copy to another workspace (ADR 0678) and on a change in a connector (ADR 0697).
+            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode', 'copy', 'connector_change'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
                 # change/cancel is the pairing's Cancel, which reaches no agent.
-                self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 200 if op == 'cancel' else 400)
+                # No change of the page's own has a name with an underscore, so that one is not even a route.
+                self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], {'cancel': 200, 'connector_change': 404}.get(op, 400))
                 send.assert_not_called()
                 self.assertEqual(json.loads(app.confirmed_action(json.dumps(payload))), {'state': 'delivered'})
                 # A start may wait for that device to start a WSL distribution first, as a controller's does.

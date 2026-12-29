@@ -23,8 +23,9 @@ def _listed(**more) -> dict:
             "defaults": {"context": connections.CONTEXT, "max_tokens": connections.MAX_TOKENS}}
 
 
-async def _answer(request: Request | None, act):
-    """Run a change off the event loop, with the request's JSON object, and word its refusals."""
+async def _answer(request: Request | None, act, *, keep: tuple = ()):
+    """Run a change off the event loop, with the request's JSON object, and
+    word its refusals, but for those in ``keep``, which the caller words."""
     fields = {}
     if request is not None:
         raw = await request.body()
@@ -38,7 +39,9 @@ async def _answer(request: Request | None, act):
             return JSONResponse({"error": "expected a JSON object"}, status_code=400)
     try:
         return await asyncio.to_thread(act, fields)
-    except KeyError as error:
+    except keep:
+        raise
+    except LookupError as error:
         return JSONResponse({"error": str(error.args[0])}, status_code=404)
     except PermissionError as error:
         return JSONResponse({"error": str(error)}, status_code=403)

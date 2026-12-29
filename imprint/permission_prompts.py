@@ -187,7 +187,12 @@ def _preview(tool: str, tool_input) -> str:
     """The input the person approves: a command, a file and its change, a
     URL, else the input as JSON; redacted and shortened."""
     data = tool_input if isinstance(tool_input, dict) else {}
-    if isinstance(data.get('command'), str):
+    if 'connector_change' in tool or 'connector_change' in map(str, data.values()):
+        # What an agent asks to change in a connector quotes the person's mail. They read and decide on that in
+        # Needs you (ADR 0697); this record, which paired devices see and which is kept, does not repeat it.
+        text = json.dumps({**{key: value for key, value in data.items() if key not in ('arguments', 'args')},
+                           'arguments': 'shown to you in Needs you before anything changes'}, ensure_ascii=False, indent=1)
+    elif isinstance(data.get('command'), str):
         text = data['command']
     elif isinstance(data.get('plan'), str):
         text = data['plan']

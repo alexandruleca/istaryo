@@ -30,6 +30,8 @@ internal object AgentActions {
             } ?: "Turn off automode?"
             // The laptop checks that the list is the one the page showed (ADR 0678).
             "copy" -> if (body?.optBoolean("approve") == true) "Copy these to another workspace?" else "Decline this copy?"
+            // The laptop checks that the change is the one the page showed (ADR 0697).
+            "connector_change" -> if (body?.optBoolean("approve") == true) "Make this change now?" else "Decline this change?"
             else -> null
         }
     }

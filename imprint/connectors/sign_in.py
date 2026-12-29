@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from . import catalog, oauth, store
@@ -47,10 +48,14 @@ class _Listener(ThreadingHTTPServer):
 
 
 class SignIn:
-    """One sign-in, from opening its page to the answer."""
+    """One sign-in, from opening its page to the answer. ``asked`` is what
+    one that lets agents change things asks for; without it, the one that
+    only reads asks for the connector's own ``scopes``."""
 
-    def __init__(self, found: store.Connector):
+    def __init__(self, found: store.Connector, asked: tuple[str, ...] = ()):
         self.connector = found
+        self.changes = bool(asked)
+        self._asked = asked or found.scopes
         self.error = ""
         self.done = threading.Event()
         self._answered = threading.Lock()
@@ -67,10 +72,12 @@ class SignIn:
         try:
             self._port = self._server.server_port
             self.redirect_uri = f"http://127.0.0.1:{self._port}/"
-            known = (found.port == self._port and found.client_id and found.token_endpoint == self._authority.token_endpoint)
+            # A client is registered with the permissions it asks for, so one that asks for more is another.
+            known = (found.port == self._port and found.client_id and found.token_endpoint == self._authority.token_endpoint
+                     and not asked)
             self._client = (store.client_of(found) if google or known else
-                            oauth.register(self._authority, self.redirect_uri, found.scopes))
-            self.url = oauth.authorize_url(self._authority, self._client, self.redirect_uri, found.scopes, self._state, self._verifier,
+                            oauth.register(self._authority, self.redirect_uri, self._asked))
+            self.url = oauth.authorize_url(self._authority, self._client, self.redirect_uri, self._asked, self._state, self._verifier,
                                            self._resource, catalog.GOOGLE_ASKS if google else {})
         except BaseException:
             self._server.server_close()
@@ -130,10 +137,17 @@ class SignIn:
         if not said.get("code"):
             raise ConnectorError(f"{name} was not connected: its sign-in page sent no answer. Try again")
         tokens = oauth.exchange(self._authority, self._client, said["code"], self._verifier, self.redirect_uri, self._resource)
-        asked = self.connector.scopes
-        if asked and tokens.scopes is not None and not set(asked) & set(tokens.scopes):
+        asked = self._asked
+        if self.changes:
+            needed = set(store.to_add(self.connector)) if catalog.is_google(self.connector.kind) else set(asked) - set(self.connector.granted)
+            if tokens.scopes is not None and not needed & set(tokens.scopes):
+                raise ConnectorError(f"Agents still cannot change anything in {name}: the sign-in page did not allow it. The sign-in you had "
+                                     "is still there. To try again, turn the switch on and allow every permission the page asks for")
+        elif asked and tokens.scopes is not None and not set(asked) & set(tokens.scopes):
             raise ConnectorError(f"{name} was not connected: reading was not allowed on the sign-in page. Sign in again and tick it")
-        store.signed_in(self.connector.id, self._authority, self._client, self._port, self._resource, tokens)
+        if self.done.is_set():
+            raise ConnectorError("The sign-in was cancelled")
+        store.signed_in(self.connector.id, self._authority, self._client, self._port, self._resource, tokens, asked if self.changes else None)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -174,15 +188,42 @@ _started: dict[str, SignIn] = {}
 
 
 def start(id: str, scopes: list[str] | None = None) -> str:
-    """Begin a sign-in and return its page, for the person's browser. An
-    earlier one for the same connector ends."""
+    """Begin a sign-in that only reads and return its page, for the person's
+    browser. An earlier one for the same connector ends."""
     from ..dispatch import stopgaps
     stopgaps.refuse_dispatched("signing in to a connector")
-    found = store.get(id) if scopes is None else store.choose_scopes(id, scopes)
+    return _begin(store.get(id) if scopes is None else store.choose_scopes(id, scopes))
+
+
+def let_change(id: str, on: Any, scopes: Any = None) -> str:
+    """Turn on or off that agents may ask to change things in a connector
+    (ADR 0697). Returns the page of the sign-in that takes, which turns it on
+    once the person allows it there, or "" when it is done. Turning it off
+    holds at once, whatever the sign-in there is still allows."""
+    from ..dispatch import stopgaps
+    stopgaps.refuse_dispatched("letting agents change things in a connector")
+    if not isinstance(on, bool):
+        raise ConnectorError("Say whether agents may change things")
+    if not on:
+        cancel(id)
+        store.let_change(id, False)
+        return ""
+    found = store.get(id)
+    if not found.ready:
+        raise ConnectorError(f"Sign in to {found.name} first")
+    if asked := store.to_change(found, scopes):
+        return _begin(found, asked)
+    cancel(id)
+    store.let_change(id, True)
+    return ""
+
+
+def _begin(found: store.Connector, asked: tuple[str, ...] = ()) -> str:
+    id = found.id
     if found.open:
         raise ConnectorError(f"{found.name} needs no sign-in")
     cancel(id)
-    begun = SignIn(found)
+    begun = SignIn(found, asked)
     with _lock:
         other, _started[id] = _started.get(id), begun
     if other is not None:
@@ -198,7 +239,9 @@ def cancel(id: str) -> None:
 
 
 def state(id: str) -> dict:
-    """Whether a sign-in waits for the browser, and what went wrong with the last one."""
+    """Whether a sign-in waits for the browser, whether it is one that lets
+    agents change things, and what went wrong with the last one."""
     with _lock:
         begun = _started.get(id)
-    return {"waiting": begun is not None and not begun.done.is_set(), "error": begun.error if begun is not None else ""}
+    return {"waiting": begun is not None and not begun.done.is_set(), "asks_changes": begun is not None and begun.changes,
+            "error": begun.error if begun is not None else ""}

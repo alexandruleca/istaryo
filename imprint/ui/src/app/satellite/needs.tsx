@@ -6,7 +6,7 @@
 // device's live report, and their prompts are answered through Android's own
 // confirmation, sent to that device over the live link (ADR 0252).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { NeedsYouRow, WorkspaceCopy } from "@/lib/api";
+import type { ConnectorChangeState, NeedsYouRow, WorkspaceCopy } from "@/lib/api";
 import type { Api, LocalApi } from "@/lib/data-source";
 import { revalidateCached } from "@/lib/use-cached";
 import { NeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
@@ -73,7 +73,7 @@ export function phoneNeedsRows(peers: unknown, board: unknown): PhoneNeedsRow[] 
     if (!peer.online || !Array.isArray(peer.report?.needs_you)) continue;
     const device = { fingerprint: peer.fingerprint, name: peer.name };
     for (const row of peer.report.needs_you) {
-      if (!row?.id || seen.has(row.id) || !["workspace", "copy", "symptom", "digest"].includes(row.kind)) continue;
+      if (!row?.id || seen.has(row.id) || !["workspace", "copy", "change", "symptom", "digest"].includes(row.kind)) continue;
       seen.add(row.id);
       // As with an agent's prompt: where that device does not let this one answer, the row says how to allow it.
       const refused = row.copy && !peer.answer_workspaces?.includes(row.workspace);
@@ -118,6 +118,17 @@ async function decideCopy(id: string, decision: { approve: boolean; seal?: strin
 const approveWorkspaceCopy: Api["approveWorkspaceCopy"] = (id, seal, leaveOut) => decideCopy(id, { approve: true, seal, leave_out: leaveOut });
 const declineWorkspaceCopy: Api["declineWorkspaceCopy"] = id => decideCopy(id, { approve: false });
 
+/** Decide on a change an agent of a laptop asks to make in a connector (ADR
+ * 0697), through Android's confirmation. A laptop shows one only to a phone it lets decide. */
+async function decideChange(id: string, decision: { approve: boolean; seal?: string }): Promise<ConnectorChangeState> {
+  const peers = await readView<Peer[]>("live");
+  const peer = Array.isArray(peers) ? peers.find(one => one.online && one.report?.needs_you?.some(row => row.change?.id === id)) : undefined;
+  if (!peer) throw Error("It no longer waits: it was decided elsewhere, or its device is not reachable.");
+  return await nativeAction(peer.fingerprint, "connector_change", { change: id, ...decision }) as ConnectorChangeState;
+}
+const approveConnectorChange: Api["approveConnectorChange"] = (id, seal) => decideChange(id, { approve: true, seal });
+const declineConnectorChange: Api["declineConnectorChange"] = id => decideChange(id, { approve: false });
+
 /** The list: the agents of read/live, then the Board's requests of read/needs. */
 const getNeedsYou: Api["getNeedsYou"] = async () => {
   const [board, peers] = await Promise.all([readBoardNeeds(), readView<Peer[]>("live")]);
@@ -155,6 +166,7 @@ export function NeedsSource({ activity, children }: { activity: Activity; childr
       getNeedsYou, answerQuestion: counted(NEEDS_WRITES.answerQuestion), dismissNeedsYou: counted(dismissNeedsYou),
       dismissNeedsYouRows: counted(dismissNeedsYouRows), answerAgentPrompt: counted(answerAgentPrompt),
       approveWorkspaceCopy: counted(approveWorkspaceCopy), declineWorkspaceCopy: counted(declineWorkspaceCopy),
+      approveConnectorChange: counted(approveConnectorChange), declineConnectorChange: counted(declineConnectorChange),
     };
   }, [reload]);
   const waits = activity.rows.map(row => `${row.id}:${row.prompt?.id ?? ""}`).join("|");

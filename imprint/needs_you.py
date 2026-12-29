@@ -12,7 +12,8 @@ asked on Tasks, answered right in the list, with those
 Imprint answered by their recommendation, which the person may still
 change (ADR 0256), and agents' requests to approve a project folder for
 a workspace, approved or declined right in the list (ADR 0386), and
-the copies to another workspace agents prepared (ADR 0678).
+the copies to another workspace agents prepared (ADR 0678), and the
+changes they ask to make in a connector (ADR 0697).
 
 A row stays until its reason ends or the person dismisses it, and nothing
 of a Cancelled Task waits (ADR 0265). A Done Task waits only while its work
@@ -526,6 +527,30 @@ def _copies(workspace: str | None = None, *, shared: frozenset | None = None) ->
     return found
 
 
+CHANGE_REQUEST = 'change:'
+
+
+def _changes(workspace: str | None = None, *, shared: frozenset | None = None) -> list[dict]:
+    """The changes agents ask to make in a connector (ADR 0697), each decided
+    in the list; dismissing one declines it. Device-wide, as a copy is. What
+    it would change is not redacted: the person decides on it as it is."""
+    from .connectors import changes
+    try:
+        waiting = [changes.public(row) for row in changes.waiting() if shared is None or row['workspace'] in shared]
+    except Exception as error:  # the list must not fail because the changes could not be read
+        print(f'[imprint] needs-you could not read the changes agents asked for: {type(error).__name__}', file=sys.stderr, flush=True)
+        return []
+    found = []
+    for asked in waiting:
+        who = CLIENTS.get(asked['client'], asked['client']) or 'An agent'
+        row = _row('change', f"{CHANGE_REQUEST}{asked['id']}", None, f"{asked['tool']} in {asked['connector']}",
+                   _short(f"{who} asks to change something in {asked['connector']}. Nothing happens until you approve it."),
+                   asked['asked_at'], workspace or asked['workspace'])
+        row['change'] = asked
+        found.append(row)
+    return found
+
+
 def _timestamp(value) -> bool:
     return type(value) in (int, float) and abs(value) < 1e12
 
@@ -589,6 +614,40 @@ def _linked_copy(copy, text) -> dict | None:
                        if type(counts.get(key)) is int}}
 
 
+_CHANGE_TEXTS = ('id', 'state', 'workspace', 'tool', 'client', 'seal', 'connector', 'service', 'account', 'address', 'host', 'says', 'note')
+_CHANGE_TIMES = ('asked_at', 'changed_at', 'until')
+
+
+def _linked_change(asked) -> dict | None:
+    """What a phone reads to decide on a change in a connector, as it is, or
+    None when any part is not readable: nobody approves what they see in part."""
+    if (not isinstance(asked, dict) or asked.get('state') != 'waiting' or not all(isinstance(asked.get(key), str) for key in _CHANGE_TEXTS)
+            or not all(_timestamp(asked.get(key)) for key in _CHANGE_TIMES) or asked.get('destructive') not in (True, False, None)
+            or not _named(asked.get('arguments'), _readable) or not _named(asked.get('left_out'), lambda said: said is None or isinstance(said, str))):
+        return None
+    before = asked.get('before')
+    if before is not None and not (isinstance(before, list) and len(before) == 2 and isinstance(before[0], str) and _timestamp(before[1])):
+        return None
+    return {key: asked[key] for key in (*_CHANGE_TEXTS, *_CHANGE_TIMES, 'destructive', 'arguments', 'left_out')} | {'before': before}
+
+
+def _named(value, readable) -> bool:
+    return isinstance(value, list) and all(isinstance(item, list) and len(item) == 2 and isinstance(item[0], str) and readable(item[1])
+                                           for item in value)
+
+
+def _readable(shown) -> bool:
+    """An argument as ``changes.public`` gives it: one of the kinds the page knows, all the way down."""
+    if not isinstance(shown, dict) or len(shown) != 1:
+        return False
+    [(kind, value)] = shown.items()
+    if kind in ('text', 'value'):
+        return isinstance(value, str)
+    if kind == 'list':
+        return isinstance(value, list) and all(map(_readable, value))
+    return kind == 'fields' and _named(value, _readable)
+
+
 def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = False) -> list[dict]:
     """The device-only rows understood on both ends of a live link (ADR 0566).
     Select fields explicitly: a peer cannot supply local actions or Board rows."""
@@ -632,20 +691,26 @@ def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = Fal
         elif kind == 'copy' and key.startswith(COPY_REQUEST):
             if copy := _linked_copy(item.get('copy'), text):
                 row['copy'] = copy
+        elif kind == 'change' and key.startswith(CHANGE_REQUEST):
+            change = _linked_change(item.get('change'))
+            if change is None or change['workspace'] != workspace:
+                continue
+            row['change'] = change
         else:
             continue
         found.append(row)
     return found
 
 
-def device_rows(workspaces: frozenset) -> list[dict]:
-    """What only this device can report. Never send a peer its own rows back."""
+def device_rows(workspaces: frozenset, changes: frozenset = frozenset()) -> list[dict]:
+    """What only this device can report. Never send a peer its own rows back.
+    ``changes``: the workspaces of which it may also show changes in connectors."""
     from . import board_device
     from .dispatch import mend_log, symptoms
     with page_reading():
         if not workspaces:
             return []
-        found = [*_workspace_requests(shared=workspaces), *_copies(shared=workspaces)]
+        found = [*_workspace_requests(shared=workspaces), *_copies(shared=workspaces), *_changes(shared=workspaces & changes)]
         if board_device.enabled():
             for name in sorted(workspaces):
                 found.extend(symptoms.needs_you_rows(name))
@@ -725,7 +790,7 @@ def _undismissed(found: list[dict]) -> list[dict]:
     own read marks and a local folder request is declined when dismissed."""
     grouped: dict[str, list[dict]] = {}
     for row in found:
-        if row['kind'] not in ('comment', 'workspace', 'copy'):
+        if row['kind'] not in ('comment', 'workspace', 'copy', 'change'):
             grouped.setdefault(row['workspace'], []).append(row)
     known = config.get_known_workspaces()
     dismissed = {(name, key) for name, group in grouped.items() if name in known for key in _dismissed(group, name)}
@@ -752,7 +817,7 @@ def _rows(workspace: str | None, live: dict | None) -> dict:
     workspaces = [active, *(w for w in config.get_known_workspaces() if w != active)]
     from .dispatch import mend_log, symptoms, waiting
     from . import board_device
-    found = [*_answers(active, live), *_workspace_requests(active), *_copies(active)]
+    found = [*_answers(active, live), *_workspace_requests(active), *_copies(active), *_changes(active)]
     board = board_device.enabled()
     if board:
         found.extend([*_comments(workspaces), *_task_rows(active),
@@ -827,11 +892,13 @@ def dismiss_many(row_ids: list[str], workspace: str | None = None) -> int:
     comments = [i for i in ids if ':' not in i]  # a comment's id has no kind prefix
     requests = [i[len(WORKSPACE_REQUEST):] for i in ids if i.startswith(WORKSPACE_REQUEST)]
     copies = [i[len(COPY_REQUEST):] for i in ids if i.startswith(COPY_REQUEST)]
-    others = [f'{DISMISSED}{i}' for i in ids if ':' in i and not i.startswith((WORKSPACE_REQUEST, COPY_REQUEST))]
+    changes = [i[len(CHANGE_REQUEST):] for i in ids if i.startswith(CHANGE_REQUEST)]
+    others = [f'{DISMISSED}{i}' for i in ids if ':' in i and not i.startswith((WORKSPACE_REQUEST, COPY_REQUEST, CHANGE_REQUEST))]
     done = tasks.mark_user_read(comments, workspace=active) if comments else 0
     if others:
         done += len(tasks.take_unseen('user', others, workspace=active))
-    return done + sum(_decline(request) for request in requests) + sum(_decline_copy(copy) for copy in copies)
+    return (done + sum(_decline(request) for request in requests) + sum(_decline_copy(copy) for copy in copies)
+            + sum(_decline_change(change) for change in changes))
 
 
 def _decline(request: str) -> bool:
@@ -849,6 +916,16 @@ def _decline_copy(copy: str) -> bool:
     from . import workspace_copies
     try:
         workspace_copies.decline(copy)
+    except LookupError:
+        return False
+    return True
+
+
+def _decline_change(change: str) -> bool:
+    """Dismissing a change an agent asked for declines it (ADR 0697). True when it was waiting."""
+    from .connectors import changes
+    try:
+        changes.decline(change)
     except LookupError:
         return False
     return True

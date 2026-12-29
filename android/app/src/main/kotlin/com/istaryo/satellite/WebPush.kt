@@ -102,16 +102,16 @@ internal object WebPushCrypto {
 internal data class PushNotice(val kind: String, val title: String, val open: String, val event: String) {
     companion object {
         private val ID = Regex("[A-Za-z0-9._:-]{1,80}")
-        private val KINDS = setOf("agent", "question", "review", "comment")
+        private val KINDS = setOf("agent", "change", "question", "review", "comment")
 
         fun parse(plaintext: ByteArray): PushNotice? = try {
             val json = JSONObject(plaintext.decodeToString(throwOnInvalidSequence = true))
             val kind = json.getString("kind")
-            val target = if (kind == "agent") json.getString("prompt") else json.getString("task")
+            val target = json.getString(when (kind) { "agent" -> "prompt"; "change" -> "event"; else -> "task" })
             val title = json.getString("title").filter { it >= ' ' }.trim().take(200)
             val event = json.optString("event", target).ifEmpty { target }
             if (kind !in KINDS || !ID.matches(target) || !ID.matches(event) || title.isEmpty()) null
-            else PushNotice(kind, title, (if (kind == "agent") "agent:" else "task:") + target, event)
+            else PushNotice(kind, title, when (kind) { "agent" -> "agent:$target"; "change" -> ALL; else -> "task:$target" }, event)
         } catch (_: Exception) {
             null
         }
@@ -126,14 +126,18 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
 
     val heading: String
         get() = when (kind) {
-            "agent" -> title
+            "agent", "change" -> title
             "question" -> "A Task asks you"
             "review" -> "Ready for your review"
             else -> "A comment for you"
         }
 
     val text: String
-        get() = if (kind == "agent") "Open its session to answer" else title
+        get() = when (kind) {
+            "agent" -> "Open its session to answer"
+            "change" -> "Open Needs you to look at it"
+            else -> title
+        }
 }
 
 /** This phone's Web Push key set, one for FCM and UnifiedPush alike. The

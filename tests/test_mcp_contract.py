@@ -9,9 +9,10 @@ from fastmcp import Client
 
 
 class MCPToolProfileTests(unittest.IsolatedAsyncioTestCase):
-    async def test_connected_clients_get_the_new_board_tool_list(self):
+    async def test_connected_clients_get_the_new_tool_list_when_a_switch_changes(self):
         import asyncio
         from imprint import board_device, config_schema
+        from imprint.connectors import store
 
         changed = asyncio.Event()
 
@@ -35,6 +36,13 @@ class MCPToolProfileTests(unittest.IsolatedAsyncioTestCase):
                     if setting == "false":
                         with self.assertRaisesRegex(Exception, "Unknown tool|not found"):
                             await client.call_tool("tasks", {"action": "list"})
+                # connector_change is there while the person lets agents ask to change things in a connector (ADR 0697).
+                self.assertNotIn("connector_change", before)
+                for writes, expected in [(True, before | {"connector_change"}), (False, before)]:
+                    changed.clear()
+                    store._put(store.Connector("notes", "Notes", "server", "http://127.0.0.1:9/mcp", open=True, writes=writes))
+                    await asyncio.wait_for(changed.wait(), 6)
+                    self.assertEqual({tool.name for tool in await client.list_tools()}, expected)
 
     async def test_stdio_lists_core_by_default_full_by_setting_and_full_when_dispatched(self):
         import sys

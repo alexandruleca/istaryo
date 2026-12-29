@@ -78,14 +78,17 @@ def _payload(workspace, uid, kind, event_id, at):
             'task': state['id'], 'uid': uid, 'event': event_id}
 
 
-def _targets(workspace: str | None):
+def _targets(workspace: str | None, *, answers: bool = False):
     """The phones to notify, each endpoint once: those of active, unpaused
-    pairs that send to the phone, of ``workspace`` or, for None, of any."""
-    from .. import sync_pairs, web_push
+    pairs that send to the phone, of ``workspace`` or, for None, of any.
+    ``answers``: only those that may answer this device's agents."""
+    from .. import satellite, sync_pairs, web_push
     sent = set()
     for pair in sync_pairs.pairs():
         if ((workspace is not None and pair['workspace'] != workspace) or pair['state'] != 'active'
                 or not pair['enabled'] or pair.get('peer_paused') or pair['direction'] not in ('both', 'send')):
+            continue
+        if answers and not (pair.get('lets_peer_answer') is True and satellite.paired_with(pair)):
             continue
         target = web_push.subscription(pair.get('peer_push'), paired=True)
         if target and target['endpoint'] not in sent:
@@ -131,6 +134,40 @@ def prompt_waiting(path, record: dict, grace: float | None = None) -> None:
         timer.start()
     except Exception:
         log.warning('Could not schedule an agent notification')
+
+
+def change_waiting(id: str, grace: float | None = None) -> None:
+    """As :func:`prompt_waiting`, for a change an agent asks to make in a
+    connector (ADR 0697): only the phones the person can decide it on."""
+    try:
+        directory = config.get_data_dir()
+        if not (directory / 'sync-pairs.sqlite3').exists():
+            return
+        timer = threading.Timer(PROMPT_GRACE if grace is None else grace, _deliver_change, args=(directory, id))
+        timer.daemon = True
+        timer.name = 'change-push'
+        timer.start()
+    except Exception:
+        log.warning('Could not schedule a notification of a change')
+
+
+def _deliver_change(directory: Path, id: str) -> None:
+    """Never what would change or where: the phone reads that over the pair."""
+    from ..config_schema import resolve
+    from ..connectors import changes
+    from ..needs_you import CLIENTS
+    try:
+        if directory != config.get_data_dir() or not resolve('sync.push')[0]:
+            return
+        asked = changes.get(id)
+        if asked['state'] != changes.WAITING:
+            return  # decided or ended meanwhile
+        payload = {'kind': 'change', 'title': f"{CLIENTS.get(asked['client'], 'An agent')} asks to change something in a connector",
+                   'event': id}
+        for target in _targets(asked['workspace'], answers=True):
+            _send(target, payload, 'Change')
+    except Exception:
+        log.warning('Could not send a notification of a change')
 
 
 def _prompt_payload(record: dict) -> dict:
