@@ -25,7 +25,8 @@ its input closes. Every message it reads is appended to ``FAKE_ACP_LOG``.
 ``FAKE_ACP_EXIT`` makes it exit at once with that code, and ``FAKE_ACP_IMAGES``
 advertise that its prompts take images. ``FAKE_ACP_HOLDS``,
 "<times>:<error>", refuses ``session/load`` that often first, as Codex does
-while it still holds a conversation.
+while it still holds a conversation. ``FAKE_ACP_REFUSED`` is what ``session/new``
+fails with, in the error's details as Cursor's.
 """
 
 import json
@@ -200,6 +201,9 @@ def handle(message):
         send({'jsonrpc': '2.0', 'id': number, 'result': {'protocolVersion': 1, 'agentCapabilities': {
             'loadSession': True, 'promptCapabilities': {'image': bool(os.environ.get('FAKE_ACP_IMAGES'))}},
                                                          'authMethods': []}})
+    elif method == 'session/new' and os.environ.get('FAKE_ACP_REFUSED'):
+        send({'jsonrpc': '2.0', 'id': number, 'error': {'code': -32603, 'message': 'Internal error',
+                                                        'data': {'details': os.environ['FAKE_ACP_REFUSED']}}})
     elif method == 'session/new':
         log({'cwd': params.get('cwd'), 'env_workspace': os.environ.get('IMPRINT_WORKSPACE'),
              'dispatch_run': os.environ.get('IMPRINT_DISPATCH_RUN'), 'argv': sys.argv[1:], 'pwd': os.getcwd()})

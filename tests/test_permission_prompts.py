@@ -1158,16 +1158,46 @@ class HostedRecordTests(DataCase):
             (acp_call('Write notes/new.md', 'edit'), ['Write(notes/new.md)']),
             (acp_call('Delete `old.txt`', 'edit'), ['Write(old.txt)']),
             (acp_call('Read `/etc/hosts`', 'read'), ['Read(/etc/hosts)']),
-            (acp_call(r'Read `/tmp/a\b`c`', 'read'), [r'Read(/tmp/a\b`c)']),
+            (acp_call('Read `/tmp/a `b`c`', 'read'), ['Read(/tmp/a `b`c)']),
             (acp_call('Fetch https://Docs.Example.com/a?b=1', 'fetch'), ['WebFetch(docs.example.com)']),
             (acp_call('Web search: acp spec', 'search'), ['WebSearch(acp spec)']),
         ]
         for call, entries in cases:
             with self.subTest(call['title']):
                 self.assertEqual(pp.allowlist_entries(call, CURSOR_OPTIONS), entries)
+        # Named as Cursor names a program, wherever the command runs it.
+        for command, names, entries in (
+                ('cd web && FOO=1 npm run build', 'npm run', ['Shell(npm run)']),
+                ('git  status', 'git status', ['Shell(git status)']),
+                ('for f in *; do ./x.sh $f; done', './x.sh', ['Shell(./x.sh)']),
+                ("git add . && git commit -m 'fix a, b'", 'git add, git commit', ['Shell(git add)', 'Shell(git commit)'])):
+            with self.subTest(command):
+                self.assertEqual(pp.allowlist_entries(acp_call(f'`{command}`', 'execute', f'Not in allowlist: {names}'), CURSOR_OPTIONS), entries)
         # A subagent's web request names its own entry in the option.
         named = [CURSOR_OPTIONS[0], {'optionId': 'allow-always', 'name': 'Always allow docs.rs', 'kind': 'allow_always'}]
         self.assertEqual(pp.allowlist_entries(acp_call('Allow web fetch?', 'other', 'https://docs.rs/x'), named), ['WebFetch(docs.rs)'])
+
+    def test_allow_always_is_not_offered_for_an_entry_that_allows_more_than_the_request_shows(self):
+        cases = [
+            ('echo hi', 'execute', '*'),                                 # every command
+            ('echo hi', 'execute', 'rm'),                                # one the command does not run
+            ('echo rm', 'execute', 'rm'),
+            ('echo hi && make', 'execute', 'echo, *'),                   # nor for the part that is exact
+            ('echo hi', 'execute', 'echo hi'),                           # Cursor saves none for a command it names whole
+            ("bash -c 'make'", 'execute', 'bash'),                       # whose arguments are commands
+            ('/bin/sh x', 'execute', '/bin/sh'),
+            ('git "x, rm" "; rm y"', 'execute', 'git x, rm'),            # one name that reads as two
+            ('Write /home/p/**', 'edit', None), ('Edit `/shop/[slug]/page.tsx`', 'edit', None), ('Read `/a\\*b`', 'read', None),
+            ('Fetch https://*/x', 'fetch', None), ('Web search: *', 'search', None),
+        ]
+        for title, kind, names in cases:
+            call = acp_call(f'`{title}`', kind, f'Not in allowlist: {names}') if names else acp_call(title, kind)
+            with self.subTest(title, names=names):
+                record = pp.hosted_permission(WHERE, call, CURSOR_OPTIONS)
+                self.assertEqual((record['allowlist'], record['suggestions']), ([], [pp.ALWAYS_UNAVAILABLE]))
+                with self.assertRaisesRegex(ValueError, 'exact Cursor allowlist entries'):
+                    pp._check_hosted(record, 'allow_always', None)
+                self.assertEqual(pp._check_hosted(record, 'allow', None), {'decision': 'allow'})
         self.assertEqual(pp.always_label(['Shell(git)', 'Shell(npm)']),
                          "Always allow `Shell(git)`, `Shell(npm)` (adds them to Cursor's allowlist for every session)")
 

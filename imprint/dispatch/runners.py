@@ -402,15 +402,24 @@ def cursor_config(person: dict | None) -> dict:
     return config
 
 
-def _cursor_settings(where: str | None) -> dict | None:
-    """The person's own ``cli-config.json``, where Cursor CLI reads it, or None."""
+def cursor_settings_folder(where: str | None) -> str:
+    """The folder Cursor CLI reads the person's ``cli-config.json`` from, as
+    it is named where Cursor runs."""
     if where:
         from . import wsl
-        text = wsl.read(where, wsl.home(where) + '/.cursor/cli-config.json')
+        return wsl.home(where) + '/.cursor'
+    return os.environ.get('CURSOR_CONFIG_DIR', '').strip() or (
+        os.path.join(os.environ['XDG_CONFIG_HOME'], 'cursor') if os.environ.get('XDG_CONFIG_HOME', '').strip()
+        else str(Path.home() / '.cursor'))
+
+
+def _cursor_settings(where: str | None) -> dict | None:
+    """The person's own ``cli-config.json``, where Cursor CLI reads it, or None."""
+    folder = cursor_settings_folder(where)
+    if where:
+        from . import wsl
+        text = wsl.read(where, f'{folder}/cli-config.json')
     else:
-        folder = os.environ.get('CURSOR_CONFIG_DIR', '').strip() or (
-            os.path.join(os.environ['XDG_CONFIG_HOME'], 'cursor') if os.environ.get('XDG_CONFIG_HOME', '').strip()
-            else str(Path.home() / '.cursor'))
         try:
             text = Path(folder, 'cli-config.json').read_text(encoding='utf-8')
         except OSError:

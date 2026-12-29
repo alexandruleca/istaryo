@@ -29,8 +29,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from ..dispatch import runners
-from . import confine
+from ..dispatch import run_temp, runners
+from . import allowlist, confine
 
 MODES = ('agent', 'plan', 'ask')
 # A model id as a client names one, with Cursor's bracketed parameters ('claude-opus-4-8[effort=high]'); never an option.
@@ -72,7 +72,7 @@ class HostedClient:
     quiet: tuple[str, ...] = ()
     # Whether an "always" it offers ends with the session; Cursor's goes into an allowlist every session reads.
     always_ends: bool = False
-    # Whether it only runs inside Istaryo's sandbox, in a folder of its own that has to be put away when it ends.
+    # Whether it only runs inside Istaryo's sandbox.
     confined: bool = False
     # Whether a tool call's raw output says what its content says already, so that only the content is shown.
     raw_repeats: bool = False
@@ -101,6 +101,11 @@ class HostedClient:
     def form_notice(self) -> str:
         """What the start form says about its confinement."""
         raise NotImplementedError
+
+    def owns_folder(self, task: bool) -> bool:
+        """Whether a session has a folder of its own, which has to be put away
+        when it ends; ``task``: it is for a Task."""
+        return self.confined
 
     def start(self, found: str, place: dict, *, session_id: str, model: str | None, task: bool, again: str | None) -> Start:
         """How a session of the binary ``found`` starts at ``place``, made
@@ -133,6 +138,16 @@ class HostedClient:
         and the MCP servers."""
         return {}
 
+    def explain(self, why: str) -> str:
+        """What a confined session's failure to start or go on says, with what
+        the person can make of it."""
+        return why
+
+    def save_always(self, entries: list[str], place: dict) -> str | None:
+        """Save for later sessions what the person allows always in a confined
+        one, where the client cannot: why it could not be saved, or None."""
+        return None
+
     def options(self, offered: list[dict], call: dict | None = None) -> list[dict]:
         """The choices of a permission request that the person is shown;
         ``call`` is the request's tool call."""
@@ -153,10 +168,11 @@ class HostedClient:
         all. LookupError when only the list is missing."""
         return {'models': models(self, distro), 'choice': False, 'reason': None}
 
-    def put_away(self, place: dict, session_id: str, acp_session: str | None) -> str:
+    def put_away(self, place: dict, session_id: str, acp_session: str | None) -> str | None:
         """Once it has ended: take everything of the person's out of the
         session's own folder. What the folder is then: "kept" with what
-        reopening needs, "gone", or still "open" when it could not be removed."""
+        reopening needs, "gone", still "open" when it could not be removed, or
+        None when it is gone and reopening needs nothing of it."""
         return 'gone'
 
     def forget(self, distro: str | None, session_id: str) -> bool:
@@ -175,6 +191,8 @@ def _cursor_answer(questions: list[dict], chosen: list[list[int]]) -> dict:
 
 
 CANCELLED = {'outcome': {'outcome': 'cancelled'}}
+# The path of a write the sandbox refused, as Node and the shell say it.
+_REFUSED = re.compile(r"(?:EACCES|EROFS|EPERM)\b[^'\n]{0,80}'([^'\n]+)'")
 
 
 class Cursor(HostedClient):
@@ -193,8 +211,33 @@ class Cursor(HostedClient):
     def start(self, found, place, *, session_id, model, task, again) -> Start:
         argv = self.argv(found, model)
         # Checked at each start. A session for a Task needs Istaryo's tools, which do not run inside (ADR 0322).
-        held = confine.unconfined(confine.TASK_REASON) if task else confine.check(found, place['cwd'], place['distro'])
+        held = (confine.unconfined(confine.TASK_REASON) if task
+                else confine.check(found, place['cwd'], place['distro'], session_id))
         return Start(held.wrap(argv), held.confined, held.notice(), held.reason)
+
+    def owns_folder(self, task: bool) -> bool:
+        return not task   # its settings, while Cursor's sandbox holds it (ADR 0703)
+
+    def put_away(self, place, session_id, acp_session) -> str | None:
+        return None if self.forget(place.get('distro'), session_id) else 'open'
+
+    def forget(self, distro: str | None, session_id: str) -> bool:
+        return run_temp.remove(session_id, distro)
+
+    def explain(self, why: str) -> str:
+        refused = _REFUSED.search(why)
+        if not refused:
+            return why
+        return (f"{why} Cursor's sandbox refused it {refused.group(1)}: a confined session writes only in its project, /tmp, "
+                "Cursor's sign-in folder and what Cursor keeps of its sessions. If Cursor needs that file to start, this "
+                'version of it does not work here yet: use it in a terminal, and report that path.')
+
+    def save_always(self, entries: list[str], place: dict) -> str | None:
+        try:
+            allowlist.add(entries, place.get('distro'))
+        except allowlist.Refused as error:
+            return str(error)
+        return None
 
     def asks(self, method: str, params: dict) -> Asked | None:
         if method != 'cursor/ask_question':

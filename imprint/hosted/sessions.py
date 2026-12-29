@@ -241,12 +241,14 @@ class Session:
                     "Commit there, checkpoint the branch and commit, and move the Task to Review when verified. "
                     "Istaryo manages this checkout. Leave it in place when you finish.")
         self.place = place
-        if self.client.confined:   # recorded first: whatever ends this, the folder is found and put away
+        if self.client.owns_folder(bool(self.task)):   # recorded first: whatever ends this, the folder is found and put away
             self.own_folder = 'open'
             _write(folder() / f'{self.id}.json', self.meta())
         if self._end_as:
             return
         self.started = self.client.start(found, place, session_id=self.id, model=self.model, task=bool(self.task), again=self.load_id)
+        if not self.started.sandbox:   # it uses the person's own settings, as in a terminal
+            self._put_away()
         if self._end_as:
             return
         argv = self.started.argv
@@ -303,9 +305,10 @@ class Session:
         except Exception as error:  # noqa: BLE001 - whatever it was, the session did not start
             self._loading = False
             if self.state == 'starting':
-                why = 'it took too long' if isinstance(error, TimeoutError) else str(error) or type(error).__name__
+                why = ('it took too long' if isinstance(error, TimeoutError)
+                       else (error.reason() if isinstance(error, acp.AcpError) else str(error)) or type(error).__name__)
                 action = 'reopen' if self.load_id else 'start'
-                self.end('failed', f'{self.client.label} did not {action}: {why}{self._log_tail()}')
+                self.end('failed', self._explained(f'{self.client.label} did not {action}: {why}{self._log_tail()}'))
             return
         self._save()
         with self._lock:
@@ -590,13 +593,21 @@ class Session:
             return
         # As the buttons choose it: to reject once comes before to reject always.
         option = next(o for kind in permission_prompts.CURSOR_CHOICES[kept['decision']] for o in prompt['options'] if o.get('kind') == kind)
+        unsaved = None
         if kept['decision'] == 'allow_always' and record.get('allowlist'):
-            said = f"You chose Always allow {', '.join(record['allowlist'])}, added to Cursor's allowlist"
+            if self.started and self.started.sandbox:
+                # The entries of the record the person was shown, from outside the session (ADR 0703). Told "always"
+                # too, the client asks no more in this session: it saves them in the settings of the session's own.
+                unsaved = self.client.save_always(record['allowlist'], self.place)
+            said = f"You chose Always allow {', '.join(record['allowlist'])}, " + (
+                'which holds for this session only' if unsaved else "added to Cursor's allowlist")
         elif kept['decision'] == 'allow_always':
             said = f"You chose {record['always'] or 'Always allow'}"
         else:
             said = f"You chose {option.get('name') or option['optionId']}"
         self.record.decided(prompt['call'], prompt['title'], said + source, kept['decision'] != 'deny')
+        if unsaved:
+            self.record.notice(f'Always allow was not saved for later sessions: {unsaved}', error=True)
         self.conn.respond(prompt['request'], {'outcome': {'outcome': 'selected', 'optionId': option['optionId']}})
 
     def _unanswered(self, why: str) -> None:
@@ -726,7 +737,10 @@ class Session:
         code = self.proc.wait()
         if self.state in ('stopping', 'ended'):
             return
-        self.end('exited', f'{self.client.label} ended by itself (exit code {code}).{self._log_tail()}')
+        self.end('exited', self._explained(f'{self.client.label} ended by itself (exit code {code}).{self._log_tail()}'))
+
+    def _explained(self, why: str) -> str:
+        return self.client.explain(why) if self.started and self.started.sandbox else why
 
     def _log_tail(self) -> str:
         try:
