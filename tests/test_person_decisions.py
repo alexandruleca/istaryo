@@ -76,6 +76,14 @@ class KeepTests(unittest.TestCase):
             self.assertEqual(self.answered(pp.describe(bash_payload()), {'decision': 'allow'}), {'decision': 'allow'})
         self.assertIn('could not keep this decision', said.getvalue())
 
+    def test_any_failure_to_keep_an_answer_still_delivers_it(self):
+        for place, failure in ((person_decisions, 'keep'), (pp, '_own_words')):
+            said = io.StringIO()
+            with patch.object(place, failure, side_effect=TypeError('not a record')), redirect_stderr(said):
+                self.assertEqual(self.answered(pp.describe(bash_payload()), {'decision': 'allow'}), {'decision': 'allow'})
+            self.assertIn('could not keep this decision: TypeError: not a record', said.getvalue())
+        self.assertEqual(self.kept(), [])
+
     def test_a_busy_store_holds_the_answer_only_briefly(self):
         person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, 1.0)
         with closing(sqlite3.connect(self.data / person_decisions.FILE)) as other, redirect_stderr(io.StringIO()):
@@ -95,6 +103,26 @@ class KeepTests(unittest.TestCase):
         self.assertTrue(person_decisions.forget(self.data, first[0]['id']))
         self.assertEqual([d['at'] for d in self.kept()], [2.0, 1.0])
 
+    def pages(self, limit):
+        """Every page of ``limit``, each asked for with the last decision of the one before."""
+        read, last = [], {}
+        while page := person_decisions.listing(self.data, limit=limit, **last):
+            read.append(page)
+            last = {'before': page[-1]['at'], 'before_seq': page[-1]['seq']}
+        return read
+
+    def test_paging_returns_each_of_several_kept_at_one_time_once(self):
+        for at in (4.0, 5.0, 5.0, 5.0, 5.0, 6.0):
+            person_decisions.keep(self.data, pp.describe(bash_payload()), {'decision': 'allow'}, at)
+        newest_first = [d['id'] for d in self.kept()]
+        for limit in (1, 2, 3, 4):
+            self.assertEqual([d['id'] for page in self.pages(limit) for d in page], newest_first)
+        # The last one read was deleted from the list: the page after it is the same.
+        first = person_decisions.listing(self.data, limit=3)
+        person_decisions.forget(self.data, first[-1]['id'])
+        rest = person_decisions.listing(self.data, before=first[-1]['at'], before_seq=first[-1]['seq'])
+        self.assertEqual([d['id'] for d in rest], newest_first[3:])
+
 
 class RouteTests(unittest.TestCase):
     def test_only_the_persons_dashboard_reads_and_deletes_them(self):
@@ -109,7 +137,14 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(bare.get('/api/agents/decisions').status_code, 403)
         self.assertEqual(bare.delete(f"/api/agents/decisions/{record['id']}").status_code, 403)
         client = dashboard_client(app)
-        self.assertEqual([d['id'] for d in client.get('/api/agents/decisions').json()['decisions']], [record['id']])
+        [kept] = client.get('/api/agents/decisions').json()['decisions']
+        self.assertEqual(kept['id'], record['id'])
+        twin = pp.describe(bash_payload())
+        person_decisions.keep(data, twin, {'decision': 'allow'}, 5.0)
+        [newest] = client.get('/api/agents/decisions?limit=1').json()['decisions']
+        self.assertEqual(newest['id'], twin['id'])
+        self.assertEqual(client.get('/api/agents/decisions', params={'before': newest['at'], 'before_seq': newest['seq']})
+                         .json()['decisions'], [kept])
         self.assertEqual(client.delete(f"/api/agents/decisions/{record['id']}").json(), {'deleted': record['id']})
         self.assertEqual(client.delete(f"/api/agents/decisions/{record['id']}").status_code, 404)
 

@@ -473,9 +473,19 @@ def take(path: Path, record: dict) -> dict | None:
         kept.update(remote_device=given['remote_device'], remote_agent=given['remote_agent'])
     # Neither automode's answer nor "ask me in the terminal" is a decision of the person's.
     if not given.get('automatic') and kept['decision'] != 'terminal':
-        from imprint import person_decisions
-        person_decisions.keep(path.parent.parent, record, _own_words(kept), given.get('at') or time.time())
+        _keep_decision(path, record, kept, given.get('at'))
     return kept
+
+
+def _keep_decision(path: Path, record: dict, answer: dict, at: float | None) -> None:
+    """Keep what the person decided (ADR 0609). The answer is out of its file
+    by now, so whatever goes wrong here is only printed: raised, it would end
+    the hook, and the agent would never get the answer."""
+    try:
+        from imprint import person_decisions
+        person_decisions.keep(path.parent.parent, record, _own_words(answer), at or time.time())
+    except Exception as error:  # noqa: BLE001 - the answer matters more than its record
+        print(f'Istaryo could not keep this decision: {type(error).__name__}: {error}', file=sys.stderr)
 
 
 def _own_words(answer: dict) -> dict:

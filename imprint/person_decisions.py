@@ -19,7 +19,6 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -51,9 +50,9 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
     return conn
 
 
-def keep(data_dir, record: dict, answer: dict, at: float) -> bool:
-    """Keep the person's ``answer`` to the prompt ``record``, once. Whether
-    it is kept; a failure is printed, for the answer matters more."""
+def keep(data_dir, record: dict, answer: dict, at: float) -> None:
+    """Keep the person's ``answer`` to the prompt ``record``, once. It raises
+    when it cannot; ``permission_prompts`` only prints that."""
     row = {
         'id': record['id'], 'at': at, 'asked_at': record.get('created_at'),
         'client': record.get('client') or 'claude-code', 'session': record.get('session'), 'cwd': record.get('cwd'),
@@ -64,24 +63,24 @@ def keep(data_dir, record: dict, answer: dict, at: float) -> bool:
         'message': answer.get('message') or None, 'answered_from': answer.get('remote_device'),
     }
     values = [json.dumps(row[f], ensure_ascii=False) if f in _JSON else row[f] for f in _FIELDS]
-    try:
-        with closing(_open(data_dir, WAIT)) as conn, conn:
-            conn.execute(f'INSERT OR IGNORE INTO decisions ({", ".join(_FIELDS)}) '
-                         f'VALUES ({", ".join("?" * len(_FIELDS))})', values)
-    except (OSError, sqlite3.Error) as error:
-        print(f'Istaryo could not keep this decision: {error}', file=sys.stderr)
-        return False
-    return True
+    with closing(_open(data_dir, WAIT)) as conn, conn:
+        conn.execute(f'INSERT OR IGNORE INTO decisions ({", ".join(_FIELDS)}) '
+                     f'VALUES ({", ".join("?" * len(_FIELDS))})', values)
 
 
-def listing(data_dir, *, before: float | None = None, limit: int = PAGE) -> list[dict]:
-    """The kept decisions, newest first; ``before`` is the ``at`` of the last one read."""
+def listing(data_dir, *, before: float | None = None, before_seq: int | None = None, limit: int = PAGE) -> list[dict]:
+    """The kept decisions, newest first. The next page takes the ``at`` and
+    the ``seq`` of the last one read as ``before`` and ``before_seq``: several
+    decisions can share a time, and ``before`` alone passes over the rest of
+    those."""
     if not (Path(data_dir) / FILE).exists():
         return []
     limit = max(1, min(MAX_PAGE, limit))
     with closing(_open(data_dir, 10)) as conn:
-        rows = conn.execute('SELECT * FROM decisions WHERE ? IS NULL OR at < ? ORDER BY at DESC, rowid DESC LIMIT ?',
-                            (before, before, limit)).fetchall()
+        rows = conn.execute('SELECT rowid AS seq, * FROM decisions '
+                            'WHERE :at IS NULL OR at < :at OR (at = :at AND rowid < :seq) '
+                            'ORDER BY at DESC, rowid DESC LIMIT :limit',
+                            {'at': before, 'seq': before_seq, 'limit': limit}).fetchall()
     return [{**dict(row), **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
 
 
