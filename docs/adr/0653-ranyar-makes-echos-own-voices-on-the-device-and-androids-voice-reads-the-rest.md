@@ -3,10 +3,11 @@ title: ADR 0653 — Ranyar makes Echo's own voices on the device, and Android's 
 description: The person may download Supertonic 3, and Echo, Iris and Kai speak with it on the phone or tablet through ONNX Runtime 1.23.2, in English and Romanian by sentence; Android's text-to-speech reads whatever that cannot.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, and its release build
 - Amends: [ADR 0646](0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) — the size budget of the APK
+- Amended by: [ADR 0706](0706-ranyars-release-apk-may-take-58-mib.md) — the size budget of the APK
 - Related: [ADR 0071](0071-each-look-speaks-in-its-own-voice.md) (the three looks and their voices), [ADR 0400](0400-echo-can-speak-with-an-optional-cpu-model.md) (the same voices on a computer), [ADR 0647](0647-hey-echo-on-ranyar-listens-as-androids-assistant-while-the-device-charges.md) (what else reads aloud), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context
