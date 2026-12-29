@@ -3,10 +3,11 @@ title: ADR 0669 — A message to an agent whose laptop is away waits on the phon
 description: Ranyar keeps a confirmed text until its laptop is back and sends it once and in order; it still counts as the person's own words for half an hour from the PIN, and the agent reads when it was written.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, and the laptop's side of the live link
 - Amends: [ADR 0629](0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) — a confirmed message may arrive later than it was sent, and then says so
+- Amended by: [ADR 0693](0693-the-person-chooses-how-long-ranyars-pin-counts.md) — how long a message that waits stays covered
 - Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the grant), [ADR 0602](0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md) (files), [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) (the PIN), [threat model](../threat-model.md#a-message-that-counts-as-approval)
 
 ## Context

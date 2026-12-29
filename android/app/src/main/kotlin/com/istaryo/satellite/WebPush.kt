@@ -118,7 +118,10 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
 
         /** A link from a notification is checked again before the page sees it. */
         fun validTarget(value: String?): String? =
-            value?.takeIf { Regex("(agent|task):[A-Za-z0-9._:-]{1,80}").matches(it) }
+            value?.takeIf { it == ALL || Regex("(agent|task):[A-Za-z0-9._:-]{1,80}").matches(it) }
+
+        /** Needs you, where several wait. */
+        const val ALL = "page:needs"
     }
 
     val heading: String

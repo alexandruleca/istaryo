@@ -140,7 +140,7 @@ export function ArtifactViewer({ id, initial, close, back = "All Artifacts" }: {
 
   const header = (
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-border/70 bg-background px-2 md:px-3">
-      <Button variant="ghost" className="size-11" aria-label={back} onClick={close}><ArrowLeft className="size-5" /></Button>
+      <Button data-back variant="ghost" className="size-11" aria-label={back} onClick={close}><ArrowLeft className="size-5" /></Button>
       {opened && shown && <>
         <KindChip kind={shown.kind} className="border-transparent bg-muted max-md:hidden" />
         <h2 className="min-w-0 truncate text-[15px] font-semibold tracking-tight md:text-base" title={opened.title}>{opened.title}</h2>

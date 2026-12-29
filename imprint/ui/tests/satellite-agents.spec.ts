@@ -460,9 +460,35 @@ test.describe('on a landscape tablet', () => {
     await fromList(page, 'Rate limits for uploads');
     const note = page.getByTestId('message-note');
     await expect(note).toHaveText('Goes as a message: it hears it after its next tool call.');
+    const outbox: Record<string, unknown>[] = [];
+    data.waiting = () => outbox;
+    const payloads = native(page, ({ fingerprint, body }) => {
+      if (data.live !== away) return { message: { id: 'm', text: body.text, state: 'delivered', created_at: now } };
+      outbox.push({ id: 'w', fingerprint, agent: body.agent, title: 'Uploads', text: body.text, at: now, state: 'waiting', error: null, confirmed: true });
+      return { waiting: 'w' };
+    });
+    const away = [{ ...laptop, online: false, report: null, answer_workspaces: [], words_workspaces: [] }];
+    const send = async (text: string) => {
+      await page.getByRole('textbox', { name: 'Message to Ada' }).fill(text);
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Message to Ada' })).toHaveValue('');
+    };
+    await send('Go on');
     data.live = [{ ...laptop, words_workspaces: ['team'] }];
     await expect(note).toHaveText('Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.',
       { timeout: 8000 });
+    await send('Yes, merge it');
+    // Android asks for a new PIN by that, once the last one is too old for the laptop (ADR 0693): also while the laptop is
+    // away and says nothing of its switch.
+    data.live = away;
+    data.conversation = { offline: true, error: 'Workstation is offline' };
+    await expect(note).toContainText('Workstation is out of reach', { timeout: 8000 });
+    await send('Merge the other one too');
+    expect(payloads.map(payload => payload.own)).toEqual([undefined, true, true]);
+    const list = page.getByRole('region', { name: 'Waiting to go' });
+    await expect(list).toContainText('Goes when Workstation is back.');
+    outbox[0].confirmed = false;
+    await expect(list).toContainText('Goes when Workstation is back, as a message and not as your own words: your PIN no longer counts.');
   });
 
   test('the laptop can withhold the grant while still showing its sessions', async ({ page }) => {

@@ -3,12 +3,13 @@ title: ADR 0659 — One PIN lets Echo answer over other apps for half an hour
 description: A right PIN covers Echo's window for 30 minutes, after the window closes and after Ranyar is left; locking the device ends it, and it opens nothing else.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-27
 - Scope: the Android app, Istaryo Ranyar, on Android 13 and later
 - Amends:
   - [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) — an entry also covers Echo over other apps, after Ranyar is left
   - [ADR 0652](0652-echo-shows-over-other-apps-in-androids-assistant-window-without-a-server-or-a-credential.md) — what the PIN opens outlives the window
+- Amended by: [ADR 0693](0693-the-person-chooses-how-long-ranyars-pin-counts.md) — how long an entry covers Echo over other apps
 - Related: [ADR 0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) (the half hour), [ADR 0649](0649-echo-on-ranyar-picks-its-own-answers-by-fixed-rules-and-only-adds-what-can-be-deleted.md) (what Echo can do), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

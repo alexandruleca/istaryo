@@ -549,7 +549,7 @@ function Canvas({ tools, onArrange, board, start, version, sandbox, full, placeR
                 <Button variant="ghost" onClick={() => fitPage(true)}><Scan /> Fit</Button>
               </div>
             )}
-            <Button ref={toggle} variant={alone ? "secondary" : "ghost"} className="size-10 justify-self-end @3xl:h-9 @3xl:w-auto" disabled={!picked}
+            <Button ref={toggle} data-back={alone ? "" : undefined} variant={alone ? "secondary" : "ghost"} className="size-10 justify-self-end @3xl:h-9 @3xl:w-auto" disabled={!picked}
               aria-label={alone ? "Back to the board" : "Open screen"} title={alone ? "Back to the board" : "Open the picked screen at its real size"}
               onClick={() => { if (alone) close(); else if (picked) open(picked); }}>
               {alone ? <ArrowLeft /> : <Maximize2 />}<span className="hidden @3xl:inline">{alone ? "Board" : "Open screen"}</span>

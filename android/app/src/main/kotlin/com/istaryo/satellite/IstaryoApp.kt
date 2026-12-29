@@ -14,8 +14,15 @@ class IstaryoApp : Application() {
     /** The lights of the Google home the person connected, if any (ADR 0645). */
     internal val lights by lazy { Lights.of(this) }
 
+    /** Notifications whose text stays off the lock screen: what needs the person, and reminders (ADR 0694). */
+    internal val needs by lazy { Notices(ChannelShade(this, Push.NEEDS, "Needs you")) }
+    internal val reminders by lazy { Notices(ChannelShade(this, Alarms.CHANNEL, "Reminders")) }
+
     /** What Echo's windows over other apps were about, while the PIN counts (ADR 0668). */
-    internal val echoTalk by lazy { EchoTalk(shows = { pin.openForEcho() }) }
+    internal val echoTalk by lazy { EchoTalk(shows = { pin.openForEcho() }, pause = { pin.minutes * 60_000L }) }
+
+    /** Whether Ranyar's page shows with no lock over it. The PIN may count for nothing by then (ADR 0693). */
+    internal var pageOpen = false
 
     /** The model that answers Chat here while no laptop is reachable, if the person downloaded it (ADR 0646). */
     internal val model by lazy { LocalModel(this) }

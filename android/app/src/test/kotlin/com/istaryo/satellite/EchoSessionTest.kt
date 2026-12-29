@@ -1,7 +1,9 @@
 package com.istaryo.satellite
 
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,7 +55,8 @@ class EchoSessionTest {
 
     private var clock = 5_000_000L
     private var counts = true
-    private val talk = EchoTalk({ counts }) { clock }
+    private var pause = 30 * 60_000L
+    private val talk = EchoTalk({ counts }, { pause }) { clock }
     private fun said(question: String, vararg lines: String) { talk.asked(question); lines.forEach(talk::heard) }
     private val joined = """{"type":"chat","where":"home","id":"c1","device":"d1"}"""
 
@@ -62,13 +65,41 @@ class EchoSessionTest {
         said("What did we decide?", joined, """{"type":"token","text":"Two "}""", """{"type":"status","text":"Thinking"}""", """{"type":"token","text":"gates."}""")
         assertEquals("c1", talk.chat()!!.getString("id"))
         assertEquals(listOf("What did we decide?", "Two gates."), talk.last()!!.run { listOf(getString("you"), getString("echo")) })
-        clock += AppPin.OPEN_MS - 1
+        clock += pause - 1
         talk.asked("And the second?")
-        clock += AppPin.OPEN_MS - 1
-        assertEquals("each question starts the half hour again", "c1", talk.chat()!!.getString("id"))
+        clock += pause - 1
+        assertEquals("each question starts the pause again", "c1", talk.chat()!!.getString("id"))
         clock += 1
         assertNull(talk.chat())
         assertNull(talk.last())
+    }
+
+    @Test fun theConversationGoesOnForAsLongAsAPinCounts() {
+        fun ask() = said("What did we decide?", joined, """{"type":"token","text":"Two gates."}""")
+        ask()
+        clock += 40 * 60_000L
+        pause = 60 * 60_000L
+        assertNotNull(talk.chat())
+        pause = 15 * 60_000L
+        assertNull(talk.chat())
+        // Where the PIN is asked every time, the next question may still go on with the one before it.
+        ask()
+        pause = 0
+        clock += EchoTalk.SHORTEST_PAUSE - 1
+        assertNotNull(talk.chat())
+        clock += 1
+        assertNull(talk.chat())
+    }
+
+    /** Asked every time, the PIN entered for a question answers that one, once. */
+    @Test fun aPinAnswersTheQuestionItWasEnteredFor() {
+        val session = File("src/main/kotlin/com/istaryo/satellite/EchoSession.kt").readText()
+        assertEquals("only there does an entry set it", 1, Regex("""\bpassed = question\b""").findAll(session).count())
+        assertTrue(session.indexOf("if (right && question != null)") in 0 until session.indexOf("passed = question"))
+        val ask = session.substringAfter("\"echo-ask\" ->").substringBefore("\"echo-stop\"")
+        assertTrue(ask.indexOf("if (!mayAnswer(question))") in 0 until ask.indexOf("passed = null"))
+        assertTrue(ask.indexOf("passed = null") < ask.indexOf("answers.ask("))
+        assertTrue("passed = null" in session.substringAfter("private fun close() {").substringBefore("\n    }\n"))
     }
 
     @Test fun withoutThePinNothingIsShownAndTheChatIsNotLost() {

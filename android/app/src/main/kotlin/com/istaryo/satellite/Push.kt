@@ -2,8 +2,6 @@ package com.istaryo.satellite
 
 import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -52,6 +50,8 @@ internal object Push {
     const val UNIFIED_PUSH = "unifiedpush"
     /** The tag of the notifications that something needs the person. */
     const val NOTICE = "push"
+    /** Their channel. */
+    const val NEEDS = "needs"
 
     private fun prefs(context: Context) = context.getSharedPreferences("push", Context.MODE_PRIVATE)
 
@@ -169,29 +169,23 @@ internal object Push {
     }
 
     private fun show(context: Context, notice: PushNotice) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("needs", "Needs you", NotificationManager.IMPORTANCE_HIGH))
-        val id = notice.event.hashCode()
-        val open = PendingIntent.getActivity(context, id,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN, notice.open),
+        val needs = context.app.needs
+        needs.shade.importance()
+        val at = NoticeId(NOTICE, notice.event.hashCode())
+        fun opening(request: Int, intent: Intent) = PendingIntent.getActivity(context, request, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        // The lock screen shows only that something waits; the title needs the phone unlocked.
-        val hidden = Notification.Builder(context, "needs")
+        val page = Intent(context, MainActivity::class.java)
+        fun builder(open: PendingIntent) = Notification.Builder(context, NEEDS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Istaryo")
-            .setContentText("Something needs you")
-            .build()
-        manager.notify(NOTICE, id, Notification.Builder(context, "needs")
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(notice.heading)
-            .setContentText(notice.text)
             .setCategory(Notification.CATEGORY_MESSAGE)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(hidden)
             .setContentIntent(open)
-            .setDeleteIntent(OrbService.dismissed(context))
             .setAutoCancel(true)
-            .build())
+        val open = opening(at.id, Intent(page).putExtra(MainActivity.OPEN, notice.open).putExtra(MainActivity.NOTICE, at.id))
+        // The short line stands for all that wait.
+        val all = if ((needs.shade.texts() - at).isEmpty()) open else opening(2, Intent(page).putExtra(MainActivity.OPEN, PushNotice.ALL))
+        needs.post(at,
+            text = builder(open).setContentTitle(notice.heading).setContentText(notice.text),
+            short = builder(all).setContentTitle("Istaryo").setContentText("Something needs you"))
         OrbService.refresh()
         Log.i(TAG, "Showed a notification (${notice.kind})")
     }

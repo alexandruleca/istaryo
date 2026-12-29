@@ -4,8 +4,9 @@ import android.os.SystemClock
 import org.json.JSONObject
 
 /** What was said in Echo's window over other apps, so that the next window goes on with it (ADR 0668). In memory only.
- * [shows] is whether the PIN counts: without it no window shows what was said. Main thread only. */
-internal class EchoTalk(private val shows: () -> Boolean, private val now: () -> Long = SystemClock::elapsedRealtime) {
+ * [shows] is whether the PIN counts: without it no window shows what was said. After [pause], as long as a PIN counts,
+ * the next question begins another conversation. Main thread only. */
+internal class EchoTalk(private val shows: () -> Boolean, private val pause: () -> Long, private val now: () -> Long = SystemClock::elapsedRealtime) {
     // The chat that keeps the conversation, as Chat's page names it to the server.
     private var chat: JSONObject? = null
     private var question = ""
@@ -44,9 +45,11 @@ internal class EchoTalk(private val shows: () -> Boolean, private val now: () ->
         answer.setLength(0)
     }
 
-    private fun age() { if (now() - said >= AppPin.OPEN_MS) clear() }
+    private fun age() { if (now() - said >= pause().coerceAtLeast(SHORTEST_PAUSE)) clear() }
 
     companion object {
+        // Where the PIN is asked every time, "and the second one?" still belongs to the question before it.
+        const val SHORTEST_PAUSE = 5 * 60_000L
         private val OVER = Regex("(?:(?:lets |let us )?start (?:over|again)|(?:start |begin )?(?:a )?new (?:chat|conversation)|forget (?:this|that|our) (?:chat|conversation))")
 
         /** The person wants to begin another conversation. */

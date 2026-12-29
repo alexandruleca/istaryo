@@ -149,7 +149,7 @@ export async function rendersDuring(target: Locator, act: () => Promise<unknown>
   return rendered();
 }
 
-export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown> };
+export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown>; own?: true };
 let tokens = 0;
 
 /** Answers one agent action's prompt as Ranyar does (ADR 0594): a token at once,
@@ -173,6 +173,21 @@ export function native(page: Page, reply: (payload: NativePayload) => unknown) {
     await answerNative(dialog, reply(payload));
   });
   return payloads;
+}
+
+/** Ranyar's side of Android's Back (ADR 0695), from the moment it marks its page: `goes` is what the page last told it,
+ * and `press` goes back, and says whether the page left that to Android, which then leaves Ranyar. */
+export async function androidBack(page: Page) {
+  const host = {
+    goes: false,
+    press: () => page.evaluate(() => dispatchEvent(new Event('ranyar-back', { cancelable: true }))),
+  };
+  page.on('dialog', async dialog => {
+    if (dialog.message() === 'back') host.goes = dialog.defaultValue() === 'on';
+    await dialog.accept('');
+  });
+  await page.evaluate(() => { document.documentElement.dataset.ranyarBars = ''; dispatchEvent(new Event('ranyar-bars')); });
+  return host;
 }
 
 /** Ranyar's side of dictation (ADR 0628): it answers `dictate` at once with a token, and the test says what the

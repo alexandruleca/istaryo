@@ -9,11 +9,11 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { askHost, useHost } from "./host";
+import { useHost } from "./host";
 import { hint } from "./local";
 import { SatellitePage } from "./frame";
 import {
-  Appearance, EchoOverApps, FloatingButton, GATEWAY, GoogleHome, ListenEcho, Notifications, Unlocking, Updates, Voices,
+  Appearance, EchoOverApps, FloatingButton, GATEWAY, GoogleHome, ListenEcho, Notifications, pinTime, Unlocking, Updates, Voices,
   type EchoPlaceState, type FloatingState, type LightsState, type ListenEchoState, type Look, type PinState, type UpdateState,
   type VoicesState,
 } from "./settings-cards";
@@ -67,7 +67,8 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
   const lights = useHost<LightsState, "connect" | "off">("lights", { first: "read", again: "status",
     wait: state => state.reading ? 500 : state.available && !state.on ? 2000 : 0 });
   const updates = useHost<UpdateState, "install" | "check">("update", { first: "status", again: "status", wait: () => 3000 });
-  const [pin] = useState(() => askHost<PinState>("pin"));
+  // A longer time counts once the PIN is entered, over the open page.
+  const pin = useHost<PinState, string>("pin", { wait: state => state.asking ? 500 : 0 });
   // The floating button's notification turns it off too, over the open page.
   const readFloating = floating.read;
   useEffect(() => {
@@ -95,7 +96,7 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
     id: "echo", icon: Volume2, now: sentence(echo), words: "voice assistant talk speak listen floating button beside card stage",
     body: <>
       {voices.state && <Voices state={voices.state} act={voices.act} />}
-      {place.state?.available && <EchoOverApps state={place.state} act={place.act} />}
+      {place.state?.available && <EchoOverApps state={place.state} act={place.act} pin={pin.state?.minutes} />}
       {listen.state?.available && <ListenEcho state={listen.state} act={listen.act} />}
       {floating.state && <FloatingButton state={floating.state} act={floating.act} />}
     </>,
@@ -111,9 +112,9 @@ export function Settings({ status, open, setOpen, go, look, refresh, homeChanged
   }, {
     id: "appearance", icon: Palette, now: `${THEME[look.theme]} · ${SIZE[look.size]}`, words: "colours colors font zoom", body: <Appearance {...look} />,
   });
-  if (pin) parts.push({
-    id: "pin", icon: Lock, now: `Counts for ${pin.minutes} minutes`, words: "unlock lock password security",
-    body: <Unlocking state={pin} act={action => { askHost("pin", action); }} />,
+  if (pin.state) parts.push({
+    id: "pin", icon: Lock, now: pin.state.minutes ? `Counts for ${pinTime(pin.state.minutes)}` : "Asks every time",
+    words: "unlock lock password security time", body: <Unlocking state={pin.state} act={pin.act} />,
   });
   if (updates.state) parts.push({
     id: "updates", icon: RefreshCw, words: "version release channel stable dev install",

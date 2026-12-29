@@ -69,12 +69,14 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 };
 
 /** Ask the Android host to confirm `op` and send it to that device over the
- * live link; only the host can, once the person's PIN was entered in the last
- * half hour or is entered now (ADR 0622). No HTTP action. The host answers the
+ * live link; only the host can, while the person's last PIN counts or once it
+ * is entered now (ADRs 0622, 0693). No HTTP action. The host answers the
  * prompt at once with a token and sends the reply under it later, so the page
- * stays live while the person confirms and the device works (ADR 0594). */
-export async function nativeAction(fingerprint: string, op: string, body: object) {
-  const token = window.prompt("agent", JSON.stringify({ op, fingerprint, body }));
+ * stays live while the person confirms and the device works (ADR 0594). `own`:
+ * the page said that it counts as the person's own words, for which the host
+ * asks for the PIN once the last one is older than the device takes. */
+export async function nativeAction(fingerprint: string, op: string, body: object, own = false) {
+  const token = window.prompt("agent", JSON.stringify({ op, fingerprint, body, ...(own && { own }) }));
   const reply = token && await nativeReply(token);
   if (!reply) throw Error("Confirmation canceled.");
   const result = JSON.parse(reply);
@@ -96,8 +98,8 @@ function nativeReply(token: string) {
 }
 
 /** `nativeAction` for one of that device's agents. */
-export function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAgent, "id">, op: string, body: object) {
-  return nativeAction(device.fingerprint, op, { ...body, agent: agent.id });
+export function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAgent, "id">, op: string, body: object, own = false) {
+  return nativeAction(device.fingerprint, op, { ...body, agent: agent.id }, own);
 }
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -132,7 +134,7 @@ function waitingState(message: Waiting, device: string, own: boolean) {
   if (message.state === "unsure") return `The connection dropped as it went, so it may have reached ${device}. Look there before you send it again.`;
   if (message.state === "old") return `Not sent: ${device} was away for a day.`;
   if (message.state === "refused") return `Not sent: ${message.error}`;
-  return `Goes when ${device} is back${own && !message.confirmed ? ", as a message and not as your own words: your PIN was too long ago" : ""}.`;
+  return `Goes when ${device} is back${own && !message.confirmed ? ", as a message and not as your own words: your PIN no longer counts" : ""}.`;
 }
 
 /** The messages that wait for one agent, or on the Agents page for any: each can be removed, and in its session
@@ -489,7 +491,10 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const refusal = closed ?? (away ? `${peer.name} is offline.` : undefined);
   const outbox = useLocal<Waiting[]>("waiting", {}, 2000);
   const waiting = (Array.isArray(outbox.data) ? outbox.data : []).filter(m => m.fingerprint === peer.fingerprint && m.agent === agent.id);
-  const own = ownWords(agent, peer.words_workspaces);
+  // An absent device says nothing of its switches: what it said last tells what the person expects of their words.
+  const takes = ownWords(agent, peer.words_workspaces);
+  const [own, setOwn] = useState(takes);
+  if (peer.online && own !== takes) setOwn(takes);
   // A Dispatched run, or a hosted session's running turn (ADR 0530).
   const stop = stops(agent, true);
   const stopOff = refusal ?? (stopping ? "Stopping…" : stop === "turn" ? noTurn(agent) : undefined);
@@ -511,7 +516,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       if (attached.length) staged = await stage(attached);
       const body = { text, ...(staged ? { staged } : { waits: { title: agentTitle(agent) } }) };
       const prompt = promptsTo(agent, true);
-      const reply = await confirmed(peer, agent, prompt ? "prompt" : "message", body);
+      const reply = await confirmed(peer, agent, prompt ? "prompt" : "message", body, own);
       if (reply.waiting) outbox.reload();   // the device was out of reach: the list above the box shows it
       else if (prompt) {
         const { title, description } = sent({ kind: "prompt", prompt: reply.prompt }, name);

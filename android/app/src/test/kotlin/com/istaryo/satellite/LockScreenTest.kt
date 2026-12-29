@@ -100,6 +100,22 @@ class LockScreenTest {
         assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
     }
 
+    /** Android's Back (ADR 0695): Cancel on the lock screen first, then the page's own while no lock lies over it. */
+    @Test fun backReachesThePageOnlyWhileItShowsAndOnlyIfItCanGoBack() {
+        val source = sources.getValue("MainActivity.kt")
+        fun body(start: String) = source.substringAfter(start).substringBefore("\n    }\n")
+        // Of two that take it, Android asks the one added last.
+        assertTrue(source.indexOf("addCallback(this, pageBack)") in 0 until source.indexOf("addCallback(this, back)"))
+        assertTrue("OnBackPressedCallback(false)" in source.substringAfter("private val pageBack = ").substringBefore("\n"))
+        assertTrue("reachPage(false)" in body("private fun showLock("))
+        assertTrue("reachPage(true)" in body("private fun hideLock("))
+        assertTrue("pageBack.isEnabled = reach && pageGoesBack\n" in body("private fun reachPage("))
+        // The app's own pageOpen would do for one window; a second one under this has its lock up.
+        assertTrue("pageBack.isEnabled = pageGoesBack && pageReached\n" in source)
+        // The next page says for itself whether it can.
+        assertTrue("pageGoesBack = false" in body("private fun closeDashboard("))
+    }
+
     /** One PIN for all of Ranyar, and leaving Ranyar ends what its last entry covers (ADR 0623). */
     @Test fun leavingRanyarEndsWhatThePinCovers() {
         val app = sources.getValue("IstaryoApp.kt")
@@ -111,10 +127,14 @@ class LockScreenTest {
     @Test fun everyUnlockActionAndShareGoesThroughThePin() {
         val main = sources.getValue("MainActivity.kt")
         assertTrue("if (door.open) return opens()" in main)
-        assertTrue("if (door.open) allowed() else askOverPage(title, false, allowed, denied)" in main)
+        assertTrue("if (door.covers(words)) return allowed(door.age)" in main)
+        assertTrue("askOverPage(reason, false, { allowed(0) }, denied)" in main)
         val act = main.substringAfter("private fun confirmAction(").substringBefore("/** Runs a reply's script")
-        assertTrue(act.indexOf("confirm(title, {") in 0 until act.indexOf("confirmed_action"))
+        assertTrue(act.indexOf("confirm(title, words, { pinAge ->") in 0 until act.indexOf("confirmed_action"))
         assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also while the last entry counts.
+        // A longer time is kept by what the right PIN runs, and nothing else of the app chooses one.
+        assertTrue(Regex("""pin\.choose\(minutes\) \{ then -> askOverPage\(.+, false, then, \{}\) }""").containsMatchIn(main))
+        assertEquals(1, sources.values.sumOf { Regex("""\bpin\.choose\(""").findAll(it).count() })
         val share = sources.getValue("ShareActivity.kt")
         assertTrue("button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }" in share)
         val asked = share.substringAfter("cancel = true) { passed ->").substringBefore("\n        }\n")

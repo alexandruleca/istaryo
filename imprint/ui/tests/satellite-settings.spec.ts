@@ -48,6 +48,7 @@ async function host(page: Page, replies: Record<string, unknown | ((action: stri
 
 const VOICES = { bytes: 1, installed: true, downloading: null, kept: 0, error: null, licence: '', look: 'iris',
   looks: [{ id: 'echo', title: 'Echo', says: 'low' }, { id: 'iris', title: 'Iris', says: 'clear' }] };
+const PIN = { minutes: 30, choices: [0, 5, 15, 30, 60, 120, 240], asking: false };
 const LISTEN = { available: true, on: false, assistant: true, microphone: true, charging: false, listening: false, problem: '' };
 const CLOUD = { kind: 'server', title: 'Your server', model: 'local-model', host: '10.0.0.7', key: true, first: true, private: true };
 const MODEL = { able: true, title: 'Qwen3.5 2B', bytes: 1329934944, installed: false, downloading: null, kept: 0, first: true, window: 65536, error: null };
@@ -56,7 +57,7 @@ const MODEL = { able: true, title: 'Qwen3.5 2B', bytes: 1329934944, installed: f
 async function everything(page: Page) {
   let listen = LISTEN, floating = { on: false, allowed: true };
   const asked = await host(page, {
-    voices: VOICES, 'echo-place': { available: true, place: 'beside' }, pin: { minutes: 30 },
+    voices: VOICES, 'echo-place': { available: true, place: 'beside' }, pin: PIN,
     'listen-echo': (action: string) => { if (/^o/.test(action)) listen = { ...listen, on: action === 'on' }; return listen; },
     'floating-button': (action: string) => { if (/^o/.test(action)) floating = { ...floating, on: action === 'on' }; return floating; },
     lights: { available: true, on: true, reading: false, problem: '', lights: [{ name: 'Ceiling', room: 'Kitchen' }, { name: 'Fan', room: 'Study' }] },
@@ -378,14 +379,66 @@ test.describe('the PIN', () => {
     page.on('dialog', async dialog => {
       if (dialog.message() !== 'pin') return dialog.dismiss();
       if (dialog.defaultValue()) asked.push(dialog.defaultValue());
-      await dialog.accept(JSON.stringify({ minutes: 30 }));
+      await dialog.accept(JSON.stringify(PIN));
     });
     await page.goto('/satellite/#dashboard=unlock');
     await settings(page, 'PIN');
-    await expect(page.getByText('each time you open it or come back to it')).toContainText('at most once every 30 minutes');
+    await expect(page.getByText('each time you open it or come back to it')).toContainText('one PIN covers what you do on agents for 30 minutes');
     expect(asked).toEqual([]);
     await page.getByRole('button', { name: 'Change PIN' }).click();
     await expect.poll(() => asked).toEqual(['change']);
+  });
+
+  test('the person chooses how long a PIN counts, and a longer time shows once Android took the PIN', async ({ page }) => {
+    let state = PIN;
+    const asked: string[] = [];
+    await fakePhone(page, { ...NONE, status: PAIRED });
+    page.on('dialog', async dialog => {
+      if (dialog.message() === 'echo-place') return dialog.accept(JSON.stringify({ available: true, place: 'card' }));
+      if (dialog.message() !== 'pin') return dialog.dismiss();
+      const minutes = Number(dialog.defaultValue());
+      if (dialog.defaultValue()) {
+        asked.push(dialog.defaultValue());
+        // As MainActivity.kt answers: a shorter time counts at once, and for a longer one its keypad opens.
+        state = minutes < state.minutes ? { ...state, minutes } : { ...state, asking: true };
+      }
+      await dialog.accept(JSON.stringify(state));
+    });
+    await page.goto('/satellite/#dashboard=unlock');
+    await settings(page, 'PIN');
+    const time = page.getByLabel('How long one PIN counts');
+    const says = page.getByText('each time you open it or come back to it');
+    const words = page.getByText('still takes a PIN from the last 30 minutes');
+    await expect(time.locator('option')).toHaveText(['Ask every time', '5 minutes', '15 minutes', '30 minutes', '1 hour', '2 hours', '4 hours']);
+    await expect(time).toHaveValue('30');
+    await expectTouchTargets(page.locator('#satellite-page'));
+    await time.selectOption('5');
+    await expect(says).toContainText('for 5 minutes');
+    // Cancelled on the lock screen: the shorter time stays.
+    await time.selectOption('120');
+    await expect.poll(() => asked).toEqual(['5', '120']);
+    await expect(time).toHaveValue('5');
+    state = { ...state, asking: false };
+    await expect(time).toHaveValue('5');
+    // Entered: the page hears of it without a tap.
+    await time.selectOption('120');
+    await expect(time).toHaveValue('5');
+    state = { ...state, minutes: 120, asking: false };
+    await expect(time).toHaveValue('120');
+    await expect(says).toContainText('for 2 hours');
+    await expect(words).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-pin.png` });
+    await back(page);
+    await expect(row(page, 'PIN')).toContainText('Counts for 2 hours');
+    await row(page, 'Echo').click();
+    await expect(page.getByText('not again for 2 hours unless you lock the device')).toBeVisible();
+    await back(page);
+    await row(page, 'PIN').click();
+    await time.selectOption('0');
+    await expect(says).toContainText('It also asks for each thing you do on an agent');
+    await expect(words).toHaveCount(0);
+    await back(page);
+    await expect(row(page, 'PIN')).toContainText('Asks every time');
   });
 
   test('a browser without the Android host has no PIN to change', async ({ page }) => {

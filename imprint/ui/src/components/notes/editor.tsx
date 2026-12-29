@@ -252,7 +252,7 @@ export function NoteEditor({ draft, model, projects, dictation, firstUse, now, b
   };
 
   const back = (
-    <Button id="notes-back" variant="ghost" size="icon-sm" className={cn("lg:hidden", TOUCH_ICON)} aria-label={backToTrash ? "Back to the Trash" : "Back to the list"} onClick={onBack}><ArrowLeft /></Button>
+    <Button id="notes-back" data-back variant="ghost" size="icon-sm" className={cn("lg:hidden", TOUCH_ICON)} aria-label={backToTrash ? "Back to the Trash" : "Back to the list"} onClick={onBack}><ArrowLeft /></Button>
   );
   const header = "flex min-h-12 shrink-0 items-center gap-x-1 border-b border-border px-1 py-1.5 sm:gap-x-2 sm:px-3";
   if (note.gone || (note.id && !note.note)) {

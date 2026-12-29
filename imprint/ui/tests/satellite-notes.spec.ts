@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, NOTES, NOW, stored } from './notes-fixtures';
-import { dictation, expectPageFrame } from './satellite-fixtures';
+import { androidBack, dictation, expectPageFrame } from './satellite-fixtures';
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Bucharest', hasTouch: true, viewport: { width: 1500, height: 900 } });
 
@@ -160,6 +160,12 @@ for (const viewport of [{ width: 900, height: 1500 }, { width: 412, height: 915 
       await expect(row).toBeVisible();
       await expect(text(page)).toBeHidden();
       await fits(page);
+      const back = await androidBack(page);
+      expect(await back.press()).toBe(true);
+      await row.tap();
+      await expect(text(page)).toBeVisible();
+      expect(await back.press()).toBe(false);
+      await expect(row).toBeVisible();
     });
   });
 }

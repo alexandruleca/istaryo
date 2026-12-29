@@ -72,6 +72,7 @@ class PushTest {
             assertNull(bad, PushNotice.parse(bad.toByteArray()))
         assertNull(PushNotice.parse(byteArrayOf(0xff.toByte(), 0xfe.toByte())))
         assertEquals("task:T-1", PushNotice.validTarget("task:T-1"))
+        assertEquals("page:needs", PushNotice.validTarget(PushNotice.ALL))
         assertNull(PushNotice.validTarget("javascript:alert(1)"))
         assertNull(PushNotice.validTarget("agent:x'+y"))
     }

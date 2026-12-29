@@ -53,10 +53,15 @@ class LineTests(unittest.TestCase):
                       {'pin_age': person_words.PIN_SECONDS + 1}, {'pin_age': float('nan')}, {'pin_at': NOW}):
             self.assertIsNone(person_words.confirmed(claim, 'Tab', NOW), claim)
 
-    def test_the_laptop_counts_a_pin_for_as_long_as_the_phone_does(self):
+    def test_a_pin_counts_here_for_half_an_hour_however_long_it_does_on_the_phone(self):
+        """ADR 0693: the phone's own setting goes up to four hours, and Ranyar asks again by this limit."""
         kotlin = (REPO / 'android/app/src/main/kotlin/com/istaryo/satellite/AppPin.kt').read_text(encoding='utf-8')
-        self.assertIn('const val OPEN_MS = 30 * 60_000L', kotlin)
+        self.assertIn('const val WORDS_MS = 30 * 60_000L', kotlin)
         self.assertEqual(person_words.PIN_SECONDS, 30 * 60)
+        self.assertIsNotNone(person_words.confirmed({'pin_age': 1800}, 'Tab', NOW))
+        for age in (1801, 2 * 3600, 4 * 3600):
+            for claim in ({'pin_age': age}, {'pin_age': age, 'pin_counts': 4 * 3600}):
+                self.assertIsNone(person_words.confirmed(claim, 'Tab', NOW), claim)
 
 
 class GateTests(unittest.TestCase):
