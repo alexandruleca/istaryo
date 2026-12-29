@@ -166,7 +166,7 @@ export interface PairedDevice {
   lets_peer_automode?: boolean;
   /** "Let <device> control this Dispatcher" (ADR 0610): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
-  /** "Let <device> use my connectors" (ADR 0681): local, off by default, never synced; not for Ranyar. */
+  /** "Let <device> use my connectors" (ADR 0685): local, off by default, never synced; not for Ranyar. */
   lets_peer_connectors?: boolean;
   /** "Share my link name with <device>" (ADR 0625): off by default, the same on every pairing with the device. */
   shares_link_name?: boolean;

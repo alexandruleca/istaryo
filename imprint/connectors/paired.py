@@ -1,4 +1,4 @@
-"""Reading through a connector the person signed in to on another device (ADR 0681).
+"""Reading through a connector the person signed in to on another device (ADR 0685).
 
 A sign-in never leaves the device that made it. With "Let <device> use my
 connectors" on for a pair, that device tells the other one which connectors

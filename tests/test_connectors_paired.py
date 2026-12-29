@@ -1,4 +1,4 @@
-"""Reading a connector through the paired device that signed in to it (ADR 0681)."""
+"""Reading a connector through the paired device that signed in to it (ADR 0685)."""
 import asyncio
 import contextlib
 import io

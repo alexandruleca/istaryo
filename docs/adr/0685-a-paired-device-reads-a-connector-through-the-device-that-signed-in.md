@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — A paired device reads a connector through the device that signed in
+title: ADR 0685 — A paired device reads a connector through the device that signed in
 description: With a switch per pair, off by default and set only on the device that signed in, the agents of a paired device read through its connectors; that device makes each request and sends the answer over the live link, and no sign-in, address or account leaves it.
 ---
 

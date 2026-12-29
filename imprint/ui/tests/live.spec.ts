@@ -690,7 +690,7 @@ test("what I confirm on a phone counts as my own words only behind its own switc
   expect(actions).toEqual([['lets_peer_answer', true], ['takes_peer_words', true], ['takes_peer_words', false]]);
 });
 
-// Connectors (ADR 0681): a paired computer's agents read through them only behind a switch of its own, which a phone or
+// Connectors (ADR 0685): a paired computer's agents read through them only behind a switch of its own, which a phone or
 // tablet, running no agents, never shows.
 test("a paired device uses my connectors only behind its own switch, which a phone does not have", async ({ page }) => {
   await base(page, { mode: 'simple', tutorials: false });

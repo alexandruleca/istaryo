@@ -446,7 +446,7 @@ A device's [connectors](connectors.md#use-a-connector-from-another-device) are t
 While it is on, the paired snapshot carries `connectors`: up to 100 rows `{id, name, kind, ready}` of that pair's workspace and of those shared with all.
 It never holds an address, an account, a permission or a sign-in.
 The other device keeps the rows with the pair, as `peer_connectors`, and drops them at the first exchange without them.
-A satellite is not told, a device tells only its own connectors, and an earlier release ignores the field ([ADR 0681](adr/0681-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+A satellite is not told, a device tells only its own connectors, and an earlier release ignores the field ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
 
 #### Your link name on other devices
 
@@ -561,7 +561,7 @@ It carries another device's agents, token use and what waits for you there, clai
   `dispatcher` takes `{pair, change?}` and answers this device's Dispatcher in that pair's workspace, after the change when one is given ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
   `change` holds one or more of `roles` (exactly the roles on), `role_clients`, `mend_decides`, `keep` and `limits`; it is checked whole first, so a bad value changes nothing.
   Reading and changing both need **Let `<device>` control this Dispatcher** on a pair both devices have on, read from this device's records at the request; `dispatches` lists the sending pairs with it on.
-  `connector` takes `{pair, connector, action, tool?, arguments?}` and reads through a connector the person signed in to on this device ([ADR 0681](adr/0681-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+  `connector` takes `{pair, connector, action, tool?, arguments?}` and reads through a connector the person signed in to on this device ([ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
   `action` is `tools`, which answers `{tools}`, or `call`, which answers `{text}`, or `{failed}` with a tool's own error.
   It needs **Let `<device>` use my connectors** on a pair both devices have on, read from this device's records before the service is asked and again after it answered, and a pair paused while the answer waits to be sent refuses it too; a satellite is refused.
   No frame advertises this switch: the other device knows of the connectors from the paired snapshot.

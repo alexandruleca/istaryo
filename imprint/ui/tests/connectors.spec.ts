@@ -232,7 +232,7 @@ test('the page fits a phone', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-// A connector another device signed in to (ADR 0681): agents here read it, and the page only says where it is.
+// A connector another device signed in to (ADR 0685): agents here read it, and the page only says where it is.
 test('connectors of paired devices say where they are signed in and whether they can be read now', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await base(page, { mode: 'simple', tutorials: false });

@@ -317,7 +317,7 @@ def set_lets_peer_dispatch(pair_id, allowed):
 
 
 def set_lets_peer_connectors(pair_id, allowed):
-    """"Let <device> use my connectors" (ADR 0681): local consent, as
+    """"Let <device> use my connectors" (ADR 0685): local consent, as
     :func:`set_lets_peer_answer`, and separate from it. Not for a phone or
     tablet, which runs no agents."""
     if allowed is True and satellite.paired_with(get(pair_id)):

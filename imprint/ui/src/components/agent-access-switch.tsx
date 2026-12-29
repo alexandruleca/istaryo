@@ -38,7 +38,7 @@ const GRANTS: Grant[] = [
   { action: "lets_peer_dispatch", icon: SlidersHorizontal, label: (host) => `Let ${host} control this Dispatcher`, short: "control the Dispatcher",
     detail: "It can read and change the roles in that workspace, and the limits of this whole device.",
     failure: "Could not change who controls this Dispatcher" },
-  // ADR 0681
+  // ADR 0685
   { action: "lets_peer_connectors", icon: Plug, label: (host) => `Let ${host} use my connectors`, short: "use connectors", agents: true,
     detail: "Its agents can read through the connectors that agents in that workspace use here, such as your mail. Your sign-ins stay on this device.",
     failure: "Could not change who uses your connectors" },

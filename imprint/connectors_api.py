@@ -107,7 +107,7 @@ def _ended(id: str, confirmed: bool) -> dict:
 @link_router.post(paired.ROUTE)
 async def read_elsewhere(request: Request):
     """Read through a connector that is signed in to on a paired device, over
-    this server's live link, for an MCP server of this device (ADR 0681)."""
+    this server's live link, for an MCP server of this device (ADR 0685)."""
     if not await asyncio.to_thread(paired.knows, request.headers.get(paired.HEADER)):
         return JSONResponse({"error": "Only Istaryo's own MCP server may ask for this"}, status_code=403)
     if len(await request.body()) > paired.REQUEST_BYTES:

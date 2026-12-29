@@ -15,7 +15,7 @@ message its PIN confirms, which counts only just after it (ADR 0629). A message
 that waited on the phone names itself with a ``key``, so that sending it again
 after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), and
-under "Let <device> use my connectors" ``connector`` (ADR 0681). It
+under "Let <device> use my connectors" ``connector`` (ADR 0685). It
 refuses an op it does not know, and the link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
@@ -95,7 +95,7 @@ UPLOAD_RATE = 128 << 10  # what a phone counts on sending a second at least, abo
 FILE_OPS = ('prompt', 'message')  # what may carry files to an agent, and a phone's confirmation (ADR 0629)
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
-CONNECTOR_READS = 3      # of them, through a connector: each may take a minute and a half (ADR 0681)
+CONNECTOR_READS = 3      # of them, through a connector: each may take a minute and a half (ADR 0685)
 STREAMS = 2              # Chat replies have their own slots
 HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
 BACKOFF = (1, 2, 5, 10, 30, 60)
@@ -835,7 +835,7 @@ def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dic
 async def _connector(link: 'Link', body: dict):
     """``{pair, connector, action, tool?, arguments?}``: read through a
     connector the person signed in to here, for an agent of the other device
-    (ADR 0681)."""
+    (ADR 0685)."""
     from .connectors import paired
     channel = link._channel
     if link.connector_reads >= CONNECTOR_READS:

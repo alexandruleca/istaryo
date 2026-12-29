@@ -140,4 +140,4 @@ Google ends every sign-in of a client at once, so while another connector still 
 A Google client goes with the last connector that uses it.
 [Uninstalling](installation.md#uninstall) Istaryo removes all of them.
 
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces, and [ADR 0681](adr/0681-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) those for other devices.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces, and [ADR 0685](adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md) those for other devices.
