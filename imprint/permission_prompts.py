@@ -883,6 +883,20 @@ def _stop(signum, frame):  # noqa: ARG001 - signal handler signature
     raise _Stopped()
 
 
+def _client_ended():
+    """Tells, each time it is called, whether the client that runs this hook
+    has ended: its parent is another then. A client runs a hook through a
+    shell, in a process group of its own, and one that is killed leaves that
+    shell and this hook behind, so there the process above the shell is
+    watched too. On Windows it never says so."""
+    if os.name == 'nt':
+        return lambda: False
+    from .processes import ancestors, is_alive
+    parent = os.getppid()
+    above = ancestors(2)[1:] if os.getpgrp() == parent else []
+    return lambda: os.getppid() != parent or not all(map(is_alive, above))
+
+
 def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float = POLL) -> dict | None:
     """Record the prompt, wait for the dashboard's answer and return the
     hook's output; None when the terminal answered first (what the person
@@ -905,7 +919,7 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
     settlement = Settlement(payload.get('transcript_path'), payload['tool_name'], payload.get('tool_input'),
                             started=record['created_at'], call=payload.get('tool_use_id'),
                             shared=lambda at: _shared(data_dir, record, at), agent=payload.get('agent_id'))
-    parent = os.getppid() if os.name != 'nt' else None
+    ended = _client_ended()
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         number = getattr(signal, name, None)
@@ -927,7 +941,7 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
                 return output(payload, kept)
             if settlement.settled():
                 break
-            if parent is not None and os.getppid() != parent:
+            if ended():
                 break  # Claude Code ended
             if controlled and time.monotonic() >= look:
                 if not _controlled(data_dir, record['session']):
@@ -1176,7 +1190,7 @@ def _hold(record: dict, data_dir, wait_seconds: float, poll: float, mark_all: bo
     take are removed either way."""
     path = folder(data_dir) / f"{record['id']}.json"
     answer_path = _answer_paths(path)[0]
-    parent = os.getppid() if os.name != 'nt' else None
+    ended = _client_ended()
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         number = getattr(signal, name, None)
@@ -1195,7 +1209,7 @@ def _hold(record: dict, data_dir, wait_seconds: float, poll: float, mark_all: bo
                 if mark_all or kept.get('remote_device'):
                     _mark_answered(path, record, kept)
                 return kept
-            if parent is not None and os.getppid() != parent:
+            if ended():
                 return None  # the client ended
             time.sleep(poll)
         return None

@@ -4,6 +4,8 @@ terminal's dialog, how it notices the terminal answered first, and what it
 gives Claude Code."""
 import json
 import os
+import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import agent_activity, agents_live, permission_prompts as pp, remote_control
+from imprint.processes import is_alive
 
 from emulation import slack
 from test_agents_live import LiveCase
@@ -748,6 +751,32 @@ class HookProcessTests(DataCase):
         self.assertEqual(out, '')
         self.assertLess(time.monotonic() - started, 10)
         self.assertEqual(self.records(), [])
+
+    @unittest.skipIf(os.name == 'nt', 'Windows does not tell the hook that its client ended')
+    def test_a_killed_client_takes_its_hook_and_the_request_with_it(self):
+        # Claude Code runs a hook through a shell in a process group of its own, which outlives a client that is killed.
+        self.root.joinpath('payload.json').write_text(json.dumps(bash_payload(self.transcript)), encoding='utf-8')
+        hook = shlex.join([sys.executable, str(ROOT / 'imprint' / 'hook_entry.py'), 'permission-request', str(self.data)])
+        client = subprocess.Popen(
+            [sys.executable, '-c', 'import subprocess, sys; subprocess.run(["/bin/sh", "-c", sys.argv[1]], start_new_session=True)',
+             f'{hook} < {shlex.quote(str(self.root / "payload.json"))} > /dev/null; true'],
+            env={**{k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE_CODE_', 'IMPRINT_'))}, **ATTENDED})
+        self.addCleanup(client.wait)
+        self.addCleanup(client.kill)
+        self.wait_for(lambda: pp.pending(self.data), 20)
+        [record] = pp.pending(self.data)
+        self.addCleanup(lambda: is_alive(record['pid']) and os.kill(record['pid'], signal.SIGTERM))
+        time.sleep(1.2)  # two looks and more
+        self.assertEqual(len(self.records()), 1)  # it waits while its client runs
+        client.kill()
+        client.wait()
+        self.wait_for(lambda: not self.records() and not is_alive(record['pid']), 10)
+
+    def wait_for(self, met, seconds):
+        end = time.monotonic() + seconds
+        while not met():
+            self.assertLess(time.monotonic(), end, 'it did not happen in time')
+            time.sleep(0.05)
 
     def test_the_hook_prints_the_dashboards_answer_to_a_question(self):
         out = self.run_hook(question_payload(self.transcript), {'CLAUDE_CODE_ENTRYPOINT': 'cli'},
