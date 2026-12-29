@@ -1,5 +1,5 @@
 ---
-title: ADR 0685 — Claude Code's terminal asks soon for a subagent in the background
+title: ADR 0692 — Claude Code's terminal asks soon for a subagent in the background
 description: Claude Code shows a background subagent's permission dialog only once the PermissionRequest hook has ended, so for such a prompt in a terminal the hook offers it to the dashboard and paired devices for 15 s and then steps aside, or for an hour while remote control was turned on for that session; every other prompt keeps waiting beside its dialog.
 ---
 

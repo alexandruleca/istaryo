@@ -669,7 +669,7 @@ def _prompted(current: dict, prompt: dict) -> tuple[str, dict]:
     hint = 'Deny it here, or allow it in its terminal' if prompt.get('terminal_allow') else 'Answer it here or in its terminal'
     if prompt.get('client') == 'codex':  # Codex asks in its terminal only once its hook stops waiting (ADR 0533)
         hint = 'Allow or deny it here; its terminal asks once this closes'
-    if prompt.get('terminal_waits'):  # so does Claude Code's for a subagent in the background (ADR 0685)
+    if prompt.get('terminal_waits'):  # so does Claude Code's for a subagent in the background (ADR 0692)
         hint = 'Answer it here; its terminal asks once this closes'
     if prompt.get('hosted'):
         hint = 'Answer it here'

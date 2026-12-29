@@ -1303,7 +1303,7 @@ test('a Codex request on the card is allowed or denied here before its terminal 
   expect(answered[1]).toEqual({ id: 'ffff000011112222', body: { decision: 'deny', message: 'not today' } });
 });
 
-// Claude Code's terminal shows a background subagent's dialog only once the request closes here (ADR 0685).
+// Claude Code's terminal shows a background subagent's dialog only once the request closes here (ADR 0692).
 test('a background subagent\'s request says that its terminal asks later', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   const waits = { ...permission, id: '0123000011112222', created_at: now - 2, expires_at: now + 13, terminal_waits: true };

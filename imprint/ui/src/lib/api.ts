@@ -1490,7 +1490,7 @@ export type AgentPrompt = {
   session?: string; cwd?: string | null;
   /** Cursor's: Deny here, Allow only in its terminal, whose prompt shows once this closes (`expires_at`).
    * Codex's: Allow or Deny here until it closes, then its terminal asks.
-   * `terminal_waits`: so does Claude Code's for a subagent in the background (ADR 0685), and `remote_control`:
+   * `terminal_waits`: so does Claude Code's for a subagent in the background (ADR 0692), and `remote_control`:
    * it waits here for long, because remote control was turned on for its session. */
   client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; terminal_waits?: boolean | null; remote_control?: boolean | null; answered_from?: string | null;
   /** The hosted session it belongs to (ADR 0281): answered with its client's own choices, a question with Skip. */

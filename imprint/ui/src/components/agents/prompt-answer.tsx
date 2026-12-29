@@ -35,7 +35,7 @@ function asksLater(client: string, { created_at, expires_at, remote_control }: A
  * terminal, which cannot answer meanwhile: Allow or Deny here, nothing else;
  * once it closes, the terminal asks and Allow always stays there.
  * Claude Code's terminal does the same for a subagent in the background
- * (`terminal_waits`, ADR 0685), with all its answers here; it waits an hour
+ * (`terminal_waits`, ADR 0692), with all its answers here; it waits an hour
  * while remote control is on for the session.
  *
  * A session Istaryo hosts (ADRs 0281, 0477) has no terminal: its request offers

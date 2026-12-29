@@ -196,7 +196,7 @@ def chosen(database: Path, conversation: str) -> bool:
     """Whether a running session of this conversation has its switch on
     because somebody turned it on for that session, the person or their agent
     for them, not the setting for every session. A hook asks this again and
-    again (ADR 0685), so it opens the store only to read and only for the
+    again (ADR 0692), so it opens the store only to read and only for the
     question. False when the store cannot say."""
     try:
         with closing(sqlite3.connect(f'{database.resolve().as_uri()}?mode=ro', uri=True, timeout=1)) as conn:

@@ -13,7 +13,7 @@ says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`
 (:data:`BACKGROUND_WAIT_SECONDS` where the terminal's dialog shows only once
-the hook has ended, unless the session's remote control is on, ADR 0685), and
+the hook has ended, unless the session's remote control is on, ADR 0692), and
 removes the record and any answer it did not take as it ends. What the person
 decided outlives it, in ``person_decisions``: what they answered from Istaryo
 (ADR 0609), and what they answered in Claude Code's own dialog, read from the
@@ -110,7 +110,7 @@ def _subagent_folder(transcript: Path) -> Path:
 
 def dialog_waits(payload: dict, environ=None) -> bool:
     """Whether Claude Code shows this prompt's own dialog only once the hook
-    has ended, instead of beside it (ADR 0685): in its terminal, for a
+    has ended, instead of beside it (ADR 0692): in its terminal, for a
     subagent that runs in the background.
 
     ``agent-<id>.meta.json`` beside a subagent's transcript, written before
@@ -128,7 +128,7 @@ def dialog_waits(payload: dict, environ=None) -> bool:
 
 def _controlled(data_dir, session: str) -> bool:
     """Whether remote control was turned on for this very session, by which
-    the person says that they answer it from elsewhere (ADR 0685)."""
+    the person says that they answer it from elsewhere (ADR 0692)."""
     from . import remote_control
     return remote_control.chosen(Path(data_dir) / 'agent_activity.sqlite3', session)
 

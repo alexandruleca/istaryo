@@ -86,7 +86,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
   The terminal still asks too, and the first answer counts; one given in the terminal leaves the card within seconds.
   A subagent that runs in the background is different, because Claude Code shows its dialog in the terminal only once Istaryo stops waiting.
-  So its request waits here for 15 seconds, and the card says so; then it leaves the card and the terminal asks ([ADR 0685](../adr/0685-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
+  So its request waits here for 15 seconds, and the card says so; then it leaves the card and the terminal asks ([ADR 0692](../adr/0692-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
   Nothing is allowed because the time ran out, and from then on only the terminal can answer it.
   To answer such requests from elsewhere, turn on **Remote control** for the session, or ask its agent to.
   They then wait here for up to an hour, and the terminal shows nothing of them meanwhile, so turn it off when you are back: the terminal asks within seconds.

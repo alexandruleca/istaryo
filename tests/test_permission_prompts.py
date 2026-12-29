@@ -597,7 +597,7 @@ class WaitTests(DataCase):
 
 class BackgroundSubagentTests(DataCase):
     """Claude Code's terminal shows a background subagent's dialog only once
-    the hook has ended, and every other prompt's beside the hook (ADR 0685)."""
+    the hook has ended, and every other prompt's beside the hook (ADR 0692)."""
 
     def payload(self, runs=None, **meta):
         """A subagent's prompt, with what Claude Code 2.1.358 writes about how it runs."""
