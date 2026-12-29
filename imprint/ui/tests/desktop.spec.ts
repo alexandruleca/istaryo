@@ -1,9 +1,18 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/ping', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
 });
+
+/** A click before the page hydrates opens nothing; click until the menu opens. */
+async function openSystemMenu(page: Page) {
+  const settings = page.getByRole('menuitem', { name: 'Settings' });
+  await expect(async () => {
+    if (!(await settings.isVisible())) await page.getByRole('button', { name: 'Settings and system' }).click({ timeout: 1000 });
+    await expect(settings).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
 
 test("the desktop window's close button hides it, and the gear's Quit stops Istaryo", async ({ page }) => {
   await page.addInitScript(() => {
@@ -19,7 +28,7 @@ test("the desktop window's close button hides it, and the gear's Quit stops Ista
   await page.goto('/search/');
   await page.getByRole('button', { name: 'Hide window (keep Istaryo running)' }).click();
   expect(await page.evaluate(() => Reflect.get(window, 'desktopCalls'))).toEqual(['hide']);
-  await page.getByRole('button', { name: 'Settings and system' }).click();
+  await openSystemMenu(page);
   const quit = page.getByRole('menuitem', { name: 'Quit Istaryo', exact: true });
   await expect(quit).toContainText('And stop its background service');
   await quit.click();
@@ -28,8 +37,7 @@ test("the desktop window's close button hides it, and the gear's Quit stops Ista
 
 test('browser dashboard has no desktop quit controls', async ({ page }) => {
   await page.goto('/search/');
-  await page.getByRole('button', { name: 'Settings and system' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
+  await openSystemMenu(page);
   await expect(page.getByRole('menuitem', { name: 'Quit Istaryo' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Hide window (keep Istaryo running)' })).toHaveCount(0);
