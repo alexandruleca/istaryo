@@ -88,6 +88,25 @@ class WhoTakesPartTests(unittest.TestCase):
         self.assertFalse(pp.applies(None, ATTENDED))
 
 
+class ChangeTests(DataCase):
+    def test_a_prompt_that_comes_or_goes_moves_the_time_and_reading_does_not(self):
+        self.assertEqual(pp.changed_at(self.data), 0)
+
+        def moved():
+            """Whether the time moved since the last look, which sets an old one: the disk's clock may be coarse."""
+            at = pp.changed_at(self.data)
+            os.utime(pp.folder(self.data), (1000, 1000))
+            return at != 1000
+
+        record = pp.codex_describe({'tool_name': 'Bash', 'tool_input': {'command': 'make'}, 'session_id': 'c0dex'})
+        pp.hold(self.data, record)
+        self.assertTrue(moved())
+        self.assertEqual([one['id'] for one in pp.pending(self.data)], [record['id']])
+        self.assertFalse(moved())
+        pp.release(self.data, record)
+        self.assertTrue(moved())
+
+
 class RecordTests(unittest.TestCase):
     def test_a_permission_prompt_shows_its_tool_redacted_input_and_suggestion(self):
         record = pp.describe(bash_payload(command=f'curl -H "Authorization: token {GITHUB_TOKEN}" api'), now=100.0, pid=42)

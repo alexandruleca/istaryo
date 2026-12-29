@@ -784,14 +784,18 @@ class SatelliteTests(LinkHarness, SourceFixture):
                                   tool_args={'query': 'launch ' + TOKEN + ' ' + 'x' * 200_000}, workspace='team')
         chat_store.append_message(sid, 'tool', '[tool error] Unknown memory', tool_name='get_memory',
                                   tool_args={'memory_id': 'm1'}, workspace='team')
+        # Its own words say that nothing came of it, with no error in front.
+        chat_store.append_message(sid, 'tool', 'No chunks found for: plan.md', tool_name='file_chunks',
+                                  tool_args={'source': 'plan.md'}, workspace='team')
         chat_store.append_message(sid, 'assistant', 'Friday.', workspace='team')
         opened = await live_link.home_request('chat_open', {'chat': sid})
         rows = opened['messages']
-        self.assertEqual([m['role'] for m in rows], ['user', 'assistant', 'user', 'tool', 'tool', 'assistant'])
+        self.assertEqual([m['role'] for m in rows], ['user', 'assistant', 'user', 'tool', 'tool', 'tool', 'assistant'])
         self.assertEqual(set(rows[3]), {'role', 'name', 'summary', 'failed'})
         self.assertTrue(rows[3]['summary'].startswith('launch [REDACTED:'), rows[3]['summary'])
         self.assertLessEqual(len(rows[3]['summary']), live_home.TOOL_SUMMARY)
         self.assertEqual(rows[4], {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True})
+        self.assertEqual(rows[5], {'role': 'tool', 'name': 'file_chunks', 'summary': 'plan.md', 'failed': True})
         for kept in (TOKEN, 'memory quote', 'Unknown memory', 'x' * 200):
             self.assertNotIn(kept, json.dumps(opened))
         # Tool rows count toward the bound with the words: the newest rows that fit, the rest counted in `earlier`.
@@ -799,7 +803,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         with patch.object(live_home, 'OPEN_CHAT', newest):
             bounded = await live_link.home_request('chat_open', {'chat': sid})
         self.assertEqual(bounded['messages'], rows[-3:])
-        self.assertEqual(bounded['earlier'], 3)
+        self.assertEqual(bounded['earlier'], 4)
 
     async def test_a_kept_chat_is_a_session_of_the_shared_workspace(self):
         await self.satellite()

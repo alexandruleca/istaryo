@@ -144,7 +144,7 @@ export function useNeedsYou() {
   const { board } = useUiMode();
   // A failed or slow answer is tried again at the list's own pace, not every few seconds.
   const list = useCached<NeedsYouList>("tasks-needs-you", () => api.getNeedsYou(),
-    { refreshInterval: 15_000, retryMs: 15_000, persist: false });
+    { refreshInterval: 15_000, retryMs: 15_000, persist: false, revalidateOnPrompts: true });
   const [gone, setGone] = useState<Set<string>>(new Set());
   // An older API answers without the list: nothing to show.
   const ready = !!list.data && Array.isArray(list.data.rows);

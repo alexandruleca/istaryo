@@ -187,6 +187,7 @@ class LearningHealthTests(unittest.TestCase):
         self.assertEqual(answer.status_code, 200, answer.text)
         self.assertEqual([(group['name'], group['runs'], group['error']) for group in json.loads(answer.text)['learning']],
                          [('Codex', 3, 'OSError: changed')])
+        self.assertEqual(json.loads(answer.text)['prompts'], 0)  # no agent has asked anything yet
 
 
 if __name__ == '__main__':

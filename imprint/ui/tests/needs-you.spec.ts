@@ -46,6 +46,28 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false, de
   return dismissed;
 }
 
+test('a prompt that waits a few seconds is on the list before its time ends, without reading the list all the time', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockNeedsYou(page, []);
+  const list: Row[] = [];
+  let prompts = 100, reads = 0;
+  await page.route('**/api/queue?*', route => route.fulfill({ json: { active: null, queued: [], recent: [], prompts } }));
+  await page.route('**/api/tasks/needs-you', route => { reads += 1; return route.fulfill({ json: { workspace: 'default', rows: list, mend: { devices: [] } } }); });
+  await page.goto('/agents/#needs-you');
+  await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  // Looks at the queue that say nothing new do not read the list; its own 15 seconds may end once meanwhile.
+  await page.waitForResponse('**/api/queue?*');
+  const before = reads;
+  for (let i = 0; i < 3; i += 1) await page.waitForResponse('**/api/queue?*');
+  expect(reads - before).toBeLessThanOrEqual(1);
+  list.push(row({ kind: 'answer', id: 'prompt:1', title: 'Codex in shop', reason: 'Codex asks: Bash: make', since: Date.now() / 1000 }));
+  prompts = 101;
+  await expect(page.getByText('Codex in shop').first()).toBeVisible({ timeout: 5_000 });
+  list.pop();
+  prompts = 102;
+  await expect(page.getByText('Codex in shop')).toHaveCount(0, { timeout: 5_000 });
+});
+
 const none = "No device's Mend decides for you: what waits stays with you";
 for (const { devices, line } of [
   { devices: [{ name: 'Northgate', here: false }], line: 'Mend decides for you on Northgate' },

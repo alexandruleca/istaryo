@@ -46,6 +46,8 @@ export type CachedOptions<T> = {
   revalidateOnFocus?: boolean;
   /** Fetch again when a queued job starts or ends. Default true. */
   revalidateOnJobs?: boolean;
+  /** Fetch again when an agent's prompt comes or goes: some wait 10 or 15 seconds only. Default false. */
+  revalidateOnPrompts?: boolean;
   /** Fetch again (at most every `dataChangeMs`) when the API reports changed data. Default false. */
   revalidateOnDataChange?: boolean;
   dataChangeMs?: number;
@@ -389,11 +391,11 @@ export function useCached<T>(
     });
   }, [onLocalChange, local, scoped]);
 
-  // A job that starts or ends usually changes what pages show.
+  // A job that starts or ends usually changes what pages show; the same poll says when a prompt came or went.
   const queue = useQueue(!local);
   const jobMark = options.revalidateOnJobs === false || !queue
     ? null
-    : `${queue.active?.id ?? ""}|${queue.recent?.[0]?.id ?? ""}|${queue.recent?.[0]?.status ?? ""}`;
+    : `${queue.active?.id ?? ""}|${queue.recent?.[0]?.id ?? ""}|${queue.recent?.[0]?.status ?? ""}|${options.revalidateOnPrompts ? queue.prompts : ""}`;
   const lastMark = useRef<string | null>(null);
   useEffect(() => {
     if (jobMark === null) return;

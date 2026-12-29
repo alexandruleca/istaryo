@@ -596,7 +596,10 @@ Each message returned by `GET /api/chat/sessions/{sid}` includes `attachments: [
   ([ADR 0061](adr/0061-local-tool-call-formats.md)).
 - `token` (`text`): reply text. Tool-call markup is never streamed, so the
   tokens of a reply concatenate to what the user sees.
-- `tool_call` (`name`, `args`), `tool_result` (`name`, `result`). One model
+- `tool_call` (`name`, `args`), `tool_result` (`name`, `result`, `failed`).
+  `failed` says that the call did not do what it is named for: it broke down, was turned down or found nothing to read or end.
+  A stored chat's tool messages carry it too.
+  One model
   turn may call several tools; each call is followed by its result before
   the next. Calls use each model's native tool protocol
   ([ADR 0059](adr/0059-chat-speaks-each-models-native-tool-protocol.md)).

@@ -254,7 +254,7 @@ class LocalProtocolTests(ChatCase):
         events = self._reply(model, tools=tool('file_chunks', run))
         self.assertEqual([e['text'] for e in events if e['type'] == 'token'], ['Let me look.\n\n', 'Done.'])
         self.assertIn({'type': 'tool_call', 'name': 'file_chunks', 'args': {'source': 'src/a.py', 'start': 2}}, events)
-        self.assertIn({'type': 'tool_result', 'name': 'file_chunks', 'result': 'chunk two'}, events)
+        self.assertIn({'type': 'tool_result', 'name': 'file_chunks', 'result': 'chunk two', 'failed': False}, events)
         run.assert_called_once_with(workspace='', source='src/a.py', start=2)
         first, second = model.requests
         self.assertEqual(first['tools'], chat._tool_schemas(False))
@@ -287,7 +287,7 @@ class LocalProtocolTests(ChatCase):
         events = self._reply(model, tools=tool('file_chunks', chunks))
         chunks.assert_not_called()
         self.assertIn({'type': 'tool_result', 'name': 'file_chunks',
-                       'result': '[tool error] bad args for file_chunks: start must be integer'}, events)
+                       'result': '[tool error] bad args for file_chunks: start must be integer', 'failed': True}, events)
 
     def test_a_missing_required_argument_is_the_result_the_model_reads(self):
         search = Mock()
@@ -296,7 +296,7 @@ class LocalProtocolTests(ChatCase):
         events = self._reply(model, tools=tool('search', search))
         search.assert_not_called()
         error = '[tool error] bad args for search: missing required query'
-        self.assertIn({'type': 'tool_result', 'name': 'search', 'result': error}, events)
+        self.assertIn({'type': 'tool_result', 'name': 'search', 'result': error, 'failed': True}, events)
         self.assertEqual(model.requests[1]['messages'][-1], {'role': 'tool', 'tool_call_id': 'call00000', 'content': error})
 
     def test_json_inside_tool_call_tags_is_not_the_native_protocol(self):

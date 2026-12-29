@@ -1351,6 +1351,9 @@ def api_chat_get_session(sid: str):
     if not sess:
         return JSONResponse({"error": "not found"}, status_code=404)
     sess["messages"] = chat_store.get_messages(unquote(sid))
+    for message in sess["messages"]:
+        if message["role"] == "tool":
+            message["failed"] = chat_mod.call_failed(message["tool_name"] or "", message["content"])
     sess["summary"] = chat_store.get_summary(unquote(sid))
     # A reply still being written is watched from /reply (ADR 0145), with
     # the question it waits on, if any (ADR 0159).
@@ -1682,9 +1685,10 @@ def _described(job: dict | None) -> dict | None:
 def api_queue(recent_limit: int = 20):
     data = job_queue.list_queue(recent_limit=recent_limit)
     background = _background_state()
-    from . import learning_health
+    from . import config, learning_health, permission_prompts
     return {
         "learning": learning_health.repeated(),
+        "prompts": permission_prompts.changed_at(config.get_data_dir()),
         "active": _described(_active_from_any_source()),
         "queued": [_described(job) for job in data["queued"]],
         "recent": [_described(job) for job in data["recent"]],

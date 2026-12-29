@@ -65,7 +65,7 @@ class AskUserLoopTests(unittest.TestCase):
         kinds = [event['type'] for event in events]
         self.assertLess(kinds.index('question'), kinds.index('answer'))
         self.assertIn({'type': 'answer', 'id': question['id'], 'text': 'Billing'}, events)
-        self.assertIn({'type': 'tool_result', 'name': 'ask_user', 'result': 'The user answered: Billing'}, events)
+        self.assertIn({'type': 'tool_result', 'name': 'ask_user', 'result': 'The user answered: Billing', 'failed': False}, events)
         self.assertEqual(requests[1]['messages'][-1], {'role': 'tool', 'tool_call_id': 'a', 'content': 'The user answered: Billing'})
         search.assert_called_once()
         self.assertEqual(events[-2], {'type': 'assistant_message', 'text': 'It is billing/settings.toml.'})
@@ -145,7 +145,7 @@ class AskUserLoopTests(unittest.TestCase):
         self.assertIn('ask_user', offered)
         self.assertNotIn('store', offered)
         store.assert_not_called()
-        self.assertIn({'type': 'tool_result', 'name': 'ask_user', 'result': 'The user answered: Imprint'}, events)
+        self.assertIn({'type': 'tool_result', 'name': 'ask_user', 'result': 'The user answered: Imprint', 'failed': False}, events)
         self.assertIn('read-only', next(e['result'] for e in events if e['type'] == 'tool_result' and e['name'] == 'store'))
 
     def test_without_anyone_to_answer_ask_user_is_not_offered(self):

@@ -14,71 +14,66 @@ import { cn } from "@/lib/utils";
 import { agentToolKind, callCount, type Indexed, type Run, type RunStep } from "./tool-runs";
 import type { ActionStep, ToolStep } from "./types";
 
-/** What a row says while the call runs, once it is done, and, for a tool that changes something, when it changed nothing. */
-type Describe = (args: Record<string, unknown>) => [running: string, done: string, unchanged?: string];
+/** What a row says while the call runs, once it is done, and when it did not do that: it failed, or nothing came of it. */
+type Describe = (args: Record<string, unknown>) => [running: string, done: string, failed: string];
 
 const quoted = (value: unknown) => (typeof value === "string" && value ? ` “${value}”` : "");
 const named = (value: unknown) => (typeof value === "string" && value ? ` ${value}` : "");
 const quotedFor = (value: unknown) => (typeof value === "string" && value ? ` for${quoted(value)}` : "");
 
-type NamedTool = {
-  icon: LucideIcon;
-  describe: Describe;
-  /** The results that say something changed, where TOOK_EFFECT does not tell them. */
-  changed?: RegExp;
-};
+type NamedTool = { icon: LucideIcon; describe: Describe };
 
-/** A result that is not a note in brackets: Chat words a refused call "[tool error] …" and a repeated one "[repeated call] …". */
-const TOOK_EFFECT = /^(?!\[)/;
+/** A tool that reads: "Reading x", "Read x", "Could not read x". */
+const reads = (running: string, done: string, verb: string, what = ""): ReturnType<Describe> =>
+  [`${running}${what}`, `${done}${what}`, `Could not ${verb}${what}`];
 
 /** Istaryo's own tools, as Chat's replies call them: every one it offers, which tests/test_chat_tool_coverage.py checks. */
 const MEMORY_TOOLS: Record<string, NamedTool> = {
-  search: { icon: Search, describe: (a) => [`Searching memory${quotedFor(a.query)}`, `Searched memory${quotedFor(a.query)}`] },
-  get_memory: { icon: BookOpen, describe: (a) => [`Reading memory${named(a.memory_id ?? a.id)}`, `Read memory${named(a.memory_id ?? a.id)}`] },
-  neighbors: { icon: Search, describe: () => ["Finding related memories", "Found related memories"] },
-  graph_scope: { icon: Library, describe: (a) => [`Browsing${named(a.scope) || " memory"}`, `Browsed${named(a.scope) || " memory"}`] },
-  read_source: { icon: FileText, describe: (a) => [`Reading${named(a.source)}`, `Read${named(a.source)}`] },
+  search: { icon: Search, describe: (a) => reads("Searching memory", "Searched memory", "search memory", quotedFor(a.query)) },
+  get_memory: { icon: BookOpen, describe: (a) => reads("Reading memory", "Read memory", "read memory", named(a.memory_id ?? a.id)) },
+  // Looked, not found: there may be none.
+  neighbors: { icon: Search, describe: () => reads("Looking", "Looked", "look", " for related memories") },
+  graph_scope: { icon: Library, describe: (a) => reads("Browsing", "Browsed", "browse", named(a.scope) || " memory") },
+  read_source: { icon: FileText, describe: (a) => reads("Reading", "Read", "read", named(a.source)) },
   // A passage of a long message or result this reply took in by sections.
-  read_chat_section: { icon: BookOpen, describe: () => ["Reading a long passage again", "Read a long passage again"] },
+  read_chat_section: { icon: BookOpen, describe: () => reads("Reading", "Read", "read", " a long passage again") },
   // Skills and personas, which the Skills page holds together.
   skills: { icon: Puzzle, describe: (a) =>
-    a.action === "get" ? [`Reading${quoted(a.name)} from your skills`, `Read${quoted(a.name)} from your skills`]
-      : ["Looking at your skills", "Looked at your skills"] },
-  kg_query: { icon: Database, describe: () => ["Querying the knowledge graph", "Queried the knowledge graph"] },
-  status: { icon: Library, describe: () => ["Checking memory status", "Checked memory status"] },
-  wake_up: { icon: Sparkles, describe: () => ["Loading context", "Loaded context"] },
-  list_sources: { icon: Library, describe: () => ["Listing sources", "Listed sources"] },
-  file_summary: { icon: FileText, describe: (a) => [`Summarizing${named(a.source)}`, `Summarized${named(a.source)}`] },
-  file_chunks: { icon: BookOpen, describe: (a) => [`Reading${named(a.source)}`, `Read${named(a.source)}`] },
-  store: { icon: Database, describe: () => ["Saving a memory", "Saved a memory"] },
-  kg_add: { icon: Database, describe: () => ["Recording a fact", "Recorded a fact"] },
-  kg_invalidate: { icon: Database, describe: () => ["Ending a fact", "Ended a fact"] },
-  ingest_url: { icon: Globe, describe: (a) => [`Fetching${named(a.url)}`, `Fetched${named(a.url)}`] },
+    a.action === "get" ? reads("Reading", "Read", "read", `${quoted(a.name)} from your skills`)
+      : reads("Looking", "Looked", "look", " at your skills") },
+  kg_query: { icon: Database, describe: () => reads("Querying", "Queried", "query", " the knowledge graph") },
+  status: { icon: Library, describe: () => reads("Checking", "Checked", "check", " memory status") },
+  wake_up: { icon: Sparkles, describe: () => reads("Loading", "Loaded", "load", " context") },
+  list_sources: { icon: Library, describe: () => reads("Listing", "Listed", "list", " sources") },
+  file_summary: { icon: FileText, describe: (a) => reads("Summarizing", "Summarized", "summarize", named(a.source)) },
+  file_chunks: { icon: BookOpen, describe: (a) => reads("Reading", "Read", "read", named(a.source)) },
+  store: { icon: Database, describe: () => ["Saving a memory", "Saved a memory", "Saved no memory"] },
+  kg_add: { icon: Database, describe: () => ["Recording a fact", "Recorded a fact", "Recorded no fact"] },
+  kg_invalidate: { icon: Database, describe: () => ["Ending a fact", "Ended a fact", "Ended no fact"] },
+  ingest_url: { icon: Globe, describe: (a) => reads("Fetching", "Fetched", "fetch", named(a.url)) },
   // Desktop Chat shows this one as the question it asked; a stored chat opened on the phone lists it as a call.
-  ask_user: { icon: MessageSquareText, describe: () => ["Asking you", "Asked you"] },
+  ask_user: { icon: MessageSquareText, describe: () => ["Asking you", "Asked you", "Did not ask you"] },
   take_note: { icon: NotebookPen, describe: () => ["Writing a note", "Wrote a note", "Wrote no new note"] },
   // It copies nothing: it looks for what fits, and asks the person to approve the list (ADR 0678).
   workspace_copy: { icon: Copy, describe: (a) =>
-    a.action === "find" ? ["Looking for what to copy", "Looked for what to copy"]
+    a.action === "find" ? reads("Looking", "Looked", "look", " for what to copy")
       : a.action === "ask" ? ["Asking you to approve a copy", "Asked you to approve a copy", "Did not ask you to approve a copy"]
-        : a.action === "status" ? ["Checking on a copy", "Checked on a copy"]
-          : ["Preparing a copy for you to approve", "Worked on a copy for you to approve"] },
+        : a.action === "status" ? reads("Checking", "Checked", "check", " on a copy")
+          : reads("Working", "Worked", "work", " on a copy for you to approve") },
   // Looking back in this chat, including what its summary stands in for (ADR 0141).
   conversation_history: { icon: History, describe: (a) =>
-    typeof a.message === "number"
-      ? [`Reading message ${a.message} of this conversation`, `Read message ${a.message} of this conversation`]
+    typeof a.message === "number" ? reads("Reading", "Read", "read", ` message ${a.message} of this conversation`)
       : typeof a.query === "string" && a.query
-        ? [`Searching earlier in this conversation for${quoted(a.query)}`, `Searched earlier in this conversation for${quoted(a.query)}`]
-        : ["Looking over this conversation", "Looked over this conversation"] },
+        ? reads("Searching", "Searched", "search", ` earlier in this conversation${quotedFor(a.query)}`)
+        : reads("Looking", "Looked", "look", " over this conversation") },
   // Reminders and the rest of the schedule (ADR 0158), with the Reminders page's icons.
   set_reminder: { icon: Bell, describe: () => ["Setting a reminder", "Set a reminder", "Set no new reminder"] },
   set_timer: { icon: Clock, describe: () => ["Starting a timer", "Started a timer", "Started no new timer"] },
   schedule_job: { icon: Terminal, describe: () => ["Scheduling a job", "Scheduled a job", "Scheduled no new job"] },
   schedule_prompt: { icon: MessageSquare, describe: () => ["Scheduling a question", "Scheduled a question", "Scheduled no new question"] },
-  list_reminders: { icon: CalendarClock, describe: () => ["Checking what is scheduled", "Checked what is scheduled"] },
+  list_reminders: { icon: CalendarClock, describe: () => reads("Checking", "Checked", "check", " what is scheduled") },
   // It cancels a reminder, a timer, a job or a question, and says so of the one it cancelled.
-  cancel_reminder: { icon: BellOff, changed: /^Cancelled /,
-    describe: () => ["Cancelling something scheduled", "Cancelled something scheduled", "Cancelled nothing"] },
+  cancel_reminder: { icon: BellOff, describe: () => ["Cancelling something scheduled", "Cancelled something scheduled", "Cancelled nothing"] },
 };
 
 /** Each kind of an agent client's tools (agentToolKind) to its icon. */
@@ -166,11 +161,12 @@ export function ToolRow({ icon: Icon, label, detail, added, removed, state, tagg
  * device ran (`remote`) says what it looked at and how it ended, and does not
  * open: that device keeps the result. */
 export function ToolStepRow({ step }: { step: ToolStep }) {
-  const tool: NamedTool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => [`Running ${step.name}`, `Ran ${step.name}`] };
-  const [running, did, unchanged = did] = tool.describe(step.args);
-  const failed = step.remote ? step.remote.state === "error" : step.result !== undefined && !(tool.changed ?? TOOK_EFFECT).test(step.result);
-  const done = failed ? unchanged : did;
   const { simple } = useUiMode();
+  // The simple dashboard (ADR 0182) says what was looked up, without the raw result or a name it does not know.
+  const tool: NamedTool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => simple && !step.remote
+    ? reads("Looking", "Looked", "look", " something up") : reads("Running", "Ran", "run", ` ${step.name}`) };
+  const [running, did, failed] = tool.describe(step.args);
+  const done = (step.remote ? step.remote.state === "error" : step.failed) ? failed : did;
 
   if (step.remote) {
     const { summary, state, added, removed } = step.remote;
@@ -179,8 +175,7 @@ export function ToolStepRow({ step }: { step: ToolStep }) {
   }
 
   if (step.result === undefined) return <ToolRow icon={tool.icon} label={`${running}…`} state="running" />;
-  // The simple dashboard (ADR 0182) says what was looked up, without the raw result.
-  if (simple) return <ToolRow icon={tool.icon} label={MEMORY_TOOLS[step.name] ? done : "Looked something up"} />;
+  if (simple) return <ToolRow icon={tool.icon} label={done} />;
   return (
     <ToolRow icon={tool.icon} label={done}>
       <pre className="break-words whitespace-pre-wrap">{step.result || "(no output)"}</pre>
