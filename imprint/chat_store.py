@@ -4,11 +4,16 @@ Per-workspace database (`chat.sqlite3` or `chat_{ws}.sqlite3`) sitting in the
 imprint data directory. Stores session metadata and full message transcripts so
 conversations survive dashboard restart. A session's ``kind`` says where it
 started: ``chat`` on the Chat page, ``voice`` in Echo (ADR 0146).
+
+They go with their workspace when it is deleted, and stay when it is wiped
+(ADR 0703). A reply or a conversation still going on then is written to no
+file of that name again: ``WorkspaceGone``.
 """
 
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
 import re
 import shutil
@@ -21,16 +26,21 @@ from pathlib import Path
 
 from . import chat_attachments as attachments, config
 from .private_store import add_column
-from .sqlite_wal import enable_wal
+from .sqlite_wal import enable_wal, file_identity, leave_wal
 
 KINDS = ("chat", "voice")
 
 _TIMEOUT = 5  # sqlite3.connect's default; a first connection may wait for another creating the file
 _conns: dict[str, sqlite3.Connection] = {}
+_files: dict[str, tuple[int, int] | None] = {}  # the file each connection opened
 # Held while a workspace's connection is opened and pooled, so threads making
 # a process's first call share one: a connection the pool drops stays open
 # until the cycle collector runs, and Windows cannot delete its files until then.
 _pool_lock = threading.Lock()
+
+
+class WorkspaceGone(ValueError):
+    """The chat's workspace was deleted, maybe while it was being written."""
 
 
 def _db_path(workspace: str | None = None) -> Path:
@@ -40,17 +50,38 @@ def _db_path(workspace: str | None = None) -> Path:
     return config.get_data_dir() / f"chat_{ws}.sqlite3"
 
 
+def _attachments_dir(workspace: str | None = None) -> Path:
+    return _db_path(workspace).with_suffix(".attachments")
+
+
 def _get_conn(workspace: str | None = None) -> sqlite3.Connection:
     ws = workspace or config.get_active_workspace()
+    let_go_of_deleted()
     conn = _conns.get(ws)
     if conn is not None:
         return conn
     with _pool_lock:
         conn = _conns.get(ws)
         if conn is None:
+            path = _db_path(ws)
+            if not path.exists() and not config.has_workspace(ws):
+                raise WorkspaceGone(f"The workspace {ws} was deleted, and its chats with it.")
             conn = _open(ws)
-            _conns[ws] = conn
+            _conns[ws], _files[ws] = conn, file_identity(path)
         return conn
+
+
+def let_go_of_deleted() -> None:
+    """Drop the connections whose file another process deleted with its
+    workspace: they would go on showing its chats, also to a new workspace of
+    that name, and keep the file's content on the disk. Each closes once the
+    threads that may still use it are done: closing it here could crash them."""
+    for ws, opened in list(_files.items()):
+        if opened is None or opened != file_identity(_db_path(ws)):
+            with _pool_lock:
+                if _files.get(ws) == opened and ws in _conns:
+                    del _files[ws]
+                    leave_wal(_conns.pop(ws))
 
 
 def _open(ws: str) -> sqlite3.Connection:
@@ -111,6 +142,7 @@ def _close_all() -> None:
             except Exception:
                 pass
         _conns.clear()
+        _files.clear()
 
 
 atexit.register(_close_all)
@@ -121,6 +153,7 @@ atexit.register(_close_all)
 def create_session(workspace: str | None = None, title: str = "New chat", kind: str = "chat") -> str:
     if kind not in KINDS:
         raise ValueError(f"Unknown chat kind: {kind}")
+    workspace = workspace or config.get_active_workspace()
     conn = _get_conn(workspace)
     sid = uuid.uuid4().hex
     now = time.time()
@@ -129,6 +162,12 @@ def create_session(workspace: str | None = None, title: str = "New chat", kind: 
         (sid, title, now, now, kind),
     )
     conn.commit()
+    # Asked once it is written: a delete takes the workspace off the list and then
+    # looks for its chats again, so one of the two always sees this one.
+    if not config.has_workspace(workspace):
+        conn.execute("DELETE FROM chat_sessions WHERE id = ?", (sid,))
+        conn.commit()
+        raise WorkspaceGone(f"The workspace {workspace} was deleted.")
     return sid
 
 
@@ -179,13 +218,32 @@ def delete_session(session_id: str, workspace: str | None = None) -> bool:
     return cur.rowcount > 0
 
 
+def places(workspace: str) -> tuple[Path, Path]:
+    """Where a workspace's chats are kept: the store, and the folder of the
+    files attached to them."""
+    return _db_path(workspace), _attachments_dir(workspace)
+
+
+def count(workspace: str) -> int | None:
+    """How many chats a workspace has, without making a store for one that
+    has none; None when they cannot be counted."""
+    path = _db_path(workspace)
+    if not path.exists():
+        return 0
+    try:
+        with contextlib.closing(sqlite3.connect(str(path), timeout=_TIMEOUT)) as conn:
+            return conn.execute("SELECT COUNT(*) FROM chat_sessions").fetchone()[0]
+    except sqlite3.Error:
+        return None
+
+
 # ── Files private to a chat ─────────────────────────────────
 
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
 def _folder(sid: str, workspace: str | None) -> Path:
-    root = _db_path(workspace).with_suffix(".attachments")
+    root = _attachments_dir(workspace)
     if not _ID.fullmatch(sid) or (root / sid).resolve() != root.parent.resolve() / root.name / sid:
         raise FileNotFoundError("Invalid chat folder")
     return root / sid
@@ -228,6 +286,10 @@ def _save_question(sid: str, workspace: str, text: str, files: list[attachments.
     except BaseException:
         for path in created:
             path.unlink(missing_ok=True)
+        for folder in dict.fromkeys(path.parent for path in created):
+            with contextlib.suppress(OSError):  # it holds the files of an earlier message
+                folder.rmdir()
+                folder.parent.rmdir()
         raise
 
 
@@ -380,6 +442,10 @@ def append_message(
     and sets the session title to the first user message if still default."""
     conn = _get_conn(workspace)
     now = time.time()
+    if not conn.execute("SELECT 1 FROM chat_sessions WHERE id = ?", (session_id,)).fetchone():
+        # Before anything is written: a refused insert would leave its transaction
+        # open, and the store locked for whoever deletes the workspace.
+        raise sqlite3.IntegrityError("This chat was deleted.")
     seq_row = conn.execute(
         "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM chat_messages WHERE session_id = ?",
         (session_id,),

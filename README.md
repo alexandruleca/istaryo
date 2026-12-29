@@ -294,7 +294,7 @@ istaryo config reset <key> # remove override, revert to default
 istaryo server <cmd>       # manage the local Qdrant daemon: start | stop | status | log
 istaryo workspace          # list workspaces and show active
 istaryo workspace switch <name>  # switch to workspace (creates if new)
-istaryo workspace delete <name>  # delete a workspace and its data
+istaryo workspace delete <name>  # delete a workspace, its data and its chats (--force: don't ask)
 istaryo workspace use [name]     # make this project use a workspace (writes .imprint/workspace.json)
 istaryo workspace access [name] [--to LIST] [--from LIST]
                            # which workspaces' sessions may use which, while workspaces are locked

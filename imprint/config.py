@@ -253,7 +253,7 @@ def validate_workspace_name(name: str) -> str | None:
         return "name cannot be empty"
     if len(name) > 40:
         return "name too long (max 40)"
-    if not WORKSPACE_NAME_RE.match(name):
+    if not WORKSPACE_NAME_RE.fullmatch(name):  # `$` alone lets a line break end the name
         return "must be lowercase alphanumeric + hyphens, start with letter/digit"
     return None
 
@@ -270,6 +270,15 @@ def get_active_workspace() -> str:
 
 def get_known_workspaces() -> list[str]:
     return list(page_reading.once("workspaces", _read_workspace_config).get("known", ["default"]))
+
+
+def has_workspace(name: str) -> bool:
+    """Whether this device has the workspace. A list that cannot be read
+    denies none: what was kept in one must not be refused for that."""
+    try:
+        return name == "default" or name in _load_workspace_config().get("known", ["default"])
+    except WorkspaceFileError:
+        return True
 
 
 def switch_workspace(name: str) -> None:

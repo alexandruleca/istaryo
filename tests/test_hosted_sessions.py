@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from emulation import slack
-from imprint import agent_activity, hosted, permission_prompts as pp, processes, workspace_policy
+from imprint import agent_activity, config, hosted, permission_prompts as pp, processes, workspace_policy, workspace_removal
 from imprint.hosted import acp, clients, confine, record, sessions
 
 FAKE = Path(__file__).with_name('fake_acp_agent.py')
@@ -562,7 +562,7 @@ class StopTests(HostedCase):
             state[0] = 'waiting'
             return read, len(read)
 
-        session = SimpleNamespace(record=SimpleNamespace(since=since), view=lambda: {'state': state[0]})
+        session = SimpleNamespace(record=SimpleNamespace(since=since), view=lambda: {'state': state[0]}, finished=threading.Event())
         with patch.dict(sessions._sessions, {'racing': session}):
             shown = hosted.conversation('racing')
             self.assertEqual((shown['session']['state'], len(shown['entries'])), ('working', 2))
@@ -765,6 +765,112 @@ class LiveHistoryIdleTests(HostedCase):
         self.wait_state(hosted.get(sid), 'waiting')
         hosted.stop(sid)
 
+
+
+class DeletedWorkspaceTests(HostedCase):
+    """A deleted workspace's sessions go with it, and one that runs keeps it (ADR 0703)."""
+
+    def setUp(self):
+        super().setUp()
+        config.register_workspace('trial')
+        workspace_policy.add_root(str(self.project_dir), 'trial', allow_overlap=True)
+        workspace_policy.map_project('shop', str(self.project_dir), 'trial')
+
+    def files(self, session_id):
+        return sorted(path.name for path in (self.data / 'hosted').glob(f'{session_id}*'))
+
+    def ended(self, workspace):
+        session = self.start('A private question', workspace=workspace)
+        self.wait_state(session, 'waiting')
+        hosted.stop(session.id)
+        self.wait_state(session, 'ended')
+        return session
+
+    def test_a_running_session_keeps_its_workspace_and_an_ended_one_goes_with_it(self):
+        other = self.ended('default')
+        session = self.start('A private question', workspace='trial')
+        self.wait_state(session, 'waiting')
+        self.assertIn('stop it there first', workspace_removal.held('trial')['running'])
+        for delete in (workspace_removal.delete, sessions.delete_workspace):
+            with self.assertRaises(sessions.StillRuns):
+                delete('trial')
+        self.assertIn('trial', config.get_known_workspaces())
+        self.assertIn(f'{session.id}.jsonl', self.files(session.id))
+        hosted.stop(session.id)
+        self.wait_state(session, 'ended')
+        (self.data / 'hosted' / f'{session.id}.files').mkdir()
+        (self.data / 'hosted' / f'{session.id}.files' / 'a').write_text('attached', encoding='utf-8')
+        self.assertEqual(workspace_removal.held('trial'), {'chats': 0, 'sessions': 1, 'running': None})
+        self.assertIn('removed 1 agent session of the Agents page', workspace_removal.delete('trial'))
+        self.assertEqual(self.files(session.id), [])
+        self.assertIsNone(agent_activity.get_session(session.id))
+        self.assertEqual([view['id'] for view in hosted.listing()['sessions']], [other.id])   # this server still held both
+        with self.assertRaises(LookupError):
+            hosted.conversation(session.id)
+        self.assertEqual(hosted.conversation(other.id)['entries'][0]['text'], 'A private question')
+        self.assertIsNotNone(agent_activity.get_session(other.id))
+
+    def test_no_session_starts_or_goes_on_in_a_workspace_that_is_gone(self):
+        session = self.ended('trial')
+        config.remove_workspace('trial')   # as `istaryo wipe --all` does, which keeps its sessions
+        before = self.files(session.id)
+        with self.assertRaisesRegex(LookupError, 'no longer has the workspace trial'):
+            hosted.reopen(session.id)
+        with self.assertRaisesRegex(LookupError, 'no longer has the workspace trial'):
+            self.start(workspace='trial')
+        self.assertEqual(self.files(session.id), before)
+        self.assertEqual(hosted.conversation(session.id)['entries'][0]['text'], 'A private question')
+
+    def test_a_session_that_starts_as_its_workspace_is_deleted_leaves_nothing(self):
+        popen, started = sessions.subprocess.Popen, []
+
+        def delete_meanwhile(*args, **kwargs):
+            started.append(popen(*args, **kwargs))
+            config.remove_workspace('trial')
+            return started[-1]
+        with patch.object(sessions.subprocess, 'Popen', side_effect=delete_meanwhile), self.assertRaises(LookupError):
+            self.start(workspace='trial')
+        self.assertEqual(list((self.data / 'hosted').glob('*')), [])
+        self.assertIsNotNone(started[0].wait(10))
+        self.assertEqual(hosted.listing()['sessions'], [])
+
+    def test_a_reopen_refused_as_its_workspace_is_deleted_does_not_bring_its_record_back(self):
+        session, popen = self.ended('trial'), sessions.subprocess.Popen
+
+        def delete_meanwhile(*args, **kwargs):
+            started = popen(*args, **kwargs)
+            workspace_removal.delete('trial')
+            return started
+        with patch.object(sessions.subprocess, 'Popen', side_effect=delete_meanwhile), self.assertRaises(LookupError):
+            hosted.reopen(session.id)
+        self.assertEqual(self.files(session.id), [])
+
+    def test_a_session_runs_from_its_first_record_until_its_end_is_recorded(self):
+        now, gone = time.time(), 2 ** 22 + 1   # no process has this id
+        here = {'pid': os.getpid(), 'pid_started': processes.started(os.getpid())}
+        for meta, runs in (({'pid': None, 'active_at': now}, True), ({'pid': None, 'active_at': now - 3600}, False),
+                           (here, True), ({**here, 'pid_started': 'another'}, False), ({'pid': gone}, False),
+                           ({'pid': gone, 'ending_at': now}, True), ({'pid': gone, 'ending_at': now - 3600}, False),
+                           ({**here, 'ended_at': now}, False)):
+            with self.subTest(meta=meta):
+                self.assertEqual(sessions.runs(meta), runs)
+
+    def test_an_own_folder_in_a_distribution_that_does_not_run_is_removed_later(self):
+        record = self.data / 'hosted' / 'abc123.json'
+        sessions._write(record, {'id': 'abc123', 'client': 'claude-code', 'workspace': 'trial', 'project': 'secret project',
+                                 'title': 'A private question', 'distro': 'Ubuntu-1', 'own_folder': 'kept', 'ended_at': time.time()})
+        with patch('imprint.wsl_paths.running_distributions', return_value=[]):
+            workspace_removal.delete('trial')
+        self.assertNotIn('trial', config.get_known_workspaces())
+        self.assertNotIn('private', record.read_text(encoding='utf-8'))
+        self.assertNotIn('secret', record.read_text(encoding='utf-8'))
+        with self.assertRaises(LookupError):
+            hosted.conversation('abc123')
+        with patch('imprint.wsl_paths.running_distributions', return_value=['Ubuntu-1']), \
+                patch.object(type(clients.get('claude-code')), 'forget', return_value=True) as forget:
+            sessions.tidy()
+        forget.assert_called_once_with('Ubuntu-1', 'abc123')
+        self.assertFalse(record.exists())
 
 
 class TaskStartTests(HostedCase):

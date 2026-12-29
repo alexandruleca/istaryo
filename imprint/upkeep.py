@@ -798,13 +798,14 @@ def _notes_run(workspace: str, entry: dict, run: Pass) -> bool:
 
 # ── provisional-vectors (ADR 0437) ────────────────────────────────────
 
-def _provisional_path(workspace: str):
+def provisional_path(workspace: str):
+    """The mark that a workspace has received vectors to replace."""
     return config.get_data_dir() / f'provisional-vectors-{workspace}'
 
 
 def received_provisional(workspace: str) -> None:
     """Signal a new batch without racing a pass writing its copy of the ledger."""
-    path = _provisional_path(workspace)
+    path = provisional_path(workspace)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(os.urandom(16).hex(), encoding='ascii')
     reset()
@@ -812,7 +813,7 @@ def received_provisional(workspace: str) -> None:
 
 def _provisional_marker(workspace: str) -> str:
     try:
-        return _provisional_path(workspace).read_text(encoding='ascii')
+        return provisional_path(workspace).read_text(encoding='ascii')
     except FileNotFoundError:
         return ''
 

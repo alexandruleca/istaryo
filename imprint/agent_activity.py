@@ -599,6 +599,15 @@ def end_hosted(session_id: str, *, ended_at: float | None = None) -> None:
     _write('UPDATE agent_sessions SET last_seen = ? WHERE hosted_id = ? OR id = ?', (at, session_id, session_id))
 
 
+def forget_hosted(session_id: str, run_id: str) -> None:
+    """Forget a hosted session whose workspace is being deleted, with the MCP
+    bridge it started: its conversation is gone, so History has nothing to show."""
+    if not _db_path().exists():
+        return
+    with connection() as conn, conn:
+        conn.execute('DELETE FROM agent_sessions WHERE id = ? OR hosted_run = ?', (session_id, run_id))
+
+
 def bridge_of(run_id: str) -> dict | None:
     """The MCP bridge session a hosted run started, if any: its Board name."""
     if not run_id or not _db_path().exists():

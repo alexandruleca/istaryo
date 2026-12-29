@@ -103,7 +103,7 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 		if os.Getenv("IMPRINT_TEST_WIPE") != "" {
 			wipeEverything(filepath.Join(data, "runtime"), data, true)
 		} else {
-			workspaceDelete(filepath.Join(data, "runtime"), data, "work")
+			workspaceDelete(filepath.Join(data, "runtime"), data, "work", true, strings.NewReader(""))
 		}
 		return
 	}
@@ -117,10 +117,10 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 		fails                         bool
 		wipe                          string
 	}{
-		{"with a connector", "kept", "connectors work,unpair work,delete memories", "removed the connector Work mail", []string{"default"}, false, ""},
-		{"when one stays", "refused", "connectors work", "The keychain is locked", []string{"default", "work"}, true, ""},
-		{"without connectors", "", "delete memories", "workspace 'work' deleted", []string{"default"}, false, ""},
-		{"wiping everything", "kept", "connectors work,stop Qdrant", "removed the connector Work mail", []string{"default"}, false, "1"},
+		{"with a connector", "kept", "look work,connectors work,unpair work,delete memories,delete work", "removed the connector Work mail", []string{"default"}, false, ""},
+		{"when one stays", "refused", "look work,connectors work", "The keychain is locked", []string{"default", "work"}, true, ""},
+		{"without connectors", "", "look work,delete memories,delete work", "workspace 'work' deleted", []string{"default"}, false, ""},
+		{"wiping everything", "kept", "connectors work,drop-others,stop Qdrant", "removed the connector Work mail", []string{"default"}, false, "1"},
 		{"wiping when one stays", "refused", "connectors work", "The keychain is locked", []string{"default", "work"}, true, "1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -147,5 +147,131 @@ func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
 				t.Errorf("workspaces left %v, want %v", known, c.left)
 			}
 		})
+	}
+}
+
+// Deleting a workspace takes its chats too, which cannot be undone (ADR 0703).
+func TestADeleteSaysWhatGoesAndAsksForTheWorkspacesName(t *testing.T) {
+	if data := os.Getenv("IMPRINT_TEST_DELETE_ASKS"); data != "" {
+		t.Setenv("IMPRINT_FAKE_TOOL_LOG", filepath.Join(data, "calls"))
+		workspaceDelete(filepath.Join(data, "runtime"), data, "work", os.Getenv("IMPRINT_TEST_FORCE") != "", os.Stdin)
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const held = `{"chats": 12, "sessions": 1, "running": null}`
+	for _, c := range []struct {
+		name, held, fails, typed string
+		force                    bool
+		calls                    string
+		said                     []string
+		stays, failed            bool
+	}{
+		{"the name", held, "", "work\n", false, "look work,delete memories,delete work",
+			[]string{"12 chats, and the files attached to them", "1 agent session of the Agents page", "a paired device keeps its own copy",
+				"keeps your recordings", "type the workspace's name", "removed chat_work.sqlite3", "workspace 'work' deleted"}, false, false},
+		{"another name", held, "", "wor\n", false, "look work", []string{"nothing was deleted"}, true, false},
+		{"no answer", held, "", "", false, "look work", []string{"12 chats", "nothing was deleted", "--force"}, true, true},
+		{"--force", `{"chats": null, "sessions": 0, "running": null}`, "", "", true, "look work,delete memories,delete work",
+			[]string{"its chats, and the files attached to them", "no agent sessions"}, false, false},
+		{"a running session", `{"chats": 1, "sessions": 1, "running": "an agent session runs: stop it there first"}`, "", "work\n", true, "look work",
+			[]string{"nothing was deleted: an agent session runs"}, true, true},
+		{"a look that fails", held, "look", "work\n", true, "look work", []string{"nothing was deleted"}, true, true},
+		{"memories that stay", held, "memories", "work\n", false, "look work,delete memories",
+			[]string{"was not deleted completely, and stays", "RuntimeError: Qdrant is not reachable"}, true, true},
+		{"files that stay", held, "delete", "work\n", false, "look work,delete memories,delete work",
+			[]string{"chat_work.attachments is in use", "was not deleted completely, and stays", "run the command again"}, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := t.TempDir()
+			copyFile(t, self, platform.VenvBin(filepath.Join(data, "runtime"), "python"))
+			if err := writeWorkspaceConfig(data, workspaceConfig{Active: "default", Known: []string{"default", "work"}}); err != nil {
+				t.Fatal(err)
+			}
+			child := exec.Command(self, "-test.run=^TestADeleteSaysWhatGoesAndAsksForTheWorkspacesName$")
+			force := ""
+			if c.force {
+				force = "1"
+			}
+			child.Env = append(os.Environ(), "IMPRINT_TEST_DELETE_ASKS="+data, "IMPRINT_TEST_FORCE="+force, "IMPRINT_FAKE_HELD="+c.held,
+				"IMPRINT_FAKE_REMOVAL_FAILS="+c.fails, "NO_COLOR=1")
+			child.Stdin = strings.NewReader(c.typed)
+			out, err := child.CombinedOutput()
+			if (err != nil) != c.failed {
+				t.Errorf("err=%v, want failure %v in:\n%s", err, c.failed, out)
+			}
+			for _, want := range c.said {
+				if !strings.Contains(string(out), want) {
+					t.Errorf("%q is not said in:\n%s", want, out)
+				}
+			}
+			if c.stays && strings.Contains(string(out), "workspace 'work' deleted") {
+				t.Errorf("a success was reported:\n%s", out)
+			}
+			calls, _ := os.ReadFile(filepath.Join(data, "calls"))
+			if got := strings.Join(strings.Split(strings.TrimSpace(strings.ReplaceAll(string(calls), "\r", "")), "\n"), ","); got != c.calls {
+				t.Errorf("calls %q, want %q", got, c.calls)
+			}
+			if known := readWorkspaceConfig(data).Known; slices.Contains(known, "work") != c.stays {
+				t.Errorf("workspaces left %v, want work there: %v", known, c.stays)
+			}
+		})
+	}
+}
+
+// A wipe keeps the chats, and the person reads so before it asks.
+func TestWipingOneWorkspaceKeepsItsChatsAndDropsWhatWasMadeFromItsMemories(t *testing.T) {
+	if data := os.Getenv("IMPRINT_TEST_WIPE_ONE"); data != "" {
+		t.Setenv("IMPRINT_FAKE_TOOL_LOG", filepath.Join(data, "calls"))
+		wipeSingleWorkspace(filepath.Join(data, "runtime"), data, "work", true)
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fails := range []string{"", "memories", "wiped"} {
+		t.Run("fails="+fails, func(t *testing.T) {
+			data := t.TempDir()
+			copyFile(t, self, platform.VenvBin(filepath.Join(data, "runtime"), "python"))
+			chats := []string{"chat_work.sqlite3", filepath.Join("chat_work.attachments", "a"), filepath.Join("hosted", "a.jsonl"), "chat.sqlite3"}
+			for _, name := range append(chats, "organize.sqlite3", "tasks_work.sqlite3", "tasks_work-2.sqlite3") {
+				writeCleanupFixture(t, filepath.Join(data, name), "x")
+			}
+			child := exec.Command(self, "-test.run=^TestWipingOneWorkspaceKeepsItsChatsAndDropsWhatWasMadeFromItsMemories$")
+			child.Env = append(os.Environ(), "IMPRINT_TEST_WIPE_ONE="+data, "IMPRINT_FAKE_REMOVAL_FAILS="+fails, "NO_COLOR=1")
+			out, err := child.CombinedOutput()
+			if (err != nil) != (fails != "") || strings.Contains(string(out), "workspace 'work' wiped") != (fails == "") {
+				t.Errorf("err=%v:\n%s", err, out)
+			}
+			for _, want := range []string{"keeps every chat with the files attached to it", "istaryo workspace delete work"} {
+				if !strings.Contains(string(out), want) {
+					t.Errorf("%q is not said in:\n%s", want, out)
+				}
+			}
+			for _, name := range append(chats, "tasks_work-2.sqlite3") {
+				if !platform.FileExists(filepath.Join(data, name)) {
+					t.Errorf("%s is gone", name)
+				}
+			}
+			if platform.FileExists(filepath.Join(data, "tasks_work.sqlite3")) != (fails != "") {
+				t.Error("the Board: gone after a failure, or there after a wipe")
+			}
+		})
+	}
+}
+
+func TestADeleteTakesOneWorkspacesName(t *testing.T) {
+	for _, args := range [][]string{{"work"}, {"work", "--force"}, {"-f", "work"}} {
+		if name, force, err := parseWorkspaceDelete(args); err != nil || name != "work" || force != (len(args) == 2) {
+			t.Errorf("%q = %q %v %v", args, name, force, err)
+		}
+	}
+	for _, args := range [][]string{nil, {"--force"}, {"a", "b"}, {"--all"}, {".."}, {"work/../x"}, {"work_b"}, {"*"}, {"work\n"}} {
+		if _, _, err := parseWorkspaceDelete(args); err == nil {
+			t.Errorf("%q was accepted", args)
+		}
 	}
 }

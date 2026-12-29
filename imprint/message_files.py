@@ -378,6 +378,25 @@ def tidy(now: float | None = None) -> None:
             print(f'[imprint] the files of message {kept.name} were not removed: {error}', file=sys.stderr, flush=True)
 
 
+def forget_workspace(workspace: str) -> None:
+    """Remove the messages sent to the sessions of a workspace that is being
+    deleted, and their files. A session's copies in a distribution that does
+    not run or answer go with :func:`tidy`."""
+    if not agent_activity._db_path().exists():
+        return
+    with agent_activity.connection() as conn:
+        sent = [row['id'] for row in conn.execute('SELECT id FROM agent_messages WHERE workspace = ? AND files IS NOT NULL', (workspace,))]
+    for message_id in sent:
+        try:
+            _remove(message_id)
+        except (OSError, RuntimeError) as error:
+            if any(path.name != PLACE for path in _kept(message_id).iterdir()):
+                raise
+            print(f"[imprint] a session's copies of the files of a message are still there: {error}", file=sys.stderr, flush=True)
+    with agent_activity.connection() as conn, conn:
+        conn.execute('DELETE FROM agent_messages WHERE workspace = ?', (workspace,))
+
+
 async def run() -> None:
     """In the dashboard's server: :func:`tidy` now and every hour."""
     while True:

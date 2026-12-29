@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -86,9 +87,22 @@ func fakeTool(log string, args []string) int {
 			fmt.Println(`"gmail 046999a92fdaafd0"`)
 			fmt.Println(`"google client 123-abc.apps.googleusercontent.com"`)
 		}
-	case len(args) == 4 && args[0] == "-m" && args[1] == "imprint.workspace_removal":
-		record(args[2] + " " + args[3])
-		if args[2] == "connectors" {
+	case len(args) > 2 && args[0] == "-m" && args[1] == "imprint.workspace_removal":
+		record(strings.Join(args[2:], " "))
+		if os.Getenv("IMPRINT_FAKE_REMOVAL_FAILS") == args[2] {
+			fmt.Println("chat_work.attachments is in use")
+			return 1
+		}
+		switch args[2] {
+		case "look":
+			fmt.Println(cmp.Or(os.Getenv("IMPRINT_FAKE_HELD"), `{"chats": 0, "sessions": 0, "running": null}`))
+		case "delete":
+			data := os.Getenv("IMPRINT_DATA_DIR")
+			if err := writeWorkspaceConfig(data, workspaceConfig{Active: "default", Known: []string{"default"}}); err != nil {
+				return 1
+			}
+			fmt.Println("removed chat_" + args[3] + ".sqlite3")
+		case "connectors":
 			fmt.Println("Work mail")
 			if os.Getenv("IMPRINT_FAKE_CONNECTORS") == "refused" {
 				fmt.Println("The keychain is locked")
@@ -97,7 +111,10 @@ func fakeTool(log string, args []string) int {
 		}
 	case len(args) == 2 && args[0] == "-c" && strings.Contains(args[1], "delete_collection"):
 		record("delete memories")
-		fmt.Println("deleted")
+		if os.Getenv("IMPRINT_FAKE_REMOVAL_FAILS") == "memories" {
+			fmt.Println("Traceback (most recent call last):\nRuntimeError: Qdrant is not reachable")
+			return 1
+		}
 	case len(args) > 0 && args[0] == "install" && slices.Contains(args, "--dry-run"):
 		files, excluded := fakeInstallFiles(args)
 		installed, outdated := fakeVenv(), strings.Split(os.Getenv("IMPRINT_FAKE_OUTDATED"), ",")

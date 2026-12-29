@@ -1415,6 +1415,8 @@ def build_command_args(command: str, body: dict) -> list[str]:
             args.append(action)
         if body.get("name"):
             args.append(body["name"])
+        if body.get("force"):  # the dialog asked for the name; a job has no terminal to ask on
+            args.append("--force")
     elif command == "wsl":
         # setup or remove one distribution's default-user profile of a client
         if body.get("action"):

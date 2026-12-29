@@ -233,7 +233,7 @@ Usage:
                              (--keep-data keeps data and keys)
   istaryo workspace          List workspaces and show active
   istaryo workspace switch <n>  Switch to workspace (create if new)
-  istaryo workspace delete <n>  Delete a workspace and its data
+  istaryo workspace delete <n>  Delete a workspace, its data and its chats (--force: don't ask)
   istaryo workspace use [<n>]   Make this project use a workspace: approve it, write .imprint/workspace.json
   istaryo workspace access [<n>]  Show which workspaces' sessions may use which, while workspaces are locked
   istaryo workspace access <n> [--to LIST] [--from LIST]

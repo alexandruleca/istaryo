@@ -169,7 +169,7 @@ istaryo ingest ~/code/research-project
 # Switch back
 istaryo workspace switch default
 
-# Delete a workspace (must not be active)
+# Delete a workspace with its chats (must not be active); --force skips the question
 istaryo workspace delete research
 
 # Make the project in this directory use a workspace (see "Workspace per project")
@@ -178,10 +178,7 @@ istaryo workspace use research
 
 `istaryo workspace <name>` is short for `switch`, for a workspace that already exists. Any other word changes nothing and lists the commands, so a typo never creates a workspace.
 
-In the dashboard, the workspace menu at the top right of every page shows the active workspace, switches to another one (the dashboard reloads) and creates one. **Manage workspaces** in that menu lists every workspace with its roots and lets you create, switch, edit roots, wipe, copy/move memories and delete. Deleting requires typing the workspace name and is unavailable for `default` and for the active workspace.
-
-Deleting a workspace also [stops its sync](sync.md#automatic-sync-between-paired-devices) with paired devices, which keep their copy, and signs out and removes its [connectors](connectors.md#one-workspace-or-all-of-them), except those shared with all workspaces.
-On Windows, a file that Istaryo has open cannot be deleted: it is emptied at once and goes when the dashboard next starts.
+In the dashboard, the workspace menu at the top right of every page shows the active workspace, switches to another one (the dashboard reloads) and creates one. **Manage workspaces** in that menu lists every workspace with its roots and lets you create, switch, edit roots, wipe, copy/move memories and delete. [Deleting](#deleting-a-workspace) requires typing the workspace name and is unavailable for `default` and for the active workspace.
 
 **Naming rules:** lowercase alphanumeric + hyphens, max 40 characters, must start with letter or digit.
 
@@ -197,6 +194,37 @@ Agent sessions and directory commands follow the project they run in instead, wh
 Except on [shared Cursor hosts](#shared-cursor-hosts), each MCP process pins its workspace at startup, so another window's `workspace switch` cannot redirect it.
 CLI ingestion captures its workspace before waiting/queueing.
 
+## Deleting a workspace
+
+`istaryo workspace delete <name>`, and **Delete** under **Manage workspaces**, remove a workspace for good, so that a later one with the same name starts empty ([ADR 0703](adr/0703-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
+Both say first what goes, with the number of chats and of sessions on the Agents page, and ask for the workspace's name.
+Without a terminal to ask on, the command deletes nothing unless you add `--force`.
+
+**These go:**
+
+- its memories, facts, source snapshots, Board, Notes and Artifacts, its change log and the list of chat exports it learned;
+- its chats, those of Echo included, with the files attached to them;
+- its sessions on the Agents page with the files sent to them, their rows in History, and the messages you sent to its agents;
+- its [connectors](connectors.md#one-workspace-or-all-of-them), which are signed out, except those shared with all workspaces;
+- its approved folders, exclusions, project links and Organize's proposals, the browsers that save pages into it, and what you set for the [Dispatcher](dispatcher/roles.md) in it. A browser paired for remote control no longer reaches it.
+
+**These stay**, because they belong to the device and not to one workspace: recordings, reminders, core memories, skills, your answers to agents, and the history of terminal agents, jobs and token use.
+
+**Paired devices** keep their own copy of the workspace, and their own chats, which never sync.
+The delete only [ends its sync](sync.md#automatic-sync-between-paired-devices): here at once, and on the other device when both next connect.
+Pair a new workspace of that name with theirs and it receives their copy.
+
+**While an agent session of the Agents page runs in the workspace**, it cannot be deleted: stop the session first.
+A chat reply still being written is not saved.
+
+**When something cannot be deleted**, such as a file another program has open, the command fails and says why, and the workspace stays in the list.
+Solve that and run it again: it goes on with what is left.
+On Windows, Istaryo itself keeps a workspace's databases open.
+Such a database is emptied at once, and its file goes when the dashboard next starts.
+
+A workspace deleted with an earlier release left its chats behind, and so does `istaryo wipe --all`.
+To remove them, create a workspace of that name, look at its chats, and delete it.
+
 ## Wiping
 
 ```bash
@@ -205,12 +233,13 @@ istaryo wipe --workspace research  # wipe a specific workspace
 istaryo wipe --all                 # wipe the memories of every workspace
 ```
 
-Each lists what it deletes and asks you to type `wipe`; `--force` skips the question.
+A wipe keeps every chat with the files attached to it; only [deleting the workspace](#deleting-a-workspace) removes those.
+Each command lists what it deletes and asks you to type `wipe`; `--force` skips the question.
 What is deleted comes back only from a bundle of `istaryo sync export` or from a paired device, as far as they hold it.
 A paired device keeps its copy and sends it here again at the next sync, so [end that sync](sync.md#automatic-sync-between-paired-devices) first if you want the memories gone for good.
 
-**One workspace** loses its memories, facts, source snapshots, Board, journal of stored notes, Notes and Artifacts, its change log, and the list of chat exports it learned, so those exports can be learned again.
-Qdrant keeps running, and the workspace stays, with its chats, its connectors and its approved folders.
+**One workspace** loses its memories, facts, source snapshots, Board, journal of stored notes, Notes and Artifacts, its change log, its project links, Organize's proposals and its lists of memories to copy elsewhere, and the list of chat exports it learned, so those exports can be learned again.
+Qdrant keeps running, and the workspace stays, with its chats, its sessions on the Agents page, its connectors, its pairings and its approved folders.
 
 **`--all`** stops Qdrant, deletes the following from the data folder and starts Qdrant again:
 
@@ -226,25 +255,28 @@ Qdrant keeps running, and the workspace stays, with its chats, its connectors an
 | Project links, what Organize proposed and read, and lists of memories to copy to another workspace | `project-associations.sqlite3`, `organize.sqlite3`, `workspace-copies.sqlite3` |
 | Your answers to agents' prompts and questions | `person-decisions.sqlite3` |
 | Changes agents asked to make in a connector | `connector-changes.sqlite3` |
-| The list of workspaces, and the connectors of every workspace but `default` | `workspace.json` |
+| The list of workspaces, with the connectors, pairings, approved folders, exclusions and settings of every workspace but `default` | `workspace.json` |
 | Marks of running sessions | `.sessions` |
+
+`default` is the only workspace on the list afterwards.
+The chats of the others are still in the data folder, and a workspace made later with the same name shows them again.
 
 These stay:
 
 | What | In `data/` | Why |
 |---|---|---|
-| Chats, and the sessions and files of the Agents page | `chat*.sqlite3`, `chat*.attachments`, `hosted`, `message-files` | Your conversations, not memories, though they can quote one. Delete a chat on the Chat page |
+| Chats, and the sessions and files of the Agents page | `chat*.sqlite3`, `chat*.attachments`, `hosted`, `message-files` | Your conversations, not memories, though they can quote one. Delete a chat on the Chat page, or all of a workspace's by [deleting the workspace](#deleting-a-workspace) |
 | Recordings and their transcripts | `recordings` | The audio cannot be made again |
 | Core memories and guidelines | `core-memories.sqlite3` | They describe you and belong to no workspace, though one recorded from an answer to an agent quotes it. Retire them on the Core memories page |
 | Skills, personas and reminders | `registry.sqlite3`, `schedule.sqlite3` | You wrote them, and they belong to no workspace |
 | Bundles from `istaryo sync export` | `exports` | They are your backup |
 | The connectors of `default`, and those shared with all workspaces | `connectors.json`, `connector-secrets.json`, `connector-calls.json` | You signed in to them; remove them under Connectors |
-| Settings, model connections, paired devices and browsers, your name on Public links, approved folders and purged sources | `config.json`, `connections.json`, `sync-pairs.sqlite3`, `browser-pairings.sqlite3`, `remote_controllers.sqlite3`, `link-name.sqlite3`, `workspace-policy.sqlite3` | They hold no memory. A purged source stays out when its folder is indexed again |
-| Which memories you deleted, by key | `sync-deletions.sqlite3` | A paired device would otherwise send them again |
+| Settings, model connections, paired devices and browsers, your name on Public links, and the pairings, approved folders and purged sources of `default` | `config.json`, `connections.json`, `sync-pairs.sqlite3`, `browser-pairings.sqlite3`, `remote_controllers.sqlite3`, `link-name.sqlite3`, `workspace-policy.sqlite3` | They hold no memory. A purged source stays out when its folder is indexed again |
+| Which memories of `default` you deleted, by key | `sync-deletions.sqlite3` | A paired device would otherwise send them again |
 | What agents, the Dispatcher and jobs did, their messages and token use | `agent_activity.sqlite3`, `usage.sqlite3`, `dispatch.sqlite3`, `dispatch`, `queue.sqlite3`, `queue_logs`, `prompts` | The history of this device. Shortened calls and job logs in it can quote a memory |
 
 Keys, logs, downloaded models and programs stay too.
-To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md)).
+To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md), [ADR 0703](adr/0703-deleting-a-workspace-deletes-its-chats-and-a-wipe-keeps-them.md)).
 
 ## Workspace per project
 

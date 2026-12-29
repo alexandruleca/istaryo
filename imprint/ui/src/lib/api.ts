@@ -804,7 +804,15 @@ export function deleteWorkspace(
   name: string,
   onEvent: (ev: Record<string, unknown>) => void,
 ): AbortController {
-  return streamCommand("workspace", { action: "delete", name }, onEvent);
+  return streamCommand("workspace", { action: "delete", name, force: true }, onEvent);
+}
+
+/** What deleting a workspace takes and no wipe does. `chats` is null when they
+ * cannot be counted; `running` says why it cannot be deleted now. */
+export type WorkspaceHeld = { workspace: string; chats: number | null; sessions: number; running: string | null };
+
+export async function getWorkspaceHeld(name: string) {
+  return fetchAPI<WorkspaceHeld>(`/api/workspace/held?workspace=${encodeURIComponent(name)}`);
 }
 
 export function wipeWorkspace(

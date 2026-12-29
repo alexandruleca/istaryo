@@ -180,6 +180,14 @@ def _db():
         conn.close()
 
 
+def forget_workspace(workspace: str) -> None:
+    """Drop the proposals for a workspace that is being deleted or wiped, and what was read of it."""
+    if (config.get_data_dir() / 'organize.sqlite3').exists():
+        with _db() as conn:
+            for table in ('proposals', 'runs', 'passes', 'profiled', 'core_seen'):
+                conn.execute(f'DELETE FROM {table} WHERE workspace=?', (workspace,))
+
+
 def _stamp(conn, workspace: str, origin: str, source: str) -> float:
     """The time of a change to a proposal: now, and after its last change
     even within one tick of a coarse clock, so paired devices take it."""

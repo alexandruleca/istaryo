@@ -344,6 +344,14 @@ def forget(metadata, workspace=None):
                 conn.execute(f'DELETE FROM {table} WHERE workspace=? AND origin=? AND source=?', key)
 
 
+def forget_workspace(workspace: str) -> None:
+    """Drop every link, decision and scan of a workspace that is being deleted or wiped."""
+    if (config.get_data_dir() / 'project-associations.sqlite3').exists():
+        with _db() as conn:
+            for table in ('links', 'scans'):
+                conn.execute(f'DELETE FROM {table} WHERE workspace=?', (workspace,))
+
+
 def main():
     import argparse
     from . import queue_lock

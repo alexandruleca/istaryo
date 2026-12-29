@@ -107,6 +107,16 @@ def _bound_kept(conn) -> None:
         conn.execute(f'UPDATE {table} SET deleted_at = ? WHERE deleted_at > ?', (latest, latest))
 
 
+def forget_workspace(workspace: str) -> None:
+    """Drop the deletions recorded in a workspace that is being deleted. Its
+    pairings end with it, and a later workspace of that name, paired again,
+    would ask the other device to delete what only this one had deleted."""
+    if (config.get_data_dir() / 'sync-deletions.sqlite3').exists():
+        with _db() as conn:
+            for table in ('deletions', 'deleted_copies', 'refusals'):
+                conn.execute(f'DELETE FROM {table} WHERE workspace = ?', (workspace,))
+
+
 def _workspace(workspace: str | None, dataset: str = 'memories') -> str:
     return '*' if dataset in DEVICE_WIDE else workspace or config.get_active_workspace()
 
