@@ -37,4 +37,17 @@ internal object AgentActions {
     /** Off the shared executor: a start may wait up to 90 s for a device to begin the session, and files
      * minutes to upload (ADRs 0596, 0602), while pairing, closing and unlock work queue there. */
     fun slow(op: String?, body: JSONObject?) = op == "start" || files(body) > 0
+
+    /** A change of a laptop's Dispatcher (ADR 0701). [send] hands it to Python and says whether the PIN counts for it;
+     * without one, Python asks the laptop what the change does there and sends only what turns nothing on and raises
+     * nothing. For the rest it answers with the words to ask the PIN with, and the change goes once [pin] has it. */
+    fun changeDispatcher(covered: Boolean, send: (confirmed: Boolean, answer: (String) -> Unit) -> Unit,
+                         pin: (words: String, allowed: () -> Unit, denied: () -> Unit) -> Unit, reply: (String?) -> Unit) =
+        send(covered) { answer ->
+            val words = if (covered) null else pinWords(answer)
+            if (words == null) reply(answer) else pin(words, { send(true, reply) }, { reply(null) })
+        }
+
+    private fun pinWords(answer: String): String? = runCatching { JSONObject(answer).getString("ask") }.getOrNull()
+        ?.filter { it >= ' ' }?.take(200)
 }

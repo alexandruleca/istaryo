@@ -1729,7 +1729,7 @@ async def main():
         # The Android app's own entry points (ADR 0539): its host's reads, and the
         # action the native confirmation sends once the person confirmed it.
         sys.path.insert(0, os.path.join(sys.argv[1], 'android', 'app', 'src', 'main', 'python'))
-        import http.client, istaryo_satellite, satellite_agents, satellite_http, satellite_staged
+        import http.client, istaryo_satellite, satellite_agents, satellite_dispatch, satellite_http, satellite_staged
         server = istaryo_satellite.open_dashboard(None)
 
         def stage(files):
@@ -1775,6 +1775,11 @@ async def main():
                     answer = await asyncio.to_thread(satellite_agents.start_options, {'fingerprint': peer})
                 except ValueError as error:
                     answer = {'refused': str(error)}
+            elif op == 'dispatchers':  # its Agents page's list, and what Android sends for a change (ADR 0701)
+                answer = await asyncio.to_thread(satellite_dispatch.listed)
+            elif op == 'dispatcher':
+                payload = json.dumps({'op': op, 'fingerprint': peer, 'body': {k: body[k] for k in ('pair', 'change')}})
+                answer = json.loads(await asyncio.to_thread(istaryo_satellite.dispatcher_change, payload, body['pin']))
             else:
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
                 answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload, pin_age))
@@ -2101,6 +2106,52 @@ class TwoDeviceTests(TwoDevices):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_a_phone_changes_a_laptops_dispatcher_once_it_may_and_with_the_pin_where_it_turns_something_on(self):
+        """ADR 0701 over a local relay, through the Android app's own entry
+        points: the laptop's switch for that pairing lets the phone in, and
+        the laptop's own answer says which change waits for the PIN."""
+        for me in (A, B):  # the person acts here, even when a Dispatched session runs this test
+            self.env[me].pop('IMPRINT_DISPATCH_RUN', None)
+        self.env[B].update(IMPRINT_SYNC_SATELLITE='true', IMPRINT_DEVICE_NAME='Pixel')
+        with self._as(B):  # a phone has one workspace of its own for them all
+            sync_pairs.save({**next(p for p in sync_pairs.pairs() if p['id'] == P2), 'workspace': 'default'})
+        self._start(A, 'serve', B, {'agents': []})
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, **body):
+            phone.stdin.write(json.dumps([op, body]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def states(*wanted):
+            deadline = time.monotonic() + slack(15)
+            while True:
+                found = request('dispatchers')
+                if [device['state'] for device in found] == list(wanted):
+                    return found
+                self.assertLess(time.monotonic(), deadline, found)
+                time.sleep(.05)
+
+        def change(pin=False, pair=P1, **wanted):
+            return request('dispatcher', pair=pair, change=wanted, pin=pin)
+
+        for device in states('refused', 'refused'):
+            self.assertIn('turn on Let Pixel control this Dispatcher', device['why'])
+        self.assertIn('turn on Let Pixel', change(pin=True, roles=['work'])['error'])
+        with self._as(A):
+            sync_pairs.set_lets_peer_dispatch(P1, True)
+        self.assertEqual([device['workspace'] for device in states('ready', 'refused')], ['default', 'private'])
+        self.assertEqual(change(roles=['work']), {'ask': 'Turn on Work on device-a?'})
+        self.assertEqual(change(pin=True, roles=['work'])['roles'], ['work'])
+        self.assertEqual(change(limits={'dispatch.daily_limit': 500}), {'ask': 'Raise sessions a day to 500 on device-a?'})
+        self.assertEqual(change(limits={'dispatch.daily_limit': 3})['limits']['dispatch.daily_limit']['value'], 3)
+        self.assertEqual(change(roles=[])['roles'], [])
+        self.assertIn('error', change(pin=True, pair=P2, roles=['work']))
+        with self._as(A):
+            sync_pairs.set_lets_peer_dispatch(P1, False)
+        states('refused', 'refused')
 
     def test_what_the_person_confirmed_with_the_pin_is_their_own_words_only_where_the_laptop_takes_it(self):
         """ADR 0629 over a local relay, from the native confirmation to the

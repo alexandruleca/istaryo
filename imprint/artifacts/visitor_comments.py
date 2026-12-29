@@ -15,7 +15,8 @@ same way, and both check cmd/share/testdata/channel-seal-vectors.json.
 
 A stored Comment is passed to each listener registered with ``on_stored``:
 the Presentations side (ADR 0418) shows a presented link's new Comments to
-its visitors from there.
+its visitors from there. The person's phone hears of it too (``tasks.push``,
+ADR 0700).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from ..tasks import push
 from ..tasks.actors import SYSTEM
 from . import comments
 from .bundle import b64, unb64
@@ -140,6 +142,7 @@ def take(item: dict | None, link: str, data) -> dict:
     except LookupError:
         raise Refused('This device no longer shares that link.') from None
     _tell_stored(link, stored['id'])
+    push.visitor_commented(item['workspace'], item['artifact'], [stored['id']])
     return stored
 
 

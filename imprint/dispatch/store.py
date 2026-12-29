@@ -63,6 +63,16 @@ def log_path(run_id: str) -> Path:
     return config.get_data_dir() / 'dispatch' / f'{run_id}.log'
 
 
+def shown_roles(device: dict) -> list[str]:
+    """The roles a device announced on the Board, under today's names."""
+    roles = set(device.get('roles') or ())
+    if roles & LEGACY_ROLES:
+        roles.add('land')
+    if 'shepherd' in roles:
+        roles.add('review')
+    return [role for role in ROLES if role in roles]
+
+
 @contextmanager
 def _write_locked(conn: sqlite3.Connection):
     """Hold the database's write lock from a check of the schema to the change

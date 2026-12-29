@@ -3,12 +3,13 @@ title: ADR 0694 — Ranyar's private notifications are secret ones beside a shor
 description: Each notification with text of the person's own is posted as one that Android always keeps off the lock screen, beside a public one that says only that something needs them; so a locked device shows no text, whatever Android's settings allow and whether or not Ranyar still runs.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-29
 - Scope: the Android app, Istaryo Ranyar
 - Amends:
   - [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md) — how a decrypted message shows while the device is locked
   - [ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) — the same for a reminder, whose Done and Snooze now stand in a group
+- Amended by: [ADR 0700](0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md) — the short line opens Artifacts when only visitors' Comments wait
 - Related: [ADR 0632](0632-ranyars-floating-button-is-an-overlay-that-only-opens-the-locked-app.md) (counts the notifications that wait), [what the lock screen shows](../android.md#what-the-lock-screen-shows), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

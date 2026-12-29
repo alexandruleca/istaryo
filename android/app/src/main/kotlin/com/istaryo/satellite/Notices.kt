@@ -31,8 +31,10 @@ internal class Notices<T>(val shade: Shade<T>) {
         fun cancelShort()
     }
 
-    /** The one that can be read now is the one that sounds: over a locked screen, the short line. */
-    @Synchronized fun post(at: NoticeId, text: T, short: T) {
+    /** The one that can be read now is the one that sounds: over a locked screen, the short line.
+     * [once]: while the same one stands, nothing changes and nothing sounds. */
+    @Synchronized fun post(at: NoticeId, once: Boolean = false, text: T, short: T) {
+        if (once && at in shade.texts()) return
         val locked = shade.locked
         shade.text(at, text, sounds = !locked)
         shade.short(short, sounds = locked)

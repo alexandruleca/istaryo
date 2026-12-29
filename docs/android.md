@@ -179,7 +179,7 @@ Over a PIN that Ranyar asks for in between, such as for an action on an agent, B
   Tap an agent's title to open its session or answer in the strip.
   If the device does not allow answers from this phone, the strip tells you where to turn them on.
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question.
-  Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
+  Editing a Task's fields, tags, assignees and links, and deleting it, stay on your laptop, so the drawer leaves them out; the laptops' Dispatchers are under **Agents**.
   Below 768 px the Board shows a list without the strip, one status at a time, and a Task opens as a page.
   On phones and tablets, **[Statistics](tasks.md#statistics)** shows the same four tiles as the dashboard, from the Board and landing answers synced to the device.
   It works offline and picks up confirmed manual merges on the next sync.
@@ -228,6 +228,14 @@ Over a PIN that Ranyar asks for in between, such as for an action on an agent, B
   Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
+  **Dispatcher**, below it, has a row for each laptop, or one for each workspace you share with it ([ADR 0701](adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
+  Open one to switch its [roles](dispatcher/roles.md), pin their clients, tick **Decides for you**, keep it to its own Tasks and set its limits, with the dashboard's controls.
+  The roles are for the workspace the laptop shares with this phone; the limits hold for the whole laptop.
+  Switching something off or lowering a limit goes at once.
+  Turning something on, raising a limit, choosing another client or letting it take other devices' Tasks again takes your PIN if the last one no longer counts; Ranyar asks the laptop what the change does there, and the PIN screen names it.
+  The laptop must be online and have **Let … control this Dispatcher** on for this phone, in the same list as **Let … answer my agents**; an older laptop without that switch needs an update.
+  Otherwise the open row says why, and shows the roles the laptop last announced, closed.
+  Its running sessions, the clients it may start and temporary switches stay on the laptop.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Selecting and copying** work the same in **Ask** and in a session.
   Hold a word to select it, drag its handles to extend it, and tap **Copy** in Android's toolbar.
@@ -340,7 +348,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
   Pairing the same laptop again starts without the old summary.
-- It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
+- It runs no coding agents and no Dispatcher of its own, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
 - It listens for ["Listen Echo"](#listen-echo) only where you turned that on, and only while the device charges; otherwise the microphone opens when you tap.
@@ -794,6 +802,7 @@ One-time reminders and timers still ring at the same moment.
 ## Push notifications
 
 A laptop tells the phone when an agent has waited 15 seconds for your answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+It also tells the phone when a visitor of a [Public link](artifacts.md#comments-from-a-public-links-visitors) commented on an Artifact ([below](#a-visitors-comment)).
 It says nothing of a request that its terminal takes over by then: Codex's, Cursor's and that of a Claude Code subagent in the background.
 It does tell the phone of such a subagent's request while **Remote control** is on for the session, because it then waits for up to an hour ([Live](agents/live.md)).
 The laptop where it happens sends it, so several laptops do not notify for the same event.
@@ -808,9 +817,23 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 
 After the first unlock, the app asks for permission to show notifications.
 On the lock screen it reads only "Something needs you".
-Tapping it opens an agent's session at its request, or the Board at that Task, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**.
+Tapping it opens an agent's session at its request, the Board at that Task, or the Artifact, once you enter your PIN; where several wait, tapping that line on the lock screen opens **Needs you**, or **Artifacts** when all are about visitors' Comments.
 **Settings → Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
+
+### A visitor's Comment
+
+When a visitor comments on an Artifact through a Public link, the laptop that took the Comment tells the phone ([ADR 0700](adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+Your own Comments, what agents do with a Comment and new Versions send nothing.
+
+- **It reads "A visitor commented"** with the Artifact's title, and never what the visitor wrote or the name they gave.
+- **Tapping it opens the Artifact**, where the Comment is.
+- **One stands for each Artifact.**
+  While it does, more Comments on that Artifact neither add one nor sound; it goes when you tap it, swipe it away or open the Artifact in Ranyar.
+- **The laptop sends at most one message for each Artifact every 10 minutes**, however many visitors comment: the first at once, the others together when that time is over, if you have not resolved or deleted them by then.
+  So one more can come within 10 minutes about Comments you have just read in Ranyar.
+
+It follows the settings of the other notifications, and it needs a laptop and a Ranyar that both have it: an earlier Ranyar shows nothing for it, and an earlier laptop does not send it.
 
 ### What the lock screen shows
 

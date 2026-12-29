@@ -412,6 +412,7 @@ Visitors of a [Public link](#public-links) comment too, without Istaryo or an ac
   It takes plain text of at most 2,000 characters, redacted like every write, at most 50 Comments per visitor id per link, and only through a live link.
   A link takes at most 1,000 visitors' Comments in all: resolved ones count, and ones you delete do not.
   When it refuses one, the visitor reads why, and their text stays.
+- A phone paired with that device is told that a visitor commented on the Artifact, without their words or name ([Android](android.md#a-visitors-comment)).
 - When none of your devices that answer for the link is online, the visitor reads that their Comment could not be delivered; it stays in their browser to send again.
 - The relay limits how many Comments one address sends: 20 at once, then one more every 3 seconds.
 

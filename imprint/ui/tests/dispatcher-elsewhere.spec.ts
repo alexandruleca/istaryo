@@ -1,31 +1,9 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { changed, elsewhere, paired, type Change, type Paired } from './dispatcher-fixtures';
 import { base, type Ui } from './ui-fixtures';
 
 // A paired device's Dispatcher in the Board's strip (ADR 0681): chosen by name, changed with the controls this
 // device's own has, and asked for only while that device lets this one control it.
-
-type Paired = { fingerprint: string; name: string; state: string; why: string | null; workspace: string;
-  roles: string[]; mend_decides: boolean; keep: boolean };
-type Change = { roles?: string[]; role_clients?: Record<string, string>; mend_decides?: boolean; keep?: boolean;
-  limits?: Record<string, number> };
-
-const paired = (over: Partial<Paired> = {}): Paired => ({ fingerprint: 'aaaaaaaa', name: 'Buildbox', state: 'ready', why: null,
-  workspace: 'default', roles: ['work'], mend_decides: false, keep: false, ...over });
-
-const limit = (value: number, low = 0, high = 1000, fixed = false) => ({ value, low, high, fixed });
-
-/** What a paired device answers: its switches, limits and counts. */
-function elsewhere(over: Record<string, unknown> = {}) {
-  return {
-    roles: ['work'], role_clients: {} as Record<string, string>, mend_decides: false, keep: false, board: true,
-    all_roles: ['mend', 'review', 'work', 'refine', 'land'], clients: ['claude-code', 'codex'],
-    limits: { 'dispatch.concurrency': limit(1, 0, 8), 'dispatch.daily_limit': limit(20, 0, 500),
-      'dispatch.mend.daily_limit': limit(4, 0, 100), 'dispatch.session_minutes': limit(90, 5, 1440),
-      'dispatch.failure_limit': limit(3, 0, 50), 'dispatch.review_rounds': limit(2, 1, 20),
-      'dispatch.unlanded_limit': limit(5, 0, 100, true) } as Record<string, ReturnType<typeof limit>>,
-    held: null, running: 2, today: 7, mend_today: 1, ...over,
-  };
-}
 
 /** The Board with this device's Dispatcher, and its paired devices' behind their own routes. `answer` may stand in
  * for a paired device's answer to one request; returns what each was asked to change. */
@@ -60,12 +38,7 @@ async function dispatchers(page: Page, devices: Paired[] | undefined, options: {
     else changes.asked.push(device);
     const instead = options.answer?.(route, change);
     if (instead) return instead;
-    if (change) {
-      const { limits, role_clients, ...rest } = change;
-      Object.assign(there, rest);
-      there.role_clients = { ...there.role_clients, ...role_clients };
-      for (const [key, value] of Object.entries(limits ?? {})) there.limits[key] = { ...there.limits[key], value };
-    }
+    if (change) changed(there, change);
     return route.fulfill({ json: there });
   });
   await page.goto('/agents/#board');

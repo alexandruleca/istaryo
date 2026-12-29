@@ -199,8 +199,8 @@ After the first unlock, the app asks for permission to show notifications (Andro
 With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Ranyar.
 **Settings** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
-A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
-The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0694](../docs/adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you or the Board at that item once the app is unlocked.
+A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, when a comment is addressed to you, and when a visitor comments on an Artifact through a Public link ([ADR 0700](../docs/adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0694](../docs/adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you, the Board or the Artifact at that item once the app is unlocked.
 With no push service at all, the phone checks with your laptops every 15 minutes or more.
 
 ## Updates
@@ -214,7 +214,7 @@ On a phone with the Play Store, Play Protect may then show "App scan recommended
 
 ## Check the app
 
-Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
+Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_dispatch test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
 Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/satellite-ask.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
 For dictation, speak several sentences into a Note with pauses of a few seconds and of a minute, type between them, and look for lost or repeated words and for a sound at each turn; then stop, lock the device while speaking, and try to dictate during a recording.

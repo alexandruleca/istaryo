@@ -2377,9 +2377,11 @@ export type DispatchStatus = {
  * takes no change from here now (`why`, null while `state` is "ready"). */
 export type PairedDispatcher = {
   fingerprint: string; name: string; state: "ready" | "refused" | "offline" | "paused" | "one_way"; why: string | null;
-  /** What that device calls the workspace the two share. */
-  workspace: string;
+  /** The pairing it is asked through, and what that device calls the workspace the two share. */
+  pair: string; workspace: string;
   roles: DispatchRole[]; mend_decides: boolean; keep: boolean;
+  /** Ranyar has several workspaces of that device, and what it last said on the Board may be about any of them. */
+  unknown?: boolean;
 };
 /** The limits the person also sets from a paired device (ADR 0610). Each holds for the whole device it is of. */
 export type DispatchLimit = "dispatch.concurrency" | "dispatch.daily_limit" | "dispatch.mend.daily_limit"
@@ -2422,16 +2424,18 @@ export function setDispatch(change: DispatchChange & {
 }) {
   return fetchAPI<DispatchSwitch>("/api/tasks/dispatch", { method: "PUT", body: JSON.stringify(change) });
 }
-const dispatchElsewhere = (fingerprint: string) => `/api/tasks/dispatch/devices/${encodeURIComponent(fingerprint)}`;
+/** Whose Dispatcher is meant: the dashboard names the device, and Ranyar its pairing too (satellite/dispatchers.tsx). */
+type DispatcherOf = Pick<PairedDispatcher, "fingerprint" | "pair">;
+const dispatchElsewhere = (device: DispatcherOf) => `/api/tasks/dispatch/devices/${encodeURIComponent(device.fingerprint)}`;
 /** Ask a paired device for its Dispatcher (ADR 0681). It takes the launch secret, as changing it does. */
-export function getDispatchElsewhere(fingerprint: string) {
-  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(fingerprint));
+export function getDispatchElsewhere(device: DispatcherOf) {
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(device));
 }
 /** Change it there, whole or not at all; what it is after it. An ApiError whose body says `unanswered` leaves open
- * whether the change was made. */
-export function changeDispatchElsewhere(fingerprint: string,
+ * whether the change was made; in Ranyar, one that says `canceled` had no PIN and changed nothing. */
+export function changeDispatchElsewhere(device: DispatcherOf,
   change: DispatchChange & { limits?: Partial<Record<DispatchLimit, number>> }) {
-  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(fingerprint), { method: "PUT", body: JSON.stringify(change) });
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(device), { method: "PUT", body: JSON.stringify(change) });
 }
 export function stopDispatched(id: string) {
   return fetchAPI<{ run: DispatchRun; outcome?: StopOutcome }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });

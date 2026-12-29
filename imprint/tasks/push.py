@@ -1,5 +1,6 @@
-"""Notify a paired phone about local Board events after commit, and about
-an agent on this device that waits for the person's answer (ADR 0513)."""
+"""Notify a paired phone about local Board events after commit, about an agent
+on this device that waits for the person's answer (ADR 0513), and about a
+visitor's Comment on an Artifact that this device took (ADR 0700)."""
 from __future__ import annotations
 
 import logging
@@ -18,6 +19,11 @@ _worker = None
 # A prompt answered at the terminal within this long sends nothing; one still
 # waiting then is a Needs you row the person is not looking at.
 PROMPT_GRACE = 15.0
+# How far apart a phone hears of visitors' Comments on one Artifact, however
+# many come: the first at once, those after it together.
+COMMENTS_APART = 600.0
+# The Comments that wait for that time to pass, by data folder, workspace and Artifact.
+_quiet: dict[tuple, list[str]] = {}
 _CLIENTS = {'cursor': 'Cursor', 'codex': 'Codex', 'grok': 'Grok', 'opencode': 'OpenCode'}
 
 
@@ -53,6 +59,8 @@ def _run() -> None:
 
 def _payload(workspace, uid, kind, event_id, at):
     """Check that the event still waits for the person, as on Needs you."""
+    if kind == 'visitor':
+        return _visitor_payload(workspace, uid, event_id)
     from .. import needs_you, redaction
     from . import questions, store
     with store._reading(workspace) as conn:
@@ -115,6 +123,48 @@ def _deliver(workspace: str, notice: tuple) -> None:
             if not payload:
                 return
         _send(target, payload, 'Board')
+
+
+def visitor_commented(workspace: str, artifact: str, comments: list[str]) -> None:
+    """This device kept ``comments`` that visitors left on ``artifact`` through
+    a Public link. Never raises: a Comment is kept whether or not a phone hears."""
+    try:
+        directory = config.get_data_dir()
+        if not (directory / 'sync-pairs.sqlite3').exists():
+            return
+        key = (directory, workspace, artifact)
+        with _lock:
+            if key in _quiet:
+                _quiet[key] += comments
+                return
+            _quiet[key] = []
+        timer = threading.Timer(COMMENTS_APART, _quiet_over, args=(key,))
+        timer.daemon = True
+        timer.name = 'comment-push'
+        timer.start()
+        enqueue(workspace, [(artifact, 'visitor', comments, None)])
+    except Exception:
+        log.warning('Could not queue a visitor Comment notification')
+
+
+def _quiet_over(key: tuple) -> None:
+    with _lock:
+        comments = _quiet.pop(key)
+    if comments and key[0] == config.get_data_dir():
+        visitor_commented(*key[1:], comments)
+
+
+def _visitor_payload(workspace: str, artifact: str, comments: list[str]) -> dict | None:
+    """The Artifact's own title and id. What a visitor wrote, their name too,
+    is a stranger's and stays out; so does how many commented."""
+    from .. import artifacts, redaction
+    try:
+        state = artifacts.get(artifact, workspace=workspace)
+    except LookupError:
+        return None
+    if not any(comment['id'] in comments and comment['state'] == 'open' for comment in state['comments']):
+        return None  # resolved or deleted meanwhile
+    return {'kind': 'visitor', 'title': redaction.redact(state['title'])[:200], 'artifact': state['id']}
 
 
 def prompt_waiting(path, record: dict, grace: float | None = None) -> None:

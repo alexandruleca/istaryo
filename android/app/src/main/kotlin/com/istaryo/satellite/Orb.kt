@@ -34,10 +34,31 @@ internal enum class QuickAction(val target: String?) {
 
         fun asked(action: String?, given: String?, expected: String = key): String? =
             if (given == expected) entries.find { it.name == action }?.target else null
-
-        /** A quick action is for the visit it opened: it does not wait for the next one, as a notification's item does. */
-        fun ends(target: String?) = target?.startsWith("page:") == true
     }
+}
+
+/** What the page opens once the PIN is in. */
+internal class NextPage {
+    private var target: String? = null
+    private var passes = false
+
+    /** A quick action is for the visit it opened: it does not wait for the next one. */
+    fun quick(action: String?) {
+        target = action
+        passes = true
+    }
+
+    /** A notification's item waits: Android can stop Ranyar under the lock screen before the person gets to the PIN. */
+    fun notified(open: String) {
+        target = open
+        passes = false
+    }
+
+    fun left() {
+        if (passes) target = null
+    }
+
+    fun take(): String? = target.also { target = null }
 }
 
 /** The part of the screen inside the bars and the cutout, in pixels. */
