@@ -8,7 +8,7 @@ name the same one. How this server learns it depends on the client:
   environment, for as long as it runs;
 - Claude Code: the same, until its window goes on in another conversation
   (``/clear``, ``/branch``, ``/resume``), which only its hooks are told.
-  They leave it for this server (``claude_window``, ADR 0697);
+  They leave it for this server (``claude_window``, ADR 0699);
 - Codex: its session id in each call's ``_meta``. The first one stays: it is
   the root thread's, which its subagents share;
 - OpenCode: its session id in each call's ``_meta``, under a key of its own.

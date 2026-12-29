@@ -1199,7 +1199,7 @@ type hookSpec struct {
 
 // claudeGoesOn matches the SessionStart hooks of a Claude Code window that goes
 // on in another conversation: /clear, and /branch (fork). Only its hooks are
-// told, not its MCP servers (ADR 0697).
+// told, not its MCP servers (ADR 0699).
 const claudeGoesOn = "clear|fork"
 
 // claudeCodeHooks are the hooks Imprint registers with Claude Code; the

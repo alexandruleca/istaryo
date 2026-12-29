@@ -364,7 +364,7 @@ func wslLauncher(p wslProfile, bp backendPaths, name string, action ...string) s
 		"cwd=$(pwd -P)\n" +
 		"mounts=$(" + wslDriveMounts + ")\n" +
 		// Pass Claude Code's inbox and mode (ADRs 0245, 0249), the run marker
-		// for hooks (ADR 0277), the client's process for hooks (ADR 0697), the deadline for claim renewal (ADR 0376)
+		// for hooks (ADR 0277), the client's process for hooks (ADR 0699), the deadline for claim renewal (ADR 0376)
 		// and the workspace and client Grok's entry names (ADR 0446).
 		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:CLAUDE_PID:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"\n" +
 		// The bridge finds Cursor's command line through this process's

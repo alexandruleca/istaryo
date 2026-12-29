@@ -258,7 +258,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
         conversation = conversation_id(session.get('board_session'))
         path = session.get('transcript') or _found.get(session['id'])
         if path and _left(session, path):
-            path = None  # after /clear the session goes on in another file (ADR 0697)
+            path = None  # after /clear the session goes on in another file (ADR 0699)
             _found.pop(session['id'], None)
         if not path and conversation:
             path = recorded[conversation]['path'] if conversation in recorded else (
@@ -884,7 +884,7 @@ def past_days(days: list[str], now: float) -> list[token_days.Day]:
         first = date.fromtimestamp(session['started_at']).isoformat()
         last = date.fromtimestamp(session['ended_at'] or session['last_seen']).isoformat()
         client = _client(session.get('client'))
-        for path in (own, *earlier.get(session.get('board_session') or '', ())):  # also what its window left (ADR 0697)
+        for path in (own, *earlier.get(session.get('board_session') or '', ())):  # also what its window left (ADR 0699)
             touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
             if not touched:
                 continue
@@ -980,7 +980,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
         state = live_transcripts.read(path, _reader(client)) if path and not (answers_only and own) else None
         if state is not None and tokens and client not in TOKENLESS:
             today.include(path, state, session, client)
-            for left in earlier.get(session.get('board_session') or '', ()):  # its window's before /clear (ADR 0697)
+            for left in earlier.get(session.get('board_session') or '', ()):  # its window's before /clear (ADR 0699)
                 today.include(left, live_transcripts.read(left, _reader(client)), session, client)
         if not session['connected']:
             continue  # ended today: counted in today's tokens only

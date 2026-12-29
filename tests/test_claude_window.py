@@ -1,5 +1,5 @@
 """A Claude Code window that goes on in another conversation, as its hooks tell
-it, and the MCP server that is told nothing (ADR 0697)."""
+it, and the MCP server that is told nothing (ADR 0699)."""
 import contextlib
 import io
 import json

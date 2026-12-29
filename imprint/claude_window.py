@@ -1,4 +1,4 @@
-"""Which conversation a Claude Code window is in now (ADR 0697).
+"""Which conversation a Claude Code window is in now (ADR 0699).
 
 Claude Code tells its MCP servers the conversation's id once, as it starts
 them. ``/clear``, ``/branch`` and ``/resume`` go on in another conversation in

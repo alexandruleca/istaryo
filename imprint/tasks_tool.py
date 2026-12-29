@@ -69,7 +69,7 @@ _moves: list = []           # steps of the window not wholly taken yet, the olde
 
 def follow_window() -> None:
     """Go where this server's Claude Code window has gone: after ``/clear``,
-    ``/branch`` or ``/resume`` it is in another conversation (ADR 0697).
+    ``/branch`` or ``/resume`` it is in another conversation (ADR 0699).
     Raises when a store is busy, and goes on from there the next time."""
     with _moving:
         if (move := client_session.window_moved()) is not None:

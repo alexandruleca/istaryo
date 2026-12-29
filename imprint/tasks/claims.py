@@ -307,7 +307,7 @@ def renew(session: str, *, pid: int | None = None, active_at: float | None = Non
 def hand_over(former: str, session: str, *, until: float) -> None:
     """Give ``session`` the claims that ``former`` holds on this device's
     Boards, the name it goes by and what it was told: they are one agent,
-    whose client went on in another conversation (ADR 0697). Only claims it
+    whose client went on in another conversation (ADR 0699). Only claims it
     made by ``until``, when it left that conversation. Each passes on as a
     claim taken back with its token does, so nobody is told that it was taken,
     on another device neither. A Stale one stays where it is. Asking again

@@ -23,7 +23,7 @@ def conversation_id(session: str | None) -> str | None:
 
 def known_as(session: str) -> dict[str, float]:
     """``session`` and the names its agent had before it, when its client went
-    on in another conversation (ADR 0697), each with the time until which what
+    on in another conversation (ADR 0699), each with the time until which what
     is addressed to it, or done by it, is this agent's."""
     from .. import agent_activity
     return {session: float('inf'), **agent_activity.formers(session)}

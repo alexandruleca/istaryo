@@ -229,7 +229,7 @@ A card and a row of History say who started the session, as its client reports i
 ## Clear, resume and compaction in Claude Code
 
 A Claude Code window can go on in another conversation without a new process.
-Its session then stays on Live as one card, under the new conversation and its transcript, and takes messages there ([ADR 0697](../adr/0697-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
+Its session then stays on Live as one card, under the new conversation and its transcript, and takes messages there ([ADR 0699](../adr/0699-a-claude-code-window-keeps-its-session-in-its-next-conversation.md)).
 
 What Claude Code 2.1.358 does, seen in a terminal on Linux:
 

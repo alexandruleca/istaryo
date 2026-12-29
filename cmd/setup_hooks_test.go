@@ -232,7 +232,7 @@ func TestClaudeCodeHooksOfferPermissionPromptsToTheDashboard(t *testing.T) {
 
 // A Claude Code window that goes on in another conversation (/clear, /branch)
 // tells only its hooks. An installation from before that hook gains it beside
-// the one it has, and its own hooks stay (ADR 0697).
+// the one it has, and its own hooks stay (ADR 0699).
 func TestClaudeCodeHooksFollowAWindowToItsNextConversation(t *testing.T) {
 	settings := filepath.Join(t.TempDir(), "settings.json")
 	bp := backendPaths{ProjectDir: "/opt/imprint", VenvPython: "/opt/imprint/python", DataDir: "/data"}

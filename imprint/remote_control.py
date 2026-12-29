@@ -126,7 +126,7 @@ def _set(conn: sqlite3.Connection, row, action: str, who: str) -> dict:
 
 
 def turn_off(conn: sqlite3.Connection, session_id: str) -> None:
-    """Turn off what this session has on, because its window went somewhere the person did not choose it for (ADR 0697)."""
+    """Turn off what this session has on, because its window went somewhere the person did not choose it for (ADR 0699)."""
     conn.execute('UPDATE agent_remote_control SET enabled_by = NULL, enabled_at = NULL WHERE session_id = ?', (session_id,))
 
 

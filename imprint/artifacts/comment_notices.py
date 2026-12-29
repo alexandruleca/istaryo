@@ -48,7 +48,7 @@ def line(state: dict, comment: dict) -> str:
 
 def _pending(session: str, workspace: str) -> list[tuple[str, dict, dict]]:
     """(key, Artifact state, Comment) of each open Comment on a Version this
-    session published, also under a name it had before (ADR 0697), that it has
+    session published, also under a name it had before (ADR 0699), that it has
     not been told of, oldest first."""
     own = known_as(session)
     with reading(workspace) as conn:

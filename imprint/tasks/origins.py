@@ -33,7 +33,7 @@ def _worked_by_its_creator(conn: sqlite3.Connection, uid: str) -> str | None:
     session = run if isinstance(run, str) and run else made['session']
     if not session:
         return None  # the person filed it
-    names = json.dumps(list(known_as(session)))  # also what its agent claimed before /clear (ADR 0697)
+    names = json.dumps(list(known_as(session)))  # also what its agent claimed before /clear (ADR 0699)
     claimed = conn.execute("SELECT task FROM events WHERE kind = 'claimed' AND session IN (SELECT value FROM json_each(?)) "
                            'AND (hlc, id) < (?, ?) ORDER BY hlc DESC, id DESC LIMIT 1',
                            (names, made['hlc'], made['id'])).fetchone()

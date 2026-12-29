@@ -223,7 +223,7 @@ def remember_transcript(payload):
 
 def follow_window(payload):
     """Leave the conversation a Claude Code window is in now for its MCP
-    server, which is not told of ``/clear`` (ADR 0697). Returns what to tell
+    server, which is not told of ``/clear`` (ADR 0699). Returns what to tell
     the person about it, if anything. It never fails the hook: the server then
     stays with the conversation it knows."""
     if _client_of(payload) != 'claude-code':

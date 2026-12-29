@@ -1,5 +1,5 @@
 ---
-title: ADR 0697 — A Claude Code window keeps its session in its next conversation
+title: ADR 0699 — A Claude Code window keeps its session in its next conversation
 description: After /clear, /branch or /resume a Claude Code window is in another conversation in the same process, which only its hooks are told, so the SessionStart hook leaves the new id for the server of that very process; the card, the name, claims, unread messages and Remote control go along when the same agent goes on, and the switch goes off, and says so, where Istaryo is not sure.
 ---
 

@@ -206,7 +206,7 @@ func TestWSLLauncherShellSyntaxAndDataIsolation(t *testing.T) {
 		// Claude Code's conversation, so the Windows server holds claims as it (ADR 0210).
 		"--client-session \"${CLAUDE_CODE_SESSION_ID:-${IMPRINT_CLIENT_SESSION:-}}\"",
 		// Claude Code's inbox reaches the Windows server, which relays messages to it (ADR 0245).
-		// and its process, by which its hooks tell the window (ADR 0697),
+		// and its process, by which its hooks tell the window (ADR 0699),
 		// and a Dispatched run's marker for its hooks and deadline for renewal (ADRs 0277, 0376),
 		// and what Grok's entry says of its session (ADR 0446).
 		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:CLAUDE_PID:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"",

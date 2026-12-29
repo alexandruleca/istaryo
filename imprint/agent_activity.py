@@ -136,7 +136,7 @@ def _connect() -> sqlite3.Connection:
             recorded_at  REAL NOT NULL
         );
 
-        -- The conversation a Claude Code window left for another, and whether the same agent went on (ADR 0697).
+        -- The conversation a Claude Code window left for another, and whether the same agent went on (ADR 0699).
         CREATE TABLE IF NOT EXISTS conversation_moves (
             conversation TEXT NOT NULL,
             former       TEXT NOT NULL,
@@ -329,7 +329,7 @@ def rename(board_session: str, name: str) -> None:
     _write("UPDATE agent_sessions SET agent_name = ? WHERE board_session = ?", (name, board_session))
 
 
-# ── A Claude Code window in its next conversation (ADR 0697) ──────────────
+# ── A Claude Code window in its next conversation (ADR 0699) ──────────────
 
 def record_move(former: str, now: str, *, same_agent: bool) -> None:
     """A window went on from the Board session ``former`` as ``now``. Raises when it cannot be written."""
