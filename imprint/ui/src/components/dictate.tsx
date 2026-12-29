@@ -25,6 +25,34 @@ export function insertAtCaret(field: Field, text: string) {
   return true;
 }
 
+/** The boxes the person put the cursor in. A box cannot say so itself: its cursor is at 0 both when nobody touched it
+ * and when they put it at the very start. */
+const placed = new WeakSet<EventTarget>();
+/** Keys pressed on the way through a box, which leave its cursor alone. */
+const PASSING = ["Tab", "Shift", "Control", "Alt", "Meta"];
+
+/** What to call as dictation starts: it goes on where the person put the cursor in `field`, and at the end of the text,
+ * brought into view, when they never did. */
+export function useStartingPoint(field: Field) {
+  useEffect(() => {
+    const touched = (event: MouseEvent | KeyboardEvent) => {
+      if (field.current && event.target === field.current && !("key" in event && PASSING.includes(event.key))) placed.add(field.current);
+    };
+    document.addEventListener("click", touched, true);
+    document.addEventListener("keydown", touched, true);
+    return () => {
+      document.removeEventListener("click", touched, true);
+      document.removeEventListener("keydown", touched, true);
+    };
+  }, [field]);
+  return () => {
+    const box = field.current;
+    if (!box?.value || box.selectionEnd || placed.has(box)) return;
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollIntoView({ block: "end" });
+  };
+}
+
 /** The phone's Back button hides the editor without unmounting it. Never
  * keep listening in a hidden editor, tab or minimized desktop window. */
 export function useStopWhenHidden(field: Field, listening: boolean, stop: () => void) {
@@ -46,7 +74,7 @@ export function useStopWhenHidden(field: Field, listening: boolean, stop: () => 
   }, [field, listening]);
 }
 
-/** A microphone that writes what it hears at the cursor in `field`: this one, or the phone's own (AndroidDictate). */
+/** A microphone that writes what it hears at the cursor in `field` (useStartingPoint): this one, or the phone's own (AndroidDictate). */
 export type DictateProps = {
   field: Field; compact?: boolean; onActive?: (active: boolean) => void;
   /** The microphone button's size and shape, where a page's buttons differ (Chat's composer). */
@@ -66,6 +94,7 @@ export function Dictate({ field, compact = false, onActive, buttonClassName }: D
   const active = phase === "listening" || phase === "finishing" || phase === "loading";
   const busy = active || phase === "installing";
   useStopWhenHidden(field, active && phase !== "finishing", () => session.current?.stop());
+  const begin = useStartingPoint(field);
 
   function start(install: boolean) {
     if (!install && recording) {
@@ -76,7 +105,10 @@ export function Dictate({ field, compact = false, onActive, buttonClassName }: D
     session.current = new Dictation(next => {
       onActive?.(["loading", "listening", "finishing"].includes(next.phase));
       setState(next);
-      if (next.phase === "listening") field.current?.focus();
+      if (next.phase === "listening") {
+        begin();
+        field.current?.focus();
+      }
     }, text => insertAtCaret(field, text));
     session.current.start(install);
   }

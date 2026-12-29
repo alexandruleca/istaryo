@@ -48,10 +48,10 @@ export function agentToolKind(tool: string): string | undefined {
 /** Istaryo's memory tools, as Chat's replies call them, to a kind. */
 const MEMORY_KINDS: Record<string, string> = {
   search: "Search", conversation_history: "History", kg_query: "Facts", kg_add: "Facts", kg_invalidate: "Facts",
-  file_summary: "Read", file_chunks: "Read", read_source: "Read", get_memory: "Read", neighbors: "Search", graph_scope: "Sources",
+  file_summary: "Read", file_chunks: "Read", read_source: "Read", read_chat_section: "Read", get_memory: "Read", neighbors: "Search", graph_scope: "Sources",
   list_sources: "Sources", status: "Status", wake_up: "Context", store: "Save", ingest_url: "Web", ask_user: "Question",
   set_reminder: "Schedule", set_timer: "Schedule", schedule_job: "Schedule", schedule_prompt: "Schedule",
-  list_reminders: "Schedule", cancel_reminder: "Schedule",
+  list_reminders: "Schedule", cancel_reminder: "Schedule", take_note: "Notes", skills: "Skills", workspace_copy: "Copy",
 };
 
 /** The kind a summary counts a step under: Read, Edit, Shell, Search…, or the

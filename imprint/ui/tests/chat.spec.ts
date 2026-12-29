@@ -255,37 +255,54 @@ test('the simple dashboard says what a reply looked up, without the raw result',
   await expect(page.getByText('Naming Questionnaire General UPDATE.pdf …')).toHaveCount(0);
 });
 
-// Echo's schedule tools act; none of them may read as a lookup (T-65vx3).
-const schedule = (tool_name: string, content: string, tool_args: object = {}) => ({ role: 'tool', content, tool_name, tool_args });
-const SCHEDULED = [
+// A tool that acts may not read as a lookup, and one that did nothing says so (T-65vx3, T-wts3p).
+type Called = readonly [tool: string, result: string, label: string, args?: object];
+const called = (tool_name: string, content: string, tool_args: object = {}) => ({ role: 'tool', content, tool_name, tool_args });
+const SCHEDULED: Called[] = [
   ['set_reminder', 'Reminder "call Dan" set for tomorrow at 10:00. id 1a2b3c4d.', 'Set a reminder'],
   ['set_timer', 'Timer of 10 minutes started; it ends for today at 10:10. id 2a2b3c4d.', 'Started a timer'],
   ['schedule_job', 'Job "Refresh notes" scheduled for tomorrow at 02:00. id 3a2b3c4d.', 'Scheduled a job'],
   ['schedule_prompt', 'Question scheduled; the answer will appear in a new chat for tomorrow at 08:00. id 4a2b3c4d.', 'Scheduled a question'],
   ['list_reminders', 'Nothing is scheduled.', 'Checked what is scheduled'],
   ['cancel_reminder', 'Cancelled "call Dan" (was tomorrow at 10:00).', 'Cancelled something scheduled'],
-] as const;
-const REFUSED = [
+];
+const REFUSED: Called[] = [
   ['set_reminder', '[tool error] That time has passed.', 'Set no new reminder'],
   ['set_timer', '[tool error] bad args for set_timer: missing required duration', 'Started no new timer'],
   ['schedule_job', '[repeated call] schedule_job already ran with these arguments in this reply (call 1).', 'Scheduled no new job'],
   ['schedule_prompt', '[tool error] A question needs a time.', 'Scheduled no new question'],
   ['cancel_reminder', '"call Dan" is already cancelled.', 'Cancelled nothing'],
-] as const;
+];
+const OTHERS: Called[] = [
+  ['take_note', 'Saved as a new note titled "Groceries", on the Notes page.', 'Wrote a note', { title: 'Groceries', text: 'Milk' }],
+  ['take_note', '[one per reply] Not saved: take_note saves one per reply.', 'Wrote no new note', { title: 'Tools', text: 'Saw' }],
+  ['get_memory', 'The launch is Friday.', 'Read memory 1a2b3c4d', { memory_id: '1a2b3c4d' }],
+  ['neighbors', '3 related memories.', 'Found related memories', { id: '1a2b3c4d' }],
+  ['graph_scope', 'demo: 4 topics.', 'Browsed project:demo', { scope: 'project:demo' }],
+  ['read_source', '# Launch plan', 'Read docs/launch.md', { source: 'docs/launch.md' }],
+  ['skills', '2 skills, 1 persona.', 'Looked at your skills'],
+  ['skills', '# Release notes', 'Read “release-notes” from your skills', { action: 'get', name: 'release-notes' }],
+  ['workspace_copy', 'W-0123456789ab: what fits "gateway".', 'Looked for what to copy', { action: 'find', subject: 'gateway' }],
+  ['workspace_copy', '[tool error] Name the workspace the person wants it in.', 'Did not ask you to approve a copy', { action: 'ask' }],
+  ['workspace_copy', 'W-0123456789ab waits for the person on the dashboard.', 'Checked on a copy', { action: 'status' }],
+  ['read_chat_section', 'Page two of it.', 'Read a long passage again', { source_id: 'chat-source-1' }],
+];
 
-for (const mode of ['simple', 'advanced'] as const) {
-  test(`the ${mode} dashboard says what a reply did with the schedule`, async ({ page }) => {
+for (const mode of ['simple', 'advanced'] as const) for (const [what, calls] of [
+  ['with the schedule', [...SCHEDULED, ...REFUSED]], ['with notes, memories, skills and copies', OTHERS],
+] as const) {
+  test(`the ${mode} dashboard says what a reply did ${what}`, async ({ page }) => {
     await mockUi(page, { mode, tutorials: false });
     await mockChat(page, {
       sessions: [{ id: 'echo', title: 'Reminders', created_at: now, updated_at: now }],
       // An answer after each call keeps the calls from folding into one row.
-      messages: { echo: [...SCHEDULED, ...REFUSED].flatMap(([tool, result], i) => [
-        { role: 'user', content: `Request ${i}` }, schedule(tool, result), { role: 'assistant', content: `Answer ${i}.` },
+      messages: { echo: calls.flatMap(([tool, result, , args], i) => [
+        { role: 'user', content: `Request ${i}` }, called(tool, result, args), { role: 'assistant', content: `Answer ${i}.` },
       ]) },
     });
     await page.goto('/chat/');
-    await expect(page.getByText(`Answer ${SCHEDULED.length + REFUSED.length - 1}.`, { exact: true })).toBeVisible();
-    for (const [, result, label] of [...SCHEDULED, ...REFUSED]) {
+    await expect(page.getByText(`Answer ${calls.length - 1}.`, { exact: true })).toBeVisible();
+    for (const [, result, label] of calls) {
       const row = page.getByRole('button', { name: label, exact: true });
       if (mode === 'simple') {
         await expect(page.getByText(label, { exact: true })).toBeVisible();
@@ -301,30 +318,34 @@ for (const mode of ['simple', 'advanced'] as const) {
   });
 }
 
-test('a schedule call says what it is doing while it runs, and a run of them counts as Schedule', async ({ page }) => {
+for (const [running, kind, name, args] of [
+  ['Setting a reminder…', 'Schedule', 'set_reminder', { message: 'call Dan', in: '1h' }],
+  ['Writing a note…', 'Notes', 'take_note', { title: 'Groceries', text: 'Milk' }],
+  ['Reading docs/launch.md…', 'Read', 'read_source', { source: 'docs/launch.md' }],
+] as const) test(`a ${name} call says what it is doing while it runs, and a run of them counts as ${kind}`, async ({ page }) => {
   await mockUi(page, { mode: 'simple', tutorials: false });
   await mockChat(page, {
-    sessions: [{ id: 'echo', title: 'Reminders', created_at: now, updated_at: now }],
+    sessions: [{ id: 'echo', title: 'Three times', created_at: now, updated_at: now }],
     messages: { echo: [
-      { role: 'user', content: 'Remind me at nine, noon and three' },
-      ...['09:00', '12:00', '15:00'].map(time => schedule('set_reminder', `Reminder "stretch" set for tomorrow at ${time}. id 1a2b3c4d.`)),
-      { role: 'assistant', content: 'All three are set.' },
+      { role: 'user', content: 'Do it three times' },
+      ...['one', 'two', 'three'].map(time => called(name, `Did it: ${time}.`)),
+      { role: 'assistant', content: 'All three are done.' },
     ] },
   });
-  await page.addInitScript(() => {
+  await page.addInitScript(call => {
     const original = window.fetch.bind(window);
     window.fetch = (input, init) => String(input).endsWith('/api/chat')
       ? Promise.resolve(new Response(new ReadableStream({ start(controller) {
-          controller.enqueue(new TextEncoder().encode('data: {"type":"tool_call","name":"set_reminder","args":{"message":"call Dan","in":"1h"}}\n\n'));
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'tool_call', ...call })}\n\n`));
         } }), { headers: { 'Content-Type': 'text/event-stream' } }))
       : original(input, init);
-  });
+  }, { name, args });
   await page.goto('/chat/');
-  await expect(page.getByRole('button', { name: '3 tool calls: Schedule 3' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message' }).fill('Remind me to call Dan in an hour');
+  await expect(page.getByRole('button', { name: `3 tool calls: ${kind} 3` })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Once more');
   await page.getByRole('textbox', { name: 'Message' }).press('Enter');
-  await expect(page.getByText('Setting a reminder…', { exact: true })).toBeVisible();
-  await expect(page.getByText(/set_reminder/)).toHaveCount(0);
+  await expect(page.getByText(running, { exact: true })).toBeVisible();
+  await expect(page.getByText(name)).toHaveCount(0);
 });
 
 test('without chats the page is a new chat whose first message sets up local chat', async ({ page }) => {

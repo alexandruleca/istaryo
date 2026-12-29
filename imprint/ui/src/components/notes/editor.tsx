@@ -113,7 +113,8 @@ function NoteText({ draft, note, field, className }: { draft: NoteDraft; note: D
       <div aria-hidden className={cn(shared, "pointer-events-none invisible")}>{note.body}{"​"}</div>
       <textarea ref={field} id={NOTE_TEXT.slice(1)} aria-label="Note" value={note.body} readOnly={isLocked(note)} placeholder="Write here."
         onChange={(e) => draft.write({ body: e.target.value })}
-        className={cn(shared, "resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground")} />
+        // Scrolled to its end, the last line stands clear of FADE.
+        className={cn(shared, "scroll-mb-12 resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground")} />
     </div>
   );
 }

@@ -178,7 +178,7 @@ test.describe('on a tablet', () => {
     await expect(working.getByRole('heading', { name: 'harbor', level: 3 })).toBeVisible();
 
     // Needs you's reasons open Ranyar's own Needs you page, not the laptop's Agents page.
-    await page.getByRole('button', { name: '1 questions: show them all' }).click();
+    await page.getByRole('button', { name: '1 question: show it' }).click();
     await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
     expect(phone.laptop).toEqual([]);
   });

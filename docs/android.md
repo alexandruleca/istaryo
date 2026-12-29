@@ -694,7 +694,7 @@ The share waits up to 20 seconds for a laptop and says where it went; without on
 
 ## Dictate
 
-The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor.
+The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor, and at the end of the text when you have not placed one.
 It works like a voice recorder ([ADR 0628](adr/0628-ranyar-dictates-through-pauses-until-the-person-stops-it.md)):
 
 1. Tap **Start dictation** and speak once the button turns red.

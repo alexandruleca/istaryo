@@ -132,7 +132,12 @@ test('Home shows the first five entries, one per Task, and leads to the whole li
   await expect(many).toContainText('Which table?');
   await many.getByRole('button', { name: '2 more' }).click();
   await expect(many.getByRole('list', { name: 'More for T-many1' }).getByRole('listitem')).toHaveCount(2);
-  await card.getByRole('button', { name: '2 comments: show them all' }).click();
+  await expect(card.getByRole('list', { name: 'Needs you by reason' }).getByRole('button')).toHaveText(['1 answer', '2 comments', '12 assigned']);
+  await card.getByRole('button', { name: '1 answer: show it', exact: true }).click();
+  await expect(page).toHaveURL(/\/agents\/\?needs=answer#needs-you$/);
+  await expect(page.getByRole('group', { name: 'Reason' }).getByRole('button', { name: 'Answers 1' })).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await card.getByRole('button', { name: '2 comments: show them all', exact: true }).click();
   await expect(page).toHaveURL(/\/agents\/\?needs=comment#needs-you$/);
   await expect(agentsTab(page, /Needs you/)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('group', { name: 'Reason' }).getByRole('button', { name: 'Comments 2' })).toHaveAttribute('aria-pressed', 'true');
