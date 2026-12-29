@@ -45,7 +45,7 @@ jobs:
     # The Python suite runs in parallel workers (ADR 0333); this catches hangs, not slow runs.
     # Linux arm64 is tested nightly for each release instead (ADR 0334).
     # Windows gets longer: its VM shares the Linux server with the Linux jobs and the nightly
-    # arm64 emulation. The suite usually takes 33 to 41 minutes there, and ran past 45.
+    # arm64 emulation. The suite usually takes 55 to 65 minutes there, and has run past 90.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 60 }}
     strategy:
       fail-fast: false
@@ -127,7 +127,8 @@ jobs:
         if: runner.os != 'macOS'
         timeout-minutes: 2
         run: python -c "import llama_cpp; llama_cpp.llama_backend_init()"
-      # Parallel workers, packed by scripts/test-durations.json (ADR 0333). Each runs with
+      # Parallel workers, packed by scripts/test-durations.json, on Windows by
+      # scripts/test-durations-windows.json (ADR 0333, docs/ci-runners.md). Each runs with
       # faulthandler, so a crash or a hang prints every thread's Python stack.
       - run: python scripts/run-tests.py -v ${{ runner.os == 'Windows' && '--timeout 5400' || '' }}
       # The dashboard static export is not tracked; the smoke serves it. It is
