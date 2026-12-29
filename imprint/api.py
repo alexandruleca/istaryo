@@ -1891,6 +1891,54 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
         return JSONResponse({"error": text}, status_code=502)
 
 
+@app.get("/api/agents/remote/{fingerprint}/start-options")
+async def api_remote_start_options(fingerprint: str):
+    """What a linked device lets the person start on it from here (ADR 0689):
+    its workspaces, projects and clients, as that device gives them. It needs
+    the launch secret as a start does."""
+    return await _ask_to_start(fingerprint, "start_options")
+
+
+@app.post("/api/agents/remote/{fingerprint}/start")
+async def api_remote_start(fingerprint: str, request: Request):
+    """``{request, key}``: start a hosted session on a linked device, which
+    checks its grant itself; ``{session}`` once it runs, up to 90 seconds
+    later. 503 with ``state`` when that device cannot be asked now, 409 with
+    its reason when it refuses, and 504 with ``unanswered`` when no answer
+    came, so the session may have started. ``key``, 1 to 64 characters, is the
+    start's own: sent again under it, a device whose ``start.keys`` is true in
+    ``GET /api/agents/live`` answers with the first one."""
+    from . import remote_start
+    try:
+        body = await request.json()
+    except (ValueError, RecursionError):
+        body = None
+    key = body.get("key") if isinstance(body, dict) else None
+    if not isinstance(key, str) or not 0 < len(key) <= 64:
+        return JSONResponse({"error": "Give the request and a key of 1 to 64 characters"}, status_code=400)
+    try:
+        asked = remote_start.check(body.get("request"))
+    except remote_start.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    return await _ask_to_start(fingerprint, "start", {"request": asked, "key": key})
+
+
+async def _ask_to_start(fingerprint: str, op: str, body: dict | None = None):
+    from . import live_link, remote_start
+    try:
+        return await remote_start.ask(fingerprint, op, body)
+    except LookupError as error:
+        return JSONResponse({"error": str(error)}, status_code=404)
+    except PermissionError as error:
+        return JSONResponse({"error": str(error)}, status_code=403)
+    except remote_start.NotNow as error:
+        return JSONResponse({"error": str(error), "state": error.state}, status_code=503)
+    except live_link.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    except remote_start.Unanswered as error:
+        return JSONResponse({"error": str(error), "unanswered": True}, status_code=504)
+
+
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
     """Forward a dashboard action. The agent's device checks its grant (ADR 0252).

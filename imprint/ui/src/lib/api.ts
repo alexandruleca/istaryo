@@ -1661,6 +1661,9 @@ export type LiveDevice = {
   words_workspaces?: string[];
   /** It takes files with a message to its agents (ADR 0596); false for an earlier release, which would drop them. */
   attachments?: boolean;
+  /** Whether the person may start a session there from here, and why not (ADR 0689); null for a phone. `keys`: a start
+   * sent to it again under its key starts nothing twice. */
+  start?: { state: "ready" | "refused" | "offline"; why: string | null; keys: boolean } | null;
   /** When its report came; null until one has. */
   report_at: number | null; agents: LiveAgent[];
   counts: { needs_answer: number; waiting: number; working: number; idle: number };
@@ -1685,6 +1688,32 @@ export type Automode = { fingerprint: string; device: string; since: number; unt
 export function endAutomode(fingerprint?: string) {
   return fetchAPI<{ automode: Automode[] }>("/api/agents/automode/off", {
     method: "POST", body: JSON.stringify(fingerprint ? { fingerprint } : {}),
+  });
+}
+
+/** What a device lets another one start on it, as its `start_options` gives it (imprint/remote_start.py). */
+export type StartOptions = {
+  workspaces: string[];
+  projects: { workspace: string; project: string; place: string; available: boolean; reason: string | null }[];
+  /** By place: "" for that device itself, else a WSL distribution there. */
+  clients: Record<string, { client: string; label: string; modes: string[]; available: boolean; reason: string | null }[]>;
+  ideas: { dir: string; place: string; reason?: string };
+  max: number; running: number;
+};
+/** A start as the device that runs it checks it: a project or an idea, and the first message. */
+export type StartRequest = {
+  workspace: string; project: string; idea: string; client: string; model: string; mode: string; text: string;
+};
+const startThere = (fingerprint: string) => `/api/agents/remote/${encodeURIComponent(fingerprint)}`;
+/** Ask a linked device what the person may start on it from here (ADR 0689). It takes the launch secret, as a start does. */
+export function getStartOptions(fingerprint: string) {
+  return fetchAPI<StartOptions>(`${startThere(fingerprint)}/start-options`);
+}
+/** Start a session on it; the answer may take 90 seconds. An ApiError whose body says `unanswered` leaves open whether it
+ * started. `key` is this start's own: sent again, a device whose `start.keys` is true answers with the first one. */
+export function startOnDevice(fingerprint: string, request: StartRequest, key: string) {
+  return fetchAPI<{ session: HostedSession }>(`${startThere(fingerprint)}/start`, {
+    method: "POST", body: JSON.stringify({ request, key }),
   });
 }
 

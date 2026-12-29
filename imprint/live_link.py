@@ -14,7 +14,8 @@ session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
 message its PIN confirms, which counts only just after it (ADR 0629). A message
 that waited on the phone names itself with a ``key``, so that sending it again
 after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
-here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), and
+here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), which may
+carry such a ``key`` too (ADR 0689), and
 under "Let <device> use my connectors" ``connector`` (ADR 0685). It
 refuses an op it does not know, and the link stays.
 
@@ -38,7 +39,7 @@ providing. After it, sealed JSON frames::
 ``claims`` says the device answers ``claim``; an older release leaves it out.
 ``attachments`` says it takes files with a message to its hosted sessions; to
 one that leaves it out, this device sends none. ``waiting`` says it reads the
-``key`` and ``waited`` of a message.
+``key`` and ``waited`` of a message, ``start_keys`` the ``key`` of a start.
 A satellite adds ``satellite: true``; a home device names its ops in ``serves``.
 
 ``P`` is ``{"sends": [pair id, …], "receives": [pair id, …]}``: the active,
@@ -881,9 +882,10 @@ def _automode_of(fingerprint: str) -> dict | None:
 
 
 class _Once:
-    """What this device answered to each message a phone may send again (ADR 0669).
+    """What this device answered to each message a phone may send again (ADR
+    0669), and to each start of a session another device may (ADR 0689).
 
-    A link that drops as a message goes leaves the phone not knowing whether it
+    A link that drops as one goes leaves the other device not knowing whether it
     arrived. It sends it again under the same key, and gets the first answer.
     In memory only: a restart in between those two moments forgets it."""
 
@@ -971,9 +973,10 @@ async def _start_options(link: 'Link', body: dict):
 
 @handler('start')
 async def _start_session(link: 'Link', body: dict):
-    """``{request}``: start a hosted session here for the other device,
+    """``{request, key?}``: start a hosted session here for the other device,
     which this device lets start sessions in the request's workspace,
-    checked now and again right before it starts (ADRs 0531, 0542)."""
+    checked now and again right before it starts (ADRs 0531, 0542). The same
+    ``key`` again gets the first answer (ADR 0689)."""
     from . import remote_forward
     return await remote_forward.own_start(link, 'start', body)
 
@@ -1132,6 +1135,7 @@ class Link:
         self.claims = False      # the other device answers ``claim``
         self.takes_files = False  # and takes files with a message to its hosted sessions
         self.takes_waiting = False  # and reads the key and the waiting time of a message (ADR 0669)
+        self.takes_start_keys = False  # and the key of a start (ADR 0689)
         self.peer_satellite = False
         self.serves: frozenset[str] = frozenset()  # ops the other device offers
         self._offered: tuple[str, ...] = ()
@@ -1182,6 +1186,8 @@ class Link:
                 **({'last_tokens': history['tokens']} if history and report is None else {}),
                 'attachments': self.online and self.takes_files,
                 'waiting': self.online and self.takes_waiting,
+                'start_keys': self.online and self.takes_start_keys,
+                'satellite': self.peer_satellite,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
@@ -1317,7 +1323,8 @@ class Link:
     def _capabilities(self) -> dict:
         if satellite.enabled():
             return {'satellite': True}
-        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True, 'waiting': True}
+        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True, 'waiting': True,
+                'start_keys': True}
 
     async def _session(self) -> None:
         plan = self.plan
@@ -1356,6 +1363,7 @@ class Link:
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
             self.takes_waiting = theirs.get('waiting') is True and not self.peer_satellite
+            self.takes_start_keys = theirs.get('start_keys') is True and not self.peer_satellite
             heard = await asyncio.to_thread(_remember_device, plan.fingerprint, self.peer_satellite,
                                             peer['hostname'] or theirs.get('name'), pairs['sends'] & pairs['receives'])
             if heard:
@@ -1587,7 +1595,7 @@ class Link:
         self._channel, self.online = None, False
         self.watched = self.watching = False
         self.theirs = self._told = None
-        self.claims = self.takes_files = self.takes_waiting = False
+        self.claims = self.takes_files = self.takes_waiting = self.takes_start_keys = False
         # peer_satellite stays, as seen_at does: the device is a satellite
         # still while it sleeps, and the Dispatcher must not wait for it when
         # the hello's write to its pairs failed. The next hello replaces it.

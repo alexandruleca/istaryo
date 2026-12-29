@@ -19,9 +19,14 @@ The device that runs the session checks everything here itself: the
 workspace is one the request may reach, the project is known, the client is
 hosted, and ``agents.hosted_max`` leaves room, before any folder is made. A
 start that fails after the idea folder was made removes that folder again.
+
+The other side is here too: ``access`` says whether the person may start a
+session on a linked device from this one's dashboard, and ``ask`` asks that
+device what it offers or for the start (ADR 0689).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import posixpath
 import re
@@ -318,3 +323,80 @@ def start(request: dict, *, workspaces, source: str, still_allowed=None) -> dict
         if isinstance(error, OSError):
             raise Refused(f'It could not start: {error}') from error
         raise
+
+
+# ── On a linked device, from this one's dashboard ───────────────
+
+ASK_SECONDS = 90.0   # as remote_host.START_WAIT: a WSL distribution may have to start there first
+READY = 'ready'
+# Why no session starts on a linked device from here, and what the person can do about it.
+_WHY = {
+    'offline': '{name} is offline. Open Istaryo there to start a session on it.',
+    'refused': "{name} doesn't let this device start sessions there. On {name}, open Devices, then What {here} may do "
+               'here, and turn on Let {here} start sessions here. If it has no such switch, update Istaryo there.',
+    'old': '{name} runs an earlier Istaryo, which starts no sessions from here. Update Istaryo there.',
+}
+
+
+class NotNow(Exception):
+    """That device cannot be asked for a start now: ``state``, a key of ``_WHY``, and the reason in words."""
+
+    def __init__(self, state: str, name: str):
+        super().__init__(_why(state, name))
+        self.state = state
+
+
+class Unanswered(Exception):
+    """No answer came. A start may have gone through there all the same."""
+
+
+def _why(state: str, name: str) -> str:
+    from .device import device_name
+    return _WHY[state].format(name=name, here=device_name())
+
+
+def access(peer: dict) -> dict | None:
+    """Whether the person may start a session on a linked device
+    (``live_link.peers``) from here now: ``state``, READY or why not, in
+    words in ``why``, and ``keys`` when a start sent to it again under its key
+    starts nothing twice. None for a phone, which runs no sessions."""
+    if peer.get('satellite'):
+        return None
+    state = 'offline' if not peer.get('online') else READY if peer.get('start_workspaces') else 'refused'
+    return {'state': state, 'why': None if state == READY else _why(state, peer.get('name') or 'That device'),
+            'keys': peer.get('start_keys') is True}
+
+
+async def ask(fingerprint: str, op: str, body: dict | None = None) -> dict:
+    """The person's ``start_options`` or ``start`` (``{request, key}``) to a
+    linked device over its live link, waiting ASK_SECONDS as a controller's
+    does; that device checks its grant itself (``remote_forward.own_start``).
+    LookupError for a device that runs none, NotNow when it cannot be asked,
+    ``live_link.Refused`` with its reason, Unanswered when no answer came."""
+    from . import live_link
+    from .dispatch import stopgaps
+    from .remote_forward import UNGRANTED_START
+    stopgaps.refuse_dispatched('starting a session on a paired device')
+    peer = next((p for p in live_link.peers() if p['fingerprint'] == fingerprint), None)
+    offered = access(peer) if peer else None
+    if offered is None:
+        raise LookupError('No such device is linked with this one')
+    name = peer['name']
+    if offered['state'] != READY:
+        raise NotNow(offered['state'], name)
+    try:
+        answer = await live_link.request(fingerprint, op, body or {}, ASK_SECONDS)
+    except live_link.Unsent as error:   # the link closed since: nothing went
+        raise NotNow('offline', name) from error
+    except live_link.Refused as error:
+        if str(error).startswith(f'unknown op {op!r}'):
+            raise NotNow('old', name) from error
+        if str(error).endswith(UNGRANTED_START):   # withdrawn since it last said so
+            raise NotNow('refused', name) from error
+        raise
+    except (live_link.LinkError, asyncio.TimeoutError) as error:
+        raise Unanswered(f'{name} did not answer, so the session may have started there.' if op == 'start'
+                         else f'{name} did not answer.') from error
+    if not isinstance(answer, dict):
+        raise Unanswered(f'{name} sent an answer this device cannot read.')
+    return answer

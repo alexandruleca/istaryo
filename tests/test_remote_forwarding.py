@@ -18,8 +18,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -225,6 +227,48 @@ class GrantedTests(unittest.TestCase):
         with patch.dict(os.environ, {'IMPRINT_SYNC_SATELLITE': 'true'}), \
                 self.assertRaisesRegex(LinkError, 'A satellite starts no sessions'):
             own('start_options')
+
+
+    def test_a_start_sent_again_under_its_key_gets_the_first_answer_and_starts_nothing(self):
+        """ADR 0689: a link that drops as a start goes leaves the other device
+        not knowing whether it arrived. The same key again, also while the
+        first still runs or once the grant is off, is one start. A refused one
+        is not kept, another key or no key is another start."""
+        from imprint.hosted import clients, sessions
+        sync_pairs.set_lets_peer_start(P2, True)
+        started, opening, open_now = [], threading.Event(), threading.Event()
+
+        def start(project, text, **_):
+            started.append(text)
+            if text == 'slow':
+                opening.set()
+                open_now.wait(slack(10))
+            return {'id': f'h-{len(started)}'}
+
+        def own(text, **key):
+            request = {'workspace': 'private', 'project': 'greenhouse', 'client': 'cursor', 'text': text}
+            return asyncio.run(remote_forward.own_start(self.link, 'start', {'request': request, **key}))
+
+        with patch.object(live_link, '_once', live_link._Once()), \
+                patch.object(clients, 'place', return_value={'project': 'greenhouse', 'path': '/srv/greenhouse'}), \
+                patch.object(sessions, 'running', return_value=[]), patch.object(sessions, 'limit', return_value=4), \
+                patch.object(sessions, 'start', side_effect=start), ThreadPoolExecutor(2) as pool:
+            first = pool.submit(own, 'slow', key='press-1')
+            self.assertTrue(opening.wait(slack(10)))
+            again = pool.submit(own, 'slow', key='press-1')
+            open_now.set()
+            self.assertEqual((first.result(slack(10)), again.result(slack(10))), ({'session': {'id': 'h-1'}},) * 2)
+            self.assertEqual(started, ['slow'])
+            self.assertEqual(own('next', key='press-2'), {'session': {'id': 'h-2'}})
+            self.assertEqual(own('next'), {'session': {'id': 'h-3'}})   # an earlier release and a phone send none
+            sync_pairs.set_lets_peer_start(P2, False)
+            self.assertEqual(own('slow', key='press-1'), {'session': {'id': 'h-1'}})
+            for _ in range(2):
+                with self.assertRaisesRegex(LinkError, "doesn't let device-a start sessions here"):
+                    own('late', key='press-3')
+            sync_pairs.set_lets_peer_start(P2, True)
+            self.assertEqual(own('late', key='press-3'), {'session': {'id': 'h-4'}})
+        self.assertEqual(started, ['slow', 'next', 'next', 'late'])
 
 
 class LinkedTests(unittest.TestCase):

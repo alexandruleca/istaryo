@@ -5,10 +5,12 @@ description: From a controller or a paired device the person starts a new remote
 
 - Status: Amended
 - Date: 2026-12-19
-- Scope: built for browser controllers, directly and through a linked device, and for a paired device's own start, which the Android app sends (Task T-z9w5j, [ADR 0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)); a laptop's own dashboard sends none yet (Task T-ztesj)
+- Scope: built for browser controllers, directly and through a linked device, and for a paired device's own start, which the Android app sends (Task T-z9w5j, [ADR 0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)) and a device's own dashboard too (Task T-ztesj, [ADR 0689](0689-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md))
 - Amends:
   - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering
-- Amended by: [ADR 0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md) — a paired device's own start travels as live-link ops of its own, `start_options` and `start`, checked against the same grant, and the phone confirms each start natively
+- Amended by:
+  - [ADR 0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md) — a paired device's own start travels as live-link ops of its own, `start_options` and `start`, checked against the same grant, and the phone confirms each start natively
+  - [ADR 0689](0689-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md) — a device's own dashboard starts sessions on another one too
 - Related: [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) (hosted sessions and `agents.hosted_max`), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (agents start no session), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0529](0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [hosted sessions](../agents/hosted-cursor.md), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context

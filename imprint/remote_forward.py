@@ -23,13 +23,15 @@ records and the controller's record are read again for every request, so a
 revoked controller or a withdrawn grant stops the next one.
 
 A paired device's own ``start_options`` and ``start`` (ADR 0542), which the
-Android app sends with no controller, take the same start path here: the
-grant "Let <device> start sessions here" is checked for that device alone,
-with no controller's scope to narrow it, and the session names that device.
+Android app and that device's dashboard (ADR 0689) send with no controller,
+take the same start path here: the grant "Let <device> start sessions here"
+is checked for that device alone, with no controller's scope to narrow it,
+and the session names that device.
 """
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 
 from . import live_link, remote_controllers, sync_ws
 from .device import device_name
@@ -182,7 +184,7 @@ async def serve(link: 'live_link.Link', body: dict):
         raise LinkError(f'This device does not serve {sync_ws._printable(op, 40)!r} to a controller')
     if op in remote_host.STARTING:
         source = f"{remote_controllers.label({'name': name})} via {link.plan.hostname}"
-        return await _start(link, channel, workspaces, op, asked, source=source, refused=_not_starting)
+        return await asyncio.to_thread(_start, link, channel, workspaces, op, asked, source=source, refused=_not_starting)
     report = await link._read_report()
     allowed = await asyncio.to_thread(granted, link, channel, workspaces)
     if not allowed:
@@ -220,34 +222,48 @@ def _not_starting(link: 'live_link.Link') -> LinkError:
                      "in this controller's workspaces")
 
 
+# How the reason ends when a device lets another start no session on it: ``remote_start.ask``
+# tells that refusal from the device's other ones.
+UNGRANTED_START = 'start sessions here'
+
+
 def _not_starting_here(link: 'live_link.Link') -> LinkError:
-    return LinkError(f"{device_name()} doesn't let {link.plan.hostname} start sessions here")
+    return LinkError(f"{device_name()} doesn't let {link.plan.hostname} {UNGRANTED_START}")
 
 
 async def own_start(link: 'live_link.Link', op: str, body: dict):
     """``link``'s device's own ``start_options`` or ``start`` (ADR 0542),
-    which the Android app sends with no controller: checked against this
-    device's grant "Let <that device> start sessions here" alone, and
-    started in that device's name, as its answer or message is (ADR 0252)."""
+    which the Android app and another device's dashboard (ADR 0689) send with
+    no controller: checked against this device's grant "Let <that device>
+    start sessions here" alone, and started in that device's name, as its
+    answer or message is (ADR 0252).
+
+    A start may carry a ``key``. The same one again starts nothing: it gets
+    the first one's answer, once there is one, since that device asks again
+    only when that answer was lost."""
     from . import satellite
     if await asyncio.to_thread(satellite.enabled):  # a satellite runs no sessions (ADR 0511)
         raise LinkError('A satellite starts no sessions')
-    return await _start(link, link._channel, None, op, body, source=link.plan.hostname, refused=_not_starting_here)
+    asked = partial(_start, link, link._channel, None, op, body, source=link.plan.hostname, refused=_not_starting_here)
+    if op == 'start' and live_link._an_id(body.get('key')):
+        return await asyncio.to_thread(live_link._once.do, (link.plan.fingerprint, 'start', body['key']), asked)
+    return await asyncio.to_thread(asked)
 
 
-async def _start(link: 'live_link.Link', channel, workspaces: frozenset | None, op: str, asked: dict, *,
-                 source: str, refused):
+def _start(link: 'live_link.Link', channel, workspaces: frozenset | None, op: str, asked: dict, *,
+           source: str, refused):
     """A start ``link``'s device asks for: a controller's that it checked
     (its permission, nonce and passkey) and forwards, with that controller's
     ``workspaces``, or its own, with None. This device checks its own grant
     "Let <that device> start sessions here" (ADR 0531), read now, and starts
-    the session in its own name for ``source``; ``refused`` says why not."""
+    the session in its own name for ``source``; ``refused`` says why not.
+    From a worker thread."""
     from . import remote_start
-    allowed = await asyncio.to_thread(granted, link, channel, workspaces, grant='starts')
+    allowed = granted(link, channel, workspaces, grant='starts')
     if not allowed:
         raise refused(link)
     if op == 'start_options':
-        return await asyncio.to_thread(remote_start.options, allowed)
+        return remote_start.options(allowed)
 
     def still_allowed(workspace: str) -> frozenset:
         """The grant read again right before anything is made: withdrawn
@@ -259,8 +275,7 @@ async def _start(link: 'live_link.Link', channel, workspaces: frozenset | None, 
         return now
 
     try:
-        session = await asyncio.to_thread(remote_start.start, asked.get('request'), workspaces=allowed,
-                                          source=source, still_allowed=still_allowed)
+        session = remote_start.start(asked.get('request'), workspaces=allowed, source=source, still_allowed=still_allowed)
     except (remote_start.Refused, LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
     return {'session': session}

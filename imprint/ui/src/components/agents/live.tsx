@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Bot, BookOpen, Brain, Check, ChevronRight, Clock, Eye, FlaskConical, Globe, Hammer, Hourglass, KanbanSquare, LayoutGrid, Library, List,
-  MessageCircleQuestion, MessageSquare, MessagesSquare, Monitor, Moon, MoreHorizontal, PencilLine, RotateCw, Send, Split, Square,
+  MessageCircleQuestion, MessageSquare, MessagesSquare, Monitor, Moon, MoreHorizontal, PencilLine, Plus, RotateCw, Send, Split, Square,
   TabletSmartphone, Terminal, Zap, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs";
 import { Hint } from "@/components/hint";
@@ -40,6 +40,7 @@ import { arrives, noTurn, sent, stops, write } from "./remote-write";
 import { STOP_LABEL, StopDialog } from "./stop-dialog";
 import { Editing } from "./editing";
 import { clientName, folderName, isHosted, messageState } from "./format";
+import { NewSessionThere } from "./start-elsewhere";
 import { StartedBy, SubAgents, underParents } from "./lineage";
 import { ago } from "./board/format";
 import { TaskLink } from "./board/links";
@@ -68,8 +69,9 @@ type LiveFilter = LiveAgent["state"] | "others";
 /** The linked device a remote agent runs on; none for this device's own (ADR 0251). */
 type Remote = Pick<LiveDevice, "fingerprint" | "name" | "online" | "answer_workspaces" | "attachments">;
 /** Which conversation panel is open: this device's agent, or a linked device's, with the card it was opened from so
- * the panel keeps a remote agent as last seen while its device is offline (ADR 0251). */
-type Talking = { id: string; remote?: Remote; seen: LiveAgent };
+ * the panel keeps a remote agent as last seen while its device is offline (ADR 0251). One just started there has no card
+ * until its device reports it: `since` says when the panel began to look for it (ADR 0689). */
+type Talking = { id: string; remote?: Remote; seen: LiveAgent } | { id: string; remote: Remote; seen: null; since: number };
 type LiveLayout = "cards" | "list";
 const LAYOUT_KEY = "imprint.live.layout";
 
@@ -163,7 +165,7 @@ function remoteOpen(talking: Talking, devices: LiveDevice[]): LiveAgent | undefi
   const reported = device?.online && device.report_at !== null ? device : null;
   const found = reported?.agents.find((a) => a.id === talking.id);
   if (found) return found;
-  return reported && !reported.truncated ? undefined : talking.seen;
+  return reported && !reported.truncated ? undefined : talking.seen ?? undefined;
 }
 
 /** Live: who is working on what on this device right now, from local
@@ -176,6 +178,7 @@ export function LiveView() {
   // The session whose conversation is open in the side panel (ADR 0244); a remote
   // one carries its device so the panel asks over the live link (ADR 0251).
   const [talking, setTalking] = useState<Talking | null>(null);
+  const [startingOn, setStartingOn] = useState<string | null>(null);
   const [filter, setFilter] = useState<LiveFilter | null>(null);
   const [layout, setLayout] = useLayout();
   const [projects, setProjects] = useLiveProjects();
@@ -224,6 +227,9 @@ export function LiveView() {
   const conversationDevice = talking?.remote && (devices.find((d) => d.fingerprint === talking.remote?.fingerprint)
     ?? { ...talking.remote, online: false });
   const open = talking ? (talking.remote ? remoteOpen(talking, devices) : data.agents.find((a) => a.id === talking.id)) ?? null : null;
+  // Its device reports the session it just started: from now on the panel is as for any other agent there.
+  if (open && talking?.seen === null) setTalking({ id: talking.id, remote: talking.remote, seen: open });
+  const looking = talking?.seen === null && !open ? talking : null;
   const remoteControl = open && !talking?.remote ? controls.get(open.id) : null;
   const groups = { now, simple, layout, onChanged: () => void live.refresh(),
     onConversation: (agent: LiveAgent, remote?: Remote) => setTalking({ id: agent.id, remote, seen: agent }) };
@@ -278,15 +284,23 @@ export function LiveView() {
             const agents = listed(pick(device.agents, true));
             // A device with nothing to list is named among the active projects only, where Live opens.
             return (agents.length > 0 || (!shownFilter && tab === "active"))
-              && <DeviceAgents key={device.fingerprint} device={device} agents={agents} unfolded={unfolded} {...groups} />;
+              && <DeviceAgents key={device.fingerprint} device={device} agents={agents} unfolded={unfolded}
+                onStart={() => setStartingOn(device.fingerprint)} {...groups} />;
           })}
           {(data.others.length > 0 || devices.some((d) => !d.online)) && (shownFilter ? shownFilter === "others" : tab === "active") && (
             <Others data={data} devices={devices} now={now} />
           )}
         </TabsContent>
       </Tabs>
-      <Sheet open={!!open} onOpenChange={(o) => { if (!o) setTalking(null); }}>
+      {/* One for each device, open or not: a start goes on, and is known to have, while its dialog is closed. */}
+      {devices.map((device) => device.start && (
+        <NewSessionThere key={device.fingerprint} device={device} open={startingOn === device.fingerprint}
+          onOpenChange={(o) => setStartingOn(o ? device.fingerprint : null)}
+          onStarted={(id) => { setTalking({ id, remote: device, seen: null, since: Date.now() }); void live.refresh(); }} />
+      ))}
+      <Sheet open={!!open || !!looking} onOpenChange={(o) => { if (!o) setTalking(null); }}>
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+          {looking && <Looking name={looking.remote.name} late={now.getTime() - looking.since > REPORTED_WITHIN} />}
           {open && (isHosted(open) && !talking?.remote
             ? <HostedPanel key={open.id} id={open.id} now={now} remoteControl={remoteControl} onChanged={groups.onChanged} />
             : <ConversationPanel key={`${talking?.remote?.fingerprint ?? "local"}:${open.id}`}
@@ -303,6 +317,25 @@ export function LiveView() {
         {" "}Commands and files are shortened and redacted.
       </p>
     </div>
+  );
+}
+
+/** How long a session just started on a linked device may take to show in its report, sent every few seconds. */
+const REPORTED_WITHIN = 30_000;
+
+/** The panel of a session just started on a linked device, until that device's report names it (ADR 0689). */
+function Looking({ name, late }: { name: string; late: boolean }) {
+  return (
+    <>
+      <SheetHeader className="gap-1 border-b border-border pr-12">
+        <SheetTitle>New session on {name}</SheetTitle>
+        <SheetDescription className="text-xs">It started. Its conversation opens here.</SheetDescription>
+      </SheetHeader>
+      <p role="status" className="p-4 text-sm text-muted-foreground">
+        {late ? `${name} has not reported the session. It may have ended: look in History on ${name}.`
+          : `Looking for the session. It shows here once ${name} reports it, in a few seconds.`}
+      </p>
+    </>
   );
 }
 
@@ -424,15 +457,25 @@ function AgentAccess() {
 }
 
 /** A linked device's agents under its name, with the same cards and rows as this device's, as its last report
- * carried them (ADR 0251), with actions this device was granted (ADR 0252). */
-function DeviceAgents({ device, agents, ...props }: GroupProps & { device: LiveDevice; agents: LiveAgent[]; unfolded: boolean }) {
+ * carried them (ADR 0251), with actions this device was granted (ADR 0252): New session where it lets this one start
+ * them, else why not (ADR 0689). */
+function DeviceAgents({ device, agents, onStart, ...props }: GroupProps & {
+  device: LiveDevice; agents: LiveAgent[]; unfolded: boolean; onStart: () => void;
+}) {
   return (
     <section aria-label={`On ${device.name}, ${agentCount(agents.length)}`} data-device={device.fingerprint} className="space-y-3">
-      <h2 className="flex items-baseline gap-2 text-sm font-semibold">
-        <Monitor className="size-3.5 shrink-0 self-center text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate">On {device.name}</span>
-        <span className="text-xs font-normal text-muted-foreground tabular-nums">{agents.length}</span>
-      </h2>
+      <div className="flex items-center gap-3">
+        <h2 className="flex min-w-0 items-baseline gap-2 text-sm font-semibold">
+          <Monitor className="size-3.5 shrink-0 self-center text-muted-foreground" aria-hidden />
+          <span className="min-w-0 truncate">On {device.name}</span>
+          <span className="text-xs font-normal text-muted-foreground tabular-nums">{agents.length}</span>
+        </h2>
+        {device.start?.state === "ready" && (
+          <Button size="sm" variant="outline" className="ml-auto" aria-label={`New session on ${device.name}`} onClick={onStart}>
+            <Plus aria-hidden /> New session
+          </Button>
+        )}
+      </div>
       {agents.length === 0
         ? <p className="text-xs text-muted-foreground">
             {device.agents.length > 0 ? `Only idle projects on ${device.name}.` : `No agents are running on ${device.name}.`}
@@ -441,6 +484,7 @@ function DeviceAgents({ device, agents, ...props }: GroupProps & { device: LiveD
       {device.truncated > 0 && (
         <p className="text-xs text-muted-foreground">{agentCount(device.truncated)} more did not fit in {device.name}&apos;s report.</p>
       )}
+      {device.start?.why && <p className="text-xs text-pretty text-muted-foreground" data-testid="start-refused">{device.start.why}</p>}
     </section>
   );
 }
@@ -877,6 +921,8 @@ function Others({ data, devices, now }: { data: LiveReport; devices: LiveDevice[
           {offline.map((d) => (
             <li key={d.fingerprint} title={d.error ?? undefined}>
               {d.name} is offline{d.seen_at ? ` (last heard ${ago(d.seen_at, now)})` : ""}: its agents show here once it is back.
+              {/* A phone runs no sessions. */}
+              {d.start && " Open Istaryo there to start a session on it."}
             </li>
           ))}
         </ul>
