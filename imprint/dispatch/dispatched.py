@@ -494,7 +494,7 @@ def review_decision_in_run(run: dict) -> str | None:
     current status alone is not enough. The last Done or Ready move by
     this run's sessions wins. ``unchecked`` when its comments say the
     change's tests could not run there and it neither passed the Task nor
-    returned it with anything to fix (ADR 0683)."""
+    returned it with anything to fix (ADR 0688)."""
     if run.get('role') != 'review':
         return None
     try:
@@ -1860,7 +1860,7 @@ def _tag(run: dict, outcome: str, counted: bool = True) -> dict:
     """The tag on Imprint's note at a run's end, which every paired device
     counts toward handing a Task to the person (ADR 0234); ``counted`` is
     False for a failure outside the Task (ADR 0255). A review whose client
-    could not run the change's tests names that client (ADR 0683)."""
+    could not run the change's tests names that client (ADR 0688)."""
     tag = {'run': run['id'], 'role': 'shepherd' if is_handback(run) else run['role'], 'outcome': outcome, 'started': bool(run.get('pid'))}
     if not counted:
         tag['counted'] = False
@@ -2132,7 +2132,7 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
     Review by the time this is recorded; a review whose session moved the
     Task to Done or Ready during the run is ``passed`` or ``returned``
     (ADR 0304), and one that could not run the change's tests ``unchecked``
-    (ADR 0683), even when another session has claimed or moved the Task
+    (ADR 0688), even when another session has claimed or moved the Task
     first — including when the periodic claim check already set ``lost=``,
     stopped the session because the claim ended (ENDED), or the session hit
     its time limit after that decision. A session stopped by the person or
@@ -2302,7 +2302,7 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
             else:
                 outcome, detail = 'returned', 'found problems and sent the Task back to Ready'
                 note = f'A Dispatched review ({label}) sent this Task back to Ready.'
-            # Every paired device counts the rounds, and passes the client over, from this note (ADRs 0234, 0683).
+            # Every paired device counts the rounds, and passes the client over, from this note (ADRs 0234, 0688).
             tasks.comment(task, note, actor=SYSTEM, workspace=workspace, dispatch=_tag(run, outcome))
             # Release only a claim that is still this run's: never someone else's (ADR 0304).
             # Re-read after the note: a claim taken during the write must not be released.

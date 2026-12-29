@@ -908,7 +908,7 @@ class CursorDetectionTests(CursorCase):
 
     def test_in_a_distribution_the_entry_need_not_forward_them(self):
         # The Windows server takes both variables from the wsl.exe that started the session (ADR 0264), unless the
-        # launcher names them, and setup wrote every such launcher beside an entry that forwards them (ADR 0684).
+        # launcher names them, and setup wrote every such launcher beside an entry that forwards them (ADR 0689).
         from imprint.dispatch import wsl
         read = {'/home/me/.cursor/mcp.json': json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl'}}})}
         with patch.object(wsl, 'lookup', return_value=runners.Found('/home/me/.local/bin/agent')), \

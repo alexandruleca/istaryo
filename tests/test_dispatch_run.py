@@ -226,7 +226,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
             if verdict == 'return-twice':
                 # Same-status Ready move: status_at stays on the first placement (ADR 0304).
                 tasks.move(task, 'ready', actor=me)
-        elif verdict.startswith('unchecked'):  # its sandbox refused the tests (ADR 0683)
+        elif verdict.startswith('unchecked'):  # its sandbox refused the tests (ADR 0688)
             tasks.comment(task, '**Checks could not run here**: test_shop, git push was refused', to=['holder'], actor=me)
             if verdict == 'unchecked-finding':
                 tasks.comment(task, 'done.txt is empty: write the word done in it', to=['holder'], actor=me)

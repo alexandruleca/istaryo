@@ -1,5 +1,5 @@
 ---
-title: ADR 0683 — A review whose tests could not run goes to another client
+title: ADR 0688 — A review whose tests could not run goes to another client
 description: A Dispatched review that could not run the tests covering the change decides nothing and leaves its Task in Review; the next review goes to a client or device that has not failed at it, no Work session starts for that reason, and the person gets the Task when nobody is left.
 ---
 

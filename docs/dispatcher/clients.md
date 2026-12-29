@@ -24,7 +24,7 @@ When a role's pinned client cannot run here, that role falls back to the clients
 It starts Claude Code, Codex, Cursor CLI, OpenCode and Grok, each only through a one-shot mode with an OS sandbox or a check of each action and never with a bypass flag ([ADR 0222](../adr/0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md)).
 Dispatched OpenCode and Grok use bubblewrap on Linux and in WSL.
 Istaryo hides every Windows drive and network share a WSL distribution mounts, wherever it is mounted and whether WSL uses 9p, virtio 9p or virtiofs.
-Only the files WSL mounts for itself, such as the graphics drivers at `/usr/lib/wsl/drivers`, stay visible ([ADR 0685](../adr/0685-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md)).
+Only the files WSL mounts for itself, such as the graphics drivers at `/usr/lib/wsl/drivers`, stay visible ([ADR 0690](../adr/0690-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md)).
 On Apple Silicon Macs OpenCode runs in Istaryo's Seatbelt profile ([ADR 0499](../adr/0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md)), and Grok in its own sandbox under a profile Istaryo writes for the run ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
 They remain unavailable on native Windows.
 Clients still without a safe mode, such as Cline and OpenClaw, are listed where they are installed and never started.
@@ -44,7 +44,7 @@ Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops ren
   Setup includes the deadline, but the check still requires only the workspace and run.
   Run `istaryo connect codex` if either is missing ([ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
 - **WSL profiles registered from Windows** get the same check for Codex, in the distribution's `~/.codex/config.toml`.
-  If it fails, run `istaryo wsl setup --distribution <name> --target codex` from Windows, which writes the entry and its launcher together ([ADR 0684](../adr/0684-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md)).
+  If it fails, run `istaryo wsl setup --distribution <name> --target codex` from Windows, which writes the entry and its launcher together ([ADR 0689](../adr/0689-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md)).
   For Cursor CLI there, the Dispatcher checks only that an Istaryo entry exists.
   Run the same command with `--target cursor` to update that entry and its launcher.
 - **Grok** uses a server Istaryo starts with the run's environment, so the Dispatcher skips the forwarding check.
@@ -137,7 +137,7 @@ The client list and predicted session starts use the locations whose checks fini
 
 Some tests make Git repositories in a temporary folder, push between them, rename branches or move worktrees.
 Each of these moves files from one folder to another, or writes inside a new `.git` folder, and a client's sandbox can refuse that while it allows ordinary writes.
-A review there cannot run those tests, so [the next review goes to another client](roles.md) ([ADR 0683](../adr/0683-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+A review there cannot run those tests, so [the next review goes to another client](roles.md) ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
 
 This is what sessions and checks have shown so far.
 A client's next version can change it, so Istaryo goes by what each review reports, not by this table:

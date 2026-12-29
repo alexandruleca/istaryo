@@ -1,5 +1,5 @@
 ---
-title: ADR 0684 — The Dispatcher checks Codex's entry in a WSL distribution too
+title: ADR 0689 — The Dispatcher checks Codex's entry in a WSL distribution too
 description: In a WSL distribution the Dispatcher treats Codex as unavailable, and says to run istaryo wsl setup, while the imprint entry of its config.toml does not name IMPRINT_WORKSPACE and IMPRINT_DISPATCH_RUN in env_vars, because the launcher there makes Windows drop a run Codex did not hand on.
 ---
 

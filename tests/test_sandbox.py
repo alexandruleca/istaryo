@@ -289,7 +289,7 @@ class DriveMountTests(unittest.TestCase):
 
 @unittest.skipUnless(_landlock() and shutil.which('git'), 'needs Landlock and git')
 class LandlockTests(unittest.TestCase):
-    """Why a client's own sandbox can refuse the Dispatcher's Git-backed tests while it lets the same folder be written (ADR 0683)."""
+    """Why a client's own sandbox can refuse the Dispatcher's Git-backed tests while it lets the same folder be written (ADR 0688)."""
 
     def steps(self, refer):
         folder = tempfile.TemporaryDirectory()

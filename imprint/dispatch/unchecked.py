@@ -1,4 +1,4 @@
-"""Reviews that could not run the tests covering the change (ADR 0683).
+"""Reviews that could not run the tests covering the change (ADR 0688).
 
 A client's sandbox, or a tool this device lacks, can keep a review from
 running them. That says nothing about the change, so such a review decides

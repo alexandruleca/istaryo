@@ -200,7 +200,7 @@ def _dispatch_tag(tag: dict, actor: dict | None) -> dict:
             raise ValueError('landing evidence requires reviewed and landed Git object IDs on a Land deployment')
         kept['landing'] = evidence
     if 'unchecked' in tag:
-        # The client whose session could not run the change's checks, and where (ADR 0683).
+        # The client whose session could not run the change's checks, and where (ADR 0688).
         refused = tag['unchecked']
         if (tag['role'] != 'review' or not isinstance(refused, dict) or set(refused) != {'client', 'os', 'more'}
                 or not isinstance(refused['more'], bool)

@@ -1144,7 +1144,7 @@ def reviewer(state: dict, choices: list[str], workspace: str, place: str | None 
     Rotation of ``workspace`` at ``place`` other than the worker (ADR 0261,
     amended for per-role clients); else that client in a fresh session. An
     unavailable Review pin falls back to the Rotation with the same skip.
-    A client whose review could not run the change's checks is left out (ADR 0683)."""
+    A client whose review could not run the change's checks is left out (ADR 0688)."""
     from . import unchecked
     return choose_reviewer(worker_client(state, workspace), unchecked.able(choices, unchecked.of(state, workspace), place),
                            workspace, place)
@@ -1199,7 +1199,7 @@ def _still_returned(run: dict):
 
 def after_unchecked(run: dict) -> None:
     """A review that could not run the change's checks leaves its Task in
-    Review (ADR 0683): one its session moved to Ready all the same goes back,
+    Review (ADR 0688): one its session moved to Ready all the same goes back,
     before anyone works it, and one nobody can check goes to the person."""
     from . import clients, unchecked
     task, workspace, place = run['task'], run['workspace'], run.get('distro')

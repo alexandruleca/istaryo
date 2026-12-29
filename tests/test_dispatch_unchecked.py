@@ -1,4 +1,4 @@
-"""Reviews that could not run the tests covering the change (ADR 0683, T-zknpa)."""
+"""Reviews that could not run the tests covering the change (ADR 0688, T-zknpa)."""
 
 import os
 import time

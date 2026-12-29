@@ -548,7 +548,7 @@ class Dispatcher:
             except Exception as error:
                 print(f'[imprint] dispatcher could not leave Tasks from Mend with the person in {workspace}: {error}',
                       file=sys.stderr, flush=True)
-            try:  # Tasks in Review whose tests no client can run (ADR 0683)
+            try:  # Tasks in Review whose tests no client can run (ADR 0688)
                 unchecked.leave_all(workspace, _Places(workspace))
             except Exception as error:
                 print(f'[imprint] dispatcher could not leave unchecked reviews with the person in {workspace}: {error}',

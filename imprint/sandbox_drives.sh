@@ -7,7 +7,7 @@ windows_drives() {
 			for (i=7; i<=NF && $i!="-"; i++);
 			if (i+2 > NF) exit 1
 			source=$(i+2); target=$5; kind=$(i+1)
-			# WSL binds each virtiofs drive from a folder of one share, named by a GUID (ADR 0685).
+			# WSL binds each virtiofs drive from a folder of one share, named by a GUID (ADR 0690).
 			share = kind == "virtiofs" && length($4) == 37 && $4 ~ /^\/[0-9A-Fa-f-]+$/
 			if ($4 != "/" && !share) next
 		} else {

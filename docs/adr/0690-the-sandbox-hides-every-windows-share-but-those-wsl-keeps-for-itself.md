@@ -1,5 +1,5 @@
 ---
-title: ADR 0685 — The sandbox hides every Windows share but those WSL keeps for itself
+title: ADR 0690 — The sandbox hides every Windows share but those WSL keeps for itself
 description: The Linux sandbox hides each 9p, drvfs and virtiofs mount whatever its source and place, except the three WSL mounts for its own files, and its check recognises a drive WSL binds from its one virtiofs share.
 ---
 

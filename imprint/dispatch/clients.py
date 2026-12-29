@@ -235,7 +235,7 @@ def _stale_entry(runner: runners.Runner, where: str | None = None) -> str | None
     """Why Istaryo's entry for the client, here or in the WSL distribution
     ``where``, cannot serve a Dispatched session, or None. Only Cursor CLI's
     and Codex's are checked (ADR 0546, ADR 0550), and in a distribution only
-    Codex's (ADR 0684): its launcher there names the run in WSLENV, so
+    Codex's (ADR 0689): its launcher there names the run in WSLENV, so
     Windows drops the value the wsl.exe that started the session carried
     when Codex did not hand it one, and one release wrote that launcher
     beside an entry that names nothing."""
