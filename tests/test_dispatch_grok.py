@@ -20,7 +20,7 @@ from imprint import sandbox, tasks
 from imprint.dispatch import clients, confined, dispatched, grok, runners, store, tomltext
 from test_dispatch_run import DispatchCase, executable
 from staging import outside_tmp
-from test_sandbox import _runs
+from test_sandbox import needs_bubblewrap
 
 BINARY = '/home/me/.grok/downloads/grok-2'
 ME = grok.Person(BINARY, '/home/me/.grok', server="exec '/home/me/.grok/imprint-wsl' mcp", signed_in=True,
@@ -616,7 +616,7 @@ FAKE = textwrap.dedent('''\
 ''')
 
 
-@unittest.skipUnless(_runs(), 'needs bubblewrap and leave to make its namespaces')
+@needs_bubblewrap
 class RunTests(DispatchCase):
     """Whole runs: everything but Grok itself is the real thing."""
 

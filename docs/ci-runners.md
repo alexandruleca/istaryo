@@ -118,6 +118,9 @@ Each job on GitHub Actions ends its test step with the seconds of every module, 
   A worker cut at that limit, or one that crashes, still shows the problems it had found and names the modules it had not finished.
   The summary lists reasons for skips, including relay tests that need Go on `PATH` or `IMPRINT_TEST_RELAY`.
   On Linux a worker fails a test that leaves a file open in its temporary folder, as Windows does ([Files a test leaves open](../CONTRIBUTING.md#files-a-test-leaves-open)).
+- The Linux runners have no bubblewrap that may make user namespaces, so CI skips every test that tries Istaryo's sandbox for real ([ADR 0448](adr/0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md)).
+  A job on a runner that can sets `IMPRINT_TEST_REQUIRE_SANDBOX=1`: those tests, in `test_sandbox`, `test_dispatch_opencode`, `test_dispatch_grok` and `test_hosted_inside`, then fail where bubblewrap does not run instead of being skipped.
+  No job sets it yet.
 - In [`arm64-release.yml`](../.github/workflows/arm64-release.yml), the full Python suite runs on native Linux x64 for the exact release tag.
   Individual tests have fixed deadlines that can expire under qemu even when the worker finishes in time ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).
   The arm64 job runs Go checks and the tag's Python runtime and packaging tests with two Python workers and the usual 45-minute worker limit.
