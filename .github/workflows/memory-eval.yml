@@ -48,7 +48,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - run: python -m pip install --require-hashes -r requirements/base.lock.txt -r requirements/cpu.lock.txt
+      # llama.cpp runs the embedding model; installed and tried out as in ci.yml.
+      - run: python -m pip install --require-hashes -r requirements/base.lock.txt -r requirements/cpu.lock.txt -r requirements/llm.lock.txt
+      - name: llama.cpp starts on this processor
+        timeout-minutes: 2
+        run: python -c "import llama_cpp; llama_cpp.llama_backend_init()"
 
       # The runner context is not available in job-level env, so each step
       # that needs the run directory names it.

@@ -168,3 +168,12 @@ Results that are not yet reproduced or that came out inconclusive say so.
   By the rule, no limit was adopted and folding was removed. Search and recall show every result in its own block again. The folding probes were removed with it; they run from 14a7107a.
   The lifecycle harness no longer reports `answer_on_page` or the folded count.
   Report: `evals/memory/reports/20261205T200817Z-per-source/`.
+
+### 2026-12-29
+
+- **The weekly lifecycle run had never measured anything (T-aqdkh).** Its workflow did not install llama.cpp, so each run stopped with `ModuleNotFoundError: No module named 'llama_cpp'`.
+  Behind that, the harness read the distractors' pinned commit from git even at size 0, and CI's checkout holds one commit.
+  The workflow now installs the engine as CI does, and size 0 reads no distractors.
+  Its steps were run by hand from a clone with one commit, on a Linux x64 CPU with Python 3.13 and llama-cpp-python 0.3.38: the replay took 103 seconds and every gate passed.
+  Hybrid and semantic nDCG@10 were both 0.973, hybrid recall@5 and answer seen 1.000, with nothing from the other workspace shown and no stale answer alone.
+  The first run on GitHub is still to come.
