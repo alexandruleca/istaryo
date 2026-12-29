@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
 import { alertDescription, doneEntry, snoozeEntry, SNOOZE_MINUTES, useAlerts, type Alert } from "@/lib/schedule";
 
 const LAST_CHAT = "imprint.chat.last";
@@ -58,6 +59,12 @@ function announce(alert: Alert, id: string, push: (href: string) => void) {
   const description = alertDescription(alert);
   const title = `${TITLES[alert.kind]}: ${alert.title}`;
   const finish = () => { void doneEntry(alert.entry_id).catch(() => {}); };
+  // Refused without the dashboard's secret, it still waits (ADR 0681). Put away elsewhere meanwhile, nothing is wrong.
+  const markDone = () => {
+    void doneEntry(alert.entry_id).catch((e) => {
+      if (!(e instanceof ApiError && e.status === 409)) toast.error("Could not mark it done", { description: String(e?.message ?? e) });
+    });
+  };
   if (alert.kind === "job" || alert.kind === "prompt") {
     // Reported once: closing it, or letting it close, puts it away.
     const chat = alert.owned === false ? undefined : alert.outcome.chat;
@@ -83,7 +90,7 @@ function announce(alert: Alert, id: string, push: (href: string) => void) {
               {minutes} min
             </Button>
           ))}
-          <Button size="xs" className="ml-auto" onClick={() => { toast.dismiss(id); finish(); }}>Done</Button>
+          <Button size="xs" className="ml-auto" onClick={() => { toast.dismiss(id); markDone(); }}>Done</Button>
         </div>
       </div>
     ),

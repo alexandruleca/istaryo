@@ -349,6 +349,7 @@ What could go wrong, and what stops it:
 - **An agent's text passes for yours.** The Note, its searchable copy, the reminder and its alert name the agent, and other agents are told that you did not write it.
   An older paired device shows Echo or the dashboard instead of the agent's name; it does not rank such a Note's copy as your words either.
 - **It changes what you wrote or set.** No tool changes or deletes a Note, and `reminders` cancels only what agents set and you have not changed.
+  The dashboard's own routes for both refuse a request without its per-launch secret ([ADR 0681](adr/0681-changing-reminders-on-the-dashboard-api-needs-the-dashboards-secret.md)).
 - **It floods you with alerts.** At most twenty reminders and timers set by agents wait in a workspace.
 - **A session nobody watches does it.** A Dispatched session is refused.
 - **A secret ends up in a Note.** Secrets are hidden before it is saved.
@@ -358,6 +359,7 @@ These risks stay:
 
 - An agent can write a Note or set a reminder that you did not ask for. You see whose it is, and delete it.
 - It reads the words of your own reminders in its workspace.
+- Chat takes no secret, so an agent that can run commands can ask Chat to set or cancel a reminder.
 - Programs running as the same user can do more: [see below](#what-istaryo-does-not-protect-against).
 
 ## Connectors

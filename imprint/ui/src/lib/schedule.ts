@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { API_BASE } from "./api-base";
-import { ApiError } from "./api";
+import { ApiError, personHeaders, refusalMessage } from "./api";
 
 // Reminders, timers and scheduled jobs (ADR 0158). The entries sync to paired
 // devices (ADR 0515); each device's API scheduler fires them and each firing is an alert the
@@ -92,11 +92,11 @@ export const SNOOZE_MINUTES = [5, 10, 30] as const;
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}/api/schedule${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: { "Content-Type": "application/json", ...personHeaders(), ...init?.headers },
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new ApiError(detail.error || `Request failed (${res.status})`, detail);
+    const detail = await res.json().catch(() => ({})) as Record<string, unknown>;
+    throw new ApiError(refusalMessage(res.status, detail, `Request failed (${res.status})`), detail, res.status);
   }
   return res.json();
 }

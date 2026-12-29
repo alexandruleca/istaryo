@@ -13,7 +13,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
-from imprint import chat, chat_store, config, schedule
+from imprint import chat, chat_store, config, dashboard_auth, schedule
+
+from dashboard_client import dashboard_client
 
 ZONE = "Europe/Bucharest"
 
@@ -296,10 +298,40 @@ class ApiTests(Case):
     def setUp(self):
         super().setUp()
         from imprint import api
-        self.client = TestClient(api.app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))
+        self.shell = TestClient(api.app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))
+        self.client = dashboard_client(api.app)
 
     def post(self, body):
         return self.client.post("/api/schedule", json=body)
+
+    def test_a_program_without_the_dashboards_secret_only_reads(self):
+        # ADR 0681: what an agent with a shell can send. MCP refuses it the same (ADR 0680).
+        entry = schedule.create("reminder", message="call Dan", in_="1h", created_by="dashboard")
+        ringing = schedule.create("reminder", message="stand up", in_="1m", created_by="dashboard")
+        schedule.run_due(lambda entry, firing: {}, now=ringing["due_at"] + 1)
+        before = [schedule.get(e["id"]) for e in (entry, ringing)]
+        for secret in ({}, {dashboard_auth.HEADER: "not-the-secret"}):
+            for method, path, body in (
+                    ("POST", "", {"kind": "reminder", "message": "x", "in": "1m"}),
+                    ("POST", "", {"kind": "job", "in": "1h", "payload": {"command": "refresh-urls"}}),
+                    ("POST", "", {"kind": "prompt", "in": "1h", "payload": {"question": "What did I do?"}}),
+                    ("PATCH", f"/{entry['id']}", {"message": "call nobody"}),
+                    ("POST", f"/{entry['id']}/cancel", None),
+                    ("POST", f"/{ringing['id']}/snooze", {"minutes": 1440}),
+                    ("POST", f"/{ringing['id']}/done", None)):
+                with self.subTest(method=method, path=path, body=body, secret=bool(secret)):
+                    refused = self.shell.request(method, f"/api/schedule{path}", json=body, headers=secret)
+                    self.assertEqual(refused.status_code, 403, refused.text)
+        self.assertEqual([schedule.get(e["id"]) for e in (entry, ringing)], before)
+        self.assertEqual(schedule.list_entries("upcoming")["total"], 1)
+        # Reading stays open: any page shows what rang, and the desktop app notifies of it.
+        alerts = self.shell.get("/api/schedule/alerts").json()["alerts"]
+        self.assertEqual([alert["entry_id"] for alert in alerts], [ringing["id"]])
+        self.assertEqual(self.shell.get("/api/schedule?view=upcoming").json()["entries"][0]["id"], entry["id"])
+        # The person's dashboard answers both.
+        self.assertEqual(self.client.post(f"/api/schedule/{ringing['id']}/snooze", json={"minutes": 5}).status_code, 200)
+        changed = self.client.patch(f"/api/schedule/{entry['id']}", json={"message": "call Eve"})
+        self.assertEqual(changed.json()["message"], "call Eve")
 
     def test_create_list_and_act(self):
         created = self.post({"kind": "reminder", "message": "call Dan", "in": "10m"})
