@@ -214,7 +214,7 @@ On a phone with the Play Store, Play Protect may then show "App scan recommended
 
 ## Check the app
 
-Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
+Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_dispatch test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
 Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/satellite-ask.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
 For dictation, speak several sentences into a Note with pauses of a few seconds and of a minute, type between them, and look for lost or repeated words and for a sound at each turn; then stop, lock the device while speaking, and try to dictate during a recording.

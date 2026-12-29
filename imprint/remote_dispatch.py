@@ -10,7 +10,9 @@ A change is checked whole before any of it is made, and made whole or not at
 all: a bad value or a store that fails leaves everything as it was.
 
 The other side is here too: ``devices`` says which paired devices' Dispatchers
-the person may control from this one, and ``ask`` reads or changes one.
+the person may control from this one, ``ask`` reads or changes one, and
+``adds`` says what a change turns on or raises there, which Ranyar takes the
+person's PIN for (ADR 0698).
 """
 
 from __future__ import annotations
@@ -26,6 +28,14 @@ LIMITS = ('dispatch.concurrency', 'dispatch.daily_limit', 'dispatch.mend.daily_l
           'dispatch.failure_limit', 'dispatch.review_rounds', 'dispatch.unlanded_limit')
 SWITCHES = ('mend_decides', 'keep')
 CHANGES = ('roles', 'role_clients', *SWITCHES, 'limits')
+# What a person calls each, as the dashboard does.
+_ROLES = {'mend': 'Mend', 'review': 'Review', 'work': 'Work', 'refine': 'Refine Backlog', 'land': 'Land'}
+_LIMITS = {'dispatch.concurrency': 'sessions at once', 'dispatch.daily_limit': 'sessions a day',
+           'dispatch.mend.daily_limit': 'mendings a day', 'dispatch.session_minutes': 'minutes a session may run',
+           'dispatch.failure_limit': 'failures in a row', 'dispatch.review_rounds': 'review rounds',
+           'dispatch.unlanded_limit': 'tasks waiting to land'}
+_CLIENTS = {'claude-code': 'Claude Code', 'codex': 'Codex', 'cursor': 'Cursor', 'grok': 'Grok', 'opencode': 'OpenCode'}
+_NONE_AT_0 = ('dispatch.failure_limit', 'dispatch.unlanded_limit')  # 0 is no limit, so the highest
 
 
 def _limits() -> dict:
@@ -163,46 +173,91 @@ def _state(pair: dict, sends_to: set[str]) -> str:
     return live_link.dispatch_access(pair['peer']['fingerprint'], pair['id'])
 
 
-def devices(workspace: str) -> list[dict]:
+def devices(workspace: str, *, apart: bool = False) -> list[dict]:
     """The devices paired in ``workspace`` that have a Dispatcher, by name:
     ``state``, READY when it lets this one control its own now, else ``why``
     not; and the roles it last announced on the Board, which an offline device
-    shows. ``workspace``: what that device calls the workspace."""
+    shows. ``workspace``: what that device calls the workspace. ``apart``: one
+    for each workspace of a device, as Ranyar shares them all in one of its
+    own; the Board there keeps one announcement for the device, so ``unknown``
+    says that nobody can tell which of them it was for."""
     from . import satellite, sync_pairs, tasks
     from .device import device_name
-    from .dispatch import status
+    from .dispatch import store
     from .sync_ws import SyncPolicy
     announced = {device['device']: device for device in tasks.dispatching(workspace)}
     kept = tasks.keeping(workspace)
     active = [pair for pair in sync_pairs.pairs(public=True) if pair['state'] == 'active']
     sends_to = {pair['peer']['fingerprint'] for pair in active
                 if pair.get('enabled') is True and SyncPolicy.parse(pair['direction']).send}
-    found: dict[str, dict] = {}
+    found: dict[tuple, dict] = {}
     for pair in active:
         if pair['workspace'] != workspace or satellite.paired_with(pair):
             continue
         fingerprint, name = pair['peer']['fingerprint'], pair['peer']['hostname']
         state = _state(pair, sends_to)
-        if fingerprint in found and _BEST_FIRST.index(found[fingerprint]['state']) <= _BEST_FIRST.index(state):
+        key = (fingerprint, pair['remote_workspace'] if apart else None)
+        if key in found and _BEST_FIRST.index(found[key]['state']) <= _BEST_FIRST.index(state):
             continue
         last = announced.get(fingerprint, {})
-        found[fingerprint] = {
+        found[key] = {
             'fingerprint': fingerprint, 'name': name, 'pair': pair['id'], 'workspace': pair['remote_workspace'],
             'state': state, 'why': None if state == READY else _WHY[state].format(name=name, here=device_name()),
-            'roles': status._display_roles(last), 'mend_decides': bool(last.get('decides')), 'keep': fingerprint in kept,
+            'roles': store.shown_roles(last), 'mend_decides': bool(last.get('decides')), 'keep': fingerprint in kept,
         }
-    return sorted(found.values(), key=lambda device: device['name'].lower())
+    if apart:
+        shared = [fingerprint for fingerprint, _ in found]
+        for (fingerprint, _), device in found.items():
+            if shared.count(fingerprint) > 1:
+                device.update(roles=[], mend_decides=False, keep=False, unknown=True)
+    return sorted(found.values(), key=lambda device: (device['name'].lower(), device['workspace'] or ''))
 
 
-def ask(fingerprint: str, workspace: str, wanted: dict | None = None) -> dict:
+def adds(view: dict, wanted: dict) -> list[str]:
+    """What ``wanted`` turns on, raises or lets run in the Dispatcher that
+    ``view`` shows, each in words: nothing when it only switches off, lowers
+    or changes nothing. ValueError for what that Dispatcher does not have, so
+    the words hold no other text of whoever asks."""
+    if not isinstance(wanted, dict) or not wanted or set(wanted) - set(CHANGES):
+        raise ValueError(f"give one or more of {', '.join(CHANGES)}")
+    roles, pins, limits = wanted.get('roles', []), wanted.get('role_clients', {}), wanted.get('limits', {})
+    if not isinstance(roles, list) or not isinstance(pins, dict) or not isinstance(limits, dict) \
+            or any(role not in view['all_roles'] for role in (*roles, *pins)) \
+            or any(client not in ('', view['role_clients'].get(role), *view['clients']) for role, client in pins.items()) \
+            or any(key not in view['limits'] or type(value) is not int for key, value in limits.items()) \
+            or any(not isinstance(wanted[key], bool) for key in SWITCHES if key in wanted):
+        raise ValueError('That Dispatcher has no such role, client, switch or limit')
+    found = []
+    on = [_ROLES.get(role, role) for role in roles if role not in view['roles']]
+    if on:
+        found.append('turn on ' + ' and '.join(on))
+    if wanted.get('mend_decides') and not view['mend_decides']:
+        found.append('let Mend decide for you')
+    if wanted.get('keep') is False and view['keep']:
+        found.append("take other devices' tasks again")
+    # Another client may have other permissions there, or another plan.
+    found += [f"run {_ROLES.get(role, role)} with {_CLIENTS.get(client, client) or 'any client'}"
+              for role, client in pins.items() if client != view['role_clients'].get(role, '')]
+    for key, value in limits.items():
+        now, name = view['limits'][key]['value'], _LIMITS.get(key, key)
+        if key in _NONE_AT_0 and value == 0 and now != 0:
+            found.append(f'have no limit of {name}')
+        elif value > now and not (key in _NONE_AT_0 and now == 0):
+            found.append(f'raise {name} to {value}')
+    return found
+
+
+def ask(fingerprint: str, workspace: str, wanted: dict | None = None, *, pair: str | None = None) -> dict:
     """The person asks for a paired device's Dispatcher in ``workspace``, after
     the change ``wanted`` of it when one is given: that device's ``view``. From
     a worker thread. It raises NotNow, ``live_link.Refused`` with that device's
-    reason, or another LinkError when no answer came."""
+    reason, or another LinkError when no answer came. ``pair``: the one of the
+    device's workspaces it is about, of those ``devices(apart=True)`` lists."""
     from . import live_link
     from .dispatch import stopgaps
     stopgaps.refuse_dispatched("controlling a paired device's Dispatcher")
-    device = next((d for d in devices(workspace) if d['fingerprint'] == fingerprint), None)
+    device = next((d for d in devices(workspace, apart=pair is not None)
+                   if d['fingerprint'] == fingerprint and pair in (None, d['pair'])), None)
     if device is None:
         raise LookupError('No such device is paired in this workspace')
     if device['state'] != READY:

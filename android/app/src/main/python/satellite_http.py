@@ -25,6 +25,7 @@ from imprint.tasks.view import project_names
 import satellite_agents
 import satellite_audio
 import satellite_cloud
+import satellite_dispatch
 import satellite_local
 import satellite_files
 import satellite_echo
@@ -395,6 +396,8 @@ def read(view, body, pairing, files=None):
         peers = live_link.peers()
         satellite_agents.note(peers)
         return peers
+    if view == 'dispatchers':
+        return satellite_dispatch.listed()
     if view == 'history':
         return satellite_agents.history()
     if view == 'waiting':
@@ -835,6 +838,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read' and route[2] == 'start-options':
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
+            elif route[1] == 'read' and route[2] == 'dispatcher':
+                # Asks that laptop; a change of it is native-only (ADR 0698).
+                value = satellite_dispatch.view(body)
             elif route[1] == 'read' and route[2] == 'summary':
                 # Asks the home laptop, or serves the last answer kept here (ADR 0557).
                 value = satellite_home.summary()

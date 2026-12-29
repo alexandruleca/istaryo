@@ -560,6 +560,7 @@ class MainActivity : ComponentActivity() {
         // The page can only make Android ask sooner by it: what the laptop takes as the person's own goes by the PIN's age.
         val words = runCatching { JSONObject(payload).getBoolean("own") }.getOrDefault(false)
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
+        if (op == "dispatcher") return changeDispatcher(payload, result)
         // It says how many files go with a message (ADR 0602).
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
@@ -578,6 +579,28 @@ class MainActivity : ComponentActivity() {
             }
             if (AgentActions.slow(op, body)) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)
         }, { deliver(replies.reply(token, null)) })
+    }
+
+    /** A laptop's Dispatcher takes the PIN by what the change does there, which the page has no say in (ADR 0698). */
+    private fun changeDispatcher(payload: String, result: JsPromptResult) {
+        val token = replies.ask()
+        result.confirm(token)
+        val asked = generation
+        AgentActions.changeDispatcher(door.covers(words = false), send = { confirmed, answer ->
+            if (confirmed) replies.confirmed(token)
+            // A laptop may take seconds to answer, twice; pairing and closing go on meanwhile.
+            Thread({
+                val response = try {
+                    Satellite.python(this).callAttr("dispatcher_change", payload, confirmed).toString()
+                } catch (_: Exception) {
+                    """{"error":"Could not reach this Dispatcher."}"""
+                }
+                runOnUiThread { answer(response) }
+            }, "istaryo-dispatcher").start()
+        }, pin = { words, allowed, denied ->
+            // The person may have left meanwhile, and nothing asks for the PIN over a page that is gone.
+            if (asked != generation || pickerLocked) denied() else confirm(words, false, { allowed() }, denied)
+        }, reply = { deliver(replies.reply(token, it)) })
     }
 
     /** Runs a reply's script in the page that asked, and in no other. */

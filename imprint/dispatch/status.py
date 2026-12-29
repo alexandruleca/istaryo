@@ -142,15 +142,6 @@ def _landings(workspace: str) -> tuple[list[dict], list[dict]]:
               'waits_for': s['waits_for'], 'waits': s['waits']} for s in held_back])
 
 
-def _display_roles(device: dict) -> list[str]:
-    roles = set(device.get('roles') or ())
-    if roles & store.LEGACY_ROLES:
-        roles.add('land')
-    if 'shepherd' in roles:
-        roles.add('review')
-    return [role for role in store.ROLES if role in roles]
-
-
 def _display_run(run: dict) -> dict:
     role = {'deploy': 'land', 'landing': 'land', 'shepherd': 'review'}.get(run['role'], run['role'])
     return {**run, 'role': role}
@@ -284,7 +275,7 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
         'paused': (landing.paused(workspace) if 'work' in roles else []),
         'board_off': [d['name'] for d in tasks.device_platforms(workspace)
                       if d['device'] != here and d.get('board') is False],
-        'devices': [{**d, 'roles': _display_roles(d), 'keep': d['device'] in kept} for d in tasks.dispatching(workspace)
+        'devices': [{**d, 'roles': store.shown_roles(d), 'keep': d['device'] in kept} for d in tasks.dispatching(workspace)
                     if d['on'] and d['device'] != here],
         # Deterministic flow-health signs, shown whether or not Mend is on (ADR 0299).
         # The strip shows the last CI answer and checks again in the background; the CLI asks.

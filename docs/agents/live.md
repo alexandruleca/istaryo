@@ -193,6 +193,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Let `<device>` control this Dispatcher** is a switch of its own, off by default ([ADR 0610](../adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
     That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's and hold in every workspace.
     You do so there in the Board's [Dispatcher strip](board.md), by choosing this device ([ADR 0681](../adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
+    On a phone or tablet running Ranyar you do so under **Agents**, with its PIN for what turns something on ([ADR 0698](../adr/0698-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
     Turning it off refuses the next request; roles already switched stay as they are.
   - **Let `<device>` use my connectors** is a switch of its own, off by default, which a phone or tablet running Ranyar does not have ([ADR 0685](../adr/0685-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
     That device's agents can then read through the [connectors](../connectors.md#use-a-connector-from-another-device) of that workspace and those shared with all, such as your mail.

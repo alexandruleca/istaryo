@@ -21,9 +21,13 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
-import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, NeedsYouRow, TaskDetails, TokenUse } from "@/lib/api";
+import {
+  ApiError, type BoardTask, type ConversationPart, type LiveAgent, type LiveDevice, type NeedsYouRow, type TaskDetails,
+  type TokenUse,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AndroidDictate } from "./dictate";
+import { DispatcherList } from "./dispatchers";
 import { change, hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
@@ -78,9 +82,9 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 export async function nativeAction(fingerprint: string, op: string, body: object, own = false) {
   const token = window.prompt("agent", JSON.stringify({ op, fingerprint, body, ...(own && { own }) }));
   const reply = token && await nativeReply(token);
-  if (!reply) throw Error("Confirmation canceled.");
+  if (!reply) throw new ApiError("Confirmation canceled.", { canceled: true });
   const result = JSON.parse(reply);
-  if (result.error) throw Error(result.error);
+  if (result.error) throw new ApiError(result.error, result);
   return result;
 }
 
@@ -228,7 +232,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
       const state = await nativeAction(peer.fingerprint, "automode", body) as AutomodeState;
       setTold(was => ({ ...was, [peer.fingerprint]: state }));
     } catch (error) {
-      if (!(error instanceof Error && error.message === "Confirmation canceled.")) {
+      if (!(error instanceof ApiError && error.body.canceled)) {
         toast.error("Automode did not change", { description: error instanceof Error ? error.message : String(error) });
       }
     } finally {
@@ -309,6 +313,7 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
   const ended = (Array.isArray(history.data) ? history.data : []).filter(seen => !ran.has(seen.fingerprint + seen.id));
   return <div className="grid min-w-0 gap-6 pt-1">
     <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
+    <DispatcherList />
     {!!waiting.length && <div className="grid min-w-0 gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">Waiting to go · {waiting.length}</h2>
       <WaitingList messages={waiting} device={message => peers.find(peer => peer.fingerprint === message.fingerprint)?.name ?? "its device"}

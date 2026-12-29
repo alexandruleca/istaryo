@@ -497,6 +497,14 @@ def confirmed_action(payload, pin_age=None, pin_counts=None):
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
 
 
+def dispatcher_change(payload, confirmed):
+    """Native-only entry point for a change of a laptop's Dispatcher (ADR 0698).
+    ``confirmed``: the person's PIN counts for this payload. Without it, a
+    change that takes the PIN is not sent, and the answer says what to ask."""
+    import satellite_dispatch
+    return satellite_dispatch.change(payload, confirmed)
+
+
 def pin_counts(milliseconds):
     """Native-only: the person chose in Settings how long a PIN counts (ADR 0693)."""
     import satellite_outbox

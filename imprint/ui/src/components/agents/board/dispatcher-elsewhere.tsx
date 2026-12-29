@@ -9,10 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  ApiError, changeDispatchElsewhere, getDispatchElsewhere,
-  type DispatchElsewhere, type DispatchLimit, type PairedDispatcher,
-} from "@/lib/api";
+import { ApiError, type DispatchElsewhere, type DispatchLimit, type PairedDispatcher } from "@/lib/api";
+import { useApi, type Api } from "@/lib/data-source";
 import { revalidateCached, useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { plural } from "../format";
@@ -103,10 +101,11 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
   /** Read this device's status again, which says which devices can be asked and what each last announced. */
   onChanged: () => void;
 }) {
-  const { fingerprint, name } = device;
+  const { name } = device;
+  const { changeDispatchElsewhere, getDispatchElsewhere } = useApi();
   const ready = device.state === "ready";
-  const asked = useCached<DispatchElsewhere>(ready ? `tasks-dispatch-on:${fingerprint}` : null,
-    () => getDispatchElsewhere(fingerprint), { refreshInterval: 10_000, persist: false });
+  const asked = useCached<DispatchElsewhere>(ready ? `tasks-dispatch-on:${device.pair}` : null,
+    () => getDispatchElsewhere(device), { refreshInterval: 10_000, persist: false });
   const [saving, setSaving] = useState(false);
   // A change got no answer, and the device is being asked what it is now.
   const [lost, setLost] = useState(false);
@@ -122,15 +121,18 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
   };
   const offered = view ? ROLES.filter((r) => view.all_roles.includes(r.role)) : ROLES;
   const frozen = saving || !live;
+  // With nothing to switch, why not comes before the switches where the two stand under each other.
+  const closed = !ready || (!view && !!asked.error);
 
-  async function change(request: Parameters<typeof changeDispatchElsewhere>[1], done: string): Promise<boolean> {
+  async function change(request: Parameters<Api["changeDispatchElsewhere"]>[1], done: string): Promise<boolean> {
     setSaving(true);
     try {
-      asked.mutate(await changeDispatchElsewhere(fingerprint, request));
+      asked.mutate(await changeDispatchElsewhere(device, request));
       if (request.mend_decides !== undefined || request.roles) void revalidateCached("tasks-needs-you");
       toast.success(done);
       return true;
     } catch (error) {
+      if (error instanceof ApiError && error.body.canceled) return false;
       const description = error instanceof Error ? error.message : String(error);
       const unanswered = error instanceof ApiError && !!error.body.unanswered;
       if (unanswered) toast.warning(`No answer from ${name}`, { description });
@@ -181,7 +183,7 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
   }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/30 px-3 py-2">
+      {(heading || toggle || lastKnown || usage) && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/30 px-3 py-2">
         <span className="flex min-w-0 items-center gap-2">{heading}{lastKnown}</span>
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
           {usage}
@@ -190,9 +192,9 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
           )}
           {toggle}
         </div>
-      </div>
+      </div>}
       <div id={panelId} className="grid divide-y lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 p-3">
+        {(view || !device.unknown) && <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 p-3", closed && "max-lg:border-b-0")}>
           <Part title={`What ${name} does`}>
             <RoleSwitches switches={switches} offered={offered} device={name} disabled={frozen || !view?.board} onRole={toggleRole}
               onTurn={(turned) => void change(turned.change, turned.done)} />
@@ -202,8 +204,8 @@ export function DispatcherElsewhere({ device, heading, toggle, open, panelId, cl
           <p className="px-2 pt-1.5 text-xs text-muted-foreground">
             These switches are for {name}&apos;s workspace <span className="font-mono text-foreground">{device.workspace}</span>.
           </p>
-        </div>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 p-3">
+        </div>}
+        <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 p-3", closed && "max-lg:order-first max-lg:not-only:border-b")}>
           <Part title={`Now on ${name}`}>
             <div className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground" aria-live="polite">
               {!ready && <Info aria-hidden className="mt-px size-3.5 shrink-0" />}<div className="min-w-0">{state}</div>

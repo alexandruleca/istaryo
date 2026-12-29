@@ -93,7 +93,7 @@ function RoleClient({ switches, role, disabled, onPin }: {
   ];
   return (
     <SearchSelect aria-label={`Client for ${labelOf(role)}`} searchPlaceholder="Find a client"
-      size="sm" className="w-32 shrink-0 text-xs" disabled={disabled}
+      size="sm" className="w-32 shrink-0 text-xs max-[430px]:ml-12" disabled={disabled}
       items={choices} value={pin || ANY_CLIENT}
       onValueChange={(next) => {
         if (next !== (pin || ANY_CLIENT)) onPin(next === ANY_CLIENT ? "" : next, choices.find((c) => c.value === next)?.label ?? next);
