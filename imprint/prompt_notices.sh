@@ -63,19 +63,29 @@ newline='
 most=2048
 [ "$event" != PostToolUseFailure ] || most=1000000 # whether the person stopped it comes last
 transcript=
+root=
 if [ -n "$CURSOR_VERSION" ] && [ "$event" != PostToolUseFailure ]; then
-	# Cursor names the transcript at the end: awk prints it before the start.
-	input=$(LC_ALL=C awk '{ all = all $0 }
+	# Cursor names the transcript and the workspace's folders at the end: awk
+	# prints the transcript and the first folder, then the start. What a brace
+	# follows is the call's, not the session's.
+	input=$(LC_ALL=C awk '
+		function last(key, text) {
+			if (!match(end, "\"" key "\":[[]?\"[^\"]*\"[^{}]*[}]$")) return ""
+			text = substr(end, RSTART + length(key) + 3)
+			sub(/^[[]?"/, "", text)
+			sub(/".*/, "", text)
+			return text
+		}
+		{ all = all $0 }
 		END {
 			end = length(all) > 2048 ? substr(all, length(all) - 2047) : all
-			if (match(end, /"transcript_path":"[^"]*"[^{}]*[}]$/)) {
-				path = substr(end, RSTART + 19)
-				sub(/".*/, "", path)
-			}
-			print path
+			print last("transcript_path")
+			print last("workspace_roots")
 			print substr(all, 1, 2048)
 		}')
 	transcript=${input%%"$newline"*}
+	input=${input#*"$newline"}
+	root=${input%%"$newline"*}
 	input=${input#*"$newline"}
 else
 	case "${BASH_VERSION:-}" in
@@ -142,8 +152,23 @@ fi
 # Where the person requires a workspace (ADR 0642), leave nothing of a session
 # outside a project file's folder. One assigned only by a workspace root gets
 # its notices with the replies, as where no hook runs.
-if [ -z "$client" ] && [ -f "$data/workspace-required" ]; then
-	at=$PWD
+if [ -f "$data/workspace-required" ]; then
+	# Claude Code and Codex run this in the session's folder, Cursor in its own
+	# configuration folder. Grok's payload names the folder before the call.
+	case "$client" in
+	cursor) at=$root ;;
+	grok)
+		at=${input%%\"toolInput\":*}
+		at=${at%%\"tool_input\":*}
+		case "$at" in *\"cwd\":\"*) at=${at#*\"cwd\":\"} ;; *) exit 0 ;; esac
+		at=${at%%\"*}
+		;;
+	*) at=$PWD ;;
+	esac
+	# JSON doubles the backslashes of a Windows path.
+	while case "$at" in [A-Za-z]:*\\\\*) ;; *) false ;; esac; do
+		at=${at%%\\\\*}/${at#*\\\\}
+	done
 	until [ -f "$at/.imprint/workspace.json" ]; do
 		case "$at" in */*) at=${at%/*} ;; *) exit 0 ;; esac
 	done
