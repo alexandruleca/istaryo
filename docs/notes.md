@@ -44,7 +44,9 @@ Your notes are listed on the left, newest first, with the one that is open besid
 
 ## Dictating
 
-Place the cursor in a Note and choose **Start dictation**, the round microphone under the text.
+Open a Note and choose **Start dictation**, the round microphone under the text.
+Your words go on at the end of the text.
+To write them somewhere else, place the cursor there first, also at the very start.
 In Ranyar it uses Android's speech recognizer, which may work through its online service, and listens until you stop it ([Dictate](android.md#dictate)).
 
 On the desktop, the microphone beside the [Chat](dashboard.md#chat) message box, and beside an agent's message box on the [Agents](agents/live.md) page, works the same way as in Notes.

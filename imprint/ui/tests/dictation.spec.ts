@@ -86,6 +86,46 @@ test('Notes inserts at the live caret, keeps listening over a long pause and flu
   expect(state.bytes).toHaveLength(2);
 });
 
+test('a Note nobody clicked takes the first phrase at its end and in view, and the next after it', async ({ page }) => {
+  await prepare(page, ['Good evening', 'and thank you']);
+  const api = new NotesApi();
+  const body = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join('\n');
+  api.get('tour').body = body;
+  await openNotes(page, api);
+  const note = page.getByRole('textbox', { name: 'Note', exact: true });
+  await expect(note).toHaveValue(body);
+  // Going through the text from the keyboard places no cursor either.
+  await page.getByRole('textbox', { name: 'Title' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await start(page).click();
+  await expect(stop(page)).toBeVisible();
+  await speak(page, 25);
+  await expect(note).toHaveValue(`${body} Good evening`);
+  const bottom = (await note.boundingBox())!, bar = (await page.getByRole('group', { name: 'This note' }).boundingBox())!;
+  expect(bottom.y + bottom.height).toBeLessThanOrEqual(bar.y);
+  await speak(page, 25);
+  await expect(note).toHaveValue(`${body} Good evening and thank you`);
+});
+
+for (const how of ['click', 'keyboard'] as const) {
+  test(`a cursor placed at the very start of a Note by ${how} is where the words go`, async ({ page }) => {
+    await prepare(page, ['Good evening']);
+    const api = new NotesApi();
+    await openNotes(page, api);
+    const note = page.getByRole('textbox', { name: 'Note', exact: true }), { body } = api.get('tour');
+    await expect(note).toHaveValue(body);
+    if (how === 'click') await note.click({ position: { x: 1, y: 8 } });
+    else await note.press('Home');
+    expect(await note.evaluate((el: HTMLTextAreaElement) => el.selectionEnd)).toBe(0);
+    await start(page).click();
+    await expect(stop(page)).toBeVisible();
+    await speak(page, 25);
+    await expect(note).toHaveValue(`Good evening ${body}`);
+  });
+}
+
 test('Chat keeps a continuous 34-second phrase in the draft and removes only the repeated join', async ({ page }) => {
   const state = await prepare(page, ['Un proiect nou', 'proiect nou în decembrie', 'în decembrie']);
   await base(page, { mode: 'advanced', tutorials: false });

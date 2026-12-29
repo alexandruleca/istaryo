@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { toast } from "sonner";
-import { insertAtCaret, useStopWhenHidden, type DictateProps } from "@/components/dictate";
+import { insertAtCaret, useStartingPoint, useStopWhenHidden, type DictateProps } from "@/components/dictate";
 import { Button } from "@/components/ui/button";
 
 /** What Ranyar tells the page about its dictation (Dictation.kt): the microphone is open, a phrase, or the end. */
@@ -23,6 +23,7 @@ export function AndroidDictate({ field, compact = false, onActive, buttonClassNa
     return () => onActive?.(false);
   }, [active, onActive]);
   useStopWhenHidden(field, phase === "starting" || phase === "listening", stop);
+  const begin = useStartingPoint(field);
 
   // A message box has no room for a sentence beside its buttons.
   function tell(text: string) {
@@ -51,6 +52,7 @@ export function AndroidDictate({ field, compact = false, onActive, buttonClassNa
     window.addEventListener("ranyar-dictation", hear);
     const quit = () => { window.prompt("stop-dictation", token); };
     session.current = { stop: quit, leave: () => { window.removeEventListener("ranyar-dictation", hear); quit(); } };
+    begin();
     setPhase("starting");
   }
 

@@ -241,6 +241,30 @@ test('Android dictation goes on through phrases and pauses until Stop, and the n
   expect(api.get('errands').body).toBe('Today buy oil and nails please. Later call Dan tonight');
 });
 
+test('Android dictation goes on at the end of a note nobody tapped, and at a cursor placed at its very start', async ({ page }) => {
+  const long = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join('\n');
+  await open(page, new NotesApi([stored({ id: 'errands', body: long })]));
+  await expect(text(page)).toHaveValue(long);
+  const host = dictation(page);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await host.say('buy oil');
+  await expect(text(page)).toHaveValue(`${long} buy oil`);
+  // The words are in view, and no keyboard came up for them.
+  const area = (await text(page).boundingBox())!, bar = (await footer(page).boundingBox())!;
+  expect(area.y + area.height).toBeLessThanOrEqual(bar.y);
+  await expect(text(page)).not.toBeFocused();
+  await button(page, 'Stop dictation').tap();
+  await host.end();
+  await text(page).evaluate(area => area.scrollIntoView({ block: 'start' }));
+  await text(page).tap({ position: { x: 1, y: 8 } });
+  expect(await text(page).evaluate((area: HTMLTextAreaElement) => area.selectionEnd)).toBe(0);
+  await button(page, 'Start dictation').tap();
+  await host.listening();
+  await host.say('Today');
+  await expect(text(page)).toHaveValue(`Today ${long} buy oil`);
+});
+
 test('Android dictation says why it ended, and what it needs', async ({ page }) => {
   await open(page, new NotesApi([stored({ id: 'errands', body: 'Today' })]));
   const host = dictation(page);
