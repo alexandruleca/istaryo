@@ -834,16 +834,32 @@ class DeletedWorkspaceTests(HostedCase):
         self.assertIsNotNone(started[0].wait(10))
         self.assertEqual(hosted.listing()['sessions'], [])
 
-    def test_a_reopen_refused_as_its_workspace_is_deleted_does_not_bring_its_record_back(self):
-        session, popen = self.ended('trial'), sessions.subprocess.Popen
+    def reopened_while(self, session, act):
+        """Reopen ``session``; ``act`` runs once its process has started."""
+        popen = sessions.subprocess.Popen
 
-        def delete_meanwhile(*args, **kwargs):
+        def meanwhile(*args, **kwargs):
             started = popen(*args, **kwargs)
-            workspace_removal.delete('trial')
+            act()
             return started
-        with patch.object(sessions.subprocess, 'Popen', side_effect=delete_meanwhile), self.assertRaises(LookupError):
-            hosted.reopen(session.id)
+        with patch.object(sessions.subprocess, 'Popen', side_effect=meanwhile):
+            return hosted.reopen(session.id)
+
+    def test_a_reopen_refused_as_its_workspace_is_deleted_does_not_bring_its_record_back(self):
+        """A session without a folder of its own, as one of a Task, is not recorded before its process starts."""
+        session = self.ended('trial')
+        with patch.object(type(session.client), 'owns_folder', return_value=False), self.assertRaises(LookupError):
+            self.reopened_while(session, lambda: workspace_removal.delete('trial'))
         self.assertEqual(self.files(session.id), [])
+
+    def test_a_session_that_is_being_reopened_keeps_its_workspace(self):
+        def delete():
+            with self.assertRaises(sessions.StillRuns):
+                workspace_removal.delete('trial')
+        session = self.ended('trial')
+        self.assertEqual(self.reopened_while(session, delete)['id'], session.id)
+        self.wait_state(hosted.get(session.id), 'waiting')
+        self.assertIn('trial', config.get_known_workspaces())
 
     def test_a_session_runs_from_its_first_record_until_its_end_is_recorded(self):
         now, gone = time.time(), 2 ** 22 + 1   # no process has this id
