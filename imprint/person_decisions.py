@@ -5,7 +5,7 @@ Each answer they give to a permission prompt or a question is kept here, in
 it, what they chose and what they said in their own words.
 ``permission_prompts`` writes it. ``take`` is the one place every answer given
 from Istaryo goes through, whichever client asked; ``wait`` reads one given in
-Claude Code's own dialog from the transcript (ADR 0682), and ``answered_in``
+Claude Code's own dialog from the transcript (ADR 0684), and ``answered_in``
 says which it was. An answer automode gave is not theirs and is not kept.
 
 A kept decision says what the person chose once. It allows nothing: no
@@ -45,7 +45,7 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
                      'client TEXT NOT NULL, session TEXT, cwd TEXT, tool TEXT, kind TEXT NOT NULL, description TEXT, '
                      'preview TEXT, questions TEXT NOT NULL, suggestions TEXT NOT NULL, decision TEXT NOT NULL, '
                      'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
-        # Before ADR 0682 only what was answered from Istaryo was kept.
+        # Before ADR 0684 only what was answered from Istaryo was kept.
         private_store.add_column(conn, 'decisions', 'answered_in', "TEXT NOT NULL DEFAULT 'istaryo'")
     except BaseException:
         # A busy or broken store would otherwise stay open until collected, and

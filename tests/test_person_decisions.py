@@ -1,4 +1,4 @@
-"""What the person decided when an agent asked is kept (ADR 0609), also in Claude Code's own dialog (ADR 0682)."""
+"""What the person decided when an agent asked is kept (ADR 0609), also in Claude Code's own dialog (ADR 0684)."""
 import io
 import itertools
 import json

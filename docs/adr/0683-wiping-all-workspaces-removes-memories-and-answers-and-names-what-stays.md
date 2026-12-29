@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — Wiping all workspaces removes memories and answers, and names what stays
+title: ADR 0683 — Wiping all workspaces removes memories and answers, and names what stays
 description: istaryo wipe --all removes every store made of memories or of the person's answers to agents, keeps what the person made or set up outside a workspace, and lists both; a test makes each new database take a side.
 ---
 

@@ -243,7 +243,7 @@ These stay:
 | What agents, the Dispatcher and jobs did, their messages and token use | `agent_activity.sqlite3`, `usage.sqlite3`, `dispatch.sqlite3`, `dispatch`, `queue.sqlite3`, `queue_logs`, `prompts` | The history of this device. Shortened calls and job logs in it can quote a memory |
 
 Keys, logs, downloaded models and programs stay too.
-To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0681](adr/0681-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md)).
+To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md)).
 
 ## Workspace per project
 

@@ -1,5 +1,5 @@
 ---
-title: ADR 0682 — What the person answers in Claude Code's terminal is kept when its transcript says so for certain
+title: ADR 0684 — What the person answers in Claude Code's terminal is kept when its transcript says so for certain
 description: When Claude Code's own dialog is answered first, the waiting hook reads the choice from the asking call's result in the transcript and keeps it, marked as from the terminal; a result that may be another call's, or that does not say what the person chose, is not kept.
 ---
 

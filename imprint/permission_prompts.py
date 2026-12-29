@@ -15,7 +15,7 @@ transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`, and
 removes the record and any answer it did not take as it ends. What the person
 decided outlives it, in ``person_decisions``: what they answered from Istaryo
 (ADR 0609), and what they answered in Claude Code's own dialog, read from the
-transcript (ADR 0682).
+transcript (ADR 0684).
 
 The record holds only what the dashboard shows, redacted by Imprint's rules:
 the tool, a preview of its input, a question's text and options, and what
@@ -784,7 +784,7 @@ def _shared(data_dir, record: dict, at: float) -> bool:
     return False
 
 
-# ── What the person answered in the terminal (ADR 0682) ───────────────
+# ── What the person answered in the terminal (ADR 0684) ───────────────
 
 def terminal_answer(payload: dict, line: dict) -> dict | None:
     """What the person chose in Claude Code's own dialog, as
