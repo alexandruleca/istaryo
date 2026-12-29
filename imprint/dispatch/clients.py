@@ -414,6 +414,17 @@ def allowed(*, refresh: bool = False, where: str | None = None) -> list[str]:
             if found['available'] and found['client'] not in off]
 
 
+def last_allowed() -> list[str] | None:
+    """``allowed`` anywhere on this device, as the last checks found it, in
+    the runners' order; None before the first one. It runs no client."""
+    checks = list(_cache.values())
+    if not checks:
+        return None
+    off = excluded()
+    here = {found['client'] for check in checks for found in check['found'] if found['available']} - off
+    return [client for client in runners.RUNNERS if client in here]
+
+
 def rotation(choices: list[str], last: str | None) -> list[str]:
     """``choices`` in the runners' order, starting after ``last``: the order
     a Rotation offers them in (ADR 0261)."""

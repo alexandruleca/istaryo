@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -1383,6 +1384,27 @@ def display_value(setting: Setting, value: Any) -> Any:
 
 # ── Mutations ────────────────────────────────────────────────
 
+# Held for a change of config.json: each reads the whole file and writes it back,
+# so two at once in this process would lose one of them.
+changing = threading.RLock()
+
+
+def put_back(before: dict, keys) -> None:
+    """Give ``keys`` the values they had in ``before``, config.json as read
+    earlier: for a change that failed after it wrote some of them."""
+    with changing:
+        cfg = read_config_for_change()
+        changed = [key for key in keys if _get_nested(cfg, key) != _get_nested(before, key)]
+        for key in changed:
+            value, found = _get_nested(before, key)
+            if found:
+                _set_nested(cfg, key, value)
+            else:
+                _del_nested(cfg, key)
+        if changed:
+            write_config(cfg)
+
+
 def set_value(key: str, raw: str, *, until_tasks=None, until_commits=None, until_date=None,
               workspace: str | None = None) -> Any:
     """Validate and persist a setting to config.json. Returns the cast value.
@@ -1413,9 +1435,10 @@ def set_value(key: str, raw: str, *, until_tasks=None, until_commits=None, until
     previous, _source = resolve(key)
     # For JSON, bools stay native; ints/floats stay numeric
     json_val: Any = val
-    cfg = read_config_for_change()
-    _set_nested(cfg, key, json_val)
-    write_config(cfg)
+    with changing:
+        cfg = read_config_for_change()
+        _set_nested(cfg, key, json_val)
+        write_config(cfg)
     if condition is not None:
         from . import config as config_mod
         stopgaps.record(workspace or config_mod.get_active_workspace(), stopgaps.KIND_SETTING, key,
@@ -1434,29 +1457,24 @@ def reset_value(key: str) -> bool:
     reset ends any stopgap on the key."""
     from .dispatch import stopgaps
     stopgaps.refuse_dispatched(f'resetting {key}')
-    cfg = read_config_for_change()
-    # A top-level dotted JSON key is deleted by its literal name, even when
-    # that spelling matches a nested setting path ``_get_nested`` would use.
-    if "." in key and key in cfg:
-        del cfg[key]
-        write_config(cfg)
-        if key in SETTINGS_BY_KEY:
-            stopgaps.resolve_key(stopgaps.KIND_SETTING, key)
-            stopgaps.clear_setting_change(key)
-        return True
-    if key not in SETTINGS_BY_KEY:
-        # A key config.json holds that is no setting goes the same way.
-        if key not in _unknown_keys(cfg):
+    with changing:
+        cfg = read_config_for_change()
+        if "." in key and key in cfg:
+            # A top-level dotted JSON key is deleted by its literal name, even when
+            # that spelling matches a nested setting path ``_get_nested`` would use.
+            del cfg[key]
+            removed = True
+        elif key in SETTINGS_BY_KEY:
+            removed = _del_nested(cfg, key)
+        elif key in _unknown_keys(cfg) and _del_nested(cfg, key):
+            removed = True  # a key config.json holds that is no setting goes the same way
+        else:
             raise KeyError(f"unknown setting: {key}")
-        if not _del_nested(cfg, key):
-            raise KeyError(f"unknown setting: {key}")
-        write_config(cfg)
-        return True
-    removed = _del_nested(cfg, key)
-    if removed:
-        write_config(cfg)
-    stopgaps.resolve_key(stopgaps.KIND_SETTING, key)
-    stopgaps.clear_setting_change(key)
+        if removed:
+            write_config(cfg)
+    if key in SETTINGS_BY_KEY:
+        stopgaps.resolve_key(stopgaps.KIND_SETTING, key)
+        stopgaps.clear_setting_change(key)
     return removed
 
 

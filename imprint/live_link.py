@@ -809,10 +809,16 @@ async def _dispatcher(link: 'Link', body: dict):
     pair, change = body.get('pair'), body.get('change')
     if not _an_id(pair) or (change is not None and not isinstance(change, dict)):
         raise LinkError('Malformed Dispatcher request')
-    return await asyncio.to_thread(_do_dispatcher, link, link._channel, pair, change)
+    until = time.monotonic() + REQUEST_TIMEOUT
+    return await asyncio.get_running_loop().run_in_executor(
+        _dispatcher_requests, _do_dispatcher, link, link._channel, pair, change, until)
 
 
-def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dict:
+# One worker: what paired devices ask of this Dispatcher is done one at a time, in the order it came.
+_dispatcher_requests = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix='imprint-remote-dispatcher')
+
+
+def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None, until: float) -> dict:
     from . import remote_dispatch, sync_pairs
     # As for an answer: the local records at the point of use, not the advertised scope.
     current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
@@ -826,8 +832,10 @@ def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dic
                         f"switch it on in {device_name()}'s Devices page")
     try:
         return remote_dispatch.view(workspace) if change is None else remote_dispatch.change(
-            workspace, change, link.plan.hostname)
-    except (LookupError, ValueError, PermissionError) as error:
+            workspace, change, link.plan.hostname, until=until)
+    except (sqlite3.Error, OSError) as error:  # a change that fails so says it as a ValueError
+        raise LinkError(f"{device_name()}'s Dispatcher could not be read: {error}") from error
+    except (LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
 
 
@@ -1829,6 +1837,19 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
     link = _links.get(fingerprint)
     return (link is not None and link.online and link.claims and not link.peer_satellite
             and _claim_pair(link, pair_id) is not None)
+
+
+def dispatch_access(fingerprint: str, pair_id: str) -> str:
+    """Whether that device lets this one control its Dispatcher by that pair
+    now (ADR 0610): ``ready``, ``refused``, ``paused`` when it does not send by
+    the pair, or ``offline``; from any thread."""
+    link = _links.get(fingerprint)
+    theirs = link.theirs if link is not None and link.online else None
+    if theirs is None:
+        return 'offline'
+    if pair_id not in theirs['sends']:
+        return 'paused'
+    return 'ready' if pair_id in theirs['dispatches'] else 'refused'
 
 
 def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:

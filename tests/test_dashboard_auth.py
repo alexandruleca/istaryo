@@ -16,6 +16,8 @@ class RouteMatchTests(unittest.TestCase):
     def test_person_acting_writes_and_not_reads(self):
         self.assertTrue(dashboard_auth.person_action('PUT', '/api/tasks/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/dispatch/run1/stop'))
+        for method in ('GET', 'PUT'):  # a paired device's Dispatcher, even to read it (ADR 0681)
+            self.assertTrue(dashboard_auth.person_action(method, '/api/tasks/dispatch/devices/bbbbbbbb'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/pickup'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/prompts/deadbeef/answer'))

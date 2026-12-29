@@ -3,9 +3,10 @@ title: ADR 0610 — A paired device controls this Dispatcher only when the perso
 description: A switch per pair, off by default and set only on the device itself, lets a paired device read and change its Dispatcher roles, pins and limits over the live link.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-23
 - Amends: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — another switch per paired device, for its Dispatcher
+- Amended by: [ADR 0681](0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md) — the dashboard offers the controls, to the person's page alone
 - Related: [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md), [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md), [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md), [ADR 0554](0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)
 
 ## Context

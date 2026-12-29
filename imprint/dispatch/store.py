@@ -82,6 +82,16 @@ def _write_locked(conn: sqlite3.Connection):
     conn.commit()
 
 
+@contextmanager
+def changing():
+    """One transaction for all that this thread changes in the store inside:
+    every change, or none when one fails. It takes the write lock first, so a
+    busy store refuses before anything changed. ``_connect`` answers the same
+    connection inside, whose writes ``_write_locked`` leaves to this commit."""
+    with page_reading.page_reading(), closing(_connect()) as conn, _write_locked(conn):
+        yield
+
+
 def _missing_columns(conn: sqlite3.Connection) -> list[str]:
     have = {row[1] for row in conn.execute('PRAGMA table_info(runs)')}
     return [column for column in _ADDED if column not in have]
@@ -467,7 +477,7 @@ def mend_decides(workspace: str) -> bool:
 
 
 def set_mend_decides(workspace: str, on: bool) -> None:
-    with closing(_connect()) as conn, conn:
+    with closing(_connect()) as conn, _write_locked(conn):
         conn.execute('INSERT INTO mend_policy (workspace, decides, changed_at) VALUES (?, ?, ?) ON CONFLICT'
                      ' (workspace) DO UPDATE SET decides = excluded.decides, changed_at = excluded.changed_at',
                      (workspace, int(on), time.time()))
@@ -560,7 +570,7 @@ def set_role_client(workspace: str, role: str, client: str) -> str:
     if pinned and pinned not in runners_clients():
         raise ValueError(f"unknown client {pinned}: choose one of {', '.join(runners_clients())}, or any")
     now = time.time()
-    with closing(_connect()) as conn, conn:
+    with closing(_connect()) as conn, _write_locked(conn):
         if not pinned:
             conn.execute('DELETE FROM role_clients WHERE workspace = ? AND role = ?', (workspace, role))
         else:

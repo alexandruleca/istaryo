@@ -34,7 +34,7 @@ const GRANTS: Grant[] = [
     failure: "Could not change who starts sessions here" },
   // ADR 0610
   { action: "lets_peer_dispatch", icon: SlidersHorizontal, label: (host) => `Let ${host} control this Dispatcher`, short: "control the Dispatcher",
-    detail: "It can read and change the roles in that workspace, and the limits of this whole device.",
+    detail: "It can switch the roles in that workspace on and off, which starts agents here, and change the limits, which hold for this whole device in every workspace.",
     failure: "Could not change who controls this Dispatcher" },
   // ADR 0554
   { action: "lets_peer_automode", icon: Zap, label: (host) => `Let ${host} turn on automode`, short: "turn on automode", ranyar: true,

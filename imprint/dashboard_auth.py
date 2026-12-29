@@ -56,6 +56,8 @@ _PERSON_ACTIONS = (
     # keys it writes from the tray; and updates. ADR 0367 adds the export the
     # dashboard downloads, which hands over the whole workspace.
     (_WRITES, re.compile(r"^/api/tasks(/.*)?$")),
+    # ADR 0681: asking a paired device for its Dispatcher, which it answers only to the person here.
+    (("GET", "HEAD"), re.compile(r"^/api/tasks/dispatch/devices/.+$")),
     ("POST", re.compile(r"^/api/core(/[^/]+/resolve)?$")),
     ("PATCH", re.compile(r"^/api/core/[^/]+$")),
     ("POST", re.compile(r"^/api/organize/(decide|undo|reopen)$")),

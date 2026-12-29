@@ -553,6 +553,8 @@ A link that stays down for five minutes writes a line with the reason to the ser
   `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
   `dispatcher` takes `{pair, change?}` and answers this device's Dispatcher in that pair's workspace, after the change when one is given ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
   `change` holds one or more of `roles` (exactly the roles on), `role_clients`, `mend_decides`, `keep` and `limits`; it is checked whole first, so a bad value changes nothing.
+  What is asked with it is done one at a time, in the order it came, and a change is made whole or not at all: this device locks its Dispatcher's store and its Board first, and commits them once the limits are saved.
+  A store that stays busy, or fails, is answered as a refusal with its reason, and everything is as before; a change that waited longer than the 10 seconds the other device waits for its answer is not made.
   Reading and changing both need **Let `<device>` control this Dispatcher** on a pair both devices have on, read from this device's records at the request; `dispatches` lists the sending pairs with it on.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).

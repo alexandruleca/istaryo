@@ -58,6 +58,15 @@ Each column fits the window's height and scrolls on its own, its name and count 
   Tick **Mark the next switch as a temporary stopgap** and give Tasks or a date to make the next role switch temporary: the role shows the condition, and when the installed release carries those Tasks or the date passes, Mend asks you whether to switch it back ([ADR 0331](../adr/0331-stopgap-settings-carry-a-restore-condition-and-mend-asks-the-person.md)).
   With Mend on, **Decides for you** under it lets Mend settle what waits for you but does not need you, and send a Task that needs work to a Work session on this device, even with Work off ([Deciding for you](../tasks.md#deciding-for-you)).
   **Refine Backlog** has the device, when no review or work is waiting, start an agent that adds acceptance criteria and detail to Backlog tasks without any and leaves them in Backlog for you ([ADR 0230](../adr/0230-the-dispatcher-refines-backlog-tasks-when-the-person-switches-refinement-on.md)).
+- With another device paired in the workspace, the strip has a choice of device beside its name, **This device** at first.
+  Choose a paired device to switch its roles, pin its clients, tick **Decides for you**, keep it to itself and set its limits with the same controls ([ADR 0681](../adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
+  Its name stands beside them, and every visit starts with this device again.
+  The switches are for the workspace the two devices share; the limits hold for that whole device, in every workspace there.
+  That device must be online and have **Let `<this device>` control this Dispatcher** on, under **What `<this device>` may do here** on its own **Devices and sync** page ([paired devices](live.md)).
+  Otherwise the strip shows what it last told, closed, with the reason and what to do.
+  A change it refuses says why, and nothing was changed there.
+  When it does not answer, the change may still have been made: the strip says so and asks that device what it is now.
+  Its running sessions, the clients it may start and temporary switches stay on its own dashboard.
 - The strip also lists the projects this device sets up because a role has work there and it had no folder: one being cloned, one that failed with git's reason (for an ssh failure, what the device needs) and when it is tried again, and the ones Istaryo cloned, with their folder ([ADR 0253](../adr/0253-a-devices-dispatcher-sets-up-the-projects-it-has-work-for.md), [ADR 0267](../adr/0267-project-setup-adopts-a-clone-in-place-moves-anything-else-aside-and-says-what-git-said.md)).
 - Below the Board, the advanced dashboard sets what agents take unasked in this workspace (`tasks.autonomy`).
 - On any page, a comment an agent addressed to you, or a Task reaching Review, shows a toast with **Open**; in the desktop app it is also a native notification while the dashboard is not in front.
