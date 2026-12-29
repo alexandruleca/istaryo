@@ -59,9 +59,10 @@ const STAGE = {
 
 const count = new Intl.NumberFormat();
 
-/** "120 memories, 3 facts": the nonzero counts of a sync's datasets. */
+/** "120 memories, 1 fact": the nonzero counts of a sync's datasets. */
 function moved(counts: Record<string, number> | undefined): string {
-  return Object.entries(counts ?? {}).filter(([, n]) => n > 0).map(([dataset, n]) => `${count.format(n)} ${dataset}`).join(", ");
+  return Object.entries(counts ?? {}).filter(([, n]) => n > 0)
+    .map(([dataset, n]) => `${count.format(n)} ${n === 1 ? dataset.replace(/ies$/, "y").replace(/s$/, "") : dataset}`).join(", ");
 }
 
 function elapsed(since: number): string {
@@ -105,7 +106,7 @@ function syncSummary(peer: PairedDevice): string {
     const refused = peer.last_result?.deletions_refused ?? 0;
     const moves = [received && `received ${received}`, sent && `sent ${sent}`,
       deleted && `deleted ${deleted} the other device deleted`,
-      refused > 0 && `kept ${count.format(refused)} memories the other device deleted: too many at once`].filter(Boolean);
+      refused > 0 && `kept ${count.format(refused)} ${refused === 1 ? "memory" : "memories"} the other device deleted: too many at once`].filter(Boolean);
     parts.push(`last sync ${ago(peer.last_sync)}` + (moves.length ? `: ${moves.join("; ")}` : ""));
   }
   if (peer.last_checked && (!peer.last_sync || peer.last_checked > peer.last_sync + 1)) {

@@ -60,7 +60,7 @@ test.describe('on a landscape tablet', () => {
     await expect(studio).toContainText('p19f3c2a71');
     await expect(studio).toContainText('Windows');
     await expect(studio).toContainText('Active');
-    await expect(studio).toContainText('last sync 5 min ago: received 4 tasks, 2 notes; sent 1 notes');
+    await expect(studio).toContainText('last sync 5 min ago: received 4 tasks, 2 notes; sent 1 note');
     await expect(studio).toContainText('relay.example.org');
     await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('macOS');
     await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('up to date, checked 2 min ago');

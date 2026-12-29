@@ -671,7 +671,8 @@ def question_note(state: dict, workspace: str | None = None) -> str:
         roles = ' or '.join(sorted(role.capitalize() for role in questions.assumers(asked)))
         return (f"It waits for the person's answer: no device's Dispatcher has {roles} on in this workspace, so "
                 'nothing assumes your recommendation. End your run, or work on what does not depend on it.')
-    return (f'If nobody answers within {hours:g} hours, Istaryo assumes your recommendation and offers the Task '
+    wait = 'an hour' if hours == 1 else f'{hours:g} hours'
+    return (f'If nobody answers within {wait}, Istaryo assumes your recommendation and offers the Task '
             'again; the session that takes it goes ahead and records it as an Assumption.')
 
 

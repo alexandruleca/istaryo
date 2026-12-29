@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -412,6 +413,13 @@ class RoleStopgapCase(StopgapBase):
         dispatch_status.set_roles('default', {'work'})
         with self.assertRaises(ValueError):
             dispatch_status.set_roles('default', {'work'}, until_date='2099-01-01')
+
+    def test_a_switch_whose_stopgap_cannot_be_recorded_is_not_made(self):
+        dispatch_status.set_roles('default', {'work', 'review', 'land'})
+        with patch.object(stopgaps, 'record', side_effect=sqlite3.OperationalError('database is locked')):
+            with self.assertRaises(sqlite3.OperationalError):
+                dispatch_status.set_roles('default', {'work'}, until_date='2099-01-01')
+        self.assertEqual(store.roles('default'), {'work', 'review', 'land'})
 
 
 if __name__ == '__main__':

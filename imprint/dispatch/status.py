@@ -35,18 +35,19 @@ def set_roles(workspace: str, roles, *, legacy: set[str] | None = None, review_b
                                          until_date=until_date)
     if condition is not None:
         stopgaps.refuse_dispatched('recording a stopgap')
-    now = store.set_roles(workspace, roles, legacy=legacy, review_branches=review_branches, failure=failure)
-    switched = sorted(previous ^ now)
-    if condition is not None:
-        if not switched:
-            raise ValueError('No role changed, so there is nothing to mark temporary')
-        for role in switched:
-            stopgaps.record(workspace, stopgaps.KIND_ROLE, role,
-                            'on' if role in previous else 'off', 'on' if role in now else 'off',
-                            condition[0], condition[1])
-    elif failure is None:
-        for role in switched:
-            stopgaps.resolve_key(stopgaps.KIND_ROLE, role, workspace=workspace)
+    with store.changing():  # a switch whose stopgap could not be recorded would stay for good
+        now = store.set_roles(workspace, roles, legacy=legacy, review_branches=review_branches, failure=failure)
+        switched = sorted(previous ^ now)
+        if condition is not None:
+            if not switched:
+                raise ValueError('No role changed, so there is nothing to mark temporary')
+            for role in switched:
+                stopgaps.record(workspace, stopgaps.KIND_ROLE, role,
+                                'on' if role in previous else 'off', 'on' if role in now else 'off',
+                                condition[0], condition[1])
+        elif failure is None:
+            for role in switched:
+                stopgaps.resolve_key(stopgaps.KIND_ROLE, role, workspace=workspace)
     _announce(workspace)
     loop.poke()
     return now
