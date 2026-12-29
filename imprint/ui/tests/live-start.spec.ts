@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { base } from './ui-fixtures';
 
-// New session on a linked device, from its section on Live (ADR 0689): what may be started is that device's, one that does
+// New session on a linked device, from its section on Live (ADR 0698): what may be started is that device's, one that does
 // not let this device start sessions says why instead, and a start without an answer is never taken for one that failed.
 
 const now = Date.now() / 1000;

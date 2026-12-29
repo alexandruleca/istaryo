@@ -274,7 +274,7 @@ class CliRcStartTests(unittest.TestCase):
         activity._write(f"INSERT INTO agent_sessions ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
 
     def test_take_leaves_continue_for_the_person_with_or_without_the_secret(self):
-        # A container's terminal holds the dashboard's secret; it opens the dialog all the same (ADR 0688).
+        # A container's terminal holds the dashboard's secret; it opens the dialog all the same (ADR 0697).
         self.addCleanup(setattr, hosted_api, '_request', None)
         self.ended('older', 'aaaaaaaa', 900, name='brann')
         self.ended('last', 'bbbbbbbb', 300, name='thora')

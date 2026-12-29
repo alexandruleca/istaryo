@@ -1,4 +1,4 @@
-"""Which terminal conversation ``istaryo rc take`` means (ADR 0688).
+"""Which terminal conversation ``istaryo rc take`` means (ADR 0697).
 
 The person names it, by its agent session's id or by the client's own id of
 it, or takes the one that ended last in the terminal's folder. It is only

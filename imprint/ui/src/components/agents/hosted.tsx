@@ -156,7 +156,7 @@ export function HostedSessions({ now, controls }: { now: Date; controls: Readonl
 }
 
 /** New session as `istaryo rc start` filled it in (ADR 0530), or Continue on the conversation `istaryo rc take` chose
- * (ADR 0688), for components/agents/hosted-start-requests.tsx. */
+ * (ADR 0697), for components/agents/hosted-start-requests.tsx. */
 export function AskedHostedSession({ asked, ...props }: {
   asked: HostedStartRequest; open: boolean; onOpenChange: (open: boolean) => void; onStarted: () => void;
 }) {
@@ -424,7 +424,7 @@ function RemoteControl({ on, onChange }: { on: boolean; onChange: (on: boolean) 
 }
 
 /** "Continue in a hosted session", from History or as `istaryo rc take` asked: an ended terminal conversation of Claude Code
- * or Codex opens again in the folder it ran in, and the person's message goes on from it (ADRs 0530, 0688). */
+ * or Codex opens again in the folder it ran in, and the person's message goes on from it (ADRs 0530, 0697). */
 export function ContinueHosted({ session, client, folder, asked = null, open, onOpenChange, onStarted }: {
   session: string; client: string | null; folder: string; open: boolean; onOpenChange: (open: boolean) => void;
   onStarted: (id: string) => void;

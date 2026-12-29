@@ -22,7 +22,7 @@ const refused = (error: unknown): error is ApiError => error instanceof ApiError
   && (error.status < 500 || typeof error.body.state === "string");
 
 /**
- * New session on a linked device (ADR 0689), from its section on Live: the form the phone's sheet has too, with what
+ * New session on a linked device (ADR 0698), from its section on Live: the form the phone's sheet has too, with what
  * that device offers, and the start over the live link once the person presses Start. That device checks its own
  * switch again. A start may take 90 seconds: the dialog may be closed meanwhile, and stays mounted to say how it ended.
  * When no answer comes, the session may run there, so nothing is started again unless the person says so.

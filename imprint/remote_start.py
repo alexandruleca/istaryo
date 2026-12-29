@@ -22,7 +22,7 @@ start that fails after the idea folder was made removes that folder again.
 
 The other side is here too: ``access`` says whether the person may start a
 session on a linked device from this one's dashboard, and ``ask`` asks that
-device what it offers or for the start (ADR 0689).
+device what it offers or for the start (ADR 0698).
 """
 from __future__ import annotations
 

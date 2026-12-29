@@ -106,7 +106,7 @@ async def hosted_start(request: Request):
     message and ``text`` an optional note after it (ADR 0297); or, with
     ``continue``, the id of an ended terminal session of Claude Code or
     Codex, that conversation continued as a hosted one, ``text`` its next
-    message (ADRs 0530, 0688). 409 when the cap is reached, it cannot start where the project
+    message (ADRs 0530, 0697). 409 when the cap is reached, it cannot start where the project
     lives, or the Task or the conversation cannot be taken up now."""
     try:
         body = await _body(request)
@@ -137,7 +137,7 @@ async def hosted_start(request: Request):
 
 
 # A start request from `istaryo rc start` (ADR 0530) or `istaryo rc take`
-# (ADR 0688). It starts nothing and carries no message: the person's dashboard
+# (ADR 0697). It starts nothing and carries no message: the person's dashboard
 # shows New session, or Continue on a conversation, filled in, and only the
 # person's Start or Continue, a person action (ADR 0320), starts a session.
 # One request waits at a time, in this server's memory, for ten minutes.

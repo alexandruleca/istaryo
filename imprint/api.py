@@ -1893,7 +1893,7 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.get("/api/agents/remote/{fingerprint}/start-options")
 async def api_remote_start_options(fingerprint: str):
-    """What a linked device lets the person start on it from here (ADR 0689):
+    """What a linked device lets the person start on it from here (ADR 0698):
     its workspaces, projects and clients, as that device gives them. It needs
     the launch secret as a start does."""
     return await _ask_to_start(fingerprint, "start_options")

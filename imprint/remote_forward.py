@@ -23,7 +23,7 @@ records and the controller's record are read again for every request, so a
 revoked controller or a withdrawn grant stops the next one.
 
 A paired device's own ``start_options`` and ``start`` (ADR 0542), which the
-Android app and that device's dashboard (ADR 0689) send with no controller,
+Android app and that device's dashboard (ADR 0698) send with no controller,
 take the same start path here: the grant "Let <device> start sessions here"
 is checked for that device alone, with no controller's scope to narrow it,
 and the session names that device.
@@ -233,7 +233,7 @@ def _not_starting_here(link: 'live_link.Link') -> LinkError:
 
 async def own_start(link: 'live_link.Link', op: str, body: dict):
     """``link``'s device's own ``start_options`` or ``start`` (ADR 0542),
-    which the Android app and another device's dashboard (ADR 0689) send with
+    which the Android app and another device's dashboard (ADR 0698) send with
     no controller: checked against this device's grant "Let <that device>
     start sessions here" alone, and started in that device's name, as its
     answer or message is (ADR 0252).

@@ -208,7 +208,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 
 ## Start a session on a linked device
 
-**New session** beside a linked device's name on Live starts a hosted session on that device, and you talk to it here ([ADR 0689](../adr/0689-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
+**New session** beside a linked device's name on Live starts a hosted session on that device, and you talk to it here ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
 
 1. On the other device, open **Devices**, then **What `<this device>` may do here**, and turn on **Let `<this device>` start sessions here**.
    Until then its section says so and has no **New session**.

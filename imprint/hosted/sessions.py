@@ -1163,7 +1163,7 @@ def project_of(directory: str) -> str:
 
 def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> dict:
     """Continue an ended terminal conversation of Claude Code or Codex as a
-    hosted session (ADRs 0530, 0688): a new process ``session/load``s it in
+    hosted session (ADRs 0530, 0697): a new process ``session/load``s it in
     the folder it ran in, which Claude Code finds it by, and ``text`` goes on
     from it as the person's next message. Full at the cap; LookupError or
     ValueError with why it cannot."""

@@ -2,7 +2,7 @@
 
 // What a new hosted session on another device needs: the workspace, where it works, the client, its mode and the first
 // message, all from what that device offers (imprint/remote_start.py). The phone's sheet (ADR 0542) and Live's
-// New session (ADR 0689) both ask with it; each brings its own way to ask that device and to start there.
+// New session (ADR 0698) both ask with it; each brings its own way to ask that device and to start there.
 import { useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { SearchSelect } from "@/components/ui/search-select";

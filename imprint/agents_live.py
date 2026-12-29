@@ -1070,7 +1070,7 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
     the agents of its last pushed report, in Live's own shape. A device whose
     report has not come yet or is older than REPORT_FRESH, or that is
     offline, has none. ``start`` says whether the person may start a session
-    there from here, and why not (ADR 0689); None for a phone.
+    there from here, and why not (ADR 0698); None for a phone.
 
     A Board holder the device's report shows as an agent leaves ``others``,
     where the rest stay: those of offline, unlinked or not yet reported
@@ -1317,7 +1317,7 @@ def history(sessions: list[dict], now: float | None = None) -> list[dict]:
         session['tasks'] = claims.get(board, [])
         session['outcome'] = (run or {}).get('outcome')
         session['dispatched_role'] = (run or {}).get('role')
-        # An ended terminal conversation of Claude Code or Codex can go on as a hosted one (ADRs 0530, 0688).
+        # An ended terminal conversation of Claude Code or Codex can go on as a hosted one (ADRs 0530, 0697).
         session['continuable'] = hosted_sessions.continuable(session)
         if hosted:
             # History opens the panel from Imprint's record; no transcript totals.

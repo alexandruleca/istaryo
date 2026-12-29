@@ -35,7 +35,7 @@ _WRITES = ("POST", "PUT", "PATCH", "DELETE")
 _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/prompts/[^/]+/answer$")),
     ("POST", re.compile(rf"^/api/agents/remote/[^/]+/[^/]+/actions/({'|'.join(REMOTE_AGENT_ACTIONS)})$")),
-    # Starting a session on a linked device, and reading what it offers, which it tells only the person here (ADR 0689).
+    # Starting a session on a linked device, and reading what it offers, which it tells only the person here (ADR 0698).
     (("GET", "HEAD"), re.compile(r"^/api/agents/remote/[^/]+/start-options$")),
     ("POST", re.compile(r"^/api/agents/remote/[^/]+/start$")),
     ("POST", re.compile(r"^/api/agents/hosted$")),

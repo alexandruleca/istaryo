@@ -1,5 +1,5 @@
 ---
-title: ADR 0688 — `istaryo rc take` leaves an ended terminal conversation for the person to continue
+title: ADR 0697 — `istaryo rc take` leaves an ended terminal conversation for the person to continue
 description: "`istaryo rc take [session]` chooses an ended terminal conversation and opens Continue on it in the person's dashboard, also where the terminal holds the dashboard's secret; nothing goes on until the person writes the next message there. Codex conversations continue as Claude Code's do, in Codex's sandbox, and Istaryo waits the minute for which Codex holds one after its terminal closes."
 ---
 

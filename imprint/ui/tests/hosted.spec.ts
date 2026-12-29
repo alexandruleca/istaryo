@@ -661,7 +661,7 @@ test('a filled-in New session never swaps the client it asked for for another', 
     .toEqual({ project: 'shop', client: 'cursor', text: 'Fix the tax rounding', model: null, mode: 'agent', remote_control: true });
 });
 
-// ── `istaryo rc take`: Continue on an ended terminal conversation (ADR 0688) ──
+// ── `istaryo rc take`: Continue on an ended terminal conversation (ADR 0697) ──
 
 const TAKEN = { id: 'fedcba9876543210', client: 'claude-code', project: 'shop', cwd: '/home/a/code/shop', remote_control: true, at: now,
   continue: { id: 'term-1', agent_name: 'thora', started_at: now - 7200, ended_at: now - 600 } };

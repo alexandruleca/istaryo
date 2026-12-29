@@ -15,7 +15,7 @@ message its PIN confirms, which counts only just after it (ADR 0629). A message
 that waited on the phone names itself with a ``key``, so that sending it again
 after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), which may
-carry such a ``key`` too (ADR 0689), and
+carry such a ``key`` too (ADR 0698), and
 under "Let <device> use my connectors" ``connector`` (ADR 0685). It
 refuses an op it does not know, and the link stays.
 
@@ -883,7 +883,7 @@ def _automode_of(fingerprint: str) -> dict | None:
 
 class _Once:
     """What this device answered to each message a phone may send again (ADR
-    0669), and to each start of a session another device may (ADR 0689).
+    0669), and to each start of a session another device may (ADR 0698).
 
     A link that drops as one goes leaves the other device not knowing whether it
     arrived. It sends it again under the same key, and gets the first answer.
@@ -976,7 +976,7 @@ async def _start_session(link: 'Link', body: dict):
     """``{request, key?}``: start a hosted session here for the other device,
     which this device lets start sessions in the request's workspace,
     checked now and again right before it starts (ADRs 0531, 0542). The same
-    ``key`` again gets the first answer (ADR 0689)."""
+    ``key`` again gets the first answer (ADR 0698)."""
     from . import remote_forward
     return await remote_forward.own_start(link, 'start', body)
 
@@ -1135,7 +1135,7 @@ class Link:
         self.claims = False      # the other device answers ``claim``
         self.takes_files = False  # and takes files with a message to its hosted sessions
         self.takes_waiting = False  # and reads the key and the waiting time of a message (ADR 0669)
-        self.takes_start_keys = False  # and the key of a start (ADR 0689)
+        self.takes_start_keys = False  # and the key of a start (ADR 0698)
         self.peer_satellite = False
         self.serves: frozenset[str] = frozenset()  # ops the other device offers
         self._offered: tuple[str, ...] = ()

@@ -1661,7 +1661,7 @@ export type LiveDevice = {
   words_workspaces?: string[];
   /** It takes files with a message to its agents (ADR 0596); false for an earlier release, which would drop them. */
   attachments?: boolean;
-  /** Whether the person may start a session there from here, and why not (ADR 0689); null for a phone. `keys`: a start
+  /** Whether the person may start a session there from here, and why not (ADR 0698); null for a phone. `keys`: a start
    * sent to it again under its key starts nothing twice. */
   start?: { state: "ready" | "refused" | "offline"; why: string | null; keys: boolean } | null;
   /** When its report came; null until one has. */
@@ -1705,7 +1705,7 @@ export type StartRequest = {
   workspace: string; project: string; idea: string; client: string; model: string; mode: string; text: string;
 };
 const startThere = (fingerprint: string) => `/api/agents/remote/${encodeURIComponent(fingerprint)}`;
-/** Ask a linked device what the person may start on it from here (ADR 0689). It takes the launch secret, as a start does. */
+/** Ask a linked device what the person may start on it from here (ADR 0698). It takes the launch secret, as a start does. */
 export function getStartOptions(fingerprint: string) {
   return fetchAPI<StartOptions>(`${startThere(fingerprint)}/start-options`);
 }
@@ -1872,7 +1872,7 @@ export function startHosted(body: ({ project: string; task?: never; remote_contr
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", { method: "POST", body: JSON.stringify(body) });
 }
 /** What `istaryo rc start` asked for (ADR 0530): New session to show filled in; or, with `continue`, `istaryo rc take`:
- * Continue on that ended terminal conversation (ADR 0688). It starts nothing and carries no message. */
+ * Continue on that ended terminal conversation (ADR 0697). It starts nothing and carries no message. */
 export type HostedStartRequest = {
   id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number;
   /** The agent session it continues. */
@@ -1904,7 +1904,7 @@ export function reopenHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/reopen`, { method: "POST" });
 }
 /** Continue an ended terminal conversation of Claude Code or Codex as a hosted session, `text` its next message
- * (ADRs 0530, 0688). */
+ * (ADRs 0530, 0697). */
 export function continueHosted(agentSession: string, text: string, remote = false) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", {
     method: "POST", body: JSON.stringify({ continue: agentSession, text, ...(remote ? { remote_control: true } : {}) }) });

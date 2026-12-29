@@ -70,7 +70,7 @@ type LiveFilter = LiveAgent["state"] | "others";
 type Remote = Pick<LiveDevice, "fingerprint" | "name" | "online" | "answer_workspaces" | "attachments">;
 /** Which conversation panel is open: this device's agent, or a linked device's, with the card it was opened from so
  * the panel keeps a remote agent as last seen while its device is offline (ADR 0251). One just started there has no card
- * until its device reports it: `since` says when the panel began to look for it (ADR 0689). */
+ * until its device reports it: `since` says when the panel began to look for it (ADR 0698). */
 type Talking = { id: string; remote?: Remote; seen: LiveAgent } | { id: string; remote: Remote; seen: null; since: number };
 type LiveLayout = "cards" | "list";
 const LAYOUT_KEY = "imprint.live.layout";
@@ -323,7 +323,7 @@ export function LiveView() {
 /** How long a session just started on a linked device may take to show in its report, sent every few seconds. */
 const REPORTED_WITHIN = 30_000;
 
-/** The panel of a session just started on a linked device, until that device's report names it (ADR 0689). */
+/** The panel of a session just started on a linked device, until that device's report names it (ADR 0698). */
 function Looking({ name, late }: { name: string; late: boolean }) {
   return (
     <>
@@ -458,7 +458,7 @@ function AgentAccess() {
 
 /** A linked device's agents under its name, with the same cards and rows as this device's, as its last report
  * carried them (ADR 0251), with actions this device was granted (ADR 0252): New session where it lets this one start
- * them, else why not (ADR 0689). */
+ * them, else why not (ADR 0698). */
 function DeviceAgents({ device, agents, onStart, ...props }: GroupProps & {
   device: LiveDevice; agents: LiveAgent[]; unfolded: boolean; onStart: () => void;
 }) {

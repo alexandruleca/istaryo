@@ -2,7 +2,7 @@
 0530): how each starts, the modes it is set to and those it is never run in,
 the questions it asks as ACP elicitation forms, and a terminal conversation
 continued as a hosted one, from History or as ``istaryo rc take`` asked for it
-(ADR 0688). Sessions are driven against the fake ACP agent of ``test_hosted_sessions``."""
+(ADR 0697). Sessions are driven against the fake ACP agent of ``test_hosted_sessions``."""
 import os
 import sys
 import time
@@ -462,7 +462,7 @@ class CarryOnTests(TerminalCase):
 
 class TakeTests(TerminalCase):
     """``istaryo rc take``: which conversation it means, and the request it
-    leaves for the person's dashboard, which continues nothing (ADR 0688)."""
+    leaves for the person's dashboard, which continues nothing (ADR 0697)."""
 
     def setUp(self):
         super().setUp()

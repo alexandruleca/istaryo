@@ -24,7 +24,7 @@ A browser controller with the **start** permission starts one too, from **New se
 It starts on the device it paired with, or on a linked device that grants **Let `<device>` start sessions here**, in a project or on a new idea, which gets a fresh git repository under `remote.ideas_dir`.
 Remote control is on for it, and a passkey confirms each start.
 The Android app starts one on a paired device that grants that switch, from its own start sheet, after Android's fingerprint or screen-lock confirmation instead of a passkey ([Android](../android.md#what-the-phone-does), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
-Your own dashboard starts one on a linked device that grants it too, from that device's section on [Live](live.md#start-a-session-on-a-linked-device) ([ADR 0689](../adr/0689-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
+Your own dashboard starts one on a linked device that grants it too, from that device's section on [Live](live.md#start-a-session-on-a-linked-device) ([ADR 0698](../adr/0698-the-person-starts-a-session-on-a-linked-device-from-this-ones-dashboard.md)).
 
 When you start a project from Ranyar, the agent works on the device you chose, in the folder mapped to that project or, without a mapping, the most recent session folder outside linked Git worktrees.
 For a Git project, this uses the main checkout and leaves its current branch in place.
@@ -178,7 +178,7 @@ A reopened session asks again for what you had always allowed in it.
   The panel says so, and your message goes once Codex lets go.
 - A Codex conversation goes on in Codex's own sandbox and asks before it leaves it, whatever you had allowed in the terminal.
 
-`istaryo rc take` asks for the same from the terminal ([ADR 0688](../adr/0688-istaryo-rc-take-leaves-an-ended-terminal-conversation-for-the-person-to-continue.md)).
+`istaryo rc take` asks for the same from the terminal ([ADR 0697](../adr/0697-istaryo-rc-take-leaves-an-ended-terminal-conversation-for-the-person-to-continue.md)).
 It opens **Continue in a hosted session** on your dashboard, whichever page that shows, with **Remote control** on; nothing goes on until you write the next message there and press Continue.
 Without an argument it takes the conversation that ended last in the current folder.
 `istaryo rc take <session>` takes the one with that id from any folder: Istaryo's id of the agent session, or the id Claude Code or Codex gives the conversation.

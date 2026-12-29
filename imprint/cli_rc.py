@@ -22,7 +22,7 @@ itself, with the first message from stdin.
 conversation of Claude Code or Codex: the one that ended last in the current
 folder, or the one named by its agent session's id or the client's own id of
 it. The person writes the next message there, also where the terminal holds
-the secret (ADR 0688).
+the secret (ADR 0697).
 ``pair`` shows a QR code for a phone or another computer's browser to scan,
 then asks for the code that browser shows: it becomes a controller of this
 device. ``controllers`` lists them; ``revoke`` ends one at once.
@@ -232,7 +232,7 @@ WAITS = 'If no dashboard window is open, run `istaryo ui open`. The request wait
 def _take(session: str | None) -> int:
     """Leave Continue on an ended conversation for the person. Never with the
     dashboard's secret, which a container's terminal holds: nothing goes on in
-    a conversation before its person wrote the message in the dialog (ADR 0688)."""
+    a conversation before its person wrote the message in the dialog (ADR 0697)."""
     _refuse_dispatched('take')
     asked = {'folder': _folder(None)} if session is None else {'continue': session}
     request = _request('POST', '/api/agents/hosted/request', {**asked, 'remote_control': True})['request']

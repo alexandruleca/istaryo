@@ -1,5 +1,5 @@
 ---
-title: ADR 0689 — The person starts a session on a linked device from this one's dashboard
+title: ADR 0698 — The person starts a session on a linked device from this one's dashboard
 description: Live offers New session for each linked device that lets this one start sessions there; pressing Start is the confirmation, behind the dashboard's secret, and a start without an answer is asked about again under its key instead of started twice.
 ---
 

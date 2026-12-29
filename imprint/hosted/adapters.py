@@ -268,7 +268,7 @@ class Codex(Adapter):
         """Codex's terminal shows what a server of Codex's runs in the
         background, which keeps a conversation until it was idle for a minute
         (``thread_unload_delay_secs``), whether its terminal is open or not;
-        nobody else may load it before. Checked with Codex 0.178.0 (ADR 0688)."""
+        nobody else may load it before. Checked with Codex 0.178.0 (ADR 0697)."""
         return 'in use by another Codex client' in str(error)
 
     def mode_of(self, update):

@@ -1184,7 +1184,7 @@ class ActionApiTests(unittest.TestCase):
             self.assertEqual(api.post(f'/api/agents/remote/{B}/h1/actions/nope', json={}).status_code, 404)
 
     def test_a_start_says_why_that_device_cannot_be_asked_and_never_that_nothing_started_when_no_answer_came(self):
-        """ADR 0689: each way a start on a linked device ends without a
+        """ADR 0698: each way a start on a linked device ends without a
         session, and how long the dashboard waits for its answer."""
         from fastapi.testclient import TestClient
         from imprint import dashboard_auth
@@ -1794,7 +1794,7 @@ async def main():
                 base = f"/api/agents/remote/{peer}/{body.pop('agent')}"
                 if op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
                     response = await asyncio.to_thread(api.post, f'{base}/actions/{op}', json=body)
-                elif op in ('start-options', 'start'):  # New session on that device (ADR 0689)
+                elif op in ('start-options', 'start'):  # New session on that device (ADR 0698)
                     headers = {} if body.pop('person') else {dashboard_auth.HEADER: 'another page'}
                     response = await asyncio.to_thread(
                         api.request, 'POST' if op == 'start' else 'GET', f'/api/agents/remote/{peer}/{op}', headers=headers,
@@ -2296,7 +2296,7 @@ class TwoDeviceTests(TwoDevices):
         self.assertIn(refused, request('start', {'request': start})['error'])
 
     def test_the_dashboard_starts_a_session_on_the_other_device_only_where_that_device_lets_it(self):
-        """ADR 0689 over a local relay, through both dashboard servers: what a
+        """ADR 0698 over a local relay, through both dashboard servers: what a
         device offers and a start on it are refused there until it lets this
         one start sessions (answering is not enough), and only in the
         workspace it grants. The person's press of Start is the confirmation:

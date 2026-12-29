@@ -74,7 +74,7 @@ func parseRC(args []string) error {
 
 // RC lists and sets each session's remote-control switch (ADR 0527), fills in
 // New session on the person's dashboard for them to start (ADR 0530), leaves
-// Continue on an ended conversation there for them (ADR 0688), and pairs,
+// Continue on an ended conversation there for them (ADR 0697), and pairs,
 // lists and revokes the browsers that control this device (ADR 0528).
 // Implemented by imprint.cli_rc.
 func RC(args []string) {

@@ -1561,7 +1561,7 @@ class DevicesTests(unittest.TestCase):
         self.assertEqual(device['truncated'], 12)
 
     def test_each_device_says_whether_a_session_starts_on_it_from_here_and_why_not(self):
-        """ADR 0689: that device's switch, and a start's key an earlier
+        """ADR 0698: that device's switch, and a start's key an earlier
         release does not read. A phone runs none, so it says nothing."""
         with patch.dict(os.environ, IMPRINT_DEVICE_NAME='desk'):
             out = agents_live.with_devices(self.local(), [

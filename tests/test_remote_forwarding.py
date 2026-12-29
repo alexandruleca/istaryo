@@ -230,7 +230,7 @@ class GrantedTests(unittest.TestCase):
 
 
     def test_a_start_sent_again_under_its_key_gets_the_first_answer_and_starts_nothing(self):
-        """ADR 0689: a link that drops as a start goes leaves the other device
+        """ADR 0698: a link that drops as a start goes leaves the other device
         not knowing whether it arrived. The same key again, also while the
         first still runs or once the grant is off, is one start. A refused one
         is not kept, another key or no key is another start."""
