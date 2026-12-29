@@ -1814,6 +1814,19 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
             and _claim_pair(link, pair_id) is not None)
 
 
+def dispatch_access(fingerprint: str, pair_id: str) -> str:
+    """Whether that device lets this one control its Dispatcher by that pair
+    now (ADR 0610): ``ready``, ``refused``, ``paused`` when it does not send by
+    the pair, or ``offline``; from any thread."""
+    link = _links.get(fingerprint)
+    theirs = link.theirs if link is not None and link.online else None
+    if theirs is None:
+        return 'offline'
+    if pair_id not in theirs['sends']:
+        return 'paused'
+    return 'ready' if pair_id in theirs['dispatches'] else 'refused'
+
+
 def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:
     """Choose once, translating the satellite's workspace through the same pair.
     A fingerprint pins the request to the device that already keeps a chat."""

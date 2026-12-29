@@ -1,4 +1,4 @@
-"""This device's Dispatcher, read and changed by a paired device (ADR 0610).
+"""A device's Dispatcher, read and changed from a paired device (ADRs 0610, 0681).
 
 The person turns on "Let <device> control this Dispatcher" for a pair, here
 and nowhere else. The other device then reads and changes, over the live
@@ -8,6 +8,9 @@ device, and the limits, which are the whole device's.
 
 A change is checked whole before any of it is made, and made whole or not at
 all: a bad value or a store that fails leaves everything as it was.
+
+The other side is here too: ``devices`` says which paired devices' Dispatchers
+the person may control from this one, and ``ask`` reads or changes one.
 """
 
 from __future__ import annotations
@@ -40,12 +43,15 @@ def view(workspace: str) -> dict:
     """The switches, limits and today's sessions, from this device's stores
     alone: no client is run and git is asked nothing."""
     from . import board_device
-    from .dispatch import guards, loop, mending, status, store
+    from .dispatch import clients, guards, loop, mending, status, store
     from .dispatch.runners import RUNNERS
+    startable = clients.last_allowed()
     switches = status.switch_state(workspace)
     return {
         **{key: switches[key] for key in ('roles', 'role_clients', 'mend_decides', 'keep')},
-        'board': board_device.enabled(), 'all_roles': list(store.ROLES), 'clients': list(RUNNERS),
+        'board': board_device.enabled(), 'all_roles': list(store.ROLES),
+        # What a role may be pinned to: what the last check found this device can start, or every client before one.
+        'clients': list(RUNNERS) if startable is None else startable,
         'limits': _limits(), 'held': guards.held(), 'running': len(loop.running_runs()),
         'today': guards.started_today(), 'mend_today': mending.started_today(),
     }
@@ -121,3 +127,94 @@ def change(workspace: str, wanted: dict, source: str, *, until: float = math.inf
           file=sys.stderr, flush=True)
     loop.poke()
     return view(workspace)
+
+
+# ── Paired devices' Dispatchers, from this one ───────────────────
+
+READY = 'ready'
+# Why a paired device's Dispatcher takes no change from here, and what the person can do about it.
+_WHY = {
+    'offline': '{name} is offline, so its Dispatcher takes no change now. Start Istaryo on {name} and check its connection.',
+    'refused': "{name} doesn't let this device control its Dispatcher. On {name}, open Devices, then What {here} may do "
+               'here, and turn on Let {here} control this Dispatcher. If it has no such switch, update Istaryo there.',
+    'paused': 'The pairing with {name} is paused. Resume it on the Devices page here or on {name}, wherever it is paused.',
+    'one_way': 'The pairing with {name} goes one way in this workspace. Pair the two devices again in both directions '
+               'to control its Dispatcher from here.',
+}
+_BEST_FIRST = (READY, 'refused', 'paused', 'one_way', 'offline')
+
+
+class NotNow(Exception):
+    """That device's Dispatcher cannot be asked now: ``state``, a key of ``_WHY``, and the reason in words."""
+
+    def __init__(self, state: str, why: str):
+        super().__init__(why)
+        self.state = state
+
+
+def _state(pair: dict, sends_to: set[str]) -> str:
+    from . import live_link
+    from .sync_ws import SyncPolicy
+    if pair.get('enabled') is not True:
+        return 'paused'
+    # That device answers for a workspace it sends here, over a link that needs a way there too (``live_link.plans``).
+    if not SyncPolicy.parse(pair['direction']).receive or pair['peer']['fingerprint'] not in sends_to:
+        return 'one_way'
+    return live_link.dispatch_access(pair['peer']['fingerprint'], pair['id'])
+
+
+def devices(workspace: str) -> list[dict]:
+    """The devices paired in ``workspace`` that have a Dispatcher, by name:
+    ``state``, READY when it lets this one control its own now, else ``why``
+    not; and the roles it last announced on the Board, which an offline device
+    shows. ``workspace``: what that device calls the workspace."""
+    from . import satellite, sync_pairs, tasks
+    from .device import device_name
+    from .dispatch import status
+    from .sync_ws import SyncPolicy
+    announced = {device['device']: device for device in tasks.dispatching(workspace)}
+    kept = tasks.keeping(workspace)
+    active = [pair for pair in sync_pairs.pairs(public=True) if pair['state'] == 'active']
+    sends_to = {pair['peer']['fingerprint'] for pair in active
+                if pair.get('enabled') is True and SyncPolicy.parse(pair['direction']).send}
+    found: dict[str, dict] = {}
+    for pair in active:
+        if pair['workspace'] != workspace or satellite.paired_with(pair):
+            continue
+        fingerprint, name = pair['peer']['fingerprint'], pair['peer']['hostname']
+        state = _state(pair, sends_to)
+        if fingerprint in found and _BEST_FIRST.index(found[fingerprint]['state']) <= _BEST_FIRST.index(state):
+            continue
+        last = announced.get(fingerprint, {})
+        found[fingerprint] = {
+            'fingerprint': fingerprint, 'name': name, 'pair': pair['id'], 'workspace': pair['remote_workspace'],
+            'state': state, 'why': None if state == READY else _WHY[state].format(name=name, here=device_name()),
+            'roles': status._display_roles(last), 'mend_decides': bool(last.get('decides')), 'keep': fingerprint in kept,
+        }
+    return sorted(found.values(), key=lambda device: device['name'].lower())
+
+
+def ask(fingerprint: str, workspace: str, wanted: dict | None = None) -> dict:
+    """The person asks for a paired device's Dispatcher in ``workspace``, after
+    the change ``wanted`` of it when one is given: that device's ``view``. From
+    a worker thread. It raises NotNow, ``live_link.Refused`` with that device's
+    reason, or another LinkError when no answer came."""
+    from . import live_link
+    from .dispatch import stopgaps
+    stopgaps.refuse_dispatched("controlling a paired device's Dispatcher")
+    device = next((d for d in devices(workspace) if d['fingerprint'] == fingerprint), None)
+    if device is None:
+        raise LookupError('No such device is paired in this workspace')
+    if device['state'] != READY:
+        raise NotNow(device['state'], device['why'])
+    try:
+        return live_link.call(fingerprint, 'dispatcher', {'pair': device['pair'],
+                                                          **({} if wanted is None else {'change': wanted})})
+    except live_link.Unsent as error:  # the link closed since: nothing went
+        raise NotNow('offline', _WHY['offline'].format(name=device['name'])) from error
+    except live_link.Refused:
+        raise
+    except (live_link.LinkError, TimeoutError) as error:
+        raise live_link.LinkError(
+            f"{device['name']} did not answer." if wanted is None else
+            f"{device['name']} did not answer, so the change may or may not have been made there.") from error

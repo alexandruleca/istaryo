@@ -3,6 +3,9 @@
 module's, which refuses what breaks them."""
 from __future__ import annotations
 
+import sqlite3
+import sys
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -200,13 +203,21 @@ def dispatch_refresh():
 
 
 def _dispatch_status(*, refresh: bool):
-    from . import shared_reads
+    from . import remote_dispatch, shared_reads
     from .dispatch import status
+
+    def compute():
+        workspace = config.get_active_workspace()
+        found = status.status(workspace, projects=False, refresh=refresh,
+                              client_check_seconds=status.CLI_CLIENT_CHECK_SECONDS)
+        try:
+            with page_reading():
+                found['paired'] = remote_dispatch.devices(workspace)
+        except (sqlite3.Error, OSError, ValueError) as error:  # this device's own strip shows without them
+            print(f"[imprint] could not read the paired devices' Dispatchers: {error}", file=sys.stderr, flush=True)
+        return found
     try:
-        return shared_reads.shared(f'dispatch refresh={refresh}', lambda: status.status(
-            config.get_active_workspace(), projects=False, refresh=refresh,
-            client_check_seconds=status.CLI_CLIENT_CHECK_SECONDS,
-        ))
+        return shared_reads.shared(f'dispatch refresh={refresh}', compute)
     except (ValueError, LookupError, OSError) as error:
         return _refused(error)
 
@@ -276,6 +287,43 @@ def _switch_dispatch(body: dict):
             status.set_mend_decides(workspace, body['mend_decides'])
         return status.switch_state(workspace)
     except (ValueError, LookupError, PermissionError, OSError) as error:
+        return _refused(error)
+
+
+@router.get("/dispatch/devices/{fingerprint}")
+def dispatch_elsewhere(fingerprint: str):
+    """A paired device's Dispatcher in the active workspace, asked for over the
+    live link (ADR 0681): that device's switches, limits and today's counts.
+    It needs the launch secret as a change does. ``GET /dispatch`` lists the
+    devices under ``paired``, with the reason when one cannot be asked."""
+    return _elsewhere(fingerprint)
+
+
+@router.put("/dispatch/devices/{fingerprint}")
+async def dispatch_elsewhere_change(fingerprint: str, request: Request):
+    """Change it: one or more of ``roles``, ``role_clients``, ``mend_decides``,
+    ``keep`` and ``limits``, whole or not at all; what it is after it. 503 with
+    ``state`` when that device cannot be asked now, 409 with its reason when it
+    refuses, and 504 with ``unanswered`` when no answer came, so the change may
+    have been made."""
+    try:
+        body = await _body(request)
+    except ValueError as error:
+        return _refused(error)
+    return await run_in_threadpool(_elsewhere, fingerprint, body)
+
+
+def _elsewhere(fingerprint: str, wanted: dict | None = None):
+    from . import live_link, remote_dispatch
+    try:
+        return remote_dispatch.ask(fingerprint, config.get_active_workspace(), wanted)
+    except remote_dispatch.NotNow as error:
+        return JSONResponse({"error": str(error), "state": error.state}, status_code=503)
+    except live_link.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    except live_link.LinkError as error:
+        return JSONResponse({"error": str(error), "unanswered": True}, status_code=504)
+    except (ValueError, LookupError, OSError) as error:
         return _refused(error)
 
 

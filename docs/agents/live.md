@@ -181,7 +181,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
   - **Let `<device>` control this Dispatcher** is a switch of its own, off by default ([ADR 0610](../adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
-    That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's.
+    That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's and hold in every workspace.
+    You do so there in the Board's [Dispatcher strip](board.md), by choosing this device ([ADR 0681](../adr/0681-the-persons-dashboard-controls-a-paired-devices-dispatcher.md)).
     Turning it off refuses the next request; roles already switched stay as they are.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
     The phone can then turn on automode here for 1, 8 or 24 hours.

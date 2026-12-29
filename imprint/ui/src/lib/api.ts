@@ -2320,6 +2320,36 @@ export type DispatchStatus = {
     until_value: string | string[]; condition: string }[];
   /** This device's gh calls and the GitHub budget left (ADR 0326); an older API omits it. */
   github?: GitHubBudget;
+  /** The devices paired in this workspace that have a Dispatcher of their own (ADR 0681); an older API omits it. */
+  paired?: PairedDispatcher[];
+};
+/** A paired device's Dispatcher as this device knows it without asking: what it last said on the Board, and why it
+ * takes no change from here now (`why`, null while `state` is "ready"). */
+export type PairedDispatcher = {
+  fingerprint: string; name: string; state: "ready" | "refused" | "offline" | "paused" | "one_way"; why: string | null;
+  /** What that device calls the workspace the two share. */
+  workspace: string;
+  roles: DispatchRole[]; mend_decides: boolean; keep: boolean;
+};
+/** The limits the person also sets from a paired device (ADR 0610). Each holds for the whole device it is of. */
+export type DispatchLimit = "dispatch.concurrency" | "dispatch.daily_limit" | "dispatch.mend.daily_limit"
+  | "dispatch.session_minutes" | "dispatch.failure_limit" | "dispatch.review_rounds" | "dispatch.unlanded_limit";
+/** A paired device's Dispatcher as that device answers it (ADR 0610). */
+export type DispatchElsewhere = {
+  roles: DispatchRole[]; role_clients: Partial<Record<DispatchClientRole, string>>; mend_decides: boolean; keep: boolean;
+  /** Whether Board work is on there: without it no role can be. */
+  board: boolean; all_roles: DispatchRole[];
+  /** The clients a role may be pinned to there. */
+  clients: string[];
+  /** `fixed`: an environment variable of that device sets it. */
+  limits: Partial<Record<DispatchLimit, { value: number; low: number; high: number; fixed: boolean }>>;
+  held: string | null;
+  /** Sessions running now and started today, over every workspace of that device. */
+  running: number; today: number; mend_today: number;
+};
+/** What the person switches on any device's Dispatcher; exactly `roles` are on after it. */
+export type DispatchChange = {
+  roles?: DispatchRole[]; role_clients?: Partial<Record<DispatchClientRole, string>>; mend_decides?: boolean; keep?: boolean;
 };
 /** The Dispatcher's status, from the clients' last check. */
 export function getDispatch() {
@@ -2336,12 +2366,22 @@ export type DispatchSwitch = Pick<DispatchStatus, "workspace" | "on" | "roles" |
 /** Switch this device's Dispatcher roles for the active workspace (exactly `roles` on), pin role
  * clients, keep-to-device, or the older on/refine switches; the person's choice only. With `roles`,
  * an `until_*` condition marks the roles it switches as a temporary stopgap (ADR 0331). */
-export function setDispatch(change: {
-  roles?: DispatchRole[]; role_clients?: Partial<Record<DispatchClientRole, string>>;
-  on?: boolean; refine?: boolean; keep?: boolean; mend_decides?: boolean;
+export function setDispatch(change: DispatchChange & {
+  on?: boolean; refine?: boolean;
   until_tasks?: string; until_commits?: string; until_date?: string;
 }) {
   return fetchAPI<DispatchSwitch>("/api/tasks/dispatch", { method: "PUT", body: JSON.stringify(change) });
+}
+const dispatchElsewhere = (fingerprint: string) => `/api/tasks/dispatch/devices/${encodeURIComponent(fingerprint)}`;
+/** Ask a paired device for its Dispatcher (ADR 0681). It takes the launch secret, as changing it does. */
+export function getDispatchElsewhere(fingerprint: string) {
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(fingerprint));
+}
+/** Change it there, whole or not at all; what it is after it. An ApiError whose body says `unanswered` leaves open
+ * whether the change was made. */
+export function changeDispatchElsewhere(fingerprint: string,
+  change: DispatchChange & { limits?: Partial<Record<DispatchLimit, number>> }) {
+  return fetchAPI<DispatchElsewhere>(dispatchElsewhere(fingerprint), { method: "PUT", body: JSON.stringify(change) });
 }
 export function stopDispatched(id: string) {
   return fetchAPI<{ run: DispatchRun; outcome?: StopOutcome }>(`/api/tasks/dispatch/${encodeURIComponent(id)}/stop`, { method: "POST" });
