@@ -866,3 +866,9 @@ It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
 Otherwise it deletes the file, and **Settings → Updates** shows "Refused *version*: *reason*".
 Installing asks you in the app ("Update Istaryo Ranyar to *version*?") and then in Android's installer; the first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may show "App scan recommended" for an APK it has not seen; you choose there whether Google scans it first or it installs without scanning.
+
+## If the page stays white
+
+On one tablet with Android 12, Ranyar's page stayed white when it was opened again after **Force stop** in Android's settings.
+Restart the device, and it opens as before.
+On Android 16 it opened every time after a force stop.
