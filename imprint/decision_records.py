@@ -1,4 +1,4 @@
-"""Core memory records from what the person decided (ADR 0685).
+"""Core memory records from what the person decided (ADR 0696).
 
 Three places hold their decisions: the answers they gave to agents' prompts
 and questions (``person_decisions``), their answers to the Board's Questions,

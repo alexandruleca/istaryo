@@ -10,7 +10,7 @@ says which it was. An answer automode gave is not theirs and is not kept.
 
 A kept decision says what the person chose once. It allows nothing: no
 prompt is answered from it. Organize reads them for core memory records
-(``decision_records``, ADR 0685).
+(``decision_records``, ADR 0696).
 
 Stdlib only, as ``permission_prompts`` is: a client's hook imports it. The
 text is redacted by the rules before it comes here.

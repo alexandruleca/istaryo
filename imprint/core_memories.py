@@ -2,7 +2,7 @@
 their preferences and standing instructions, in two tiers.
 
 - **Records** are the specific statements agents and Organize find in what
-  the user said and decided (ADR 0685). They are kept for reference and
+  the user said and decided (ADR 0696). They are kept for reference and
   need no approval, and no session receives them.
 - **Guidelines** generalise records ("When suggesting recipes, keep them
   gluten-free"); each names the records it covers. Organize drafts them and
@@ -41,7 +41,7 @@ CHARS_PER_TOKEN = 4
 MAX_COVERS = 500
 EVIDENCE_ITEMS = 5
 _QUOTE = 300
-# A record made from a decision (ADR 0685) names it, when it was, what was
+# A record made from a decision (ADR 0696) names it, when it was, what was
 # asked and recommended (an agent's words) and what the person chose; their
 # own words are its ``quote``.
 _EVIDENCE = ('memory_id', 'source', 'project', 'quote', 'decision', 'at', 'asked', 'recommended', 'chose')

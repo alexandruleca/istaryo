@@ -1,5 +1,5 @@
 """Core memory records from what the person decided when agents asked them,
-and the limits of what is learned that way (ADR 0685)."""
+and the limits of what is learned that way (ADR 0696)."""
 import contextlib
 import io
 import itertools

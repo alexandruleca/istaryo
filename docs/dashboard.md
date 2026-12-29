@@ -267,7 +267,7 @@ Sync carries them as a separate dataset to peers that support both tiers.
 Statements about you, in two layers ([ADR 0129](adr/0129-core-memories-are-user-approved-and-start-every-session.md), [ADR 0143](adr/0143-agents-receive-generalised-guidelines-core-memories-are-kept-as-records.md)).
 **Recorded** core memories are the specific ones agents (a stored `preference`) and Organize find; they are kept for reference and need no approval, and no session receives them.
 Organize finds them in memories of type `preference`; a learned conversation has that type where you say what an agent may do without asking you, such as "push to dev without asking".
-Organize also records what you decide when an agent asks you ([ADR 0685](adr/0685-what-the-person-decides-becomes-records-that-name-their-decisions.md)): a choice against the recommendation, an answer or a reason in your own words, a change to what Mend decided, and the same choice made three times in a row.
+Organize also records what you decide when an agent asks you ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)): a choice against the recommendation, an answer or a reason in your own words, a change to what Mend decided, and the same choice made three times in a row.
 It reads the prompts and questions you answered on this device and the Questions you answered on every workspace's Board.
 A single **Allow** and an answer that took the recommendation are not recorded, and nothing recorded allows a request, answers a Question or tells Mend what it may decide.
 **Guidelines** generalise them: Organize drafts them from groups of alike records and you approve them, or you write one.

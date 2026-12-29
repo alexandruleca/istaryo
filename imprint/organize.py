@@ -1,6 +1,6 @@
 """Organize (ADR 0130): a job that writes a short profile of each project,
 proposes a project for the sources sitting in catch-alls, records core
-memories (ADR 0129), those from the person's decisions included (ADR 0685),
+memories (ADR 0129), those from the person's decisions included (ADR 0696),
 and drafts guidelines from them (ADR 0143).
 
 A placement backed by strong evidence applies by itself (ADR 0133): the
@@ -82,7 +82,7 @@ AMEND_SIMILARITY = 0.6
 # for the next pass.
 GUIDELINE_CALLS = 160
 # Where ``passes`` keeps what the last pass over the person's decisions saw
-# (ADR 0685): they are read for every workspace at once, and no workspace has
+# (ADR 0696): they are read for every workspace at once, and no workspace has
 # this name.
 DECISIONS = ':decisions'
 # Pairs one group's conflict check may send on to be confirmed.
@@ -799,7 +799,7 @@ def _decisions_new() -> bool:
 
 def record_decisions() -> int:
     """Recorded core memories from what the person decided when agents asked
-    them (ADR 0685), by rules, so with or without the model. Returns how many
+    them (ADR 0696), by rules, so with or without the model. Returns how many
     were recorded."""
     from . import decision_records
     signature = decision_records.signature()
@@ -866,7 +866,7 @@ def _open_records() -> tuple[list[dict], list[dict], set[str]]:
     """Active records, all guidelines, and the ids of records no active or
     proposed guideline covers and no pass looked at yet. A record's
     ``theirs`` is the part a guideline may be drafted from: not what an agent
-    asked the person (ADR 0685)."""
+    asked the person (ADR 0696)."""
     from . import core_memories
     records = [{**record, 'theirs': core_memories.persons_part(record['text'])}
                for record in core_memories.list_all('active', 'record')]
@@ -908,7 +908,7 @@ def propose_guidelines(llm, *, should_stop=None) -> dict:
     records that contradict its older ones are noted as conflicts, and a
     rewrite that follows newer statements against an approved guideline
     says so. A record of one project drafts only for that project: it joins
-    no record or guideline of another scope (ADR 0685). Everything waits for
+    no record or guideline of another scope (ADR 0696). Everything waits for
     the user. Returns how many proposals were made or revised, and how many
     conflicts were noted."""
     import numpy as np

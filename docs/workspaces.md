@@ -362,7 +362,7 @@ Sessions already open follow the change on their next call.
 The lock covers Istaryo's tools.
 An agent that may run any command can still read files on this computer, including Istaryo's data folder, or run `istaryo` itself, so also deny it those in the client's permission settings.
 Skills, personas and core memories are kept outside workspaces, so every session of this installation has them.
-What Organize learns from your decisions in one project is drafted as a guideline for that project's sessions only, and while workspaces are locked it leaves out a decision whose project it does not know ([ADR 0685](adr/0685-what-the-person-decides-becomes-records-that-name-their-decisions.md)).
+What Organize learns from your decisions in one project is drafted as a guideline for that project's sessions only, and while workspaces are locked it leaves out a decision whose project it does not know ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)).
 A project is told by its name, so two workspaces that each have a project of one name share its guidelines.
 See [ADR 0640](adr/0640-a-locked-session-uses-only-its-own-workspace.md).
 

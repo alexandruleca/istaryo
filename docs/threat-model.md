@@ -102,7 +102,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 - Skills take the newest change and keep the replaced one in history.
 - Core memories take the newest change, but a received one keeps the tier this device holds, and a guideline is active only with the person's approval stamp ([ADR 0381](adr/0381-received-core-memories-keep-their-tier-and-a-guideline-is-active-only-with-its-approval.md)).
   A core memory without an origin, or naming `user` without that stamp, and a skill whose origin is missing or unknown, are kept as an agent's, not the person's.
-- What the person decided when agents asked becomes records and, only once they approve one, a guideline ([ADR 0685](adr/0685-what-the-person-decides-becomes-records-that-name-their-decisions.md)).
+- What the person decided when agents asked becomes records and, only once they approve one, a guideline ([ADR 0696](adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)).
   Neither is an authorization: what allows a permission request, answers a Question or limits what Mend may decide reads neither.
   An agent wrote what was asked, so the local model that drafts a guideline is given only what the person chose and said.
   The option or command they chose is still an agent's wording, which is one more reason their approval is needed.

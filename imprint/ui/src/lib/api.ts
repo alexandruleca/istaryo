@@ -435,7 +435,7 @@ export interface CoreConflict {
 }
 /** Where a core memory came from. One made from what the person decided when
  * an agent asked them names that decision: what was `asked` and `recommended`
- * is the agent's, `chose` and the `quote` are theirs (ADR 0685). */
+ * is the agent's, `chose` and the `quote` are theirs (ADR 0696). */
 export interface CoreEvidence {
   memory_id?: string; source?: string; project?: string; quote?: string;
   decision?: string; at?: string; asked?: string; recommended?: string; chose?: string;

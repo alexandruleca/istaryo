@@ -1,5 +1,5 @@
 ---
-title: ADR 0685 — What the person decides becomes records that name their decisions
+title: ADR 0696 — What the person decides becomes records that name their decisions
 description: Organize turns the person's telling answers to agents' prompts, to the Board's Questions and to what Mend decided into core memory records by rules alone; each names its decisions, a guideline is drafted only from what the person chose or said and only for that project, and nothing learned authorizes anything.
 ---
 
