@@ -6,6 +6,7 @@ and pair, over one relay this test runs."""
 import asyncio
 import contextlib
 import importlib
+import io
 import json
 import os
 import sqlite3
@@ -1248,6 +1249,46 @@ class PlanTests(unittest.TestCase):
 
 
 
+class NewsTests(unittest.TestCase):
+    """What the server's log says of a link that stays down (T-h86dx)."""
+
+    def setUp(self):
+        self.link = Link(Plan(B, 'room', SECRET, 'ws://127.0.0.1:1', True, 'laptop'), ONE, identity(A))
+
+    def test_a_link_down_for_a_while_is_logged_once_with_its_reason_and_once_when_it_is_back(self):
+        self.link.error = 'Cannot reach the relay: refused'
+        self.assertIsNone(self.link.news(1000))
+        self.assertIsNone(self.link.news(1000 + live_link.LOST_AFTER - 1))
+        line = self.link.news(1000 + live_link.LOST_AFTER)
+        self.assertRegex(line, r'^live link with laptop is down since \d{4}-\d\d-\d\d \d\d:\d\d: '
+                               r'Cannot reach the relay: refused$')
+        self.assertIsNone(self.link.news(1000 + 5 * live_link.LOST_AGAIN))
+        self.link.online = True
+        self.assertEqual(self.link.news(1000 + 7200), 'live link with laptop is back after 120 min')
+        self.assertIsNone(self.link.news(1000 + 7202))
+
+    def test_a_short_loss_is_not_logged(self):
+        self.assertIsNone(self.link.news(1000))
+        self.link.online = True
+        self.assertIsNone(self.link.news(1010))
+        self.link.online = False
+        self.assertIsNone(self.link.news(1000 + live_link.LOST_AFTER))  # counted from the new loss
+        self.assertIsNotNone(self.link.news(1000 + 2 * live_link.LOST_AFTER))
+
+    def test_another_reason_is_logged_too_but_not_more_than_hourly(self):
+        self.link.error = 'The link closed'
+        self.link.news(0)
+        self.assertIn('The link closed', self.link.news(live_link.LOST_AFTER))
+        self.link._socket = object()  # at the relay again: the old error no longer says why
+        self.assertIsNone(self.link.news(live_link.LOST_AFTER + 10))
+        self.assertIn('the other one has not joined', self.link.news(live_link.LOST_AFTER + live_link.LOST_AGAIN))
+
+    def test_a_sleeping_phone_is_not_logged(self):
+        self.link.peer_satellite = True
+        self.link.news(0)
+        self.assertIsNone(self.link.news(10 * live_link.LOST_AGAIN))
+
+
 class ManagerTests(unittest.IsolatedAsyncioTestCase):
     """manage() keeps the links the pairs ask for, whatever process changed them."""
 
@@ -1276,6 +1317,12 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         live_link.recheck()
         await asyncio.sleep(0.1)
         self.assertIs(live_link._links.get(B), link)
+        # A link that stays down says so in the log.
+        log = io.StringIO()
+        with patch.object(live_link, 'LOST_AFTER', 0), contextlib.redirect_stderr(log):
+            records[0] = [pair('p1', B)]
+            live_link.recheck()
+            self.assertTrue(await until(lambda: 'is down since' in log.getvalue()))
         # Pausing one of two pairs keeps the link and narrows what it carries.
         records[0] = [pair('p1', B), pair('p2', B, workspace='private')]
         live_link.recheck()

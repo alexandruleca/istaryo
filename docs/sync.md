@@ -490,6 +490,7 @@ Devices names the push host and, for a host other than `push.quentistaryo.com`, 
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
 It carries another device's agents, token use and what waits for you there, claims and requests from a satellite.
+A link that stays down for five minutes writes a line with the reason to the server's log (`data/imprint_ui.log`), and another once it is back; a phone's link, which ends whenever the phone sleeps, writes none.
 
 - **A room of its own.** The link meets in a relay room whose id is an HMAC of the pair's room keyed by its secret. It is the room of the active pair with the lowest id, so a device paired in several workspaces has one link with that device. The same key exchange on the pair's secret seals it end to end, the lower fingerprint opening the room; a device that answers there under another identity closes it.
 - **Which devices.** A link needs active, enabled pairs in both directions. A pair set to receive only or send only, a paused pair and a forgotten or removed one open none, and pausing, forgetting or removing closes a running link at once. Pausing one of several pairs keeps the link and hides that pair's workspace on both devices.

@@ -99,6 +99,8 @@ HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
+LOST_AFTER = 300.0       # a link down this long gets a line in the log
+LOST_AGAIN = 3600.0      # and a line for another reason at most this often
 PAIRS_LIMIT = 256        # pair ids one side may name in a hello or a pairs frame
 WATCH_LEASE = 15.0       # how long one want() keeps the other devices watched
 NOT_SHARED = 'That agent is not shared with this device'
@@ -1114,6 +1116,8 @@ class Link:
         self._told: dict | None = None   # the pairs the other device last heard of
         self._telling: asyncio.Task | None = None
         self._socket = None  # the last connection to the relay, closed once a session ends
+        self._lost: tuple[float, float] | None = None    # since when it is down: monotonic and wall clock
+        self._logged: tuple[str, float] | None = None    # the reason the log has for that, and when it got it
 
     @property
     def name(self) -> str:
@@ -1555,6 +1559,27 @@ class Link:
             self._deliver(ask, LinkError(f'The link with {self.name} closed'))
         self._listening.clear()
 
+    def news(self, now: float) -> str | None:
+        """The line the log gets when this link has been down for a while, when
+        the reason changes and when it is back; None when there is nothing new.
+        A satellite's link comes and goes as the phone sleeps: no lines for it."""
+        if self.online:
+            lost, logged, self._lost, self._logged = self._lost, self._logged, None, None
+            return logged and f'live link with {self.name} is back after {round((now - lost[0]) / 60)} min'
+        if self._lost is None:
+            self._lost = now, time.time()
+        if self.peer_satellite or now - self._lost[0] < LOST_AFTER:
+            return None
+        if self._socket is None:
+            reason = self.error or 'no connection to the relay yet'
+        else:  # what ended the last session says nothing about this one
+            reason = 'this device is at the relay, and the other one has not joined'
+        if self._logged and (reason == self._logged[0] or now - self._logged[1] < LOST_AGAIN):
+            return None
+        self._logged = reason, now
+        since = time.strftime('%Y-%m-%d %H:%M', time.localtime(self._lost[1]))
+        return f'live link with {self.name} is down since {since}: {reason}'
+
     # Requests and watching ─────────────────────────────────────
 
     def _deliver(self, ask: str, message: dict | LinkError) -> None:
@@ -1994,6 +2019,8 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] | None = None
                     link.plan, link.identity = plan, identity
                     link.set_scope(scope)
                     link.want_watch(every is not None, every)
+                    if line := link.news(time.monotonic()):
+                        print(f'[imprint] {line}', file=sys.stderr, flush=True)
                 stopping = {task for task in stopping if not task.done()}
                 _wake.clear()
                 with contextlib.suppress(TimeoutError):
