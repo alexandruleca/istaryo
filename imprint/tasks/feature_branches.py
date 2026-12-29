@@ -265,6 +265,9 @@ def verification(feature: dict, project: str, standing: str, result: dict, *, wo
     updates = {'landing': _clean_landing(standing), 'verification': dict(result)}
     if 'detail' in result:
         updates['verification']['detail'] = _redacted([result['detail']])[0]
+    if result.get('unchecked'):  # the reviews that could not run its tests, each with what it said (ADR 0688)
+        whys = _redacted([review['why'] for review in result['unchecked']])
+        updates['verification']['unchecked'] = [{**review, 'why': why} for review, why in zip(result['unchecked'], whys)]
     if not findings and all(previous.get(k) == v for k, v in updates.items()):
         return
     children = []

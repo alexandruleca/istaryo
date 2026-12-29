@@ -115,6 +115,11 @@ With branch reviews enabled, one Review session checks the combined change again
 It uses another client than the one that worked the most Tasks when available.
 The session ends with one verdict for that commit, which may come with its reasons around it.
 Without a clear verdict the review counts as failed and runs again.
+A review that found nothing to fix and could not run a check it needs, such as tests its client's sandbox refused, says so in its verdict and counts neither as failed nor as a round ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+The next review goes to a client or paired device that has not failed at it.
+When none is left, you get one Task in **Needs you** that says which clients could not and what refused them.
+Run the checks where they can run, then merge the Feature's branch yourself and move that Task to **Done**.
+Moving it to **Done** without the merge lets agents review the Feature again.
 The completed Task used for the claim stays Done.
 When the base or the Feature changes during the review, such as when another Feature lands, the run ends as stopped without counting as a failure, and the new commit gets its own review.
 Each finding becomes a Ready Task in the Feature, with its file and reason.

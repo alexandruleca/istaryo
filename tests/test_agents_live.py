@@ -485,6 +485,61 @@ class LiveTests(LiveCase):
         self.assertEqual(report['counts'], {'needs_answer': 0, 'waiting': 0, 'working': 1, 'idle': 0, 'others': 0})
         self.assertEqual(report['today'][0]['client'], 'claude-code')
 
+    def background_subagent(self, now, *records):
+        """A session whose subagent in the background asked to run the tests, up
+        to when the hook's time was up; its transcript, to write what follows."""
+        from imprint import permission_prompts
+        projects = self.home / '.claude' / 'projects' / '-home-alex-code-shop'
+        self.session('claude-code', '/home/alex/code/shop', board='conversation:c0nv1', name='grimforge')
+        main = self.transcript(projects / 'c0nv1.jsonl', [prompt('Fix it', now - 90), tool_use('a', 'Agent', {'prompt': 'Test it'}, now - 80),
+                                                          result('a', now - 79), *records])
+        call = {'command': 'npm test', 'description': 'Run the tests'}
+        asking = self.transcript(projects / 'c0nv1' / 'subagents' / 'agent-a1.jsonl',
+                                 [prompt('Test it', now - 70), tool_use('b', 'Bash', call, now - 60)])
+        with patch.object(permission_prompts, 'BACKGROUND_WAIT_SECONDS', 0.05), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(permission_prompts.wait(
+                {'session_id': 'c0nv1', 'transcript_path': str(main), 'tool_name': 'Bash', 'tool_input': call, 'agent_id': 'a1'},
+                self.data, poll=0.01))
+        return asking
+
+    def card(self):
+        with patch.object(agents_live, '_runs', return_value=[]):
+            [agent] = agents_live.live(time.time())['agents']
+            [asks] = agents_live.answer_report(time.time())['agents'] or [None]
+        self.assertEqual(asks and asks['question'], agent['question'])  # Needs you lists it as long as Live says it
+        return agent
+
+    def test_live_says_that_a_background_subagent_waits_in_the_terminal_until_its_call_has_a_result(self):
+        from imprint import permission_prompts
+        now = time.time()
+        asking = self.background_subagent(now)
+        agent = self.card()
+        self.assertEqual((agent['state'], agent['question'], agent['prompts']),
+                         ('needs_answer', 'A subagent in the background waits in the terminal: Bash: Run the tests', []))
+        self.assertEqual((agent['activity']['rule'], agent['activity']['hint']),
+                         ('subagent', 'Answer it in its terminal; it stays here until the call has ended'))
+        self.assertNotIn('prompt', agent['activity'])  # nothing here can answer it
+        with open(asking, 'a', encoding='utf-8') as transcript:
+            transcript.write(json.dumps(result('b', time.time())) + '\n')
+        self.assertEqual((self.card()['state'], self.card()['question']), ('working', None))
+        self.assertEqual(permission_prompts.left_to_terminal(self.data), [])
+
+    def test_a_subagent_is_found_when_its_hook_names_the_transcript_by_another_path(self):
+        self.background_subagent(time.time())
+        [left] = (self.data / 'prompts').glob('*.terminal.json')  # as a hook in WSL does for a server on Windows
+        left.write_text(json.dumps({**json.loads(left.read_text(encoding='utf-8')), 'transcript': '/elsewhere/c0nv1.jsonl'}), encoding='utf-8')
+        self.assertEqual(self.card()['activity']['rule'], 'subagent')
+
+    def test_a_question_of_the_main_conversation_comes_before_its_subagents(self):
+        now = time.time()
+        self.background_subagent(now, tool_use('q', 'AskUserQuestion', {'questions': [{'question': 'Which day?'}]}, now - 70))
+        self.assertEqual(self.card()['question'], 'Which day?')
+
+    def test_what_an_earlier_run_of_the_conversation_left_to_its_terminal_is_not_shown(self):
+        self.background_subagent(time.time())
+        aa._write('UPDATE agent_sessions SET started_at = ?', (time.time() + 1,))
+        self.assertEqual(self.card()['question'], None)
+
     def asking_session(self, conversation, workspace, now):
         sid = self.session('claude-code', '/home/alex/code/shop', board=f'conversation:{conversation}',
                            name='quill', workspace=workspace)

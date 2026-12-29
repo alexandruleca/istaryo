@@ -3,9 +3,10 @@ title: ADR 0246 — Live tells which agents need the person's answer, by three r
 description: A running session needs the person's answer when a choice question is pending, when its turn ended on a question, or when a call its client usually asks to approve has had no result for a minute; Live sorts those first with what they ask, and the orb, the tray and the Needs-you list count them.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-11-28
 - Amends: [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) — its states (working, waiting for you, idle): a fourth, needs your answer, sorted first and counted
+- Amended by: [ADR 0692](0692-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md) — a fourth rule, for a background subagent whose prompt was left to Claude Code's terminal
 - Related: [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md) (the Needs-you list, which reads this state), [ADR 0244](0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md) (the trail behind it)
 
 ## Context

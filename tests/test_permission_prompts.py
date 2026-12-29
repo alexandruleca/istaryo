@@ -722,6 +722,25 @@ class BackgroundSubagentTests(DataCase):
         self.assertTrue(0.2 <= took < 10, took)
         self.assertEqual(self.records(), [])
 
+    def left(self, call):
+        """What the hook leaves for Live when its time is up, for a subagent whose transcript ends with ``call``."""
+        payload = self.payload('background')
+        (self.root / 'c0nv1' / 'subagents' / 'agent-a1.jsonl').write_text(line({'type': 'assistant', 'message': {
+            'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 'b1', 'name': 'Bash', 'input': call}]}}), encoding='utf-8')
+        with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.1), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            self.assertIsNone(pp.wait(payload, self.data, poll=0.02))
+        return pp.left_to_terminal(self.data)
+
+    def test_the_time_being_up_leaves_word_that_the_terminal_asks_for_a_day(self):
+        [found] = self.left(bash_payload()['tool_input'])
+        self.assertEqual((found['session'], found['agent'], found['tool'], found['calls']), ('c0nv1', 'a1', 'Bash', ['b1']))
+        self.assertEqual(pp.pending(self.data), [])  # nobody can answer it here
+        with self.assertRaises(LookupError):
+            pp.answer(self.data, found['id'], {'decision': 'allow'}, settle=0)
+        self.assertEqual(len(pp.left_to_terminal(self.data)), 1)
+        pp.pending(self.data, now=time.time() + pp.TERMINAL_SECONDS + 60)
+        self.assertEqual(pp.left_to_terminal(self.data), [])
+
     def test_the_time_being_up_answers_nothing_and_leaves_nothing(self):
         with patch.object(pp, 'BACKGROUND_WAIT_SECONDS', 0.2), patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
             self.assertIsNone(pp.wait(self.payload('background'), self.data, poll=0.02))

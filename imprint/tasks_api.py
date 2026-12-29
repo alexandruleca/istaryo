@@ -254,7 +254,7 @@ async def dispatch_switch(request: Request):
 
 
 def _switch_dispatch(body: dict):
-    from .dispatch import status
+    from .dispatch import loop, status, store
     try:
         given = [key for key in ('on', 'refine', 'keep', 'mend_decides') if key in body]
         if any(not isinstance(body[key], bool) for key in given):
@@ -273,21 +273,26 @@ def _switch_dispatch(body: dict):
         if until and roles is None:
             raise ValueError('until_tasks, until_commits and until_date mark a roles change temporary: give roles')
         workspace = config.get_active_workspace()
-        if roles is not None:
-            status.set_roles(workspace, roles, **until)  # until_*: a stopgap (ADR 0331)
-        if role_clients is not None:
-            status.set_role_clients(workspace, role_clients)
-        if 'on' in body:
-            status.switch(workspace, body['on'])
-        if 'refine' in body:
-            status.switch_refining(workspace, body['refine'])  # Backlog refinement (ADR 0230)
-        if 'keep' in body:
-            tasks.set_keep_to_device(body['keep'], workspace=workspace)  # this device keeps to itself (ADR 0272)
-        if 'mend_decides' in body:
-            status.set_mend_decides(workspace, body['mend_decides'])
-        return status.switch_state(workspace)
-    except (ValueError, LookupError, PermissionError, OSError) as error:
+        # Every part of the change or none, as for a paired device's (``remote_dispatch.change``).
+        with store.changing(), tasks.changing(workspace):
+            if roles is not None:
+                status.set_roles(workspace, roles, **until)  # until_*: a stopgap (ADR 0331)
+            if role_clients is not None:
+                status.set_role_clients(workspace, role_clients)
+            if 'on' in body:
+                status.switch(workspace, body['on'])
+            if 'refine' in body:
+                status.switch_refining(workspace, body['refine'])  # Backlog refinement (ADR 0230)
+            if 'keep' in body:
+                tasks.set_keep_to_device(body['keep'], workspace=workspace)  # this device keeps to itself (ADR 0272)
+            if 'mend_decides' in body:
+                status.set_mend_decides(workspace, body['mend_decides'])
+    except (ValueError, LookupError, PermissionError) as error:
         return _refused(error)
+    except (sqlite3.Error, OSError) as error:
+        return JSONResponse({"error": f"The change could not be made, and nothing was changed: {error}"}, status_code=503)
+    loop.poke()  # once more: a pass during the change saw what was there before it
+    return status.switch_state(workspace)
 
 
 @router.get("/dispatch/devices/{fingerprint}")

@@ -1238,7 +1238,7 @@ def after_review(run: dict, outcome: str) -> None:
                      check=_still_returned(run))
     except PermissionError:
         return
-    tasks.comment(run['task'], f'Dispatched reviews sent this Task back {returned} times, so the Dispatcher leaves '
+    tasks.comment(run['task'], f"Dispatched reviews sent this Task back {'once' if returned == 1 else f'{returned} times'}, so the Dispatcher leaves "
                   'it to you: the reviews above say what they found. Mark it ready for pickup, or unassign yourself, '
                   'to let agents take it again.',
                   to=['user'], actor=SYSTEM, workspace=run['workspace'])

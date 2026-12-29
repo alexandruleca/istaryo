@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Timestamp } from "@/components/timestamp";
 import { useUiMode } from "@/lib/ui-mode";
 import { cn } from "@/lib/utils";
-import { agentToolKind, callCount, type Indexed, type Run, type RunStep } from "./tool-runs";
+import { agentToolKind, callCount, toolFailed, type Indexed, type Run, type RunStep } from "./tool-runs";
 import type { ActionStep, ToolStep } from "./types";
 
 /** What a row says while the call runs, once it is done, and when it did not do that: it failed, or nothing came of it. */
@@ -166,7 +166,7 @@ export function ToolStepRow({ step }: { step: ToolStep }) {
   const tool: NamedTool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => simple && !step.remote
     ? reads("Looking", "Looked", "look", " something up") : reads("Running", "Ran", "run", ` ${step.name}`) };
   const [running, did, failed] = tool.describe(step.args);
-  const done = (step.remote ? step.remote.state === "error" : step.failed) ? failed : did;
+  const done = toolFailed(step) ? failed : did;
 
   if (step.remote) {
     const { summary, state, added, removed } = step.remote;

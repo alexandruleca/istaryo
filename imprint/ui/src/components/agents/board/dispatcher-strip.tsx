@@ -22,7 +22,7 @@ import {
 } from "@/lib/api";
 import { revalidateCached, useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
-import { clientName } from "../format";
+import { clientName, plural } from "../format";
 import { DispatcherElsewhere } from "./dispatcher-elsewhere";
 import { KeepSwitch, Part, Pulse, ROLES, RolePills, RoleSwitches, turnRole, Usage, type Switches } from "./dispatcher-roles";
 
@@ -440,7 +440,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
             {attention > 0 && (
               <Button variant="outline" size="xs" className="border-amber-500/40 text-amber-700 dark:text-amber-300"
                 aria-controls={panelId} onClick={() => writeOpen(true)}>
-                <AlertTriangle aria-hidden /> {notLanded === attention ? `${attention} not landed` : `${attention} need a look`}
+                <AlertTriangle aria-hidden /> {notLanded === attention ? `${attention} not landed` : `${attention} ${attention === 1 ? "needs" : "need"} a look`}
               </Button>
             )}
             {toggle}
@@ -452,7 +452,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
             {data.limits && <Usage today={data.limits.today} daily={data.limits.daily} />}
             {roles.includes("mend") && data.limits?.mend_daily !== undefined && (
-              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${data.limits.mend_daily} mendings started today`}>
+              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${plural(data.limits.mend_daily, "mending")} started today`}>
                 Mend {data.limits.mend_today ?? 0}/{data.limits.mend_daily}
               </span>
             )}

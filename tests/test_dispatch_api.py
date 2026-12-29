@@ -3,8 +3,9 @@
 import io
 import json
 import os
+import sqlite3
 import time
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from unittest.mock import patch
 
 from imprint import cli_tasks, tasks
@@ -106,13 +107,18 @@ class StripTests(DispatchApiCase):
                          ('default', [self.task]))
 
     def test_switching_on_the_board_is_switching_on_the_device(self):
-        with patch.object(loop, 'poke') as poke:
+        seen = []
+
+        def looks():
+            with closing(sqlite3.connect(store._db_path())) as conn:
+                seen.append(conn.execute("SELECT count(*) FROM roles WHERE workspace = 'default'").fetchone()[0])
+        with patch.object(loop, 'poke', side_effect=looks):
             response = self.api.put('/api/tasks/dispatch', json={'on': True})
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertTrue(response.json()['on'])
         self.assertTrue(store.switched_on('default'))
-        poke.assert_called_once()
+        self.assertTrue(seen[-1])  # looked again once the change was there for another connection to read
         out = io.StringIO()
         with redirect_stdout(out):
             cli_tasks.main(['dispatch', 'status'])

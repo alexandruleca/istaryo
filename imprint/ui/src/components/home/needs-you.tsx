@@ -283,7 +283,8 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           </span>
         )}
       </div>
-      <div className="col-start-2 min-w-0 @max-md/entry:col-span-full">
+      {/* On a phone the reason and the controls have the entry's whole width, below its title. */}
+      <div className="col-start-2 min-w-0 max-sm:col-span-full @max-md/entry:col-span-full">
         {(!dense || fullReason) && <p className={cn("text-xs break-words text-muted-foreground", !fullReason && "line-clamp-2")}>{first.reason}</p>}
         {/* A Question's own line says already that only the person answers its category. */}
         {!dense && entry.why && !(question?.mend?.state === "yours" && !elsewhere) && <WhyYou why={entry.why} className="mt-0.5" />}

@@ -86,8 +86,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
   The terminal still asks too, and the first answer counts; one given in the terminal leaves the card within seconds.
   A subagent that runs in the background is different, because Claude Code shows its dialog in the terminal only once Istaryo stops waiting.
-  So its request waits here for 15 seconds, and the card says so; then it leaves the card and the terminal asks ([ADR 0692](../adr/0692-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
+  So its request waits here for 15 seconds, and the card says so; then the terminal asks ([ADR 0692](../adr/0692-claude-codes-terminal-asks-soon-for-a-subagent-in-the-background.md)).
   Nothing is allowed because the time ran out, and from then on only the terminal can answer it.
+  The card and **Needs you** then say that a subagent in the background waits in the terminal, and what it asks.
+  Claude Code does not tell when you answer there, so they say it until the call has ended.
   To answer such requests from elsewhere, turn on **Remote control** for the session, or ask its agent to.
   They then wait here for up to an hour, and the terminal shows nothing of them meanwhile, so turn it off when you are back: the terminal asks within seconds.
   Remote control that `remote.sessions` turned on for every session does not change the wait, and after `/clear` neither does the session's own.
@@ -96,7 +98,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
   Organize reads it for [recorded core memories](../dashboard.md#core-memories), which quote what was asked and what you said and reach your paired devices ([ADR 0696](../adr/0696-what-the-person-decides-becomes-records-that-name-their-decisions.md)); the answers themselves stay here.
   What you answer in Claude Code's own terminal is kept too, marked as from there, when its transcript says for certain what you chose ([ADR 0684](../adr/0684-what-the-person-answers-in-claude-codes-terminal-is-kept-when-its-transcript-says-so-for-certain.md)).
-  **No** without a reason and **Esc** are not kept, because Claude Code records both alike, nor is an answer that may belong to another, identical call, nor what you answer there once a background subagent's request has left the card.
+  **No** without a reason and **Esc** are not kept, because Claude Code records both alike, nor is an answer that may belong to another, identical call, nor what you answer there for a background subagent once its request can no longer be answered here.
   Dispatched sessions and print-mode runs keep deciding as before.
 - A Cursor CLI session started in a terminal shows a shell or MCP call Cursor is about to ask about on its card, in its conversation panel and in **Needs you**, for 10 seconds before Cursor's own prompt appears in the terminal ([ADR 0277](../adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)): **Deny** refuses it, with an optional reason the agent sees, and **Ask in the terminal now** brings Cursor's prompt up at once.
   Allow is given only in the terminal, since Cursor's hooks cannot approve a call; after the 10 seconds the call leaves the dashboard and Cursor asks there as always.

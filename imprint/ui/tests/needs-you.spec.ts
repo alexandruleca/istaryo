@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { agentsTab, base } from './ui-fixtures';
 
 // The Needs-you list (ADRs 0241, 0248): rows grouped into one entry per Task,
@@ -428,6 +428,38 @@ test('a Question is answered in its entry: an option, or the person\'s own words
   await expect(third.getByText(/Istaryo assumed\s*Yes/)).toBeVisible();
   await third.getByRole('button', { name: 'No', exact: true }).click();
   await expect(page.getByText('The work followed a different assumption, so it goes back to Ready.')).toBeVisible();
+});
+
+test('on a phone what answers an entry has its whole width, and on a desktop its column', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const question = { id: 'q1', text: 'Which tax table applies?', options: ['2025', '2026'], recommendation: 1,
+    category: 'decision', assumed: null, assumed_at: null, until: null };
+  await mockNeedsYou(page, [
+    { ...row({ kind: 'question', id: 'question:T-q1:q1', task: 'T-q1', title: 'Fix the tax table', reason: 'anvil (codex) asks: Which tax table applies?' }), question } as Row,
+  ]);
+  const entry = page.locator('li[data-entry="T-q1"]');
+  const own = entry.getByRole('textbox', { name: 'Your own answer to: Which tax table applies?' });
+  /** The room its placeholder has beyond what it needs; below 0 its end is cut off. */
+  const spare = () => own.evaluate((input: HTMLInputElement) => {
+    const style = getComputedStyle(input);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = style.font;
+    return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText(input.placeholder).width;
+  });
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const at of ['/', '/agents/#needs-you']) {
+    await page.goto(at);
+    await expect(own).toBeVisible();
+    expect(await spare(), at).toBeGreaterThanOrEqual(0);
+    const [form, item] = [await box(entry.getByTestId('question-answer')), await box(entry)];
+    expect(form.width, at).toBeGreaterThan(item.width - 30);  // all of it but the entry's padding
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [form, title, away] = [await box(entry.getByTestId('question-answer')), await box(entry.getByRole('button', { name: /Fix the tax table/ }).first()),
+    await box(entry.getByRole('button', { name: 'Dismiss: Fix the tax table' }))];
+  expect(form.x).toBe(title.x);
+  expect(form.x + form.width).toBeLessThan(away.x);
 });
 
 test('a Question Mend settled says so with its reason, and the person can still change it (ADR 0491)', async ({ page }) => {

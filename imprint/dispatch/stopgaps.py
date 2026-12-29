@@ -175,9 +175,8 @@ def record(workspace: str, kind: str, key: str, previous, current, until_kind: s
         'question_task': None,
         'resolved_at': None,
     }
-    with closing(store._connect()) as conn, conn:
+    with closing(store._connect()) as conn, store._write_locked(conn):
         _ensure(conn)
-        conn.execute('BEGIN IMMEDIATE')
         earlier = conn.execute(f'SELECT previous FROM stopgaps WHERE {scope}', args).fetchone()
         if earlier is not None:
             entry['previous'] = _decode(earlier['previous'])

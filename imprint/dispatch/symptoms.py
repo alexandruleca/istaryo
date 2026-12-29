@@ -334,7 +334,8 @@ def _deploy_conflicts(workspace: str, by_id: dict, *, now: float) -> list[dict]:
             title, project = task_id, None
         latest = met[0][1]
         files = ', '.join(latest[:5]) + (f' and {len(latest) - 5} more' if len(latest) > 5 else '')
-        facts = (f"Land met conflicts on it {len(met)} times in the last {window_hours:g} hours, "
+        facts = (f"Land met conflicts on it {'once' if len(met) == 1 else f'{len(met)} times'} in the last "
+                 f"{'hour' if window_hours == 1 else f'{window_hours:g} hours'}, "
                  f"most recently in {files}.")
         found.append(_row(kind=DEPLOY_CONFLICTS,
                           key=f'symptom:deploy_conflicts:{task_id}:{since:.3f}',

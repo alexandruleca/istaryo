@@ -75,7 +75,8 @@ function Alerts() {
       for (const comment of fresh) { shown.current.add(comment.id); told.add(comment.id); }
       const seeAll = () => router.push("/agents/?needs=comment#needs-you");
       const title = `${fresh.length} comments for you`;
-      const description = "Agents wrote to you on several tasks. Needs you lists them; dismiss or answer each there.";
+      const where = fresh.every((comment) => comment.task === fresh[0].task) ? fresh[0].task : "several tasks";
+      const description = `Agents wrote to you on ${where}. Needs you lists them; dismiss or answer each there.`;
       toast(title, { id: "task-comments-burst", description, duration: 20_000, action: { label: "See them", onClick: seeAll } });
       notifyDesktop(title, description, seeAll);
     }

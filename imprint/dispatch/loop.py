@@ -196,9 +196,11 @@ def candidates(workspace: str, *, choices: list[str] | None = None) -> list[dict
             continue
         if not where.fits(state):
             continue  # it needs a platform its session would not run on here (ADR 0438)
+        if guards.waits_for_person(state['id'], generations):
+            continue
         here, place = where.choices_for(state['project'])
-        client = clients.for_task(state, here, device, workspace=workspace, place=place, role='work')
-        if client and not guards.waits_for_person(state['id'], generations):
+        # Rather one that has not failed at running its tests (ADR 0688).
+        if client := unchecked.worker(state, here, workspace, place, wait=True):
             chosen.append({**state, 'client': client, 'role': 'work'})
     return chosen
 

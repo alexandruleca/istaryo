@@ -268,7 +268,8 @@ def assume_due(workspace: str | None = None, *, hours: float | None = None, now:
             _append(conn, uid, 'answered', {'question': asked['id'], 'answer': choice,
                                             'option': asked['recommendation'], 'assumed': True}, system)
             _append(conn, uid, 'comment', {'text': (
-                f'Nobody answered the Question "{_short(asked["text"])}" within {hours:g} hours, so Istaryo assumes '
+                f'Nobody answered the Question "{_short(asked["text"])}" within '
+                f'{"an hour" if hours == 1 else f"{hours:g} hours"}, so Istaryo assumes '
                 f'its recommendation: {choice}. The next session goes ahead with it and records it as an '
                 'Assumption; an answer from the person that differs sends the work back.'), 'to': ['holder']}, system)
             _project(conn, uid)

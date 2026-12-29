@@ -14,7 +14,8 @@ result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`
 (:data:`BACKGROUND_WAIT_SECONDS` where the terminal's dialog shows only once
 the hook has ended, unless the session's remote control is on, ADR 0692), and
-removes the record and any answer it did not take as it ends. What the person
+removes the record and any answer it did not take as it ends. Where the
+terminal asks only then, ``<id>.terminal.json`` tells Live. What the person
 decided outlives it, in ``person_decisions``: what they answered from Istaryo
 (ADR 0609), and what they answered in Claude Code's own dialog, read from the
 transcript (ADR 0684).
@@ -62,6 +63,7 @@ TAIL_BYTES = 512 * 1024     # how far back the transcript is read for the tool c
 SUBAGENT_RECENT = 120.0     # a subagent transcript written this recently may hold the call
 ORPHAN_SECONDS = 60.0       # an answer or taken answer without its prompt is removed after this
 REMOTE_ANSWER_SECONDS = 24 * 60 * 60
+TERMINAL_SECONDS = 24 * 60 * 60  # how long Live may say that a subagent's terminal asks
 _ID = re.compile(r'[a-f0-9]{16}')
 DENIED = 'The person declined this from Istaryo\'s dashboard.'
 CLOSED = 'This prompt was answered in the terminal or has ended'
@@ -106,6 +108,10 @@ def applies(payload, environ=None) -> bool:
 def _subagent_folder(transcript: Path) -> Path:
     """Where Claude Code keeps the transcripts of a conversation's subagents."""
     return transcript.parent / transcript.stem / 'subagents'
+
+
+def subagent_transcript(transcript: str | os.PathLike, agent: str) -> Path:
+    return _subagent_folder(Path(transcript)) / f'agent-{agent}.jsonl'
 
 
 def dialog_waits(payload: dict, environ=None) -> bool:
@@ -440,9 +446,9 @@ def pending(data_dir, now: float | None = None, alive=None) -> list[dict]:
         return []
     for path in paths:
         stem, _, suffix = path.name.partition('.')
-        if suffix in ('answer.json', 'taken.json', 'answered.json', 'remote.json') and _ID.fullmatch(stem):
+        if suffix in ('answer.json', 'taken.json', 'answered.json', 'remote.json', 'terminal.json') and _ID.fullmatch(stem):
             try:
-                age = REMOTE_ANSWER_SECONDS if suffix == 'remote.json' else ORPHAN_SECONDS
+                age = {'remote.json': REMOTE_ANSWER_SECONDS, 'terminal.json': TERMINAL_SECONDS}.get(suffix, ORPHAN_SECONDS)
                 orphan = not path.with_name(f'{stem}.json').exists() and path.stat().st_mtime < now - age
             except OSError:
                 orphan = False
@@ -468,6 +474,34 @@ def pending(data_dir, now: float | None = None, alive=None) -> list[dict]:
             break
         found.append(record)
     return sorted(found, key=lambda r: r.get('created_at') or 0)
+
+
+def _leave_to_terminal(path: Path, record: dict, agent: str, settlement: Settlement) -> None:
+    """Note for Live that the terminal asks now, for the background subagent
+    ``agent``, when its call was found in a transcript (ADR 0692)."""
+    calls = settlement.ids or settlement.near
+    if calls:
+        try:
+            _write(path.with_name(f"{record['id']}.terminal.json"), {**record, 'agent': agent, 'calls': sorted(calls)})
+        except OSError:
+            pass  # Live says nothing of it; the terminal asks all the same
+
+
+def left_to_terminal(data_dir) -> list[dict]:
+    """The prompts left to a terminal, oldest first: each with the subagent
+    that asks (``agent``) and the ids its call may have (``calls``). Claude
+    Code tells nobody when the person answers there, so whoever reads them
+    looks in :func:`subagent_transcript` whether the call has its result,
+    and then calls :func:`forget_left`."""
+    try:
+        found = [_read(path) for path in folder(data_dir).glob('*.terminal.json')]
+    except OSError:
+        return []
+    return sorted(filter(None, found), key=lambda r: r.get('created_at') or 0)
+
+
+def forget_left(data_dir, prompt_id: str) -> None:
+    _unlink(folder(data_dir) / f'{prompt_id}.terminal.json')
 
 
 def _delivery(path: Path, token: str | None = None) -> str | None:
@@ -665,7 +699,7 @@ class Settlement:
         self.shared = shared or (lambda at: False)
         self.result: dict | None = None
         self.main = Path(transcript) if transcript else None
-        self.asking = _subagent_folder(self.main) / f'agent-{agent}.jsonl' if self.main and agent else self.main
+        self.asking = subagent_transcript(self.main, agent) if self.main and agent else self.main
         self.baseline: dict[Path, int] = {}
         # Subagents' transcripts are watched once found, which can be after a
         # result came: only what each held when the hook started is old.
@@ -928,7 +962,7 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
     settlement = Settlement(payload.get('transcript_path'), payload['tool_name'], payload.get('tool_input'),
                             started=record['created_at'], call=payload.get('tool_use_id'),
                             shared=lambda at: _shared(data_dir, record, at), agent=payload.get('agent_id'))
-    ended = _client_ended()
+    ended, left = _client_ended(), False
     handlers = {}
     for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         number = getattr(signal, name, None)
@@ -954,9 +988,14 @@ def wait(payload: dict, data_dir, wait_seconds: float | None = None, poll: float
                 break  # Claude Code ended
             if controlled and time.monotonic() >= look:
                 if not _controlled(data_dir, record['session']):
+                    left = True
                     break  # the person is back at the terminal, which asks now
                 look = time.monotonic() + SWITCH_SECONDS
             time.sleep(poll)
+        else:
+            left = record['terminal_waits']
+        if left:
+            _leave_to_terminal(path, record, payload['agent_id'], settlement)
     except _Stopped:
         pass
     finally:

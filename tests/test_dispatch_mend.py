@@ -39,6 +39,8 @@ class RoleTests(BoardCase):
         with patch.object(mending, 'started_today', side_effect=[74, 75]):
             self.assertIsNone(mending.held())
             self.assertIn('75 mendings started today', mending.held())
+        with patch.object(mending, 'started_today', return_value=1), patch.object(mending, 'daily_limit', return_value=1):
+            self.assertIn('1 mending started today', mending.held())
         for saved in (0, 6, 100):
             config_schema.set_value('dispatch.mend.daily_limit', str(saved))
             self.assertEqual(mending.daily_limit(), saved)

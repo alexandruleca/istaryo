@@ -138,6 +138,17 @@ class PushTests(DataCase):
         forward.assert_not_called()
         typing.assert_not_called()
 
+    def test_a_subagents_request_left_to_the_terminal_is_not_told_a_second_time(self):
+        self.request(subscription=self.subscription, events=['needs_you'])
+        agent = {'id': 'a', 'workspace': 'default', 'state': 'working', 'client': 'claude-code',
+                 'remote_control': {'id': 's', 'on': True}, 'activity': {'since': 5}}
+        monitor = self.monitor([agent])
+        monitor.poll()
+        agent.update(state='needs_answer', activity={'since': 9, 'rule': 'permission'}, prompts=[{'id': 'p1'}])
+        self.assertEqual(len(monitor.poll()), 1)
+        agent.update(activity={'since': 9, 'rule': 'subagent'}, prompts=[])
+        self.assertEqual(monitor.poll(), [])
+
     def test_typing_suppresses_only_that_session_including_queued_notices(self):
         self.request(subscription=self.subscription, events=['needs_you', 'finished'])
         one = {'id': 'first', 'client': 'codex', 'workspace': 'default', 'state': 'working',

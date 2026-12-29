@@ -25,6 +25,7 @@ import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { useDesktopBoard } from "./device";
 import { STATUS_HINTS, STATUS_LABELS } from "./format";
+import { plural } from "../format";
 import { DispatcherStrip } from "./dispatcher-strip";
 import { NewTaskDialog } from "./new-task-dialog";
 import { ProgressPanel } from "./progress";
@@ -46,17 +47,17 @@ const isFolded = (view: View, status: TaskStatus) => FOLDABLE.includes(status)
 const AUTONOMY_LABELS: Record<Autonomy, string> = { ready: "Standalone Ready and Stale tasks", stale: "Only standalone Stale tasks", off: "Nothing" };
 const FILTER_NAMES: Record<string, string> = { project: "Project", feature: "Feature", tag: "Tag", priority: "Priority", assignee: "Assignee", holder: "Agent" };
 
-/** What needs the user, or is stuck: each one a way to look at only those Tasks. */
-const ATTENTION = {
+type Attention = "comments" | "review" | "mine" | "stale" | "stalling" | "blocked";
+/** What needs the user, or is stuck: each one a way to look at only those Tasks. `one` is its label after a 1, where it differs. */
+const ATTENTION: Record<Attention, { label: string; one?: string; tone: string; test: (t: BoardCard, comments?: Set<string>) => boolean }> = {
   // Tasks with comments written to you and still unread, from the Needs-you list (ADR 0241).
-  comments: { label: "comments for you", tone: "", test: (t: BoardCard, comments?: Set<string>) => !!comments?.has(t.id) },
-  review: { label: "to review", tone: "", test: (t: BoardCard) => t.status === "review" },
-  mine: { label: "assigned to you", tone: "", test: (t: BoardCard) => t.assignees.includes("user") && t.status !== "done" && t.status !== "cancelled" },
-  stale: { label: "stale", tone: "text-destructive", test: (t: BoardCard) => t.stale },
-  stalling: { label: "stalling", tone: "text-amber-700 dark:text-amber-300", test: (t: BoardCard) => t.stalling },
-  blocked: { label: "blocked", tone: "text-destructive", test: (t: BoardCard) => !!t.blocked },
-} as const;
-type Attention = keyof typeof ATTENTION;
+  comments: { label: "comments for you", one: "comment for you", tone: "", test: (t, comments) => !!comments?.has(t.id) },
+  review: { label: "to review", tone: "", test: (t) => t.status === "review" },
+  mine: { label: "assigned to you", tone: "", test: (t) => t.assignees.includes("user") && t.status !== "done" && t.status !== "cancelled" },
+  stale: { label: "stale", tone: "text-destructive", test: (t) => t.stale },
+  stalling: { label: "stalling", tone: "text-amber-700 dark:text-amber-300", test: (t) => t.stalling },
+  blocked: { label: "blocked", tone: "text-destructive", test: (t) => !!t.blocked },
+};
 
 // The view is kept in this browser, and in memory too when storage is
 // unavailable (a private window, blocked site data).
@@ -308,7 +309,7 @@ export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
                   <Button key={key} size="xs" variant={attention === key ? "secondary" : "outline"} aria-pressed={attention === key}
                     className={cn(ATTENTION[key].tone, attention === key && "ring-2 ring-ring/40")}
                     onClick={() => setAttention(attention === key ? null : key)}>
-                    <span className="font-semibold tabular-nums">{count}</span> {ATTENTION[key].label}
+                    <span className="font-semibold tabular-nums">{count}</span> {(count === 1 && ATTENTION[key].one) || ATTENTION[key].label}
                   </Button>
                 ))}
               </>}
@@ -431,9 +432,9 @@ function Column({ status, tasks, group, now, simple, showProject, folded, onFold
   };
   if (folded) {
     return (
-      <section aria-label={`${STATUS_LABELS[status]}, ${tasks.length} tasks, folded`} {...target}
+      <section aria-label={`${STATUS_LABELS[status]}, ${plural(tasks.length, "task")}, folded`} {...target}
         className="flex max-h-[calc(100dvh-7rem)] min-h-64 w-11 shrink-0 snap-start flex-col items-center gap-2 self-stretch rounded-xl border border-border bg-muted/40 py-2">
-        <Button variant="ghost" size="icon-sm" aria-label={`Show ${STATUS_LABELS[status]}, ${tasks.length} tasks`} onClick={() => onFold(true)}>
+        <Button variant="ghost" size="icon-sm" aria-label={`Show ${STATUS_LABELS[status]}, ${plural(tasks.length, "task")}`} onClick={() => onFold(true)}>
           <ChevronLeft aria-hidden />
         </Button>
         <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>{tasks.length}</span>
@@ -442,7 +443,7 @@ function Column({ status, tasks, group, now, simple, showProject, folded, onFold
     );
   }
   return (
-    <section aria-label={`${STATUS_LABELS[status]}, ${tasks.length} tasks`} {...target}
+    <section aria-label={`${STATUS_LABELS[status]}, ${plural(tasks.length, "task")}`} {...target}
       className={cn("flex max-h-[calc(100dvh-7rem)] max-w-[22rem] min-w-[15rem] flex-1 shrink-0 snap-start flex-col rounded-xl border border-border bg-muted/40 transition-colors",
         over && "border-primary/60 bg-primary/5")}>
       <header className="shrink-0 border-b border-border/60 px-3 pt-3 pb-2">
