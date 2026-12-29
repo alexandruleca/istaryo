@@ -386,9 +386,9 @@ def _tool_call(name, args) -> dict:
     return {'name': name, 'summary': _summary(args), **_changed(name, args)}
 
 
-def _failed(result) -> bool:
-    from .chat_research import failed
-    return failed(str(result or ''))
+def _failed(name, result) -> bool:
+    from .chat import call_failed
+    return call_failed(str(name or ''), str(result or ''))
 
 
 def chat_open(body: dict) -> dict:
@@ -402,7 +402,7 @@ def chat_open(body: dict) -> dict:
     for message in chat_store.get_messages(sid, body['workspace']):
         if message['role'] == 'tool':
             messages.append({'role': 'tool', **_tool_call(message.get('tool_name'), message.get('tool_args')),
-                             'failed': _failed(message.get('content'))})
+                             'failed': _failed(message.get('tool_name'), message.get('content'))})
             continue
         if message['role'] not in ('user', 'assistant') or not (message['content'].strip() or message['attachments']):
             continue
@@ -448,7 +448,7 @@ def _wire(event: dict) -> dict | None:
         return {'type': kind, **_tool_call(event.get('name'), event.get('args'))}
     if kind == 'tool_result':
         # Only how it ended: the result quotes memory.
-        return {'type': 'tool_done', 'name': _tool_name(event.get('name')), 'failed': _failed(event.get('result'))}
+        return {'type': 'tool_done', 'name': _tool_name(event.get('name')), 'failed': _failed(event.get('name'), event.get('result'))}
     if kind in ('download_start', 'download_progress', 'load_start'):
         return {'type': kind}
     if kind == 'error':

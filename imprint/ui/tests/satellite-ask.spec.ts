@@ -681,11 +681,12 @@ test('a reply shows its tool calls as rows, three or more folded into one, live 
   await expect(run).toBeVisible();
   await expect(answer.getByLabel('Failed', { exact: true })).toHaveCount(1);
   await expect(answer.getByText('notes/venues/heron-hall.md')).toBeVisible();
+  await expect(answer.getByText('Could not read', { exact: true })).toBeVisible();
   await expect(answer.getByText('Heron hall booking')).toHaveCount(0);
   await run.click();
   await expect(answer.getByText('Heron hall booking')).toBeVisible();
   await expect(answer.getByText('Queried the knowledge graph')).toBeVisible();
-  await expect(answer.getByText('Found related memories')).toBeVisible();
+  await expect(answer.getByText('Looked for related memories')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
 
   // The stored chat opens with its calls in their place, folded the same way.
@@ -695,6 +696,22 @@ test('a reply shows its tool calls as rows, three or more folded into one, live 
   await expect(opened.getByText('At Heron hall, on Friday.')).toBeVisible();
   await expect(opened.getByRole('button', { name: '7 tool calls: Search 3, Read 3, Facts 1; 1 failed' })).toBeVisible();
   await expect(opened.getByText('From Laptop', { exact: true })).toBeVisible();
+});
+
+test('a call that failed on the laptop says what it did not do (T-kmqfy)', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const failures = [['store', 'Saved no memory'], ['kg_add', 'Recorded no fact'], ['kg_invalidate', 'Ended no fact'],
+    ['ingest_url', 'Could not fetch'], ['ask_user', 'Did not ask you'], ['take_note', 'Wrote no new note'], ['get_memory', 'Could not read memory']];
+  await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [{ id: 'c-1', title: 'Remember the launch', updated_at: Math.floor(Date.now() / 1000), kind: 'chat', device: 'fp' }], phone: [] },
+    'chat-open': { where: 'home', id: 'c-1', title: 'Remember the launch', messages: [{ role: 'user', content: 'Remember the launch' },
+      // Words between two calls keep them from folding into one row.
+      ...failures.flatMap(([name], i) => [{ role: 'tool', name, summary: '', failed: true }, { role: 'assistant', content: `Step ${i}.` }])] },
+  });
+  await page.getByRole('button', { name: 'Remember the launch' }).click();
+  await expect(page.getByText(`Step ${failures.length - 1}.`)).toBeVisible();
+  for (const [, label] of failures) await expect(page.getByText(label, { exact: true })).toBeVisible();
 });
 
 test("Ask's turns: calls end by name, a reply's words gather, and an opened chat's calls join the reply after them", () => {

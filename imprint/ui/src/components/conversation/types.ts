@@ -4,6 +4,8 @@ export type TextStep = { kind: "text"; text: string };
 /** One of Istaryo's own memory tools, by name; the row says what it did. */
 export type ToolStep = {
   kind: "tool"; name: string; args: Record<string, unknown>; result?: string;
+  /** With a result: the call did not do what it is named for. */
+  failed?: boolean;
   /** Set for a call that ran on another device, which keeps its result (Ranyar's Ask, ADR 0548). */
   remote?: RemoteCall;
 };

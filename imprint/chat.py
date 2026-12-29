@@ -629,6 +629,26 @@ def _run_tool(name: str, args: dict, workspace: str, read_only: bool, extra: dic
         return f"[tool error] {name} raised: {e}"
 
 
+# How these tools say that nothing came of a call, in words chat_research.failed does not know.
+_NOTHING_CAME = {
+    "file_chunks": "No chunks found for: ", "file_summary": "Source not found in KB: ", "read_source": '{"error": ',
+    "kg_add": "op=add requires ",
+}
+
+
+def call_failed(name: str, result: str) -> bool:
+    """Whether a call did not do what the pages say of a finished one, such as
+    "Saved a memory" or "Read README.md" (tool-row.tsx). A write that was asked
+    for twice and not run again counts; a repeated read does not, as the reply
+    has its result. A search that finds nothing did search."""
+    if chat_research.failed(result) or (name in _NOTHING_CAME and result.startswith(_NOTHING_CAME[name])):
+        return True
+    if name == "cancel_reminder":
+        return not result.startswith("Cancelled ")
+    tool = TOOLS.get(name)
+    return tool is not None and tool.writes and result.startswith("[repeated call]")
+
+
 # ── Asking the user (ADR 0159) ───────────────────────────────
 # A reply can ask the user a clarifying question and carry on with the answer.
 # The tool loop runs it itself: the question is an event the reply's watchers
@@ -1387,7 +1407,7 @@ def stream_reply(
       {"type": "summary", "text", "covers", "exchanges", "retry_after"}  # the running summary changed
       {"type": "token", "text": str}
       {"type": "tool_call", "name": str, "args": dict}
-      {"type": "tool_result", "name": str, "result": str}
+      {"type": "tool_result", "name": str, "result": str, "failed": bool}
       {"type": "question", "id", "question", "options": [str], "allow_other": bool}  # waits for the user's answer
       {"type": "answer", "id", "text": str | None}  # the answer, None when none came in time
       {"type": "assistant_message", "text": str}   # final cleaned assistant text
@@ -1975,7 +1995,7 @@ def stream_reply(
                 result = redact(result)
             if not analysis.workers:
                 result = _trim_tool_result(result)
-            yield {"type": "tool_result", "name": call["name"], "result": result}
+            yield {"type": "tool_result", "name": call["name"], "result": result, "failed": call_failed(call["name"], result)}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
             # An answer from the user is progress (ADR 0159), like a write. A write that failed is too, so that the
             # model can put it right, until it fails in the same way again.
