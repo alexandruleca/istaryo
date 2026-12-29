@@ -8,6 +8,7 @@ description: Changes to expect when upgrading Istaryo.
 ### Agents and your answers
 
 - **Fixed: a subagent in the background could wait an hour for a permission nobody saw.** Claude Code shows its dialog only once Istaryo stops waiting, so Istaryo now stops after 15 seconds and the terminal asks you. To keep answering from Istaryo or your phone for up to an hour, turn on Remote control for the session ([requests](agents/live.md)).
+- **Fixed: `/clear` in Claude Code no longer loses the session.** After `/clear` or `/branch` it stays on the Agents page under its new conversation, with its messages, claims and Remote control. When Istaryo cannot be sure which conversation a window is in, Remote control goes off and the terminal says so. Restart Claude Code once after the update ([live](agents/live.md)).
 - **What you answer in Claude Code's own terminal is now kept too,** on this device like your answers from Istaryo, when it is certain what you chose.
 - **Organize learns from what you decide.** A choice against the recommendation, an answer in your own words and a choice you repeat become recorded core memories that show the decisions behind them. Only a guideline you approve reaches your agents, and nothing learned ever allows a request ([core memories](dashboard.md#core-memories)).
 - A request no longer stays in **Needs you** for up to an hour after Claude Code was killed (Linux and macOS).
