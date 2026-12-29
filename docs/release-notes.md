@@ -11,6 +11,7 @@ description: Changes to expect when upgrading Istaryo.
 - **What you answer in Claude Code's own terminal is now kept too,** on this device like your answers from Istaryo, when it is certain what you chose.
 - **Organize learns from what you decide.** A choice against the recommendation, an answer in your own words and a choice you repeat become recorded core memories that show the decisions behind them. Only a guideline you approve reaches your agents, and nothing learned ever allows a request ([core memories](dashboard.md#core-memories)).
 - A request no longer stays in **Needs you** for up to an hour after Claude Code was killed (Linux and macOS).
+- **Needs you shows an agent's request within about two seconds,** so Codex's and Cursor's short ones, which wait 15 and 10 seconds, can still be answered there.
 - **Needs you** says "1 answer" and "1 comment" when there is only one.
 - In Grok, a notice is no longer lost after a failed call with a long error.
 
@@ -37,6 +38,7 @@ description: Changes to expect when upgrading Istaryo.
 
 - **Only your own dashboard can change, snooze or cancel your reminders.** A page opened without the desktop app or `istaryo ui open` shows them and says how to open it again.
 - Dictating into a Note you just opened goes on at the end of its text, unless you place the cursor somewhere else.
+- **Echo's steps say when a call did not work,** such as "Saved no memory", instead of claiming that it did.
 - The simple dashboard says what Echo did when it wrote a Note, read a skill or prepared a copy, instead of "Looked something up".
 - A Public link whose owner is offline says that it opens again once a computer that serves it is back.
 
