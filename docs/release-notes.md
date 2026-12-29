@@ -12,7 +12,10 @@ description: Changes to expect when upgrading Istaryo.
 - **Organize learns from what you decide.** A choice against the recommendation, an answer in your own words and a choice you repeat become recorded core memories that show the decisions behind them. Only a guideline you approve reaches your agents, and nothing learned ever allows a request ([core memories](dashboard.md#core-memories)).
 - A request no longer stays in **Needs you** for up to an hour after Claude Code was killed (Linux and macOS).
 - **Needs you shows an agent's request within about two seconds,** so Codex's and Cursor's short ones, which wait 15 and 10 seconds, can still be answered there.
-- **Needs you** says "1 answer" and "1 comment" when there is only one.
+- **Start a session on another of your computers from Live.** **New session** beside its name offers that computer's projects and agents, once it lets this one start sessions there ([live](agents/live.md)).
+- **`istaryo rc take` opens a Claude Code or Codex conversation that ended in your terminal** on the dashboard. Write the next message there and it goes on as a hosted session.
+- Live says when a background subagent waits for you in the terminal.
+- **Needs you** says "1 answer" and "1 comment" when there is only one, and so do the Board's counts.
 - In Grok, a notice is no longer lost after a failed call with a long error.
 
 ### Ranyar
@@ -28,17 +31,20 @@ description: Changes to expect when upgrading Istaryo.
 ### Dispatcher
 
 - **Change a paired device's Dispatcher from here.** Choose the device in the Board's Dispatcher strip to switch its roles, pin its clients and set its limits, once that device lets this one control its Dispatcher. Changes apply in the order you made them, and whole or not at all.
-- **A review that cannot run a change's tests goes to another client or device,** instead of sending finished work back. It comes to you with the reason when none can run them.
+- **A review that cannot run a change's tests goes to another client or device,** instead of sending finished work back. It comes to you with the reason when none can run them. This also holds for the review of a whole Feature, and later work on such a Task goes first to a client that can run them.
 - **Codex in a WSL distribution** that needs `istaryo wsl setup` again is now named, instead of starting sessions that do not know their run.
 - **Fixed: two decision records with one number** when a review had merged the base in before the work landed.
 - A checkpoint no longer says that a Task is stacked on another one that was branched from it.
 - The base of a Task that the Dispatcher skips is fetched at most once a minute.
+- **Fixed: a change to the Dispatcher that failed halfway** could leave some settings changed and others not. It now applies whole or not at all.
 
 ### Dashboard
 
 - **Only your own dashboard can change, snooze or cancel your reminders.** A page opened without the desktop app or `istaryo ui open` shows them and says how to open it again.
 - Dictating into a Note you just opened goes on at the end of its text, unless you place the cursor somewhere else.
 - **Echo's steps say when a call did not work,** such as "Saved no memory", instead of claiming that it did.
+- Steps folded into one line in Chat say how many of them failed.
+- Notices can be read in the dark theme, and the answer field in **Needs you** fits a phone.
 - The simple dashboard says what Echo did when it wrote a Note, read a skill or prepared a copy, instead of "Looked something up".
 - A Public link whose owner is offline says that it opens again once a computer that serves it is back.
 
