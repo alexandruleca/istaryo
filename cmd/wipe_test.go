@@ -60,6 +60,21 @@ func TestWipeEverythingRemovesMemoriesAndAnswersAndKeepsTheRest(t *testing.T) {
 	}
 }
 
+func TestAWipeTakesOnlyTheNameOfAWorkspace(t *testing.T) {
+	force, all, workspace, err := parseWipe([]string{"--force", "--workspace", "work"})
+	if !force || all || workspace != "work" || err != nil {
+		t.Errorf("parsed %v %v %q %v", force, all, workspace, err)
+	}
+	for _, name := range []string{"..", "*", "work/../..", ""} {
+		if _, _, _, err := parseWipe([]string{"--force", "--workspace", name}); err == nil {
+			t.Errorf("%q was taken as a workspace", name)
+		}
+	}
+	if _, _, _, err := parseWipe([]string{"--workspace"}); err == nil {
+		t.Error("no name was taken as a workspace")
+	}
+}
+
 // Whoever adds a database decides here whether a wipe takes it: it is in
 // wipedStores or keptStores, and docs/workspaces.md names it.
 func TestEveryDatabaseIsWipedOrSaidToStay(t *testing.T) {

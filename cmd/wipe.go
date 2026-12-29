@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,24 +21,9 @@ import (
 //	imprint wipe --all              — wipe the memories of all workspaces (wipedStores)
 //	imprint wipe --force            — skip confirmation
 func Wipe(args []string) {
-	force := false
-	wipeAll := false
-	targetWorkspace := ""
-
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--force", "-f":
-			force = true
-		case "--all":
-			wipeAll = true
-		case "--workspace", "-w":
-			if i+1 < len(args) {
-				i++
-				targetWorkspace = args[i]
-			} else {
-				output.Fail("--workspace requires a name")
-			}
-		}
+	force, wipeAll, targetWorkspace, err := parseWipe(args)
+	if err != nil {
+		output.Fail(err.Error())
 	}
 
 	projectDir := platform.FindProjectDir()
@@ -59,6 +45,27 @@ func Wipe(args []string) {
 		}
 		wipeSingleWorkspace(projectDir, dataDir, ws, force)
 	}
+}
+
+func parseWipe(args []string) (force, all bool, workspace string, err error) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--force", "-f":
+			force = true
+		case "--all":
+			all = true
+		case "--workspace", "-w":
+			if i++; i == len(args) {
+				return false, false, "", errors.New("--workspace requires a name")
+			}
+			workspace = args[i]
+			// The name becomes that of files and a folder to delete: ".." would be the data folder itself.
+			if err := validateWorkspaceName(workspace); err != nil {
+				return false, false, "", fmt.Errorf("invalid workspace name: %w", err)
+			}
+		}
+	}
+	return force, all, workspace, nil
 }
 
 // wipeSingleWorkspace deletes a single workspace's collection + DB + WAL.
