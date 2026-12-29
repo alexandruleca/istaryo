@@ -96,10 +96,9 @@ Windows has a file of its own, `scripts/test-durations-windows.json`; every othe
 Starting a process takes far longer on Windows: the Dispatcher's modules, which run git hundreds of times, take ten times as long there as on a Linux workstation, or more, and most others two to six times.
 Packed by the general file, the slowest of the four Windows workers ran 4 to 10 minutes longer than the average one in ten runs of December 2026, whose workers averaged 51 to 65 minutes.
 
-The first Windows file (T-py6sg) is partly an estimate, since a job's log then listed only its ten slowest modules.
-Fourteen modules, over half of the time, are medians of those lists.
-The rest is fitted to the workers' measured totals; left out of the fit, a run's workers came out 3% off on average and 6% at most.
-Record the first job that lists every module.
+The Windows file was recorded on 2026-12-29 from the first job whose log lists every module (T-py6sg): 264 minutes in all, so 66 for each of the four workers when they are packed evenly.
+Packed by an estimate until then, that job's workers took 60 to 71 minutes.
+Record it again when the slowest worker takes much longer than the average one.
 
 To record new durations, save the log of a job that finished and run:
 
