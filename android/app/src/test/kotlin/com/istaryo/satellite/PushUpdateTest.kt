@@ -63,7 +63,7 @@ class PushTest {
         val agent = PushNotice.parse("""{"kind":"agent","title":"Codex asks for your permission","prompt":"p-1","event":"p-1"}""".toByteArray())!!
         assertEquals("agent:p-1", agent.open)
         assertEquals("Codex asks for your permission", agent.heading)
-        // A change an agent asks for in a connector: Needs you shows it, over the pair (ADR 0697).
+        // A change an agent asks for in a connector: Needs you shows it, over the pair (ADR 0702).
         val change = PushNotice.parse("""{"kind":"change","title":"Codex asks to change something in a connector","event":"X-1"}""".toByteArray())!!
         assertEquals(PushNotice.ALL, change.open)
         assertEquals("X-1", change.event)

@@ -94,7 +94,7 @@ function outcome({ state, why }: ConnectorChangeState, connector: string): { sai
 }
 
 /**
- * Approve or decline a change an agent asks to make in a connector (ADR 0697).
+ * Approve or decline a change an agent asks to make in a connector (ADR 0702).
  * The person sees where it goes and everything it would send, exactly; the
  * approval names this very change (`seal`) and counts once.
  */

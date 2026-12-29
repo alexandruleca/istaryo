@@ -1,4 +1,4 @@
-"""Changes an agent asks to make in a connector, each decided by the person (ADR 0697).
+"""Changes an agent asks to make in a connector, each decided by the person (ADR 0702).
 
 A mail or a page an agent reads can tell it to send, delete or invite. So an
 agent never runs a tool that changes something: it asks (``ask``), and the

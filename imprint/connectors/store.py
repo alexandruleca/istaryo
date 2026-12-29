@@ -66,7 +66,7 @@ class Connector:
     signed_in_at: float = 0.0
     account: str = ""  # whose it is, where the service said so
     problem: str = ""  # why it must be signed in to again
-    writes: bool = False  # the person lets agents ask to change things in it (ADR 0697)
+    writes: bool = False  # the person lets agents ask to change things in it (ADR 0702)
 
     @property
     def ready(self) -> bool:

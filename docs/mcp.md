@@ -101,7 +101,7 @@ Arguments the tool does not know, or needs and did not get, are refused before t
 The answer says whether the change was made, failed, was not made, was declined or was refused, or that the service's answer got lost: then it may have been made, and it is not sent again.
 What the service says is marked as data from outside.
 Dispatched runs and connectors of a paired device are refused.
-[ADR 0697](adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md) records the design.
+[ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md) records the design.
 
 ### Search & retrieval
 

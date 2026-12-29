@@ -72,7 +72,7 @@ async def share(id: str, request: Request):  # this and the next before the one 
 @router.put("/{id}/changes")
 async def let_change(id: str, request: Request):
     """Whether agents may ask to change things in it. Turning it on answers
-    with the page of the sign-in that takes, "" when none is needed (ADR 0697)."""
+    with the page of the sign-in that takes, "" when none is needed (ADR 0702)."""
     def change(fields: dict) -> dict:
         url = sign_in.let_change(id, fields.get("on"), fields.get("scopes"))
         return _listed(url=url)

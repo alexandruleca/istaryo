@@ -38,7 +38,7 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
   **Decline**, or **×**, copies nothing.
   One that stopped before the end says why, with **Try again** and **Put away**.
   Copies of a paired laptop appear with its name; decide on them there or in Ranyar.
-- A **Change to approve** entry is something an agent asks to change in a [connector](../connectors.md#let-agents-ask-to-change-things), such as a draft in your mail ([ADR 0697](../adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+- A **Change to approve** entry is something an agent asks to change in a [connector](../connectors.md#let-agents-ask-to-change-things), such as a draft in your mail ([ADR 0702](../adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
   It shows the connector and its account, the tool, and all that would be sent.
   **Approve this once** makes that change, once; **Decline**, or **×**, makes none, and unanswered it is refused after an hour.
   It is listed among the first, with the agents that wait for an answer, whatever workspace is on show, and Mend never decides it.

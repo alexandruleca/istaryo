@@ -173,7 +173,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The switch applies to the workspace named beside it.
     Live only names the devices you let act on this one, with a link there.
     It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
-    A phone or tablet running Ranyar can also approve the [changes your agents ask to make in a connector](../connectors.md#let-agents-ask-to-change-things) ([ADR 0697](../adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)) and the copies to another workspace they prepare.
+    A phone or tablet running Ranyar can also approve the [changes your agents ask to make in a connector](../connectors.md#let-agents-ask-to-change-things) ([ADR 0702](../adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)) and the copies to another workspace they prepare.
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source and its outcome in the trail, and its source in the stop reason and the Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)

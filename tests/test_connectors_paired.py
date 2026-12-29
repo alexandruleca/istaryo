@@ -218,7 +218,7 @@ class LinkOpTests(LinkHarness):
             for tool in ('delete_note', 'unmarked', 'gone'):
                 with self.subTest(tool), self.assertRaisesRegex(Refused, f'Notes has no reading tool named {tool}'):
                     await self.ask(other, tool=tool, arguments={'id': '1'})
-            # The person lets the agents here change things (ADR 0697): the other device's still only read.
+            # The person lets the agents here change things (ADR 0702): the other device's still only read.
             store._put(connector('Notes', self.server_there.url, writes=True))
             for tool in ('delete_note', 'unmarked'):
                 with self.subTest(tool), self.assertRaisesRegex(Refused, f'{tool} changes something in Notes, and another device only reads'):

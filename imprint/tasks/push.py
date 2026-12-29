@@ -138,7 +138,7 @@ def prompt_waiting(path, record: dict, grace: float | None = None) -> None:
 
 def change_waiting(id: str, grace: float | None = None) -> None:
     """As :func:`prompt_waiting`, for a change an agent asks to make in a
-    connector (ADR 0697): only the phones the person can decide it on."""
+    connector (ADR 0702): only the phones the person can decide it on."""
     try:
         directory = config.get_data_dir()
         if not (directory / 'sync-pairs.sqlite3').exists():

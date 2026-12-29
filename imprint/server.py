@@ -157,7 +157,7 @@ mcp = FastMCP("imprint", instructions=_instructions())
 
 
 def _asks_changes() -> bool:
-    """Whether the person lets agents ask to change things in a connector (ADR 0697)."""
+    """Whether the person lets agents ask to change things in a connector (ADR 0702)."""
     from .connectors import store
     try:
         return any(found.writes for found in store.every())

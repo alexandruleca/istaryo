@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { base } from './ui-fixtures';
 
 // A change an agent asks to make in a connector: the person sees where it goes and all it would
-// send, and approves this very change, once, in Needs you (ADR 0697).
+// send, and approves this very change, once, in Needs you (ADR 0702).
 
 const now = Date.now() / 1000;
 const ID = 'X-0123456789ab';

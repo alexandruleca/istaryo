@@ -36,7 +36,7 @@ class MCPToolProfileTests(unittest.IsolatedAsyncioTestCase):
                     if setting == "false":
                         with self.assertRaisesRegex(Exception, "Unknown tool|not found"):
                             await client.call_tool("tasks", {"action": "list"})
-                # connector_change is there while the person lets agents ask to change things in a connector (ADR 0697).
+                # connector_change is there while the person lets agents ask to change things in a connector (ADR 0702).
                 self.assertNotIn("connector_change", before)
                 for writes, expected in [(True, before | {"connector_change"}), (False, before)]:
                     changed.clear()

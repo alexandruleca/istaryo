@@ -13,7 +13,7 @@ Imprint answered by their recommendation, which the person may still
 change (ADR 0256), and agents' requests to approve a project folder for
 a workspace, approved or declined right in the list (ADR 0386), and
 the copies to another workspace agents prepared (ADR 0678), and the
-changes they ask to make in a connector (ADR 0697).
+changes they ask to make in a connector (ADR 0702).
 
 A row stays until its reason ends or the person dismisses it, and nothing
 of a Cancelled Task waits (ADR 0265). A Done Task waits only while its work
@@ -531,7 +531,7 @@ CHANGE_REQUEST = 'change:'
 
 
 def _changes(workspace: str | None = None, *, shared: frozenset | None = None) -> list[dict]:
-    """The changes agents ask to make in a connector (ADR 0697), each decided
+    """The changes agents ask to make in a connector (ADR 0702), each decided
     in the list; dismissing one declines it. Device-wide, as a copy is. What
     it would change is not redacted: the person decides on it as it is."""
     from .connectors import changes
@@ -922,7 +922,7 @@ def _decline_copy(copy: str) -> bool:
 
 
 def _decline_change(change: str) -> bool:
-    """Dismissing a change an agent asked for declines it (ADR 0697). True when it was waiting."""
+    """Dismissing a change an agent asked for declines it (ADR 0702). True when it was waiting."""
     from .connectors import changes
     try:
         changes.decline(change)

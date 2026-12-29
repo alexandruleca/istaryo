@@ -1,4 +1,4 @@
-"""Changing something in a connector: the person's switch, and their answer to each change (ADR 0697)."""
+"""Changing something in a connector: the person's switch, and their answer to each change (ADR 0702)."""
 import asyncio
 import json
 import os

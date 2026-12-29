@@ -160,7 +160,7 @@ class Scope:
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
     words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0629)
-    changes: frozenset[str] = frozenset()      # where a phone with answers also decides on changes in connectors (ADR 0697)
+    changes: frozenset[str] = frozenset()      # where a phone with answers also decides on changes in connectors (ADR 0702)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -770,7 +770,7 @@ def _decides(link: 'Link', scope: Scope, theirs: dict | None) -> frozenset:
 @handler('connector_change')
 async def _connector_change(link: 'Link', body: dict):
     """The person approves or declines, on their phone, a change an agent
-    here asks to make in a connector (ADR 0697): only where this device lets
+    here asks to make in a connector (ADR 0702): only where this device lets
     that phone answer its agents, and only the change it was shown."""
     try:
         return await asyncio.to_thread(_decide_change, link, link._channel, body)
@@ -1254,7 +1254,7 @@ class Link:
 
     @property
     def decides(self) -> frozenset:
-        """Of those, where the person may decide on that phone about changes in connectors (ADR 0697)."""
+        """Of those, where the person may decide on that phone about changes in connectors (ADR 0702)."""
         return _decides(self, self.scope, self.theirs)
 
     @property

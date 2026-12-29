@@ -464,7 +464,7 @@ The device where a Question was asked, a Task entered Review for the person, or 
 Review follows Needs you and skips Tasks a Dispatcher will review here or on another device.
 Importing the same events by sync or live link sends nothing.
 The device that runs an agent waiting for the person's answer, a Claude Code permission prompt or question or a hosted session's request, sends one notification to every phone paired with it, if the prompt still waits 15 seconds after it was asked. It names only the client and whether it asks a question or for permission, never the command, the question or the folder. Cursor's ten-second offers send nothing, nor do the 15-second ones of Codex and of a Claude Code subagent in the background of a terminal, unless remote control was turned on for its session.
-A change an agent asks to make in a [connector](connectors.md#let-agents-ask-to-change-things) sends one too, after the same 15 seconds, only to a phone or tablet that may decide on it ([ADR 0697](adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+A change an agent asks to make in a [connector](connectors.md#let-agents-ask-to-change-things) sends one too, after the same 15 seconds, only to a phone or tablet that may decide on it ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
 Run `istaryo config set sync.push false` on a sending device to silence it while keeping sync on.
 On a phone this also withdraws the request for notifications at its next exchange with each device.
 
@@ -519,7 +519,7 @@ A link that stays down for five minutes writes a line with the reason to the ser
   Only the device with the folder can approve or decline it.
   A copy shares its list of items and its target, unless the target exists and is not shared with the other device: then neither.
   Its own dashboard decides on it, or Ranyar with a `copy` request where **Let `<device>` answer my agents** is on ([ADR 0678](adr/0678-an-agent-prepares-a-copy-to-another-workspace-and-the-person-approves-its-list.md)).
-  A change an agent asks to make in a connector goes only to a peer that paired as a satellite with **Let `<device>` answer my agents** on for its workspace, with every argument as it is, since the person decides on what they see ([ADR 0697](adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+  A change an agent asks to make in a connector goes only to a peer that paired as a satellite with **Let `<device>` answer my agents** on for its workspace, with every argument as it is, since the person decides on what they see ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
   Any other device is not told of it.
   The desktop adds waiting agents from the same report and offers answers where the agent's device allows them.
   A Symptom or digest keeps its id so it appears once and a dismissal reaches the other devices through the Board's read marks.

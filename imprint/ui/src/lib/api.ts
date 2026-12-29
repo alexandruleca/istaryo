@@ -1035,7 +1035,7 @@ export type Connector = {
   open: boolean;
   /** Agents can read it. */
   ready: boolean;
-  /** Agents may ask the person to change things in it (ADR 0697), and what that could be. */
+  /** Agents may ask the person to change things in it (ADR 0702), and what that could be. */
   writes: boolean; changes: string;
   /** What to suggest asking the service for so that they can, and what the sign-in there is allows beyond reading. */
   adds: string[]; wider: string[];
@@ -2099,7 +2099,7 @@ export type NeedsYouRow = {
   approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** A copy to another workspace that an agent prepared, approved or declined here (ADR 0678). */
   copy?: WorkspaceCopy;
-  /** A change an agent asks to make in a connector, approved or declined here (ADR 0697). */
+  /** A change an agent asks to make in a connector, approved or declined here (ADR 0702). */
   change?: ConnectorChange;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
@@ -2152,7 +2152,7 @@ export type ConnectorChangeState = {
   /** Why it was not made. */
   why?: string;
 };
-/** A change an agent asks to make in a connector, while it waits for the person (ADR 0697). */
+/** A change an agent asks to make in a connector, while it waits for the person (ADR 0702). */
 export type ConnectorChange = ConnectorChangeState & {
   /** Names this very change: an approval counts for no other. */
   seal: string; until: number;
@@ -2229,7 +2229,7 @@ export function declineWorkspaceCopy(id: string) {
   return fetchAPI<WorkspaceCopy>(`${workspaceCopy(id)}/decline`, { method: "POST", body: "{}" });
 }
 
-/** Make the change that `seal` names, once (ADR 0697). */
+/** Make the change that `seal` names, once (ADR 0702). */
 export function approveConnectorChange(id: string, seal: string) {
   return fetchAPI<ConnectorChangeState>(`/api/connectors/changes/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ seal }) });
 }

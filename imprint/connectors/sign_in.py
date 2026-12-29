@@ -197,7 +197,7 @@ def start(id: str, scopes: list[str] | None = None) -> str:
 
 def let_change(id: str, on: Any, scopes: Any = None) -> str:
     """Turn on or off that agents may ask to change things in a connector
-    (ADR 0697). Returns the page of the sign-in that takes, which turns it on
+    (ADR 0702). Returns the page of the sign-in that takes, which turns it on
     once the person allows it there, or "" when it is done. Turning it off
     holds at once, whatever the sign-in there is still allows."""
     from ..dispatch import stopgaps

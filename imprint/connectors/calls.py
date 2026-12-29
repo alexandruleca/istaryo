@@ -7,7 +7,7 @@ it allows more, only the tools ``catalog`` knows to read count as reading.
 
 Everything else counts as changing something, whatever the server says of it
 or leaves out. ``change`` runs one of those, once, and only for a change that
-the person approved (``changes``, ADR 0697).
+the person approved (``changes``, ADR 0702).
 """
 from __future__ import annotations
 

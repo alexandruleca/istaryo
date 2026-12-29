@@ -229,7 +229,7 @@ test('signing out and removing are confirmed, and say when the service did not',
   expect(requests.map(request => `${request.method} ${request.path}`)).toEqual(['POST /gmail/sign-out', 'DELETE /gmail']);
 });
 
-// Agents ask to change things only behind a switch of the person's own, off at first (ADR 0697).
+// Agents ask to change things only behind a switch of the person's own, off at first (ADR 0702).
 const asks = (page: Page, name: string) => page.getByRole('switch', { name: `Let agents ask to change things in ${name}` });
 
 test('agents may ask to change things only after a sign-in that allows it, and turning it off says what Google still allows', async ({ page }) => {

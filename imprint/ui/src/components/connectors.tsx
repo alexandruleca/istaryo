@@ -506,7 +506,7 @@ const GOOGLE_ASKS: Record<string, string> = {
   "google-calendar": "to see and change the events of all your calendars",
 };
 
-/** Turning on that agents may ask to change things, with the sign-in it takes (ADR 0697). */
+/** Turning on that agents may ask to change things, with the sign-in it takes (ADR 0702). */
 function ChangesDialog({ connector, refresh, onClose }: { connector: Connector; refresh: () => Promise<unknown>; onClose: () => void }) {
   const { id, name, kind, offered, granted, writes } = connector;
   const [chosen, setChosen] = useState<string[]>(() => offered.filter((scope) => connector.scopes.includes(scope) || connector.adds.includes(scope)));

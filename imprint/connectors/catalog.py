@@ -15,7 +15,7 @@ class Service:
     reads: str  # what agents can read through it, for the person
     url: str = ""  # a known service's own address; a server's is the person's
     scopes: tuple[str, ...] = ()
-    changes: str = ""  # what agents can ask to change with the person's switch on (ADR 0697)
+    changes: str = ""  # what agents can ask to change with the person's switch on (ADR 0702)
     adds: tuple[str, ...] = ()  # what a sign-in asks for besides, with that switch on
     # The tools known to only read. A sign-in that allows more no longer makes
     # a wrong mark harmless, so with one the server's own marks do not suffice.
@@ -30,7 +30,7 @@ _INVITES = ("Google Calendar emails the guests about it, unless notificationLeve
 SERVICES = {
     # The ``v1self`` addresses leave out sending, replying, forwarding and
     # deleting events: at the others Google asks the person itself, through the
-    # client, which would make two approvals of one (ADR 0697).
+    # client, which would make two approvals of one (ADR 0702).
     "gmail": Service(
         "Gmail", "Search and read your mail, drafts, labels and filters",
         "https://gmailmcp.googleapis.com/mcp/v1self", (_SCOPE + "gmail.readonly",),

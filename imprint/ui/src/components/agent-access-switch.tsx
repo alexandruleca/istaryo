@@ -31,7 +31,7 @@ const GRANTS: Grant[] = [
   // ADR 0252
   { action: "lets_peer_answer", icon: MessageSquareReply, label: (host) => `Let ${host} answer my agents`, short: "answer",
     detail: "It can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs.",
-    onRanyar: "It can also approve the changes they ask to make in your connectors, and the copies to another workspace they prepare.", // ADRs 0697, 0678
+    onRanyar: "It can also approve the changes they ask to make in your connectors, and the copies to another workspace they prepare.", // ADRs 0702, 0678
     failure: "Could not change agent access" },
   // ADR 0531
   { action: "lets_peer_start", icon: SquarePlus, label: (host) => `Let ${host} start sessions here`, short: "start sessions",

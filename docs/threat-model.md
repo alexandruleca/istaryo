@@ -377,7 +377,7 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 
 - **Reading, unless the person switches more on.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
   For a server the person added, Istaryo refuses every tool the server does not mark as reading, and that mark is the server's own word.
-- **Changing takes the person's own answer, each time** ([ADR 0697](adr/0697-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
+- **Changing takes the person's own answer, each time** ([ADR 0702](adr/0702-an-agent-asks-for-each-change-in-a-connector-and-only-the-person-approves-it.md)).
   The switch that lets agents ask is off for each connector until the person turns it on in the dashboard, with its per-launch secret and, where the service asks for more, a new sign-in.
   No MCP tool, paired device or browser controller can turn it on.
   With it on, every tool counts as changing that Istaryo does not know as reading at Google, or that a server the person added does not mark so.

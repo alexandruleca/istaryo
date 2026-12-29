@@ -1,5 +1,5 @@
 ---
-title: ADR 0697 — An agent asks for each change in a connector, and only the person approves it
+title: ADR 0702 — An agent asks for each change in a connector, and only the person approves it
 description: Behind a switch per connector, off by default and turned on with a sign-in that asks for more, an agent can ask to change something in a service; the person sees the account, the tool and every argument, and their approval in Istaryo makes that very change, once.
 ---
 

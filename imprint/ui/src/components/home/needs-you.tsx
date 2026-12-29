@@ -255,7 +255,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
   // So is a copy to another workspace that an agent prepared (ADR 0678).
   const copy = first.copy;
-  // And a change it asks to make in a connector (ADR 0697).
+  // And a change it asks to make in a connector (ADR 0702).
   const change = first.change;
   const plainTitle = approval || copy || change || (first.device?.name && !entry.task);
   // Ranyar's two-column Home can be narrower than a phone. In a narrow entry

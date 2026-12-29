@@ -295,7 +295,7 @@ async def _start_queue_dispatcher():
     # Files sent to sessions started in a terminal go once they are kept no longer (ADR 0601).
     from . import message_files
     app.state.message_files = asyncio.create_task(message_files.run())
-    # What agents asked to change in a connector is erased once it is over (ADR 0697).
+    # What agents asked to change in a connector is erased once it is over (ADR 0702).
     from .connectors import changes as connector_changes
     app.state.connector_changes = asyncio.create_task(connector_changes.run())
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
