@@ -6,11 +6,12 @@ get_memory(memory_id="…"); a chat that cannot run them answers with
 import inspect
 import re
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastmcp import Client
 
-from imprint import chat, read_api, server
+from imprint import chat, chat_memory, read_api, server
 
 # Tools that change state or this session, or plan with their own model:
 # chat offers its own write tools and recall would nest a model in a model.
@@ -75,6 +76,22 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             read_api.get_memory = original
         self.assertEqual([c["memory_id"] for c in calls], ["abc", "def"])
         self.assertEqual(calls[1]["max_chars"], 200)
+
+
+class DashboardWordingTests(unittest.TestCase):
+    def test_the_page_names_every_tool_a_reply_may_call(self):
+        """A tool the page has no name for reads "Looked something up" in the simple dashboard, also when it wrote."""
+        conversation = Path(__file__).resolve().parents[1] / 'imprint/ui/src/components/conversation'
+        # A reply adds these itself; no registry holds them.
+        offered = {*chat.TOOLS, chat.ASK_USER, chat_memory.TOOL, 'read_chat_section'}
+        for file, table, key in (('tool-row.tsx', 'MEMORY_TOOLS', r'^  (\w+): \{'), ('tool-runs.ts', 'MEMORY_KINDS', r'(\w+): "')):
+            with self.subTest(table=table):
+                source = (conversation / file).read_text(encoding='utf-8')
+                body = re.search(rf'^const {table}\b.*?= \{{\n(.*?)^\}};', source, re.S | re.M)
+                self.assertIsNotNone(body, f'{file} has no {table}')
+                named = set(re.findall(key, body[1], re.M))
+                self.assertEqual(sorted(offered - named), [], f'name these chat tools in {table} of {file}')
+                self.assertEqual(sorted(named - offered), [], f'chat has no such tool any more: {table} of {file}')
 
 
 def _hits(*ids):
