@@ -12,7 +12,7 @@ import android.content.Intent
 /** What tells one notification of the app from another. */
 internal data class NoticeId(val tag: String, val id: Int)
 
-/** Notifications of one kind whose text only the unlocked device shows, whatever Android's own settings allow (ADR 0682).
+/** Notifications of one kind whose text only the unlocked device shows, whatever Android's own settings allow (ADR 0694).
  *
  * Each text goes out as a secret notification, which Android itself keeps off the lock screen, and one short line stands
  * beside them that shows there too. Both stay up together: Android tells an app in the background neither that the device

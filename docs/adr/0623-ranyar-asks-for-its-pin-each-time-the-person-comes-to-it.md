@@ -9,7 +9,7 @@ description: What one entry of Ranyar's PIN covers ends when the app leaves the 
 - Amends: [ADR 0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) — what ends the half hour, and what one entry covers
 - Amended by:
   - [ADR 0659](0659-one-pin-lets-echo-answer-over-other-apps-for-half-an-hour.md) — an entry also covers Echo over other apps, after Ranyar is left
-  - [ADR 0681](0681-the-person-chooses-how-long-ranyars-pin-counts.md) — the half hour is the time the person chose
+  - [ADR 0693](0693-the-person-chooses-how-long-ranyars-pin-counts.md) — the half hour is the time the person chose
 - Related: [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) (a file picker), [ADR 0593](0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md) (what leaving the app does), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

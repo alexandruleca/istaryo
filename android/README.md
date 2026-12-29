@@ -200,7 +200,7 @@ With Google Play services, it registers through FCM and the relay's gateway. Wit
 **Settings** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
 A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
-The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0682](../docs/adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you or the Board at that item once the app is unlocked.
+The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0694](../docs/adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you or the Board at that item once the app is unlocked.
 With no push service at all, the phone checks with your laptops every 15 minutes or more.
 
 ## Updates

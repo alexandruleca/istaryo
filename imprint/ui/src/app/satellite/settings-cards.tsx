@@ -109,7 +109,7 @@ export const pinTime = (minutes: number) => minutes < 60 ? `${minutes} minutes` 
 /** How old a PIN a laptop still takes for the person's own words (ADR 0629), whatever they chose here. */
 const OWN_WORDS = 30;
 
-/** Ranyar's own PIN (ADR 0622) and how long one entry counts (ADR 0681). Android keeps both, and the page never sees the
+/** Ranyar's own PIN (ADR 0622) and how long one entry counts (ADR 0693). Android keeps both, and the page never sees the
  * PIN. "change" opens its keypad over the page, and a longer time does too before it counts. */
 export function Unlocking({ state, act }: Setting<PinState, string>) {
   const { minutes } = state;

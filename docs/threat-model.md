@@ -127,7 +127,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   The UI requires the app's own PIN and closes when the Activity stops.
   It asks for it each time it comes to the screen, so someone who takes the phone unlocked meets the PIN unless Ranyar is on screen at that moment ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
   Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry, or for as long as the person chose, 4 hours at most ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
-  A longer time takes the PIN before it counts, and only native code keeps it, so neither who holds the open phone, nor the page, nor a paired device can lengthen it ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
+  A longer time takes the PIN before it counts, and only native code keeps it, so neither who holds the open phone, nor the page, nor a paired device can lengthen it ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
   Wrong PINs wait, up to 30 minutes each, and the PIN is kept only as an HMAC under a Keystore key.
   Someone who knows the device's screen lock can choose a new PIN.
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
@@ -218,7 +218,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
   Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.
   The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
-  A locked phone shows none of its text, nor a reminder's, whatever Android's own settings allow ([ADR 0682](adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
+  A locked phone shows none of its text, nor a reminder's, whatever Android's own settings allow ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
 - **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
 
 ## Remote control
@@ -311,7 +311,7 @@ What could forge a confirmed message, and what stops it:
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 
 - Whoever holds the phone with Ranyar on screen within 30 minutes of the PIN can approve.
-  A longer time chosen on the phone does not widen that: the laptop refuses an older PIN for this, and Ranyar asks for a new one ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
+  A longer time chosen on the phone does not widen that: the laptop refuses an older PIN for this, and Ranyar asks for a new one ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
 - A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
 - Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 

@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = door.cancel()
     }
-    // The open page goes back itself while it said that it can (ADR 0683), so that Android shows the way out of Ranyar
+    // The open page goes back itself while it said that it can (ADR 0695), so that Android shows the way out of Ranyar
     // only where Back takes it.
     private val pageBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UPDATE, false)) {
             if (web != null && !pickerLocked) Updates.offer(this) else offerUpdate = true
         }
-        // Also after a tap on the short line, which stood for it (ADR 0682).
+        // Also after a tap on the short line, which stood for it (ADR 0694).
         if (intent.hasExtra(NOTICE)) app.needs.cancel(setOf(NoticeId(Push.NOTICE, intent.getIntExtra(NOTICE, 0))))
         intent.removeExtra(NOTICE)
         intent.removeExtra(OPEN)
@@ -315,7 +315,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** An action on a laptop's agent, which can run commands there: at once while the last PIN counts. [words]: it is to
-     * count there as the person's own, which takes a newer PIN than one that a longer time still covers (ADR 0681).
+     * count there as the person's own, which takes a newer PIN than one that a longer time still covers (ADR 0693).
      * [allowed] gets how long ago the PIN was entered. */
     private fun confirm(title: String, words: Boolean, allowed: (Long?) -> Unit, denied: () -> Unit) {
         if (door.covers(words)) return allowed(door.age)

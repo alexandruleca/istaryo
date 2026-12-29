@@ -125,7 +125,7 @@ class OutboxTests(unittest.TestCase):
         self.assertFalse(self.bodies()[0].keys() & {'confirmed', 'waited'})
 
     def test_a_message_that_waits_is_covered_for_as_long_as_the_person_lets_a_pin_count(self):
-        """ADR 0681: a shorter time ends it sooner, a longer one never later than the laptop takes."""
+        """ADR 0693: a shorter time ends it sooner, a longer one never later than the laptop takes."""
         for counts, age, covered in ((5, 299, True), (5, 301, False), (30, 1799, True), (30, 1801, False),
                                      (240, 1799, True), (240, 1801, False)):
             with self.subTest(counts=counts, age=age):

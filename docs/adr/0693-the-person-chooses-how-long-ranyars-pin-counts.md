@@ -1,5 +1,5 @@
 ---
-title: ADR 0681 — The person chooses how long Ranyar's PIN counts
+title: ADR 0693 — The person chooses how long Ranyar's PIN counts
 description: One entry of Ranyar's PIN counts for 30 minutes unless the person picks another time, from every time to four hours; a longer time takes the PIN before it counts, and a laptop still takes no PIN older than 30 minutes for the person's own words.
 ---
 

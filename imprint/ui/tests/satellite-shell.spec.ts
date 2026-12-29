@@ -668,7 +668,7 @@ test.describe('the theme', () => {
   });
 });
 
-// Android's Back runs the page's own first, and leaves Ranyar only from a page without one (ADR 0683).
+// Android's Back runs the page's own first, and leaves Ranyar only from a page without one (ADR 0695).
 test.describe("Android's Back", () => {
   test.describe('on a phone', () => {
     test.use({ viewport: SIZES.phone, hasTouch: true });

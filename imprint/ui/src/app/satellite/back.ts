@@ -18,7 +18,7 @@ function step(): (() => void) | undefined {
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }
 
-/** Android's Back goes back in the page first (ADR 0683). The app learns with a `back` prompt whether the page has one to
+/** Android's Back goes back in the page first (ADR 0695). The app learns with a `back` prompt whether the page has one to
  * go back to, so that it shows Android's own gesture out of the app only from a page without, and sends `ranyar-back`
  * when the person goes back. A page that has none then leaves the event alone, and the app is left. Only the app's own
  * page is asked, as for the theme (theme.ts). */

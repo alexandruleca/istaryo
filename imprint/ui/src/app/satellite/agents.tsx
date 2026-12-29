@@ -70,7 +70,7 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 
 /** Ask the Android host to confirm `op` and send it to that device over the
  * live link; only the host can, while the person's last PIN counts or once it
- * is entered now (ADRs 0622, 0681). No HTTP action. The host answers the
+ * is entered now (ADRs 0622, 0693). No HTTP action. The host answers the
  * prompt at once with a token and sends the reply under it later, so the page
  * stays live while the person confirms and the device works (ADR 0594). `own`:
  * the page said that it counts as the person's own words, for which the host

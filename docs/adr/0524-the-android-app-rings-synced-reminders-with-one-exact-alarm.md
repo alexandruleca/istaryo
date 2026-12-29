@@ -6,7 +6,7 @@ description: The phone runs the schedule's own firing in Python and sets one exa
 - Status: Amended
 - Date: 2026-12-19
 - Scope: The Android app
-- Amended by: [ADR 0682](0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md) — what a locked device shows of a reminder
+- Amended by: [ADR 0694](0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md) — what a locked device shows of a reminder
 - Related: [ADR 0515](0515-reminders-sync-between-paired-devices.md) (reminders sync), [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (the scheduler thread), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the exchange job), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked Activity)
 
 ## Context

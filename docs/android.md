@@ -36,7 +36,7 @@ Ranyar opens with a PIN of its own, of 4 to 12 digits, which you enter on its lo
 The first time, Android asks for your device's screen lock, and then you choose the PIN and enter it twice.
 It asks each time you come to it: when you open it, come back from another app or the home screen, or unlock the device with Ranyar on it ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
 While Ranyar stays on screen, one PIN covers what you do on agents for half an hour.
-**How long one PIN counts**, under **Settings → PIN**, changes that to 5 or 15 minutes, 1, 2 or 4 hours, or **Ask every time** ([ADR 0681](adr/0681-the-person-chooses-how-long-ranyars-pin-counts.md)).
+**How long one PIN counts**, under **Settings → PIN**, changes that to 5 or 15 minutes, 1, 2 or 4 hours, or **Ask every time** ([ADR 0693](adr/0693-the-person-chooses-how-long-ranyars-pin-counts.md)).
 A longer time takes your PIN before it counts; a shorter one counts at once, also for the PIN you entered last.
 Ranyar keeps the choice on the device: no page, agent or paired device can change it, and it does not sync.
 Whatever you choose, opening Ranyar, coming back to it and each share ask as before.
@@ -132,7 +132,7 @@ Pickers of projects, workspaces, devices, clients and Versions open in a searcha
 That keeps the list in view above the on-screen keyboard.
 Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
-**Android's Back,** the gesture or the button, goes back inside Ranyar first ([ADR 0683](adr/0683-androids-back-runs-the-pages-own-back-before-it-leaves-ranyar.md)).
+**Android's Back,** the gesture or the button, goes back inside Ranyar first ([ADR 0695](adr/0695-androids-back-runs-the-pages-own-back-before-it-leaves-ranyar.md)).
 It closes the menu, sheet or dialog on top, then does what the **Back** you see does: out of a chat, an agent's session, a part of **Settings**, a note, a Task or an Artifact.
 A page that shows no **Back**, such as Home, **More** or the list of settings, leaves Ranyar, and only there does a newer Android preview the home screen while you swipe.
 Over a PIN that Ranyar asks for in between, such as for an action on an agent, Back is **Cancel**; at the PIN that opens Ranyar, it leaves.
@@ -812,7 +812,7 @@ For a host other than `push.quentistaryo.com`, it shows the `istaryo config set 
 
 ### What the lock screen shows
 
-While the phone or tablet is locked, Ranyar's notifications show no text of yours, whatever Android's own setting for sensitive notifications says ([ADR 0682](adr/0682-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
+While the phone or tablet is locked, Ranyar's notifications show no text of yours, whatever Android's own setting for sensitive notifications says ([ADR 0694](adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)).
 
 - **Locked, one line for each kind:** "Something needs you" for whatever waits for you, and "Reminder" for reminders and timers.
   It says neither what waits nor how much.

@@ -54,7 +54,7 @@ class LineTests(unittest.TestCase):
             self.assertIsNone(person_words.confirmed(claim, 'Tab', NOW), claim)
 
     def test_a_pin_counts_here_for_half_an_hour_however_long_it_does_on_the_phone(self):
-        """ADR 0681: the phone's own setting goes up to four hours, and Ranyar asks again by this limit."""
+        """ADR 0693: the phone's own setting goes up to four hours, and Ranyar asks again by this limit."""
         kotlin = (REPO / 'android/app/src/main/kotlin/com/istaryo/satellite/AppPin.kt').read_text(encoding='utf-8')
         self.assertIn('const val WORDS_MS = 30 * 60_000L', kotlin)
         self.assertEqual(person_words.PIN_SECONDS, 30 * 60)

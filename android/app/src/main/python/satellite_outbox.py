@@ -13,7 +13,7 @@ after it until the person takes it back.
   so there the person decides (``unsure``).
 - That a PIN confirmed it is known to this process only, as the PIN itself is
   (ADR 0623). It counts for as long as the person lets a PIN count and for half
-  an hour at most, which is what a laptop takes (ADR 0681): the laptop gets the
+  an hour at most, which is what a laptop takes (ADR 0693): the laptop gets the
   PIN's age and how long the message waited. After that, or a restart, it
   goes as a message from this device, which approves nothing.
 - One that waited a day does not go by itself any more.

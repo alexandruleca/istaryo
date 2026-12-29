@@ -463,7 +463,7 @@ def confirmed_action(payload, pin_age=None, pin_counts=None):
     A message's files come from the page's staged ones, which go now (ADR 0602).
     ``pin_age`` is how long ago the PIN that counts was entered, in ms: a
     message or prompt says so to the laptop, unless it is older than any the
-    laptop takes for the person's own words (ADR 0681). Only this says it, so
+    laptop takes for the person's own words (ADR 0693). Only this says it, so
     what the page wrote under that name goes. ``pin_counts`` is how long the
     person lets a PIN count, in ms. A text whose body has ``waits``, with the
     session's title, waits on the phone when its laptop is out of reach (ADR 0669)."""
@@ -498,7 +498,7 @@ def confirmed_action(payload, pin_age=None, pin_counts=None):
 
 
 def pin_counts(milliseconds):
-    """Native-only: the person chose in Settings how long a PIN counts (ADR 0681)."""
+    """Native-only: the person chose in Settings how long a PIN counts (ADR 0693)."""
     import satellite_outbox
     satellite_outbox.pin_counts(milliseconds / 1000)
 

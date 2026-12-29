@@ -1,5 +1,5 @@
 ---
-title: ADR 0682 — Ranyar's private notifications are secret ones beside a short line
+title: ADR 0694 — Ranyar's private notifications are secret ones beside a short line
 description: Each notification with text of the person's own is posted as one that Android always keeps off the lock screen, beside a public one that says only that something needs them; so a locked device shows no text, whatever Android's settings allow and whether or not Ranyar still runs.
 ---
 

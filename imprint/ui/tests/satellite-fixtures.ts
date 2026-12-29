@@ -165,7 +165,7 @@ export function native(page: Page, reply: (payload: NativePayload) => unknown) {
   return payloads;
 }
 
-/** Ranyar's side of Android's Back (ADR 0683), from the moment it marks its page: `goes` is what the page last told it,
+/** Ranyar's side of Android's Back (ADR 0695), from the moment it marks its page: `goes` is what the page last told it,
  * and `press` goes back, and says whether the page left that to Android, which then leaves Ranyar. */
 export async function androidBack(page: Page) {
   const host = {

@@ -8,7 +8,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** Ranyar's own PIN, and what one entry covers for as long as the person chose, half an hour unless they did
- * (ADR 0681): the actions on a laptop's agents, only until the person leaves Ranyar (ADRs 0622, 0623), and Echo's
+ * (ADR 0693): the actions on a laptop's agents, only until the person leaves Ranyar (ADRs 0622, 0623), and Echo's
  * answers over other apps, only until the device locks (ADR 0659).
  * An entry is never kept, so it ends with the process too.
  * Times count from the device's start, sleep included, so a changed clock does not move them; the wait after
@@ -116,7 +116,7 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
     companion object {
         const val SHORTEST = 4
         const val LONGEST = 12
-        /** How many minutes an entry may count (ADR 0681). */
+        /** How many minutes an entry may count (ADR 0693). */
         val CHOICES = listOf(0, 5, 15, 30, 60, 120, 240)
         const val USUAL = 30
         /** How old a PIN laptops take for the person's own words: person_words.PIN_SECONDS there. */

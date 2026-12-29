@@ -16,7 +16,7 @@ description: Opening Ranyar, sending a share and acting on a laptop's agent take
   - [ADR 0554](0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md) — what confirms automode
 - Amended by:
   - [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) — what ends the half hour, and what one entry covers
-  - [ADR 0681](0681-the-person-chooses-how-long-ranyars-pin-counts.md) — how long one entry covers actions on agents
+  - [ADR 0693](0693-the-person-chooses-how-long-ranyars-pin-counts.md) — how long one entry covers actions on agents
 - Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the laptop's own switch), [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) and [ADR 0593](0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md) (what leaving the app does), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

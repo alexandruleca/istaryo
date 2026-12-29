@@ -478,7 +478,7 @@ test.describe('on a landscape tablet', () => {
     await expect(note).toHaveText('Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.',
       { timeout: 8000 });
     await send('Yes, merge it');
-    // Android asks for a new PIN by that, once the last one is too old for the laptop (ADR 0681): also while the laptop is
+    // Android asks for a new PIN by that, once the last one is too old for the laptop (ADR 0693): also while the laptop is
     // away and says nothing of its switch.
     data.live = away;
     data.conversation = { offline: true, error: 'Workstation is offline' };

@@ -100,7 +100,7 @@ class LockScreenTest {
         assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
     }
 
-    /** Android's Back (ADR 0683): Cancel on the lock screen first, then the page's own while no lock lies over it. */
+    /** Android's Back (ADR 0695): Cancel on the lock screen first, then the page's own while no lock lies over it. */
     @Test fun backReachesThePageOnlyWhileItShowsAndOnlyIfItCanGoBack() {
         val source = sources.getValue("MainActivity.kt")
         fun body(start: String) = source.substringAfter(start).substringBefore("\n    }\n")

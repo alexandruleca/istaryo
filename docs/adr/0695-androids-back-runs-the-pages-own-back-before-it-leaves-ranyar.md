@@ -1,5 +1,5 @@
 ---
-title: ADR 0683 — Android's Back runs the page's own Back before it leaves Ranyar
+title: ADR 0695 — Android's Back runs the page's own Back before it leaves Ranyar
 description: The page tells the app whether it shows something to go back from, and on Android's Back closes the dialog on top or presses its own visible Back button; only a page without one leaves the app, with Android's own preview of the home screen.
 ---
 
