@@ -72,6 +72,13 @@ def elsewhere(task: str, workspace: str | None = None) -> list[dict]:
     return [other for other in others if not _one_repository(state['project'], other['project'], workspace)]
 
 
+def public_title(state: dict, workspace: str | None = None) -> str:
+    """The Task's title where Istaryo itself publishes it, as in the name of a
+    branch it makes; empty when the Task comes from another project's work,
+    whose names the title may hold."""
+    return '' if elsewhere(state['id'], workspace) else state['title']
+
+
 def notice(task: str, workspace: str | None = None) -> list[str]:
     """What the session that works ``task`` is told: one line, or none when it comes from its own project."""
     try:

@@ -32,7 +32,7 @@ When the reviewed commit is missing here, Land tells you once and lands nothing,
 The Task stays Done with a "Deployed" note, and the remote Task branch is deleted.
 Where direct landing is unavailable, and the device has GitHub's `gh` signed in and the project's remote is on GitHub, it opens one **pull request** per reviewed Task into that branch, for you to merge on GitHub.
 A clean pull request uses the Task branch.
-A new pull request for prepared work or a numbered ADR integration uses `land/<task-id>-<slug>`.
+A new pull request for prepared work or a numbered ADR integration uses `land/<task-id>-<slug>`, with `work` for the slug when the Task comes from work in another project.
 Land can advance an existing head when the result builds on it.
 Its title starts with the Task id.
 Its body names the Task, quotes the review that passed it, and lists its commits and, from a stacked branch, what it leaves out.

@@ -4,6 +4,7 @@ title: Dispatcher branches, base merges and worktrees
 
 A new Task branch starts from its base's remote tip.
 The usual worktree is `~/.imprint/worktrees/<project>/<task>` and the branch is `task/<id>-<slug>`.
+A Task that [comes from work in another project](../tasks.md#work-that-comes-from-another-project) gets `task/<id>-work`, so that its title does not reach the remote with the branch.
 When the base tracks a remote, Istaryo fetches it and makes the branch from `refs/remotes/<remote>/<base>`, even when the project's folder has that base checked out at an older commit: your checkout's `dev` lags `origin/dev` until you pull, and Land pushes from worktrees of its own.
 Your checkout is only read, never moved, pulled or reset.
 When the fetch fails, the branch starts from the base's tip as Istaryo's own last fetch brought it, never from your checkout's commit.
@@ -76,7 +77,7 @@ Standalone Tasks and Features that were already underway keep the usual workflow
 ### Manual work on a Feature
 
 The Board names the same starting and landing branch in the claim, Task details and Handoff.
-Keep the Task’s own work on `task/<id>-<slug>`.
+Keep the Task’s own work on `task/<id>-<slug>`, or on `task/<id>-work` when the Board says it comes from work in another project.
 For a takeover, resume the Handoff’s work branch and bring in its named base.
 
 1. Fetch the named branch from the remote tracked by the project base.

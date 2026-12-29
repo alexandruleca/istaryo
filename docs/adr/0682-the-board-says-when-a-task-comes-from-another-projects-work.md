@@ -1,6 +1,6 @@
 ---
 title: ADR 0682 — The Board says when a Task comes from another project's work
-description: Whoever works a Task that was filed while working in another project, or whose text names another project's Task, is told to keep that project's names out of the repository; the Board works it out from its own records, and the built-in skills and the review instructions hold the rule.
+description: Whoever works a Task that was filed while working in another project, or whose text names another project's Task, is told to keep that project's names out of the repository; the Board works it out from its own records, a branch Istaryo makes for it leaves the title out, and the built-in skills and the review instructions hold the rule.
 ---
 
 - Status: Accepted
@@ -36,8 +36,14 @@ The Board tells by the remote each is cloned from ([ADR 0253](0253-a-devices-dis
 
 It is worked out from the Board's events when it is read, so it also covers Tasks filed before this release and follows a Task that moves to another project.
 
+**Its branch leaves the title out.**
+Where Istaryo itself makes the Task's branch, for a Dispatched session or a hosted one, it is `task/<id>-work`, which a title without usable words has always given.
+Land's own branch for it is then `land/T-<id>-work`.
+A branch that exists keeps its name, and so does the head of a pull request that Land already opened.
+
 ## Rejected alternatives
 
+- **Name the branch `task/<id>` alone.** Earlier releases do not take that for the Task's own branch. A review on a paired device would make a second one from the title, and a takeover would not continue the work.
 - **Ask the host whether the repository is public.** It costs a request with the person's account, needs a way for each host, and a private repository can be published later with its history.
 - **Record where a Task was filed from as a field of its own.** Tasks already filed would have none, and what the claims say would be stored twice.
 - **Search the diff for the names of the Board's other projects.** Project names are often ordinary words, and the names that leaked were mostly branches, commits and links that the Board does not hold as names.
@@ -48,7 +54,9 @@ It is worked out from the Board's events when it is read, so it also covers Task
 - Two projects of the same owner that build on each other get the line too. It is right there as well: only one of them may be public.
 - Nothing checks the text. A session can overlook the rule, and its branch is pushed before a review reads it.
 - A Task whose session claimed nothing, and whose text names no Task, gets no line. That holds for one a mending files, unless it names the Task it looked at.
-- A branch that the Dispatcher makes takes its name from the Task's title, so the rule also covers the title of a Task filed for another repository.
+- A pull request that Land opens still carries the Task's title and the review's comment, so the rule also covers the title of a Task filed for another repository.
+- A Feature's shared branch keeps the words of the Feature's title. Every device has to arrive at the same name for it, and what each knows of other projects' work can differ.
+- A paired device with an earlier release continues on such a branch, but still names the ones it makes itself after the title.
 - A person's own fork of a skill keeps its old text; the line in the prompt still reaches its sessions.
 
 ## Invalidation conditions
@@ -62,6 +70,7 @@ It is worked out from the Board's events when it is read, so it also covers Task
 On 2026-12-29, on Linux x64:
 
 - `tests/test_task_origins.py` files a Task from another project's work and reads the line in the claim, the detail, the Handoff and the prompts for work, review, refinement and mending. It also covers work that has ended, a Task the person filed, the same project, a Task named only in the text, a Task moved to another project, a deleted source, two names of one repository and a run whose claim was not taken over.
+- `tests/test_published_task_titles.py` starts a Dispatched and a hosted session on such a Task and reads the branch each works on. It also covers a branch that keeps its name and the name Land gives its own branch.
 - `tests/test_builtin_skills.py` checks the wording in both skills and among the review's findings.
 
 Not run: a Dispatched session with a real client that follows the new wording.

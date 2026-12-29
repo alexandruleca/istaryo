@@ -25,6 +25,7 @@ import time
 import uuid
 
 from .. import adr_landing, config, tasks
+from ..tasks import origins
 from ..tasks.actors import SYSTEM
 from . import git, guards, prs, worktrees
 
@@ -56,11 +57,18 @@ def possible(state: dict, remote_url: str | None) -> bool:
         and bool(remote_url) and prs.github_repo(remote_url or '') is not None and prs.available()
 
 
-def land_branch(task_id: str, branch: str | None, title: str) -> str:
-    """``land/<task-id>-<slug>``: the slug of the Task's own branch, else of its title."""
-    prefix = worktrees.branch_prefix(task_id)
-    tail = branch[len(prefix):] if branch and branch.startswith(prefix) else worktrees.slug(title)
-    return f'{LAND}{task_id}-{tail or "work"}'
+def land_branch(state: dict, branch: str | None, workspace: str) -> str:
+    """``land/<task-id>-<slug>``: the slug of the Task's own branch, else of
+    its title. A Task from another project's work gets ``work`` for the title
+    (ADR 0682), unless Land's pull request for it already has the other name."""
+    task, prefix = state['id'], worktrees.branch_prefix(state['id'])
+    if branch and branch.startswith(prefix):
+        return f'{LAND}{task}-{branch[len(prefix):] or "work"}'
+    titled, public = (f'{LAND}{task}-{worktrees.slug(title)}'
+                      for title in (state['title'], origins.public_title(state, workspace)))
+    if public != titled and (noted_head(tasks.history(task, workspace=workspace)) or (None, None))[1] == titled:
+        return titled
+    return public
 
 
 def stacked_on(path: str, state: dict, workspace: str, base: str, work: str, target: str) -> list[str]:
@@ -299,7 +307,7 @@ def land(folder: dict, state: dict, workspace: str, history: list[dict], *, remo
     path, task = folder['path'], state['id']
     stacked = stacked_on(path, state, workspace, base, work, target)
     existing_head = (prepared or {}).get('pr_head')
-    generated = land_branch(task, branch, state['title'])
+    generated = land_branch(state, branch, workspace)
     numbered = _adr_integration_changes(path, target, work, adr_result)
     noted = noted_head(history)
     if not prepared and adr_result and adr_result.commit and (numbered or (noted and noted[1] == generated)):

@@ -711,7 +711,7 @@ def _record(run_id: str, state: dict, workspace: str, started: float, outcome: s
                       'pid': None, 'branch': branch, 'base': base, 'refs': refs})
 
 
-def _landing_plan(path: str, state: dict, history: list[dict], *, into: str, target: str, work: str,
+def _landing_plan(path: str, state: dict, workspace: str, history: list[dict], *, into: str, target: str, work: str,
                   stacked: list[str], own: list[dict], branch: str | None,
                   pr_remote: tuple[str, str] | None = None, merge: str | None = None) -> dict:
     """Retain an existing PR's head when its commits are an exact prefix of this plan."""
@@ -724,7 +724,7 @@ def _landing_plan(path: str, state: dict, history: list[dict], *, into: str, tar
             if tip and tip == pr.get('headRefOid'):
                 if not stacked and head == branch and tip == work:
                     return landing_session.plan(into, target, work, stacked, own, pr_head=head, pr_tip=tip)
-                if stacked and head == pr_landing.land_branch(state['id'], branch, state['title']):
+                if stacked and head == pr_landing.land_branch(state, branch, workspace):
                     sources = landing_session.picked_sources(path, target, tip)
                     if sources and sources == [commit['sha'] for commit in own[:len(sources)]]:
                         return landing_session.plan(into, target, work, stacked, own, pr_head=head, pr_tip=tip,
@@ -843,7 +843,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
             if pr_head == branch and expected == work:
                 pr_work = work
             elif state.get('held_pr') and expected and (
-                    pr_head == pr_landing.land_branch(task, branch, state['title']) or
+                    pr_head == pr_landing.land_branch(state, branch, workspace) or
                     expected == pr_landing.prepared_head(
                         pr_landing.noted_head(tasks.history(task, workspace=workspace)), pr_head)):
                 tip = pr_landing._remote_tip(path, remote, pr_head)
@@ -919,7 +919,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                             # Only the preview version can stay unsigned.
                             merge = adr_landing.land(path, target, work, _message(branch or work[:12], task)).source
                         return start_landing(_landing_plan(
-                            path, state, history, into=into, target=target, work=work, stacked=stacked,
+                            path, state, workspace, history, into=into, target=target, work=work, stacked=stacked,
                             own=own, branch=branch, pr_remote=(remote, remote_url) if can_open_pr else None,
                             merge=merge))
                     return None

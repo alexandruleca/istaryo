@@ -1451,7 +1451,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                 raise Cancelled(str(error)) from error
         worktree = (landing_session.prepare(folder, state, run_id, landing) if landing
                     else worktrees.scratch(folder, scratch_id, start=scratch_start) if scratch
-                    else worktrees.prepare(folder, state['id'], state['title'], start=start_at,
+                    else worktrees.prepare(folder, state['id'], origins.public_title(state, workspace), start=start_at,
                                            base=base, target=target, refresh_error=refresh_error,
                                            prior_branch=prior_branch, prior_tip=prior_tip, handoff=continued,
                                            **({'required_tip': origin[2]} if origin and origin[2] else {})))
