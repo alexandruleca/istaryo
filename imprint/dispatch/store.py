@@ -761,6 +761,18 @@ def linked_claims() -> list[str]:
         return [row['pair'] for row in conn.execute('SELECT pair FROM claim_links ORDER BY pair')]
 
 
+def forget_workspace(workspace: str) -> None:
+    """Drop what the person set for the Dispatcher in a workspace that is being
+    deleted, and what it holds there: a later one of its name starts switched
+    off. Its runs stay, as this device's history, and so do cloned folders."""
+    if not _db_path().exists():
+        return
+    with closing(_connect()) as conn, _write_locked(conn):
+        for table in ('roles', 'switches', 'refine_switches', 'land_policy', 'mend_policy', 'role_clients', 'switch_offs',
+                      'rotation', 'claim_holds', 'pass_overs', 'settled_prs', 'clones'):
+            conn.execute(f'DELETE FROM {table} WHERE workspace = ?', (workspace,))
+
+
 def switch_off(workspace: str) -> dict | None:
     """The failure-limit switch-off for ``workspace``, until a flow role is on again."""
     with closing(_connect()) as conn:

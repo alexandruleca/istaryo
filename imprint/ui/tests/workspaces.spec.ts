@@ -3,6 +3,9 @@ import { test, expect, type Page } from '@playwright/test';
 async function mockApi(page: Page, workspaces = { active: 'alpha', workspaces: ['default', 'alpha', 'beta'] }) {
   const state = { ...workspaces, workspaces: [...workspaces.workspaces] };
   const roots: Record<string, string[]> = { alpha: ['/home/me/notes'] };
+  const held: Record<string, { chats: number | null; sessions: number; running: string | null }> = {
+    beta: { chats: 12, sessions: 1, running: null },
+  };
   const posts: Record<string, unknown[]> = { switch: [], create: [], commands: [], roots: [] };
   await page.route('**/api/ping', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
@@ -18,6 +21,12 @@ async function mockApi(page: Page, workspaces = { active: 'alpha', workspaces: [
     posts.roots.push(body);
     roots[body.workspace] = [...(roots[body.workspace] ?? []), body.path];
     await route.fulfill({ json: { workspace: body.workspace, roots: roots[body.workspace], exclusions: [] } });
+  });
+  await page.route('**/api/workspace/held?**', route => {
+    const workspace = new URL(route.request().url()).searchParams.get('workspace') ?? '';
+    const answer = held[workspace];
+    if (!answer) return route.fulfill({ status: 500, json: { error: 'unreadable' } });
+    return route.fulfill({ json: { workspace, ...answer } });
   });
   await page.route('**/api/workspace/switch', async route => {
     const body = route.request().postDataJSON();
@@ -39,7 +48,7 @@ async function mockApi(page: Page, workspaces = { active: 'alpha', workspaces: [
     posts.commands.push({ command: route.request().url().split('/').pop(), body: route.request().postDataJSON() });
     await route.fulfill({ json: { job_id: 'j1', position: 0 } });
   });
-  return { state, posts };
+  return { state, posts, held };
 }
 
 test('top bar searches the refreshed workspace list, switches and reloads', async ({ page }) => {
@@ -95,6 +104,52 @@ test('manage dialog edits roots and guards deletion', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete beta' }).click();
   const confirm = page.getByRole('alertdialog', { name: "Delete workspace 'beta'?" });
   await expect(confirm.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+  await confirm.getByLabel('Type beta to confirm').fill('beta');
+  await expect(confirm.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
+});
+
+async function manage(page: Page) {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await page.getByRole('option', { name: 'Manage workspaces…' }).click();
+  return page.getByRole('dialog', { name: 'Manage workspaces' });
+}
+
+test('deleting says that the chats go, and wiping that they stay', async ({ page }) => {
+  const { posts } = await mockApi(page);
+  const dialog = await manage(page);
+  await dialog.getByRole('button', { name: 'Wipe beta' }).click();
+  const wipe = page.getByRole('alertdialog', { name: "Wipe workspace 'beta'?" });
+  await expect(wipe).toContainText('The workspace itself stays, with every chat and the files attached to it');
+  await wipe.getByRole('button', { name: 'Cancel' }).click();
+
+  await dialog.getByRole('button', { name: 'Delete beta' }).click();
+  const confirm = page.getByRole('alertdialog', { name: "Delete workspace 'beta'?" });
+  await expect(confirm).toContainText('12 chats and the files attached to them, and 1 session on the Agents page');
+  await expect(confirm).toContainText('a paired device keeps its own copy');
+  await confirm.getByLabel('Type beta to confirm').fill('beta');
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => posts.commands).toEqual([{ command: 'workspace', body: { action: 'delete', name: 'beta', force: true } }]);
+});
+
+test('a workspace with a running agent session cannot be deleted', async ({ page }) => {
+  const { held } = await mockApi(page);
+  held.beta = { chats: 0, sessions: 1, running: 'an agent session runs in it: stop it there first' };
+  const dialog = await manage(page);
+  await dialog.getByRole('button', { name: 'Delete beta' }).click();
+  const confirm = page.getByRole('alertdialog', { name: "Delete workspace 'beta'?" });
+  await expect(confirm.getByRole('alert')).toContainText('stop it there first');
+  await confirm.getByLabel('Type beta to confirm').fill('beta');
+  await expect(confirm.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+});
+
+test('chats that cannot be counted are still named before a workspace goes', async ({ page }) => {
+  const { held } = await mockApi(page);
+  delete held.beta;
+  const dialog = await manage(page);
+  await dialog.getByRole('button', { name: 'Delete beta' }).click();
+  const confirm = page.getByRole('alertdialog', { name: "Delete workspace 'beta'?" });
+  await expect(confirm).toContainText('its chats and the files attached to them, and its sessions on the Agents page');
   await confirm.getByLabel('Type beta to confirm').fill('beta');
   await expect(confirm.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
 });

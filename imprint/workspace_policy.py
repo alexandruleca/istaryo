@@ -765,9 +765,21 @@ def restore(target, kind, workspace=None):
         conn.execute('DELETE FROM exclusions WHERE workspace=? AND kind=? AND path=?', (ws, kind, target))
 
 
+def assigned_workspaces():
+    """The workspaces this store names, also those no longer on the list."""
+    with _db(immediate=False) as conn:
+        return {row[0] for table in ('roots', 'exclusions', 'project_roots', 'placements', 'use_requests')
+                for row in conn.execute(f'SELECT DISTINCT workspace FROM {table}') if row[0]}
+
+
 def remove_workspace(workspace):
-    from . import config_schema, workspace_access, workspace_copies
+    """Drop what the stores that hold every workspace keep for one that goes
+    off the list: its folders and exclusions, who and what can reach it, what
+    was set for it, and what waits for the person in it (ADR 0704)."""
+    from . import (browser_capture, config_schema, organize, project_associations, remote_controllers, source_snapshots,
+                   sync_deletions, workspace_access, workspace_copies)
     from .connectors import changes
+    from .dispatch import store as dispatch_store
     with _db() as conn:
         conn.execute('DELETE FROM roots WHERE workspace=?', (workspace,))
         conn.execute('DELETE FROM exclusions WHERE workspace=?', (workspace,))
@@ -780,8 +792,9 @@ def remove_workspace(workspace):
     if config_schema.resolve('associations.unassigned_workspace') == (workspace, 'config'):
         config_schema.reset_value('associations.unassigned_workspace')
     workspace_access.forget(workspace)
-    workspace_copies.forget_workspace(workspace)
-    changes.forget_workspace(workspace)
+    for store in (workspace_copies, changes, organize, project_associations, source_snapshots, sync_deletions, dispatch_store,
+                  browser_capture, remote_controllers):
+        store.forget_workspace(workspace)
 
 
 def map_project(project, path, workspace=None):

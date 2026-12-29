@@ -630,6 +630,17 @@ class RemovalTests(FilesCase):
         self.assertFalse(folder.exists())
         self.nothing_is_left()
 
+    def test_a_deleted_workspaces_messages_go_with_their_files(self):
+        """ADR 0704. A wipe leaves them, as it leaves chats."""
+        self.post(self.session(), upload('notes.txt', b'made-up notes'), text='Read this')
+        with aa.connection() as conn, conn:
+            [(workspace,)] = conn.execute('SELECT DISTINCT workspace FROM agent_messages').fetchall()
+        message_files.forget_workspace(f'{workspace}-2')
+        self.assertEqual(len(agent_messages.messages(BOARD)), 1)
+        self.assertEqual(len(list(self.here.glob('*'))), 1)
+        message_files.forget_workspace(workspace)
+        self.nothing_is_left()
+
     def test_a_message_that_waits_for_a_running_session_outlives_another_sessions_start(self):
         old = time.time() - 31 * DAY
         sid = self.session()

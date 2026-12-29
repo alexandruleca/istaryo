@@ -318,7 +318,9 @@ the trust between the two devices goes too. Both keep the memories they have.
 without waiting: the other device is not told, so end it there the same way. A
 device on a release that cannot end one pairing shows it as paused by the other
 device until it is updated.
-[Deleting a workspace](workspaces.md#workspaces) ends its pairings like this. See
+[Deleting a workspace](workspaces.md#deleting-a-workspace) ends its pairings like this
+and deletes nothing on the other device. `istaryo wipe --all` ends those of every
+workspace but `default`. See
 [ADR 0500](adr/0500-one-workspaces-pairing-can-end-without-the-others.md).
 
 **Forget on both devices…** requires confirmation and affects **all paired workspaces

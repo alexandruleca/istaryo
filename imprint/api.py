@@ -653,6 +653,15 @@ def api_workspaces():
     }
 
 
+@app.get("/api/workspace/held")
+def api_workspace_held(workspace: str = ""):
+    """What deleting a workspace takes and no wipe does, for the dialog that asks (ADR 0704)."""
+    from . import workspace_removal
+    if workspace not in config.get_known_workspaces():
+        return JSONResponse({"error": "No such workspace"}, status_code=404)
+    return {"workspace": workspace, **workspace_removal.held(workspace)}
+
+
 @app.post("/api/workspace/switch")
 async def api_workspace_switch(request: Request):
     body = await request.json()
@@ -2425,6 +2434,8 @@ def _after_job(command: str, status: str) -> None:
         return
     if command in ("wipe", "migrate", "workspace", "retag", "scrub"):
         _reset_after_wipe()  # They mutate collections.
+    if command == "workspace":
+        chat_store.let_go_of_deleted()  # the space of its chats is given back only then
 
 
 def _reset_after_wipe():

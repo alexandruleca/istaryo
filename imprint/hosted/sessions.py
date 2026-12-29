@@ -39,10 +39,12 @@ many run at once on this device.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -52,7 +54,7 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
 
-from .. import chat_attachments, permission_prompts, processes
+from .. import chat_attachments, config, permission_prompts, processes
 from . import acp, adapters, attachments, clients, inside, task_tree
 from .record import TOOL_CHARS, Record, clean, load
 
@@ -86,8 +88,11 @@ class Full(RuntimeError):
     """As many hosted sessions run as ``agents.hosted_max`` allows."""
 
 
+class StillRuns(ValueError):
+    """A session runs in the workspace that is to be deleted."""
+
+
 def _data() -> Path:
-    from .. import config
     return config.get_data_dir()
 
 
@@ -200,6 +205,7 @@ class Session:
         self._launching = True          # its process may still be started: an end that comes meanwhile waits for that
         self._end_as: tuple | None = None   # how such an end wants it
         self._ending = False            # one end only, whoever asks for it
+        self.ending_at: float | None = None
         self._putting_away = threading.Lock()
         # Keep Cursor's id across a reopen that fails before session/load returns (ADR 0283).
         self.acp_session: str | None = load_id
@@ -267,6 +273,10 @@ class Session:
         self.conn = acp.Connection(self.proc.stdin, self.proc.stdout, on_notification=self._update,
                                    on_request=self._asked)
         self.conn.start()
+        _write(folder() / f'{self.id}.json', self.meta())
+        # Asked again once its record says that it runs: a delete takes the workspace off the list
+        # and then looks for running sessions, so one of the two always sees the other (ADR 0704).
+        _standing(self.workspace)
         self._save()
         threading.Thread(target=self._watch, name=f'hosted-{self.id}-watch', daemon=True).start()
 
@@ -677,6 +687,9 @@ class Session:
                 self._end_as = self._end_as or (outcome, detail)
                 return
             self._ending = True
+            self.ending_at = time.time()
+        if self.proc is not None:   # what follows writes to its files until its end is recorded (``runs``)
+            self._save()
         self._kill()
         self._put_away()
         if kept := self._close_tree():
@@ -785,6 +798,8 @@ class Session:
         from . import learn
         from .. import client_scope
         try:
+            if not config.has_workspace(self.workspace):
+                return
             if not (client_scope.allows_client(self.client.client)
                     and client_scope.allows_folder(self.directory or self.place.get('path') or self.place.get('cwd'))):
                 return  # outside what this installation learns (ADR 0639); its record stays in History
@@ -798,8 +813,8 @@ class Session:
                 'model': self.model, 'mode': self.mode, 'title': self.title, 'task': self.task,
                 'acp_session': self.acp_session or self.load_id, 'own_folder': self.own_folder, 'task_tree': self.tree,
                 'directory': self.directory, 'carried_from': self.carried_from, 'run_id': self.run_id, 'pid': self.proc.pid if self.proc else None, 'pid_started': self.identity,
-                'started_at': self.started_at, 'ended_at': self.ended_at, 'outcome': self.outcome, 'detail': self.detail,
-                'active_at': self.active_at, 'hosted': True, **self._sandbox()}
+                'started_at': self.started_at, 'ending_at': self.ending_at, 'ended_at': self.ended_at,
+                'outcome': self.outcome, 'detail': self.detail, 'active_at': self.active_at, 'hosted': True, **self._sandbox()}
 
     def _sandbox(self) -> dict:
         """Whether it runs confined, and the notice that says so (ADR 0322)."""
@@ -967,9 +982,7 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
         raise ValueError('Choose a project')
     text = _message(text)
     model, mode = clients.check_model(model), clients.check_mode(mode, hosted)
-    if workspace is None:
-        from .. import config
-        workspace = config.get_active_workspace()
+    workspace = _standing(workspace or config.get_active_workspace())
     session = Session(hosted, project.strip(), workspace, model, mode, task=task, directory=directory)
     session.start_remote = remote_control
     session.before_first = before_first
@@ -984,23 +997,36 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
     try:
         session.launch()
     except BaseException:
-        with _lock:
-            _sessions.pop(session.id, None)
-        session._kill()
-        session._close_tree()
-        if session.own_folder:   # it never was a session: its record and its folder go
-            record = folder() / f'{session.id}.json'
-            if session.client.forget(session.place.get('distro'), session.id):
-                record.unlink(missing_ok=True)
-            else:   # what it copied of the person's is still there: ``tidy`` finds it by this
-                _write(record, {**session.meta(), 'acp_session': None, 'ended_at': time.time(), 'outcome': 'failed'})
-        session.finished.set()
+        _undo(session)
         raise
     if started_by:
         session.record.notice(f'{started_by} started this session')
     if session.state == 'starting':
         threading.Thread(target=session.boot, name=f'hosted-{session.id}-boot', daemon=True).start()
     return session.view()
+
+
+def _undo(session: Session) -> None:
+    """End one that could not start. It never was a session: its record, its log and its own folder go."""
+    with _lock:
+        _sessions.pop(session.id, None)
+    session._kill()
+    session._close_tree()
+    record = folder() / f'{session.id}.json'
+    if not session.own_folder or session.client.forget(session.place.get('distro'), session.id):
+        record.unlink(missing_ok=True)
+    else:   # what it copied of the person's is still there: ``tidy`` finds it by this
+        _write(record, {**session.meta(), 'acp_session': None, 'ended_at': time.time(), 'outcome': 'failed'})
+    with contextlib.suppress(OSError):
+        (folder() / f'{session.id}.log').unlink(missing_ok=True)
+    session.finished.set()
+
+
+def _standing(workspace: str) -> str:
+    """``workspace``, for a session to work in; LookupError when it is not on this device."""
+    if not config.has_workspace(workspace):
+        raise LookupError(f'This device no longer has the workspace {workspace}')
+    return workspace
 
 
 def _hosts(client: str, conversation: str) -> bool:
@@ -1045,10 +1071,7 @@ def reopen(session_id: str) -> dict:
     project = meta.get('project')
     if not isinstance(project, str) or not project.strip():
         raise ValueError('This session has no project to reopen in')
-    workspace = meta.get('workspace') or None
-    if workspace is None:
-        from .. import config
-        workspace = config.get_active_workspace()
+    workspace = _standing(meta.get('workspace') or config.get_active_workspace())
     model = meta.get('model') if isinstance(meta.get('model'), str) else None
     mode = meta.get('mode') if meta.get('mode') in hosted.modes else 'agent'
     task = meta.get('task') if isinstance(meta.get('task'), dict) else None
@@ -1079,7 +1102,12 @@ def reopen(session_id: str) -> dict:
         if session.own_folder:
             session.acp_session = acp_id
             session._put_away()
-            _write(folder() / f'{session_id}.json', {**meta, 'own_folder': session.own_folder})
+        record = folder() / f'{session_id}.json'
+        if session.record.path.exists() or config.has_workspace(workspace):
+            _write(record, {**meta, 'own_folder': session.own_folder or meta.get('own_folder')})
+        else:   # its workspace was deleted meanwhile, and this session with it
+            record.unlink(missing_ok=True)
+            record.with_suffix('.log').unlink(missing_ok=True)
         session.finished.set()
         raise
     if session.state == 'starting':
@@ -1181,7 +1209,7 @@ def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> 
     the folder it ran in, which Claude Code finds it by, and ``text`` goes on
     from it as the person's next message. Full at the cap; LookupError or
     ValueError with why it cannot."""
-    from .. import agent_activity, config
+    from .. import agent_activity
     from ..tasks import client_id
     if not isinstance(agent_session, str) or not agent_session.strip():
         raise ValueError('Choose the conversation to continue')
@@ -1190,7 +1218,7 @@ def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> 
         raise LookupError('No such agent session on this device')
     conversation, directory = to_carry_on(row), row['directory']
     text = _message(text)
-    workspace = row.get('workspace') or config.get_active_workspace()
+    workspace = _standing(row.get('workspace') or config.get_active_workspace())
     client = clients.get(client_id(row['client']))
     session = Session(client, project_of(directory), workspace, None, 'agent', load_id=conversation,
                       directory=directory, carried_from=row['id'])
@@ -1201,10 +1229,7 @@ def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> 
     try:
         session.launch()
     except BaseException:
-        with _lock:
-            _sessions.pop(session.id, None)
-        session._kill()
-        session.finished.set()
+        _undo(session)
         raise
     if session.state == 'starting':
         session.record.notice(CARRIED.format(client=client.label))
@@ -1212,9 +1237,18 @@ def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> 
     return session.view()
 
 
-def get(session_id: str) -> Session:
+def _held(session_id: str) -> Session | None:
+    """The session this server holds, less those whose record another process
+    deleted with their workspace since they ended."""
     with _lock:
-        session = _sessions.get(session_id)
+        for session in [s for s in _sessions.values() if s.finished.is_set()]:
+            if not (folder() / f'{session.id}.json').exists():
+                del _sessions[session.id]
+        return _sessions.get(session_id)
+
+
+def get(session_id: str) -> Session:
+    session = _held(session_id)
     if session is None:
         raise LookupError('No such hosted session on this device')
     return session
@@ -1222,6 +1256,7 @@ def get(session_id: str) -> Session:
 
 def listing() -> dict:
     """This server's hosted sessions, running first, newest first, with the cap."""
+    _held('')
     with _lock:
         sessions = list(_sessions.values())
     views = sorted((s.view() for s in sessions), key=lambda v: (v['state'] == 'ended', -v['started_at']))
@@ -1232,8 +1267,7 @@ def listing() -> dict:
 def conversation(session_id: str, after: int = 0) -> dict:
     """The entries of a session's record changed after version ``after``,
     with the session; a session this server no longer holds, from its files."""
-    with _lock:
-        session = _sessions.get(session_id)
+    session = _held(session_id)
     if session is not None:
         # The state first: a turn's end is recorded before the session shows
         # as waiting, so one that does has that end among its entries.
@@ -1243,7 +1277,7 @@ def conversation(session_id: str, after: int = 0) -> dict:
     if not session_id.isalnum():
         raise LookupError('No such hosted session on this device')
     meta = _read(folder() / f'{session_id}.json')
-    if meta is None:
+    if meta is None or meta.get('deleted'):
         raise LookupError('No such hosted session on this device')
     entries = load(folder() / f'{session_id}.jsonl') if not after else []
     hosted = clients.every().get(meta.get('client') or '') or clients.CURSOR
@@ -1264,8 +1298,7 @@ def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
     """A file sent to a session and the headers it is served with, as Chat
     serves its own; FileNotFoundError when it is not this session's, or its
     files are no longer kept."""
-    with _lock:
-        session = _sessions.get(session_id)
+    session = _held(session_id)
     if session is not None:
         info = session.attachment(attachment_id)
     elif session_id.isalnum():
@@ -1406,8 +1439,80 @@ def tidy(now: float | None = None) -> None:
                 meta['own_folder'] = 'gone'
             else:
                 meta['own_folder'] = client.put_away(meta, meta['id'], meta.get('acp_session'))
+            if meta.get('deleted'):   # kept only to find that folder by
+                path.unlink(missing_ok=True)
+                continue
             _write(path, meta)
             if current is not None:
                 current.own_folder = meta['own_folder']
         except Exception as error:  # noqa: BLE001 - the next pass tries again
             print(f"[imprint] the folder of hosted session {meta['id']} was not put away: {error}", file=sys.stderr, flush=True)
+
+
+# ── A workspace that is being deleted (ADR 0704) ──────────────────────
+
+def in_workspace(workspace: str) -> dict[str, dict]:
+    """What is recorded of a workspace's sessions, by their ids."""
+    records = {path.stem: _read(path) for path in sorted(folder().glob('*.json'))}
+    return {session_id: meta for session_id, meta in records.items()
+            if session_id.isalnum() and meta is not None and meta.get('workspace') == workspace}
+
+
+def runs(meta: dict) -> bool:
+    """Whether a recorded session runs, asked in any process of this device."""
+    if meta.get('ended_at'):
+        return False
+    since = time.time() - START_TIMEOUT   # after that long its server ended before it could go on
+    if meta.get('pid') is None:   # recorded before its process, which is being started
+        return (meta.get('active_at') or 0) > since
+    if (meta.get('ending_at') or 0) > since:   # its process may be gone: its end is still to be written
+        return True
+    return processes.is_alive(meta['pid']) and meta.get('pid_started') in (None, processes.started(meta['pid']))
+
+
+def refuse_running(workspace: str) -> None:
+    """StillRuns while a session works in ``workspace``: it would go on
+    writing its record, and an agent at work is stopped by the person."""
+    for meta in in_workspace(workspace).values():
+        if runs(meta):
+            client = clients.every().get(meta.get('client') or '') or clients.CURSOR
+            raise StillRuns(f"an agent session of the Agents page runs in the workspace {workspace} ({client.label} in "
+                            f"{meta.get('project')}): stop it there first")
+
+
+def delete_workspace(workspace: str) -> int:
+    """Delete a workspace's sessions with their files and their rows in
+    History; how many. An own folder in a distribution that is not running is
+    left to ``tidy``, which finds it by a record that says nothing else."""
+    from .. import agent_activity
+    refuse_running(workspace)
+    found = in_workspace(workspace)
+    for session_id, meta in found.items():
+        kept = attachments.folder(folder(), session_id)
+        if kept.exists():
+            shutil.rmtree(kept)
+        for suffix in ('.jsonl', '.log'):
+            (folder() / f'{session_id}{suffix}').unlink(missing_ok=True)
+        agent_activity.forget_hosted(session_id, meta.get('run_id') or f'hosted-{session_id}')
+        record = folder() / f'{session_id}.json'   # last: a delete that failed on the way finds the rest by it
+        if _own_folder_gone(session_id, meta):
+            record.unlink(missing_ok=True)
+        else:
+            _write(record, {'id': session_id, 'client': meta.get('client'), 'distro': meta.get('distro'),
+                            'own_folder': 'kept', 'ended_at': 1.0, 'deleted': True})
+    return len(found)
+
+
+def _own_folder_gone(session_id: str, meta: dict) -> bool:
+    """Remove what is left of a session's own folder (ADR 0477), where that starts no distribution."""
+    if meta.get('own_folder') not in ('open', 'kept'):
+        return True
+    try:
+        if distro := meta.get('distro'):
+            from ..wsl_paths import running_distributions
+            if distro not in (running_distributions() or []):
+                return False
+        return clients.get(meta.get('client')).forget(meta.get('distro'), session_id)
+    except Exception as error:  # noqa: BLE001 - ``tidy`` tries again
+        print(f'[imprint] the folder of hosted session {session_id} is still there: {error}', file=sys.stderr, flush=True)
+        return False
