@@ -11,7 +11,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from emulation import git_budget
 from imprint import agent_activity, config, tasks
+from imprint.tasks import checkpoint_git
 
 
 class TasksToolTests(unittest.TestCase):
@@ -31,6 +33,10 @@ class TasksToolTests(unittest.TestCase):
                                                      'project': '/home/u/code/imprint'})):
             patcher.start()
             self.addCleanup(patcher.stop)
+        # What a checkpoint sees takes several Git processes, which a busy Windows runner does
+        # not finish in the product's time. That limit has its own test (..._error_or_timeout).
+        self.git_budget = checkpoint_git._GIT_BUDGET
+        self.enterContext(git_budget())
         # Checkpoint's folder resolve can open agent_activity's process-wide connection on
         # this temp data dir; close it before TemporaryDirectory removes the file (Windows).
         agent_activity.close()
@@ -238,12 +244,6 @@ class TasksToolTests(unittest.TestCase):
         self.assertIs(saved['pushed'], True)
 
     def test_a_release_checkout_excludes_published_dev_but_not_unlanded_work(self):
-        from emulation import slack
-        from imprint.tasks import checkpoint_git
-
-        # This checks branch ancestry across several Git processes. On a busy Windows
-        # runner they can exhaust the local deadline, which has its own tests below.
-        self.enterContext(patch.object(checkpoint_git, '_GIT_BUDGET', slack(checkpoint_git._GIT_BUDGET)))
         git = self._checkpoint_repository()
         task, branch = self._git_checkpoint_task()
         git('branch', 'main')
@@ -411,8 +411,10 @@ class TasksToolTests(unittest.TestCase):
         task, branch = self._git_checkpoint_task()
         from imprint.dispatch import git as dispatch_git
 
+        self.assertEqual(self.git_budget, 3)
         commit = git('rev-parse', 'HEAD')
-        with patch.object(dispatch_git.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 3)) as run:
+        with patch.object(checkpoint_git, '_GIT_BUDGET', self.git_budget), \
+                patch.object(dispatch_git.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 3)) as run:
             reply, saved = self._git_checkpoint(task, branch, commit)
         self.assertNotIn('Warning:', reply)
         self.assertNotIn('commit_missing', saved)
@@ -421,7 +423,7 @@ class TasksToolTests(unittest.TestCase):
         self.assertEqual(argv[:2], ['git', '--no-replace-objects'])
         self.assertIn('-C', argv)
         self.assertGreater(run.call_args.kwargs['timeout'], 0)
-        self.assertLessEqual(run.call_args.kwargs['timeout'], 3)
+        self.assertLessEqual(run.call_args.kwargs['timeout'], self.git_budget)
         self.assertEqual(run.call_args.kwargs['env']['GIT_ALLOW_PROTOCOL'], '')
 
     def test_checkpoint_without_a_remote_leaves_pushed_unknown(self):
@@ -471,7 +473,6 @@ class TasksToolTests(unittest.TestCase):
         commit = git('rev-parse', 'HEAD')
         git('remote', 'add', 'origin', '.')
         from imprint.dispatch import git as dispatch_git
-        from imprint.tasks import checkpoint_git
 
         def push_then_raise(state, named_branch, named_commit, actor, workspace, outcome):
             outcome['pushed'] = False

@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import time
+from unittest.mock import patch
 
 
 @functools.cache
@@ -54,6 +55,19 @@ def scale() -> float:
 def slack(seconds: float) -> float:
     """seconds, stretched to what this machine needs to reliably finish in it."""
     return seconds * scale()
+
+
+def git_budget():
+    """The time a checkpoint gives its reads of Git, stretched as ``slack`` does, for
+    tests that need the answers: enter it as a context, with the test's data folder in
+    place. Running out of it is no error there, so such a test would only miss what the
+    reads should have said. The check of this machine's git, some fifty git processes
+    once in a process (ADR 0424), runs here and not on the first checkpoint's time."""
+    from imprint import git_private
+    from imprint.dispatch import git
+    from imprint.tasks import checkpoint_git
+    git_private.native_self_check(command=git.command)
+    return patch.object(checkpoint_git, '_GIT_BUDGET', slack(checkpoint_git._GIT_BUDGET))
 
 
 async def until(done, seconds=10, every=.01):
