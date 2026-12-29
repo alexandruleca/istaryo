@@ -168,6 +168,9 @@ The settings `tasks.lease_minutes`, `tasks.stalling_minutes` and `tasks.stale_mi
 When an agent names a branch and commit in `task_edit(action="checkpoint")`, Istaryo checks Git in the project's folder on this device.
 An abbreviation that Git resolves is saved as the full hash. If Git positively reports the commit missing, the reply asks the holder to checkpoint the output of `git rev-parse HEAD` and keeps the supplied hash as evidence.
 The checkpoint reply warns **not pushed** when the commit is missing from this device's remote-tracking refs for that branch, and **stacked on T-…** when it finds shared work with another Task branch that the base does not contain.
+When another Task's branch was made from this one, both share this Task's commits, and only the other Task is stacked.
+A shared commit counts as this Task's own when its message names this Task and not the other, or when this Task checkpointed it before the other was first claimed.
+Name the Task in each commit message: a shared commit that neither rule settles warns both Tasks.
 With a `main` checkout, a manual Task branch can already include work published to the same remote's `dev`.
 That work is excluded from stack warnings. A checkpoint naming `dev` or a recorded landing in that history reads as landed before release ([ADR 0483](adr/0483-published-dev-history-counts-before-release.md)).
 Explicit Task bases still apply.
