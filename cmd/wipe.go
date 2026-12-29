@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/hunter/imprint/internal/output"
@@ -16,27 +18,12 @@ import (
 //
 //	imprint wipe                    — wipe active workspace
 //	imprint wipe --workspace <name> — wipe a specific workspace
-//	imprint wipe --all              — wipe everything (all workspaces)
+//	imprint wipe --all              — wipe the memories of all workspaces (wipedStores)
 //	imprint wipe --force            — skip confirmation
 func Wipe(args []string) {
-	force := false
-	wipeAll := false
-	targetWorkspace := ""
-
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--force", "-f":
-			force = true
-		case "--all":
-			wipeAll = true
-		case "--workspace", "-w":
-			if i+1 < len(args) {
-				i++
-				targetWorkspace = args[i]
-			} else {
-				output.Fail("--workspace requires a name")
-			}
-		}
+	force, wipeAll, targetWorkspace, err := parseWipe(args)
+	if err != nil {
+		output.Fail(err.Error())
 	}
 
 	projectDir := platform.FindProjectDir()
@@ -60,6 +47,27 @@ func Wipe(args []string) {
 	}
 }
 
+func parseWipe(args []string) (force, all bool, workspace string, err error) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--force", "-f":
+			force = true
+		case "--all":
+			all = true
+		case "--workspace", "-w":
+			if i++; i == len(args) {
+				return false, false, "", errors.New("--workspace requires a name")
+			}
+			workspace = args[i]
+			// The name becomes that of files and a folder to delete: ".." would be the data folder itself.
+			if err := validateWorkspaceName(workspace); err != nil {
+				return false, false, "", fmt.Errorf("invalid workspace name: %w", err)
+			}
+		}
+	}
+	return force, all, workspace, nil
+}
+
 // wipeSingleWorkspace deletes a single workspace's collection + DB + WAL.
 // Does NOT stop/restart Qdrant — other workspaces may be in use.
 func wipeSingleWorkspace(projectDir, dataDir, workspace string, force bool) {
@@ -74,10 +82,8 @@ func wipeSingleWorkspace(projectDir, dataDir, workspace string, force bool) {
 	for _, folder := range workspaceFolders(workspace) {
 		fmt.Printf("    %s/%s/\n", dataDir, filepath.ToSlash(folder))
 	}
-	if workspace == "default" {
-		fmt.Printf("    %s/wal.jsonl\n", dataDir)
-	} else {
-		fmt.Printf("    %s/wal_%s.jsonl\n", dataDir, workspace)
+	for _, name := range workspaceFiles(workspace) {
+		fmt.Printf("    %s/%s\n", dataDir, name)
 	}
 	fmt.Println()
 
@@ -129,50 +135,103 @@ except Exception as e:
 	// Delete SQLite DB files: facts and the Board
 	removeWorkspaceDatabases(dataDir, workspace)
 
-	// Delete WAL file
-	var walName string
-	if workspace == "default" {
-		walName = "wal.jsonl"
-	} else {
-		walName = fmt.Sprintf("wal_%s.jsonl", workspace)
-	}
-	walPath := filepath.Join(dataDir, walName)
-	if platform.FileExists(walPath) {
-		if err := os.Remove(walPath); err != nil {
-			output.Warn("failed to remove WAL: " + err.Error())
-		} else {
-			output.Success("removed " + walName)
-		}
-	}
+	removeWorkspaceFiles(dataDir, workspace)
 
 	fmt.Println()
 	output.Success(fmt.Sprintf("workspace '%s' wiped", workspace))
 }
 
-// wipeEverything is the old behavior: stop Qdrant, delete ALL data, restart.
-func wipeEverything(projectDir, dataDir string, force bool) {
-	targets := []string{
-		"qdrant_storage/    (vector store)",
-		"qdrant_snapshots/  (snapshots)",
-		"imprint_graph*     (knowledge graphs)",
-		"tasks*.sqlite3     (Boards of Tasks)",
-		"notes*.sqlite3     (stored note journals)",
-		"person_notes*.sqlite3 (the Notes you wrote)",
-		"artifacts*.sqlite3 (Artifacts)",
-		"artifacts/         (Artifact files)",
-		"wal*.jsonl         (write-ahead logs)",
-		".sessions/         (session state)",
-		"workspace.json     (workspace config, with the connectors of every workspace but default)",
-		"extraction-results.sqlite3 (documents found to have no text)",
-		"grok_sessions/, opencode_sessions/ (conversations read from those clients)",
-		"source-snapshots.sqlite3 (redacted sources and chunk manifests)",
-		"project-associations.sqlite3 (local project links and review decisions)",
-	}
+// dataStore is something Istaryo keeps in the data folder: what it is, and
+// the names it has there, as patterns.
+type dataStore struct {
+	what     string
+	patterns []string
+}
 
+// wipedStores go with `wipe --all`: every workspace's memories, what was made
+// from them or points at them, and what the person answered to agents. A new
+// store belongs here or in keptStores, and in docs/workspaces.md.
+var wipedStores = []dataStore{
+	{"vector store", []string{"qdrant_storage", "qdrant_snapshots", "qdrant.pid", "qdrant.started"}},
+	{"knowledge graphs", []string{"imprint_graph*.sqlite3*"}},
+	{"Boards of Tasks", []string{"tasks*.sqlite3*"}},
+	{"stored note journals", []string{"notes*.sqlite3*"}},
+	{"the Notes you wrote", []string{"person_notes*.sqlite3*"}},
+	{"Artifacts and their files", []string{"artifacts*.sqlite3*", "artifacts"}},
+	{"write-ahead logs", []string{"wal*.jsonl"}},
+	{"session state", []string{".sessions"}},
+	{"redacted sources and chunk manifests", []string{"source-snapshots.sqlite3*"}},
+	{"documents found to have no text", []string{"extraction-results.sqlite3*"}},
+	{"conversations read from Grok and OpenCode", []string{"grok_sessions", "opencode_sessions"}},
+	{"which chat exports were learned", []string{"desktop_exports_*.json"}},
+	{"memories of an unfinished sync", []string{"sync-buffer.jsonl", "sync-*.jsonl.tmp"}},
+	{"local project links and review decisions", []string{"project-associations.sqlite3*"}},
+	{"Organize's proposals, and what it has read", []string{"organize.sqlite3*"}},
+	{"lists of memories to copy to another workspace", []string{"workspace-copies.sqlite3*"}},
+	{"your answers to agents' prompts and questions", []string{"person-decisions.sqlite3*"}},
+	{"workspace config, with the connectors of every workspace but default", []string{"workspace.json"}},
+}
+
+// keptStores stay with `wipe --all`; docs/workspaces.md says why.
+var keptStores = []dataStore{
+	{"chats, and sessions and files from the Agents page", []string{"chat*.sqlite3*", "chat*.attachments", "hosted", "message-files"}},
+	{"recordings", []string{"recordings"}},
+	{"core memories and guidelines", []string{"core-memories.sqlite3*"}},
+	{"skills and personas", []string{"registry.sqlite3*"}},
+	{"reminders", []string{"schedule.sqlite3*"}},
+	{"bundles made with istaryo sync export", []string{"exports"}},
+	{"connectors of the default workspace, and shared ones", []string{"connectors.json", "connector-secrets.json"}},
+	{"settings, keys, paired devices and browsers, and approved folders", []string{"config.json", "connections.json",
+		"sync-pairs.sqlite3*", "browser-pairings.sqlite3*", "remote_controllers.sqlite3*", "link-name.sqlite3*", "workspace-policy.sqlite3*"}},
+	{"which memories you deleted, so that sync does not bring them back", []string{"sync-deletions.sqlite3*"}},
+	{"the history of agents, jobs and token use", []string{"agent_activity.sqlite3*", "usage.sqlite3*", "dispatch.sqlite3*", "dispatch",
+		"queue.sqlite3*", "queue_logs", "prompts"}},
+}
+
+func (s dataStore) holds(name string) bool {
+	return slices.ContainsFunc(s.patterns, func(pattern string) bool {
+		matches, _ := filepath.Match(pattern, name)
+		return matches
+	})
+}
+
+// removeStore deletes what a store has in the data folder.
+func removeStore(dataDir string, store dataStore) {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		output.Warn("failed to read " + dataDir + ": " + err.Error())
+	}
+	for _, entry := range entries {
+		if store.holds(entry.Name()) {
+			removeFromData(dataDir, entry.Name())
+		}
+	}
+}
+
+// removeFromData deletes a file or folder of the data folder, if it is there,
+// and says so, or that it could not.
+func removeFromData(dataDir, name string) {
+	path := filepath.Join(dataDir, name)
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return
+	}
+	if err := os.RemoveAll(path); err != nil {
+		output.Warn("failed to remove " + name + ": " + err.Error())
+	} else {
+		output.Success("removed " + name)
+	}
+}
+
+// wipeEverything stops Qdrant, deletes wipedStores and starts Qdrant again.
+func wipeEverything(projectDir, dataDir string, force bool) {
 	fmt.Println()
-	output.Warn("this will permanently delete ALL imprint data (all workspaces):")
-	for _, t := range targets {
-		fmt.Printf("    %s/%s\n", dataDir, t)
+	output.Warn("this will permanently delete the memories of all workspaces from " + dataDir + ":")
+	for _, store := range wipedStores {
+		fmt.Printf("    %s (%s)\n", store.what, strings.Join(store.patterns, ", "))
+	}
+	fmt.Println("  It keeps:")
+	for _, store := range keptStores {
+		fmt.Printf("    %s\n", store.what)
 	}
 	fmt.Println()
 
@@ -206,71 +265,8 @@ func wipeEverything(projectDir, dataDir string, force bool) {
 			"-c", `from imprint import qdrant_runner as q; q.stop()`)
 	}
 
-	// Remove directories
-	for _, dir := range []struct {
-		path  string
-		label string
-	}{
-		{filepath.Join(dataDir, "qdrant_storage"), "vector store"},
-		{filepath.Join(dataDir, "qdrant_snapshots"), "snapshots"},
-		{filepath.Join(dataDir, ".sessions"), "sessions"},
-		{filepath.Join(dataDir, "artifacts"), "Artifact files"},
-		{filepath.Join(dataDir, "grok_sessions"), "Grok conversations"},
-		{filepath.Join(dataDir, "opencode_sessions"), "OpenCode conversations"},
-	} {
-		if platform.DirExists(dir.path) {
-			if err := os.RemoveAll(dir.path); err != nil {
-				output.Warn("failed to remove " + dir.label + ": " + err.Error())
-			} else {
-				output.Success("removed " + dir.label)
-			}
-		}
-	}
-
-	// Remove all imprint_graph*.sqlite3* files (all workspaces)
-	matches, _ := filepath.Glob(filepath.Join(dataDir, "imprint_graph*.sqlite3*"))
-	for _, m := range matches {
-		if err := os.Remove(m); err != nil {
-			output.Warn("failed to remove " + filepath.Base(m) + ": " + err.Error())
-		} else {
-			output.Success("removed " + filepath.Base(m))
-		}
-	}
-
-	// Remove Boards, note journals, the person's Notes and Artifacts with their SQLite sidecars.
-	for _, pattern := range []string{"tasks*.sqlite3*", "notes*.sqlite3*", "person_notes*.sqlite3*", "artifacts*.sqlite3*"} {
-		matches, _ := filepath.Glob(filepath.Join(dataDir, pattern))
-		for _, name := range matches {
-			if err := os.Remove(name); err != nil {
-				output.Warn("failed to remove " + filepath.Base(name) + ": " + err.Error())
-			} else {
-				output.Success("removed " + filepath.Base(name))
-			}
-		}
-	}
-
-	// Remove all wal*.jsonl files
-	walMatches, _ := filepath.Glob(filepath.Join(dataDir, "wal*.jsonl"))
-	for _, m := range walMatches {
-		if err := os.Remove(m); err != nil {
-			output.Warn("failed to remove " + filepath.Base(m) + ": " + err.Error())
-		} else {
-			output.Success("removed " + filepath.Base(m))
-		}
-	}
-
-	// Remove other files
-	// extraction-results.sqlite3 is shared by every workspace (keyed by
-	// content hash, ADR 0040), so only wiping everything removes it.
-	for _, name := range []string{"qdrant.pid", "qdrant.started", "workspace.json", "extraction-results.sqlite3", "source-snapshots.sqlite3", "source-snapshots.sqlite3-wal", "source-snapshots.sqlite3-shm", "source-snapshots.sqlite3-journal", "project-associations.sqlite3", "project-associations.sqlite3-wal", "project-associations.sqlite3-shm", "project-associations.sqlite3-journal"} {
-		path := filepath.Join(dataDir, name)
-		if platform.FileExists(path) {
-			if err := os.Remove(path); err != nil {
-				output.Warn("failed to remove " + name + ": " + err.Error())
-			} else {
-				output.Success("removed " + name)
-			}
-		}
+	for _, store := range wipedStores {
+		removeStore(dataDir, store)
 	}
 
 	// Restart Qdrant
@@ -290,5 +286,5 @@ func wipeEverything(projectDir, dataDir string, force bool) {
 	}
 
 	fmt.Println()
-	output.Success("wipe complete — all imprint data deleted")
+	output.Success("wipe complete")
 }

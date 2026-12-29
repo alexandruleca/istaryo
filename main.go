@@ -243,7 +243,7 @@ Usage:
   istaryo purge <path>       Preview file/directory cleanup (--apply deletes; --source matches source keys)
   istaryo move <project> <target> [--source KEY]...
                              Preview moving a project, or some of its sources, to another project (--apply moves)
-  istaryo wipe [--force]     Wipe active workspace (--all for everything)
+  istaryo wipe [--force]     Wipe active workspace (--all: the memories of all workspaces)
   istaryo update [--version vX.Y.Z] [--dev] [-y] [--check]
                              Upgrade in place. Preserves data/ and .venv/.
   istaryo version            Print version

@@ -192,18 +192,58 @@ On Windows, a file that Istaryo has open cannot be deleted: it is emptied at onc
 | `default` | `memories` | `imprint_graph.sqlite3` | `tasks.sqlite3` | `wal.jsonl` |
 | `research` | `memories_research` | `imprint_graph_research.sqlite3` | `tasks_research.sqlite3` | `wal_research.jsonl` |
 
-**Wipe behavior:**
-
-```bash
-istaryo wipe                       # wipe active workspace only (via API — no server restart)
-istaryo wipe --workspace research  # wipe a specific workspace
-istaryo wipe --all                 # stop Qdrant, delete all data, restart fresh
-```
-
 `workspace switch` and the dashboard menu set the *active* workspace, stored in `data/workspace.json`.
 Agent sessions and directory commands follow the project they run in instead, when the project has one; see [Workspace per project](#workspace-per-project).
 Except on [shared Cursor hosts](#shared-cursor-hosts), each MCP process pins its workspace at startup, so another window's `workspace switch` cannot redirect it.
 CLI ingestion captures its workspace before waiting/queueing.
+
+## Wiping
+
+```bash
+istaryo wipe                       # wipe the active workspace
+istaryo wipe --workspace research  # wipe a specific workspace
+istaryo wipe --all                 # wipe the memories of every workspace
+```
+
+Each lists what it deletes and asks you to type `wipe`; `--force` skips the question.
+What is deleted comes back only from a bundle of `istaryo sync export` or from a paired device, as far as they hold it.
+A paired device keeps its copy and sends it here again at the next sync, so [end that sync](sync.md#automatic-sync-between-paired-devices) first if you want the memories gone for good.
+
+**One workspace** loses its memories, facts, source snapshots, Board, journal of stored notes, Notes and Artifacts, its change log, and the list of chat exports it learned, so those exports can be learned again.
+Qdrant keeps running, and the workspace stays, with its chats, its connectors and its approved folders.
+
+**`--all`** stops Qdrant, deletes the following from the data folder and starts Qdrant again:
+
+| What | In `data/` |
+|---|---|
+| The memories of every workspace | `qdrant_storage`, `qdrant_snapshots`, with `qdrant.pid` and `qdrant.started` |
+| Facts, Boards, journals of stored notes and change logs | `imprint_graph*.sqlite3`, `tasks*.sqlite3`, `notes*.sqlite3`, `wal*.jsonl` |
+| Your Notes | `person_notes*.sqlite3` |
+| Artifacts and their files | `artifacts*.sqlite3`, `artifacts` |
+| Source snapshots, and documents found to have no text | `source-snapshots.sqlite3`, `extraction-results.sqlite3` |
+| Conversations read from Grok and OpenCode, and the list of chat exports already learned | `grok_sessions`, `opencode_sessions`, `desktop_exports_*.json` |
+| Memories of a sync that did not finish | `sync-buffer.jsonl`, `sync-*.jsonl.tmp` |
+| Project links, what Organize proposed and read, and lists of memories to copy to another workspace | `project-associations.sqlite3`, `organize.sqlite3`, `workspace-copies.sqlite3` |
+| Your answers to agents' prompts and questions | `person-decisions.sqlite3` |
+| The list of workspaces, and the connectors of every workspace but `default` | `workspace.json` |
+| Marks of running sessions | `.sessions` |
+
+These stay:
+
+| What | In `data/` | Why |
+|---|---|---|
+| Chats, and the sessions and files of the Agents page | `chat*.sqlite3`, `chat*.attachments`, `hosted`, `message-files` | Your conversations, not memories, though they can quote one. Delete a chat on the Chat page |
+| Recordings and their transcripts | `recordings` | The audio cannot be made again |
+| Core memories and guidelines | `core-memories.sqlite3` | They describe you and belong to no workspace. Retire them on the Core memories page |
+| Skills, personas and reminders | `registry.sqlite3`, `schedule.sqlite3` | You wrote them, and they belong to no workspace |
+| Bundles from `istaryo sync export` | `exports` | They are your backup |
+| The connectors of `default`, and those shared with all workspaces | `connectors.json`, `connector-secrets.json` | You signed in to them; remove them under Connectors |
+| Settings, model connections, paired devices and browsers, your name on Public links, approved folders and purged sources | `config.json`, `connections.json`, `sync-pairs.sqlite3`, `browser-pairings.sqlite3`, `remote_controllers.sqlite3`, `link-name.sqlite3`, `workspace-policy.sqlite3` | They hold no memory. A purged source stays out when its folder is indexed again |
+| Which memories you deleted, by key | `sync-deletions.sqlite3` | A paired device would otherwise send them again |
+| What agents, the Dispatcher and jobs did, their messages and token use | `agent_activity.sqlite3`, `usage.sqlite3`, `dispatch.sqlite3`, `dispatch`, `queue.sqlite3`, `queue_logs`, `prompts` | The history of this device. Shortened calls and job logs in it can quote a memory |
+
+Keys, logs, downloaded models and programs stay too.
+To remove everything, uninstall Istaryo without `--keep-data` ([ADR 0683](adr/0683-wiping-all-workspaces-removes-memories-and-answers-and-names-what-stays.md)).
 
 ## Workspace per project
 

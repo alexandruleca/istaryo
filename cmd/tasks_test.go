@@ -7,15 +7,16 @@ import (
 )
 
 // Deleting a workspace removes its facts, its Board and its Artifacts with
-// their -wal and -shm files and the Artifacts' files, and leaves other
-// workspaces' stores alone.
-func TestRemoveWorkspaceDatabasesTakesOnlyThatWorkspace(t *testing.T) {
+// their -wal and -shm files, the Artifacts' files, its change log and which
+// chat exports it learned, and leaves other workspaces' stores alone.
+func TestRemovingAWorkspacesStoresTakesOnlyThatWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	mine := []string{"imprint_graph_work.sqlite3", "tasks_work.sqlite3", "notes_work.sqlite3",
 		"tasks_work.sqlite3-wal", "tasks_work.sqlite3-shm", "artifacts_work.sqlite3", "artifacts_work.sqlite3-wal",
 		"person_notes_work.sqlite3", "person_notes_work.sqlite3-wal",
-		filepath.Join("artifacts", "work", "ab", "abcd")}
+		"wal_work.jsonl", "desktop_exports_work.json", filepath.Join("artifacts", "work", "ab", "abcd")}
 	theirs := []string{"imprint_graph.sqlite3", "tasks.sqlite3", "notes.sqlite3", "tasks_workshop.sqlite3",
+		"wal.jsonl", "wal_workshop.jsonl", "desktop_exports_default.json",
 		"artifacts.sqlite3", "person_notes.sqlite3", filepath.Join("artifacts", "default", "ab", "abcd"),
 		filepath.Join("artifacts", "workshop", "ab", "abcd")}
 	for _, name := range append(append([]string{}, mine...), theirs...) {
@@ -27,6 +28,7 @@ func TestRemoveWorkspaceDatabasesTakesOnlyThatWorkspace(t *testing.T) {
 		}
 	}
 	removeWorkspaceDatabases(dir, "work")
+	removeWorkspaceFiles(dir, "work")
 	for _, name := range mine {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			t.Errorf("%s was not removed", name)

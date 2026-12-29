@@ -58,6 +58,12 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(queue._build_argv('wsl', {'action': 'remove', 'distribution': 'Debian 12', 'target': 'codex'}),
                              ['imprint', 'wsl', 'remove', '--distribution', 'Debian 12', '--target', 'codex'])
 
+    def test_a_wipe_from_the_dashboard_takes_the_workspace_it_was_asked_for(self):
+        # ``submit`` notes the workspace; the one active when the job runs can be another.
+        for body in ({'workspace': 'beta'}, {'workspace': 'beta', '_workspace': 'beta'}, {'_workspace': 'beta'}):
+            self.assertEqual(queue.build_command_args('wipe', {'force': True, **body}), ['--force', '--workspace', 'beta'])
+        self.assertEqual(queue.build_command_args('wipe', {'force': True, 'all': True, '_workspace': 'beta'}), ['--force', '--all'])
+
     def test_removal_asks_first(self):
         confirmed = {command['name'] for command in commands.CATALOG if command.get('confirm')}
         self.assertEqual(confirmed, {'disconnect'})

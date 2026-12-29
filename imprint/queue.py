@@ -1385,6 +1385,9 @@ def build_command_args(command: str, body: dict) -> list[str]:
             args.append("--force")
         if body.get("all"):
             args.append("--all")
+        elif workspace := body.get("_workspace") or body.get("workspace"):
+            # Without a name the command wipes the workspace active when it runs.
+            args.extend(["--workspace", workspace])
     elif command == "sync":
         action = body.get("action", "")
         if action:

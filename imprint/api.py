@@ -1956,10 +1956,11 @@ async def api_agent_prompt_answer(prompt_id: str, request: Request):
 
 
 @app.get("/api/agents/decisions")
-def api_person_decisions(before: float | None = None, limit: int = 50):
+def api_person_decisions(before: float | None = None, before_seq: int | None = None, limit: int = 50):
     """What the person decided when agents asked them, newest first (ADR 0609)."""
     from . import config, person_decisions
-    return {"decisions": person_decisions.listing(config.get_data_dir(), before=before, limit=limit)}
+    return {"decisions": person_decisions.listing(config.get_data_dir(), before=before, before_seq=before_seq,
+                                                  limit=limit)}
 
 
 @app.delete("/api/agents/decisions/{decision_id}")

@@ -53,14 +53,14 @@ type PendingAction = { kind: "delete" | "wipe"; name: string };
 const CONFIRM = {
   delete: {
     title: (name: string) => `Delete workspace '${name}'?`,
-    description: "This permanently removes the workspace's Qdrant collection, SQLite graph, and WAL. Cannot be undone.",
+    description: "This permanently deletes the workspace with its memories, facts, Board, Notes and Artifacts, and signs its connectors out. Cannot be undone.",
     confirmText: (name: string) => name,
     label: "Delete",
     done: (name: string) => `Deleted workspace '${name}'`,
   },
   wipe: {
     title: (name: string) => `Wipe workspace '${name}'?`,
-    description: "Deletes all vectors + facts in this workspace. The workspace itself stays (can be re-used after). Cannot be undone.",
+    description: "Deletes this workspace's memories, facts, Board, Notes and Artifacts. The workspace itself stays, with its chats and connectors. Cannot be undone.",
     confirmText: () => "wipe",
     label: "Wipe",
     done: (name: string) => `Wiped workspace '${name}'`,
