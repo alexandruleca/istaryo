@@ -5,7 +5,7 @@ description: When something waits for the person, the device where it happened s
 
 - Status: Amended
 - Date: 2026-12-19
-- Amended by: [ADR 0697](0697-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md) — a Public link visitor's Comment sends a notification too
+- Amended by: [ADR 0700](0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md) — a Public link visitor's Comment sends a notification too
 - Related: [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering agents from another device), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) (several relay instances), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

@@ -199,7 +199,7 @@ After the first unlock, the app asks for permission to show notifications (Andro
 With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Ranyar.
 **Settings** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
-A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, when a comment is addressed to you, and when a visitor comments on an Artifact through a Public link ([ADR 0697](../docs/adr/0697-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, when a comment is addressed to you, and when a visitor comments on an Artifact through a Public link ([ADR 0700](../docs/adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
 The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, whatever Android's own setting for sensitive notifications says ([ADR 0694](../docs/adr/0694-ranyars-private-notifications-are-secret-ones-under-a-short-line.md)), and tapping it opens Needs you, the Board or the Artifact at that item once the app is unlocked.
 With no push service at all, the phone checks with your laptops every 15 minutes or more.
 

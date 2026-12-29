@@ -103,7 +103,7 @@ internal object WebPushCrypto {
 internal data class PushNotice(val kind: String, val title: String, val open: String, val event: String) {
     companion object {
         private val ID = Regex("[A-Za-z0-9._:-]{1,80}")
-        /** A visitor commented on an Artifact through a Public link (ADR 0697). */
+        /** A visitor commented on an Artifact through a Public link (ADR 0700). */
         private const val VISITOR = "visitor"
         private val KINDS = setOf("agent", "question", "review", "comment", VISITOR)
 

@@ -228,7 +228,7 @@ Over a PIN that Ranyar asks for in between, such as for an action on an agent, B
   Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
-  **Dispatcher**, below it, has a row for each laptop, or one for each workspace you share with it ([ADR 0698](adr/0698-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
+  **Dispatcher**, below it, has a row for each laptop, or one for each workspace you share with it ([ADR 0701](adr/0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md)).
   Open one to switch its [roles](dispatcher/roles.md), pin their clients, tick **Decides for you**, keep it to its own Tasks and set its limits, with the dashboard's controls.
   The roles are for the workspace the laptop shares with this phone; the limits hold for the whole laptop.
   Switching something off or lowering a limit goes at once.
@@ -823,7 +823,7 @@ For a host other than `push.quentistaryo.com`, it shows the `istaryo config set 
 
 ### A visitor's Comment
 
-When a visitor comments on an Artifact through a Public link, the laptop that took the Comment tells the phone ([ADR 0697](adr/0697-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
+When a visitor comments on an Artifact through a Public link, the laptop that took the Comment tells the phone ([ADR 0700](adr/0700-a-visitors-comment-notifies-the-phone-once-for-each-artifact.md)).
 Your own Comments, what agents do with a Comment and new Versions send nothing.
 
 - **It reads "A visitor commented"** with the Artifact's title, and never what the visitor wrote or the name they gave.

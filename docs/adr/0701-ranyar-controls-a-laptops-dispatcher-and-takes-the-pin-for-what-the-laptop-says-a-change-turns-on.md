@@ -1,5 +1,5 @@
 ---
-title: ADR 0698 — Ranyar controls a laptop's Dispatcher and takes the PIN for what the laptop says a change turns on
+title: ADR 0701 — Ranyar controls a laptop's Dispatcher and takes the PIN for what the laptop says a change turns on
 description: Ranyar's Agents page shows each paired laptop's Dispatcher with the dashboard's controls; Android sends every change, and before one without the PIN the phone asks the laptop what its Dispatcher is now, so that a change that turns something on or raises a limit waits for the PIN whatever the page claims.
 ---
 

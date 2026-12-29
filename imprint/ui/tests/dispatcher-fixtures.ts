@@ -1,4 +1,4 @@
-// A paired device's Dispatcher, for the Board's strip and for Ranyar's Agents page (ADRs 0681, 0698).
+// A paired device's Dispatcher, for the Board's strip and for Ranyar's Agents page (ADRs 0681, 0701).
 export type Paired = { fingerprint: string; name: string; state: string; why: string | null; pair: string; workspace: string;
   roles: string[]; mend_decides: boolean; keep: boolean; unknown?: boolean };
 export type Change = { roles?: string[]; role_clients?: Record<string, string>; mend_decides?: boolean; keep?: boolean;

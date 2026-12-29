@@ -1,4 +1,4 @@
-"""The paired laptops' Dispatchers, shown and changed from the phone (ADR 0698).
+"""The paired laptops' Dispatchers, shown and changed from the phone (ADR 0701).
 
 What the laptops let this phone do, the questions and the changes are the
 dashboard's own (``remote_dispatch``, ADR 0681). The phone lists each of a

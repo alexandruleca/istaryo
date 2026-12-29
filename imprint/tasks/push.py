@@ -1,6 +1,6 @@
 """Notify a paired phone about local Board events after commit, about an agent
 on this device that waits for the person's answer (ADR 0513), and about a
-visitor's Comment on an Artifact that this device took (ADR 0697)."""
+visitor's Comment on an Artifact that this device took (ADR 0700)."""
 from __future__ import annotations
 
 import logging

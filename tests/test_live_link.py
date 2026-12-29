@@ -1720,7 +1720,7 @@ async def main():
                     answer = await asyncio.to_thread(satellite_agents.start_options, {'fingerprint': peer})
                 except ValueError as error:
                     answer = {'refused': str(error)}
-            elif op == 'dispatchers':  # its Agents page's list, and what Android sends for a change (ADR 0698)
+            elif op == 'dispatchers':  # its Agents page's list, and what Android sends for a change (ADR 0701)
                 answer = await asyncio.to_thread(satellite_dispatch.listed)
             elif op == 'dispatcher':
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': {k: body[k] for k in ('pair', 'change')}})
@@ -2048,7 +2048,7 @@ class TwoDeviceTests(TwoDevices):
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
 
     def test_a_phone_changes_a_laptops_dispatcher_once_it_may_and_with_the_pin_where_it_turns_something_on(self):
-        """ADR 0698 over a local relay, through the Android app's own entry
+        """ADR 0701 over a local relay, through the Android app's own entry
         points: the laptop's switch for that pairing lets the phone in, and
         the laptop's own answer says which change waits for the PIN."""
         for me in (A, B):  # the person acts here, even when a Dispatched session runs this test

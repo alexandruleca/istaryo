@@ -1,4 +1,4 @@
-// The laptops' Dispatchers on Agents (ADR 0698): one row for each, and under the open one the dashboard's own controls
+// The laptops' Dispatchers on Agents (ADR 0701): one row for each, and under the open one the dashboard's own controls
 // (DispatcherElsewhere, ADR 0681), read and changed over the live link. A change goes only through Android, which asks the
 // laptop what it does there and takes the PIN for what turns something on or raises a limit.
 import { useId, useState } from "react";

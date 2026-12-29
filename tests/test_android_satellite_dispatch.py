@@ -1,4 +1,4 @@
-"""The paired laptops' Dispatchers on the phone (ADR 0698): the phone's Python against a laptop's own code and stores."""
+"""The paired laptops' Dispatchers on the phone (ADR 0701): the phone's Python against a laptop's own code and stores."""
 import http.client
 import io
 import json

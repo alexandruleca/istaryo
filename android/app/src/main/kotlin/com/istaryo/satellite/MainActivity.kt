@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "voices") {
                         result.confirm(app.voices.card(value))
                     } else if (message == "looked-at" && value != null) {
-                        // An Artifact, as a notification's target names it: the next visitor's Comment on it is told again (ADR 0697).
+                        // An Artifact, as a notification's target names it: the next visitor's Comment on it is told again (ADR 0700).
                         app.needs.cancel(setOf(PushNotice.commentsOn(value)))
                         result.confirm("")
                     } else if (message == "record" && value != null) {
@@ -581,7 +581,7 @@ class MainActivity : ComponentActivity() {
         }, { deliver(replies.reply(token, null)) })
     }
 
-    /** A laptop's Dispatcher takes the PIN by what the change does there, which the page has no say in (ADR 0698). */
+    /** A laptop's Dispatcher takes the PIN by what the change does there, which the page has no say in (ADR 0701). */
     private fun changeDispatcher(payload: String, result: JsPromptResult) {
         val token = replies.ask()
         result.confirm(token)

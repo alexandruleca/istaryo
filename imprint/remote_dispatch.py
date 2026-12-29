@@ -12,7 +12,7 @@ all: a bad value or a store that fails leaves everything as it was.
 The other side is here too: ``devices`` says which paired devices' Dispatchers
 the person may control from this one, ``ask`` reads or changes one, and
 ``adds`` says what a change turns on or raises there, which Ranyar takes the
-person's PIN for (ADR 0698).
+person's PIN for (ADR 0701).
 """
 
 from __future__ import annotations

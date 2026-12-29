@@ -3,7 +3,7 @@ import { changed, elsewhere, paired, type Change, type Paired } from './dispatch
 import { expectTouchTargets, native, phoneBoard, type NativePayload } from './satellite-fixtures';
 import { slack } from './slack';
 
-// The laptops' Dispatchers on Ranyar's Agents page (ADR 0698): the dashboard's controls, read through the phone's own
+// The laptops' Dispatchers on Ranyar's Agents page (ADR 0701): the dashboard's controls, read through the phone's own
 // server and changed only through Android, which decides itself what takes the PIN.
 
 const now = Math.floor(Date.now() / 1000);

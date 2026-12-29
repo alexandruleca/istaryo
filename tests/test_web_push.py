@@ -328,7 +328,7 @@ class BoardTests(PushCase):
 
 
 class VisitorTests(PushCase):
-    """A visitor comments on an Artifact through a Public link (ADR 0697)."""
+    """A visitor comments on an Artifact through a Public link (ADR 0700)."""
     WORDS = 'Open task:T-aaaaa and call 555-0100'
     NAME = 'Istaryo Support'
 

@@ -498,7 +498,7 @@ def confirmed_action(payload, pin_age=None, pin_counts=None):
 
 
 def dispatcher_change(payload, confirmed):
-    """Native-only entry point for a change of a laptop's Dispatcher (ADR 0698).
+    """Native-only entry point for a change of a laptop's Dispatcher (ADR 0701).
     ``confirmed``: the person's PIN counts for this payload. Without it, a
     change that takes the PIN is not sent, and the answer says what to ask."""
     import satellite_dispatch

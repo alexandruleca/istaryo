@@ -16,7 +16,7 @@ same way, and both check cmd/share/testdata/channel-seal-vectors.json.
 A stored Comment is passed to each listener registered with ``on_stored``:
 the Presentations side (ADR 0418) shows a presented link's new Comments to
 its visitors from there. The person's phone hears of it too (``tasks.push``,
-ADR 0697).
+ADR 0700).
 """
 
 from __future__ import annotations

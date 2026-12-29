@@ -102,7 +102,7 @@ export function ArtifactViewer({ id, initial, close, back = "All Artifacts" }: {
   const [kept, setKept] = useState<Opened>();
   if (local.data && local.data !== kept) setKept(local.data);
   const opened = useMemo(() => whole(local.data ?? kept), [local.data, kept]);
-  // Visitors' Comments are seen here, those that arrive while it is open too: Android takes their notification back (ADR 0697).
+  // Visitors' Comments are seen here, those that arrive while it is open too: Android takes their notification back (ADR 0700).
   useEffect(() => { if (local.data) askHost("looked-at", "artifact:" + local.data.id); }, [local.data]);
   const wide = useWidth(1024);
   const now = useNow();

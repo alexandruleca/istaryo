@@ -1,5 +1,5 @@
 ---
-title: ADR 0697 — A visitor's Comment notifies the phone once for each Artifact
+title: ADR 0700 — A visitor's Comment notifies the phone once for each Artifact
 description: When a visitor comments on an Artifact through a Public link, the device that takes the Comment tells the phone with fixed words, the Artifact's own title and its id, never the visitor's words or name; at most one message for each Artifact every 10 minutes leaves the device, and one notification for each Artifact stands on the phone until the person looks at it.
 ---
 

@@ -839,7 +839,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
             elif route[1] == 'read' and route[2] == 'dispatcher':
-                # Asks that laptop; a change of it is native-only (ADR 0698).
+                # Asks that laptop; a change of it is native-only (ADR 0701).
                 value = satellite_dispatch.view(body)
             elif route[1] == 'read' and route[2] == 'summary':
                 # Asks the home laptop, or serves the last answer kept here (ADR 0557).

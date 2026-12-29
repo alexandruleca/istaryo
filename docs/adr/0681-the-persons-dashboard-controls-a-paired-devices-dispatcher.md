@@ -6,7 +6,7 @@ description: The Board's Dispatcher strip shows a chosen paired device's own swi
 - Status: Amended
 - Date: 2026-12-29
 - Amends: [ADR 0610](0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md) — the dashboard offers the controls, and the clients it offers are those the device can start
-- Amended by: [ADR 0698](0698-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md) — Ranyar offers the controls too, with its PIN for what turns something on
+- Amended by: [ADR 0701](0701-ranyar-controls-a-laptops-dispatcher-and-takes-the-pin-for-what-the-laptop-says-a-change-turns-on.md) — Ranyar offers the controls too, with its PIN for what turns something on
 - Related: [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [ADR 0337](0337-a-dispatcher-switch-answers-with-the-switch-alone-off-the-event-loop.md), [ADR 0344](0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md), [ADR 0587](0587-the-dashboard-secret-guards-every-remote-agent-action.md)
 
 ## Context
