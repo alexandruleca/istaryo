@@ -1,6 +1,8 @@
 """Istaryo's own sandbox: its command line, what its check says, and the real thing where bubblewrap runs."""
 
+import ctypes
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -20,6 +22,43 @@ def _runs() -> bool:
     if not sys.platform.startswith('linux') or not shutil.which('bwrap'):
         return False
     return subprocess.run(['bwrap', '--unshare-pid', '--ro-bind', '/', '/', '--proc', '/proc', 'true'], capture_output=True).returncode == 0
+
+
+# What the Dispatcher's Git-backed tests do in a temporary folder: each step moves a file from one folder to another.
+GIT_STEPS = '''
+cd "$1" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git commit -q --allow-empty -m first || exit 9
+git push -q ../remote.git main; echo "push $?"
+git branch one; git branch -m one two; echo "rename $?"
+git worktree add -q ../tree two; git worktree move ../tree ../moved; echo "move $?"
+'''
+
+# Writes allowed in one folder with Landlock, moves between folders only with 'refer': the kernel refuses those with
+# EXDEV to a ruleset that doesn't grant them, whatever else it grants.
+LANDLOCK = '''
+import ctypes, os, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+def call(number, *args):
+    result = libc.syscall(number, *args)
+    if result < 0:
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+    return result
+refer, folder, argv = sys.argv[1] == 'refer', sys.argv[2], sys.argv[3:]
+READ, REFER = 1 | 4 | 8, 1 << 13
+handled = (REFER - 1) | (REFER if refer else 0)
+rules = call(444, struct.pack('=Q', handled), 8, 0)
+for path, rights in (('/', READ), ('/dev/null', 2 | 4), (folder, handled)):
+    call(445, rules, 1, struct.pack('=Qi', rights, os.open(path, os.O_PATH)), 0)
+libc.prctl(38, 1, 0, 0, 0)
+call(446, rules, 0)
+os.execvp(argv[0], argv)
+'''
+
+
+def _landlock() -> bool:
+    """Whether the kernel has Landlock's right to move files between folders (ABI 2, Linux 5.19)."""
+    if not sys.platform.startswith('linux'):
+        return False
+    return ctypes.CDLL(None).syscall(444, None, 0, 1) >= 2
 
 
 def late_reconnect(connect):
@@ -161,55 +200,59 @@ class CheckTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'the bubblewrap launcher runs on Linux')
 class DriveMountTests(unittest.TestCase):
-    def hidden(self, mounts, config=None):
+    def hidden(self, mounts):
         """Give the launcher its own mount table and record what it asks bubblewrap to hide."""
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
             (home / 'mounts').write_text(mounts, encoding='utf-8')
-            if config is not None:
-                (home / 'wsl.conf').write_text(config, encoding='utf-8')
             with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
                 argv = sandbox.wrap(['true'], cwd=folder, tmp=folder)
-            script = argv[2].replace('/proc/mounts', 'mounts').replace('/etc/wsl.conf', 'wsl.conf')
-            argv[2] = 'bwrap() { printf "%s\\n" "$@"; }\n' + script
+            argv[2] = 'bwrap() { printf "%s\\n" "$@"; }\n' + argv[2].replace('/proc/mounts', 'mounts')
             done = subprocess.run(argv, cwd=folder, env={'HOME': folder, 'PATH': os.defpath, 'GIT_CEILING_DIRECTORIES': str(home.parent)},
                                   capture_output=True, text=True, check=True)
             args = done.stdout.splitlines()
             return {path for option, path in zip(args, args[1:]) if option == '--tmpfs'}
 
-    def test_drives_by_source_or_place_and_unknown_virtiofs_shares_are_hidden(self):
-        hidden = self.hidden(
-            'C:\\134 /windows/c 9p rw 0 0\n'
-            'd: /other drvfs rw 0 0\n'
-            'E: /disk virtiofs rw 0 0\n'
-            'tag /mnt/c virtiofs rw 0 0\n'
-            'tag /mnt/D 9p rw 0 0\n'
-            'tag /mnt/e drvfs rw 0 0\n'
-            'tag /other\\040share virtiofs rw 0 0\n'
-            'drivers /usr/lib/wsl/drivers 9p ro 0 0\n'
-            'share /mnt/copy 9p rw 0 0\n'
-            'share /mnt/dir/c drvfs rw 0 0\n'
-            'disk /mnt/f ext4 rw 0 0\n')
-        self.assertLessEqual({'/windows/c', '/other', '/disk', '/mnt/c', '/mnt/D', '/mnt/e', '/other share'}, hidden)
-        self.assertTrue(hidden.isdisjoint({'/usr/lib/wsl/drivers', '/mnt/copy', '/mnt/dir/c', '/mnt/f'}), hidden)
+    def test_a_drive_is_hidden_whatever_wsl_calls_its_source_and_wherever_it_is(self):
+        lines = {
+            # Plan 9 over a Hyper-V socket, WSL's default, and WSL 1's own kind.
+            '/mnt/c': 'C:\\134 /mnt/c 9p rw,noatime,aname=drvfs;path=C:\\;uid=1000;gid=1000;symlinkroot=/mnt/,trans=fd,rfd=6,wfd=6 0 0',
+            '/other': 'd: /other drvfs rw 0 0',
+            # A Windows network share, and a drive of virtio9p=true, which names every drive alike.
+            '/mnt/share': '\\134\\134server\\134share /mnt/share 9p rw,noatime,aname=drvfs;path=UNC\\server\\share,trans=fd 0 0',
+            '/data': 'drvfs /data 9p rw,noatime,aname=drvfs;path=D:\\;symlinkroot=/mnt/,trans=virtio 0 0',
+            # virtiofs=true: one share holding every drive and a bind of each (since WSL 2.9.8), a tag per drive before.
+            '/run/wsl/virtiofs-mounts/drvfs': 'drvfs /run/wsl/virtiofs-mounts/drvfs virtiofs rw,relatime 0 0',
+            '/mnt/d': 'drvfs /mnt/d virtiofs rw,noatime 0 0',
+            '/mnt/e': 'drvfsa /mnt/e virtiofs rw,noatime 0 0',
+            '/config': '60d56c4b-d352-468b-8ba2-4a96cfd9b211 /config virtiofs rw,noatime 0 0',
+            # What nothing tells apart from a drive.
+            '/other share': 'tag /other\\040share virtiofs rw 0 0',
+            '/mnt/copy': 'share /mnt/copy 9p rw 0 0',
+        }
+        hidden = self.hidden('\n'.join(lines.values()) + '\ndisk /mnt/f ext4 rw 0 0\n')
+        self.assertLessEqual(set(lines), hidden)
+        self.assertNotIn('/mnt/f', hidden)
 
-    def test_only_the_driver_mount_is_exempt_and_a_drive_source_always_wins(self):
-        drivers = '/usr/lib/wsl/drivers'
-        hidden = self.hidden('drivers /usr/lib/wsl/drivers virtiofs ro 0 0\n'
-                             'drivers /usr/lib/wsl/other virtiofs rw 0 0\n')
-        self.assertNotIn(drivers, hidden)
-        self.assertIn('/usr/lib/wsl/other', hidden)
-        self.assertIn(drivers, self.hidden('X: /usr/lib/wsl/drivers virtiofs rw 0 0\n'))
+    def test_only_what_wsl_mounts_for_itself_stays_visible(self):
+        own = {'/usr/lib/wsl/drivers': 'drivers', '/usr/lib/wsl/lib': 'lib', '/init': 'tools'}
+        kinds = ('9p', 'virtiofs')
+        for kind in kinds:
+            with self.subTest(kind):
+                hidden = self.hidden(''.join(f'{source} {path} {kind} ro 0 0\n' for path, source in own.items()))
+                self.assertTrue(hidden.isdisjoint(own), hidden)
+        # Neither the place nor the name is enough by itself.
+        for source in ('X:', 'drvfs', 'tools'):
+            self.assertIn('/usr/lib/wsl/drivers', self.hidden(f'{source} /usr/lib/wsl/drivers virtiofs rw 0 0\n'))
+        self.assertIn('/usr/lib/wsl/other', self.hidden('drivers /usr/lib/wsl/other 9p rw 0 0\n'))
 
-    def test_the_automount_root_comes_from_its_own_section(self):
-        config = '[automount]\r\n  root = "/My Drives #1/"  # Windows\r\n[other]\r\nroot=/elsewhere\r\n'
-        hidden = self.hidden('tag /My\\040Drives\\040#1/c 9p rw 0 0\n'
-                             'tag /My\\040Drives\\040#1/data 9p rw 0 0\n'
-                             'tag /elsewhere/c 9p rw 0 0\n'
-                             'tag /mnt/c drvfs rw 0 0\n', config)
-        self.assertIn('/My Drives #1/c', hidden)
-        self.assertTrue(hidden.isdisjoint({'/My Drives #1/data', '/elsewhere/c', '/mnt/c'}), hidden)
-        self.assertIn('/z', self.hidden('tag /z drvfs rw 0 0\n', '[automount]\nroot=/\n'))
+    @unittest.skipUnless('microsoft' in platform.release().lower(), 'this is not WSL')
+    def test_this_computers_own_mounts_leave_no_drive(self):
+        mounts = Path('/proc/mounts').read_text(encoding='utf-8')
+        hidden = self.hidden(mounts)
+        rows = [line.split() for line in mounts.splitlines()]
+        self.assertLessEqual({row[1] for row in rows if row[0][1:2] == ':'}, hidden)
+        self.assertNotIn('/usr/lib/wsl/drivers', hidden)
 
     def test_a_mount_that_would_split_the_list_stops_the_launch(self):
         with self.assertRaises(subprocess.CalledProcessError) as error:
@@ -220,14 +263,19 @@ class DriveMountTests(unittest.TestCase):
     def test_the_check_reports_a_tagged_drive_left_uncovered(self):
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
-            (home / 'mountinfo').write_text('12 1 0:4 / /drives/c rw shared:2 - 9p tag rw\n'
-                                            '13 1 0:5 / /share rw - virtiofs tag rw\n'
-                                            '14 1 0:6 / /usr/lib/wsl/drivers ro - 9p drivers ro\n', encoding='utf-8')
-            (home / 'wsl.conf').write_text('[automount]\nroot=/drives\n', encoding='utf-8')
+            (home / 'mountinfo').write_text(
+                '12 1 0:4 / /drives/c rw shared:2 - 9p tag rw\n'
+                '13 1 0:5 / /share rw - virtiofs tag rw\n'
+                # A drive WSL bound from its one virtiofs share, and a folder of a drive, as a worktree there is.
+                '14 1 0:6 /60d56c4b-d352-468b-8ba2-4a96cfd9b211 /mnt/c rw - virtiofs drvfs rw\n'
+                '15 1 0:6 /60d56c4b-d352-468b-8ba2-4a96cfd9b211/work /work rw - virtiofs drvfs rw\n'
+                '16 1 0:7 /work /work rw - 9p C:\\134 rw\n'
+                '17 1 0:8 / /usr/lib/wsl/drivers ro - 9p drivers ro\n'
+                '18 1 0:9 /init /init ro - 9p tools ro\n', encoding='utf-8')
 
             def around(argv):
                 # Exercise the inner probe with the mount table a broken sandbox would expose.
-                script = argv[2].replace('/proc/self/mountinfo', 'mountinfo').replace('/etc/wsl.conf', 'wsl.conf')
+                script = argv[2].replace('/proc/self/mountinfo', 'mountinfo')
                 return [*argv[:2], 'stat() { echo 9p; }\n' + script, *argv[3:]]
 
             def call(argv):
@@ -236,7 +284,32 @@ class DriveMountTests(unittest.TestCase):
 
             with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
                 why = sandbox.check(call, home=folder, cwd=folder, tmp=folder, around=around)
-            self.assertEqual((why or '').count('a Windows drive can be read'), 2, why)
+            self.assertEqual((why or '').count('a Windows drive can be read'), 3, why)
+
+
+@unittest.skipUnless(_landlock() and shutil.which('git'), 'needs Landlock and git')
+class LandlockTests(unittest.TestCase):
+    """Why a client's own sandbox can refuse the Dispatcher's Git-backed tests while it lets the same folder be written (ADR 0688)."""
+
+    def steps(self, refer):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = {**{key: value for key, value in os.environ.items() if not key.startswith('GIT_')}, 'HOME': folder.name, 'LC_ALL': 'C',
+               'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CEILING_DIRECTORIES': folder.name,
+               'GIT_AUTHOR_NAME': 'T', 'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 'T', 'GIT_COMMITTER_EMAIL': 't@example.com'}
+        done = subprocess.run([sys.executable, '-c', LANDLOCK, refer, folder.name, 'sh', '-c', GIT_STEPS, 'sh', folder.name],
+                              capture_output=True, text=True, encoding='utf-8', stdin=subprocess.DEVNULL, env=env, timeout=60)
+        return done.returncode, done.stdout.split('\n'), done.stderr
+
+    def test_a_ruleset_without_moves_between_folders_refuses_push_and_rename(self):
+        code, said, errors = self.steps('no')
+        self.assertEqual(code, 0, errors)  # the commit itself passed
+        self.assertNotIn('push 0', said)
+        self.assertNotIn('rename 0', said)
+        self.assertIn('Invalid cross-device link', errors)
+
+    def test_a_ruleset_with_them_runs_every_step(self):
+        self.assertEqual(self.steps('refer')[:2], (0, ['push 0', 'rename 0', 'move 0', '']))
 
 
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
@@ -312,6 +385,10 @@ class RealSandboxTests(unittest.TestCase):
                     self.assertIn('its own folders cannot be written', sandbox.check(self.call, **around) or '')
                     self.assertEqual(probe.read_text(), 'also mine')
                     probe.unlink()
+
+    def test_git_backed_tests_run_in_the_temp_folder(self):
+        code, said = self.inside('set -- "$TMPDIR"\n' + GIT_STEPS)
+        self.assertEqual((code, said.split('\n')), (0, ['push 0', 'rename 0', 'move 0', '']), said)
 
     def test_the_work_and_its_commit_succeed_and_every_other_write_is_refused(self):
         code, said = self.inside('echo work >file && echo x >"$TMPDIR/scratch" && git add file && git commit -q -m second && echo committed')

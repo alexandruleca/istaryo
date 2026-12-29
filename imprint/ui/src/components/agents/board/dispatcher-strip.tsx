@@ -30,6 +30,7 @@ const OUTCOMES: Record<string, { label: string; tone: string }> = {
   review: { label: "reached Review", tone: "text-emerald-700 dark:text-emerald-300" },
   passed: { label: "review passed: Done", tone: "text-emerald-700 dark:text-emerald-300" },
   returned: { label: "review sent it back", tone: "text-amber-700 dark:text-amber-300" },
+  unchecked: { label: "review could not run the tests", tone: "text-amber-700 dark:text-amber-300" },
   refined: { label: "refined: still in Backlog", tone: "text-emerald-700 dark:text-emerald-300" },
   mended: { label: "mended: diagnosis recorded", tone: "text-emerald-700 dark:text-emerald-300" },
   failed: { label: "failed", tone: "text-destructive" },

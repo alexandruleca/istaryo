@@ -13,9 +13,14 @@ never another Task's branch ([ADR 0268](../adr/0268-new-task-branches-start-from
 See [branches, base merges and worktrees](worktrees.md) for how a session starts from its base.
 
 A review passes a Task only when the tests covering the changed files ran in its own session.
-When the client's sandbox refuses them, such as tests that run `git init` or `git push` in a temporary folder, the review returns the Task to Ready with a comment that starts "checks could not run here" and names each test module and the refusal.
-A second review that cannot run the same modules gives the Task to you.
+When the client's sandbox refuses them, such as tests that run `git init` or `git push` in a temporary folder, and the review found nothing else to fix, the Task stays in Review with a comment that starts "checks could not run here" and names each test module and the refusal ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+The next review goes to a client that has not failed at that Task on this device, or to another paired device with Review on, and no Work session starts for it.
+A client that failed on another device with the same operating system is tried last.
+When no client or device is left, or after `dispatch.review_rounds` such reviews, the Task is assigned to you with that reason.
+Unassign yourself to let every client try again.
+A review that also found a defect sends the Task back to Ready as usual.
 The review's prompt and instructions ask for this; Istaryo does not itself check which tests ran.
+See [which clients run Git-backed tests](clients.md#git-backed-tests).
 
 A review also returns a branch that names something of another project, and tells you, because the branch is already pushed ([ADR 0687](../adr/0687-the-board-says-when-a-task-comes-from-another-projects-work.md)).
 

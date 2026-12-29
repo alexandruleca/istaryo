@@ -475,7 +475,8 @@ def _dispatch(args, workspace: str | None, as_json: bool) -> None:
     run = dispatched.run(args.task, workspace=workspace, client=args.client, minutes=args.minutes, on_start=started,
                          role='review' if args.review else 'work')
     verdicts = {'review': 'reached Review', 'passed': 'passed its review: Done',
-                'returned': 'was sent back to Ready by its review'}
+                'returned': 'was sent back to Ready by its review',
+                'unchecked': "stays in Review: this client could not run the change's tests"}
     verdict = verdicts.get(run['outcome']) or f"{run['outcome']}: the session {run['detail']}"
     _print(run, as_json, f"{run['task']} {verdict}.")
     if run['outcome'] not in verdicts:

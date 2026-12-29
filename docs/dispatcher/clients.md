@@ -23,8 +23,8 @@ When Review is pinned to the client that did the work, the next allowed client r
 When a role's pinned client cannot run here, that role falls back to the clients in turn and the strip says so ([ADR 0261](../adr/0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md), [ADR 0298](../adr/0298-each-dispatcher-role-may-pin-its-own-client.md)).
 It starts Claude Code, Codex, Cursor CLI, OpenCode and Grok, each only through a one-shot mode with an OS sandbox or a check of each action and never with a bypass flag ([ADR 0222](../adr/0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md)).
 Dispatched OpenCode and Grok use bubblewrap on Linux and in WSL.
-Istaryo hides Windows drives even when WSL identifies them by a tag at a path such as `/mnt/c` or under a custom automount root.
-It also hides other virtiofs shares except WSL's driver mount at `/usr/lib/wsl/drivers` ([ADR 0582](../adr/0582-the-sandbox-recognises-windows-drives-by-mount-point.md)).
+Istaryo hides every Windows drive and network share a WSL distribution mounts, wherever it is mounted and whether WSL uses 9p, virtio 9p or virtiofs.
+Only the files WSL mounts for itself, such as the graphics drivers at `/usr/lib/wsl/drivers`, stay visible ([ADR 0690](../adr/0690-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md)).
 On Apple Silicon Macs OpenCode runs in Istaryo's Seatbelt profile ([ADR 0499](../adr/0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md)), and Grok in its own sandbox under a profile Istaryo writes for the run ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
 They remain unavailable on native Windows.
 Clients still without a safe mode, such as Cline and OpenClaw, are listed where they are installed and never started.
@@ -34,7 +34,7 @@ Cursor CLI runs only where its sandbox can (on Linux, a kernel with Landlock; on
 On Linux and in WSL, Cursor CLI is available only where a command in its sandbox runs and can write: once its sandbox helper's own check passes, the Dispatcher runs a command through the helper in a fresh temporary folder, which writes to `/dev/null` and to a file in that folder.
 Where that command does not run, as with Cursor CLI 2026.12.15 in WSL, or cannot write, the client list shows Cursor CLI unavailable with the helper's message, and work goes to your other clients ([ADR 0547](../adr/0547-cursor-cli-is-available-only-where-a-command-in-its-sandbox-runs-and-writes.md)).
 
-On the system running Istaryo, the Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
+The Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
 Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0591](../adr/0591-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
 
 - **Cursor CLI** forwards all three as references in `~/.cursor/mcp.json`.
@@ -43,9 +43,10 @@ Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops ren
 - **Codex** lists variables in `env_vars` in its `config.toml` (in `CODEX_HOME` when set).
   Setup includes the deadline, but the check still requires only the workspace and run.
   Run `istaryo connect codex` if either is missing ([ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
-- **WSL profiles registered from Windows** keep the existing check for an Istaryo entry.
-  The Dispatcher does not check which variables it forwards.
-  Run `istaryo wsl setup --distribution <name> --target cursor` from Windows to update the Cursor entry and its launcher together.
+- **WSL profiles registered from Windows** get the same check for Codex, in the distribution's `~/.codex/config.toml`.
+  If it fails, run `istaryo wsl setup --distribution <name> --target codex` from Windows, which writes the entry and its launcher together ([ADR 0689](../adr/0689-the-dispatcher-checks-codexs-entry-in-a-wsl-distribution-too.md)).
+  For Cursor CLI there, the Dispatcher checks only that an Istaryo entry exists.
+  Run the same command with `--target cursor` to update that entry and its launcher.
 - **Grok** uses a server Istaryo starts with the run's environment, so the Dispatcher skips the forwarding check.
 
 On Linux and inside WSL, a Linux build of Codex runs with its network proxy and a permission profile that lets commands bind and connect on a loopback of their own, so tests that start their own local servers (Playwright, API tests) run, while the services running on your computer and every outside address stay out of reach; on Windows Codex's sandbox already allows loopback, so its command line is unchanged there, as it is for a Windows Codex that WSL would start, a Codex started through a wrapper script,
@@ -131,3 +132,27 @@ The probe in `tests/test_seatbelt.py` compares a Task commit, protected paths, p
 On Windows, `istaryo tasks dispatch status` waits up to two seconds for client checks, including checks in the WSL distributions where projects live ([ADR 0307](../adr/0307-the-dispatchers-status-answers-from-what-the-device-knows.md)).
 If a location's checks are incomplete, the command names it under `Client checks incomplete` (`client_checks_pending` in JSON).
 The client list and predicted session starts use the locations whose checks finished, and role pin notices wait for a complete client list.
+
+## Git-backed tests
+
+Some tests make Git repositories in a temporary folder, push between them, rename branches or move worktrees.
+Each of these moves files from one folder to another, or writes inside a new `.git` folder, and a client's sandbox can refuse that while it allows ordinary writes.
+A review there cannot run those tests, so [the next review goes to another client](roles.md) ([ADR 0688](../adr/0688-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+
+This is what sessions and checks have shown so far.
+A client's next version can change it, so Istaryo goes by what each review reports, not by this table:
+
+| Client | Where | Git-backed tests |
+|--------|-------|------------------|
+| Grok | Linux and WSL | Refused in a session in WSL on 2026-12-25: `git push`, `git branch -m` and `git worktree move` failed with "Invalid cross-device link" |
+| Cursor CLI | macOS | Refused in sessions on 2026-12-25: `git init` failed with `.git/info/: Operation not permitted` |
+| Cursor CLI | Linux and WSL | Ran in a session and in its sandbox alone with version 2026.12.14; some later versions start no command in WSL, and the Dispatcher then leaves Cursor CLI out |
+| Codex | macOS | Ran in sessions on 2026-12-25 |
+| OpenCode | Linux and WSL | Ran in a session in Istaryo's sandbox |
+
+Nothing is recorded yet for the other clients and systems.
+"Invalid cross-device link" there does not mean a second disk.
+Landlock, the Linux kernel's sandbox, gives that answer to every move between folders when a program's rules do not grant such moves.
+Istaryo's own sandbox on Linux allows them inside the worktree and the run's temp folder.
+
+To keep a client away from such reviews from the start, pin Review to another client or untick it on the Board's strip.

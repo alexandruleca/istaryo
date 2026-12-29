@@ -34,7 +34,7 @@ from ..tasks import asks, origins, refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
 from ..tasks.text import indented, one_line
-from . import base_holds, feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, waiting, worktrees
+from . import base_holds, feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, unchecked, waiting, worktrees
 
 DISPATCH = 'dispatch:'
 # Keep the landing handoff usable with personal copies of an older skill.
@@ -492,7 +492,9 @@ def review_decision_in_run(run: dict) -> str | None:
     (``passed`` or ``returned``), or None (ADR 0304). Another session may
     have claimed or moved the Task before finish records the run, so
     current status alone is not enough. The last Done or Ready move by
-    this run's sessions wins."""
+    this run's sessions wins. ``unchecked`` when its comments say the
+    change's tests could not run there and it neither passed the Task nor
+    returned it with anything to fix (ADR 0688)."""
     if run.get('role') != 'review':
         return None
     try:
@@ -501,6 +503,7 @@ def review_decision_in_run(run: dict) -> str | None:
         return None
     ours = _our_sessions(run['task'], run['id'], run['workspace'])
     decided = None
+    comments = _own_comments(run, history, ours)
     for event in history:
         if event['recorded_at'] < run['started_at']:
             continue
@@ -511,7 +514,21 @@ def review_decision_in_run(run: dict) -> str | None:
             decided = 'passed'
         elif status == 'ready':
             decided = 'returned'
+    if unchecked.said_in(comments) and (decided is None or decided == 'returned' and unchecked.found_nothing_else(comments)):
+        return unchecked.OUTCOME
     return decided
+
+
+def _own_comments(run: dict, history: list[dict], ours: set[str]) -> list[dict]:
+    """What this run's sessions (``ours``) commented on its Task during the run."""
+    return [event['data'] for event in history if event['kind'] == 'comment' and event.get('session') in ours
+            and event['recorded_at'] >= run['started_at']]
+
+
+def _could_not_check(run: dict) -> bool:
+    """Whether this review's session said the change's tests could not run there, whatever it decided."""
+    history = tasks.history(run['task'], workspace=run['workspace'])
+    return unchecked.said_in(_own_comments(run, history, _our_sessions(run['task'], run['id'], run['workspace'])))
 
 
 def _stopgap_lines(symptom: dict | None, workspace: str) -> list[str]:
@@ -632,8 +649,10 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
            '- Your role: review. Follow the "Reviewing" part of the instructions below.',
            '- Tests that must run here: the test modules covering the files the reviewed diff changes. List them '
            'from the diff and the test suite, and run each one. If one could not run in this session (the sandbox '
-           'refused it, or it errored in setUp), do not pass the Task on the other checks: return it to Ready with '
-           'a comment starting "checks could not run here" that names each module and the refusal.']
+           'refused it, or it errored in setUp), do not pass the Task on the other checks. When you found nothing '
+           f'else to fix, leave the Task in Review: comment, starting with "{unchecked.SAYS}", each module and the '
+           'refusal, and end without moving or releasing the Task. Istaryo gives the review to a client that can run '
+           'them.']
           if role == 'review' else []),
         *(landability_lines(worktree, handoff) if role == 'review' else []),
         *(landed_lines(landed, worktree) if role == 'review' else []),
@@ -1841,10 +1860,13 @@ def _remove_scratch(run: dict) -> None:
 def _tag(run: dict, outcome: str, counted: bool = True) -> dict:
     """The tag on Imprint's note at a run's end, which every paired device
     counts toward handing a Task to the person (ADR 0234); ``counted`` is
-    False for a failure outside the Task (ADR 0255)."""
+    False for a failure outside the Task (ADR 0255). A review whose client
+    could not run the change's tests names that client (ADR 0688)."""
     tag = {'run': run['id'], 'role': 'shepherd' if is_handback(run) else run['role'], 'outcome': outcome, 'started': bool(run.get('pid'))}
     if not counted:
         tag['counted'] = False
+    if tag['role'] == 'review' and _could_not_check(run):
+        tag['unchecked'] = unchecked.tag(run)
     conflicts = landing_session.conflict_files(run)
     if conflicts:  # a landing that began with conflicts, which every device's Mend counts (ADR 0299)
         tag['conflicts'] = conflicts[:20]
@@ -2110,7 +2132,8 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
     Review during the run succeeded (ADR 0296), even when the Task has left
     Review by the time this is recorded; a review whose session moved the
     Task to Done or Ready during the run is ``passed`` or ``returned``
-    (ADR 0304), even when another session has claimed or moved the Task
+    (ADR 0304), and one that could not run the change's tests ``unchecked``
+    (ADR 0688), even when another session has claimed or moved the Task
     first — including when the periodic claim check already set ``lost=``,
     stopped the session because the claim ended (ENDED), or the session hit
     its time limit after that decision. A session stopped by the person or
@@ -2272,10 +2295,16 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
             tasks.comment(task, f"A Dispatched review ({label}) passed this Task: {run['branch']} is ready to merge.",
                           to=['user'], actor=SYSTEM, workspace=workspace, dispatch=_tag(run, outcome))
         else:
-            outcome, detail = 'returned', 'found problems and sent the Task back to Ready'
-            # Every paired device counts the rounds from this note (ADR 0234).
-            tasks.comment(task, f'A Dispatched review ({label}) sent this Task back to Ready.', actor=SYSTEM,
-                          workspace=workspace, dispatch=_tag(run, outcome))
+            if decided_review == unchecked.OUTCOME:
+                outcome, detail = unchecked.OUTCOME, "could not run the change's tests here and left the Task in Review"
+                note = f"A Dispatched review ({label}) could not run this change's tests here, so it decided nothing."
+                if state['status'] in ('review', 'ready'):
+                    note += ' The Task stays in Review for a client or device that can run them.'
+            else:
+                outcome, detail = 'returned', 'found problems and sent the Task back to Ready'
+                note = f'A Dispatched review ({label}) sent this Task back to Ready.'
+            # Every paired device counts the rounds, and passes the client over, from this note (ADRs 0234, 0688).
+            tasks.comment(task, note, actor=SYSTEM, workspace=workspace, dispatch=_tag(run, outcome))
             # Release only a claim that is still this run's: never someone else's (ADR 0304).
             # Re-read after the note: a claim taken during the write must not be released.
             current = _state_or_none(task, workspace) or state

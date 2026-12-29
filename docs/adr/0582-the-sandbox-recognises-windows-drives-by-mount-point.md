@@ -3,10 +3,11 @@ title: ADR 0582 — The sandbox recognises Windows drives by mount point
 description: The Linux sandbox hides tagged drives under the WSL automount root and treats unknown virtiofs shares as drives.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-23
 - Scope: Istaryo's bubblewrap sandbox on Linux and in WSL
 - Amends: [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) — which mounts count as Windows drives when the sandbox hides them and checks the result
+- Amended by: [ADR 0690](0690-the-sandbox-hides-every-windows-share-but-those-wsl-keeps-for-itself.md) — which mounts count as drives: a tag outside the automount root too, and what stays visible is named by source and path
 
 ## Context
 

@@ -25,7 +25,7 @@ from .. import config, platform_profile, processes, task_budgets, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
 from . import (base_holds, claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
-               run_temp, runners, store, symptoms, worktrees)
+               run_temp, runners, store, symptoms, unchecked, worktrees)
 
 PASS_SECONDS = 30.0
 LAND_EXTRA_SECONDS = 15.0
@@ -547,6 +547,11 @@ class Dispatcher:
                 mend_work.leave_spent(workspace)
             except Exception as error:
                 print(f'[imprint] dispatcher could not leave Tasks from Mend with the person in {workspace}: {error}',
+                      file=sys.stderr, flush=True)
+            try:  # Tasks in Review whose tests no client can run (ADR 0688)
+                unchecked.leave_all(workspace, _Places(workspace))
+            except Exception as error:
+                print(f'[imprint] dispatcher could not leave unchecked reviews with the person in {workspace}: {error}',
                       file=sys.stderr, flush=True)
         self.skipped = {}
         self._retain_workspaces(workspaces)
