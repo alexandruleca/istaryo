@@ -77,6 +77,55 @@ class RunTests(unittest.TestCase):
             done = self.run_suite()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'reads /proc; Windows fails such a test by itself')
+    def test_a_file_left_open_in_a_temporary_folder_fails_its_test_as_on_windows(self):
+        self.module('test_open', """
+            def folder(self, **options):
+                import pathlib, tempfile
+                return pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(**options)))
+
+            def test_left_open(self):
+                Case.kept = open(self.folder() / 'store.sqlite3', 'w', encoding='utf-8')
+
+            def test_closed(self):
+                with open(self.folder() / 'closed.txt', 'w', encoding='utf-8'):
+                    pass
+
+            def test_whose_folder_ignores_errors(self):
+                Case.ignored = open(self.folder(ignore_cleanup_errors=True) / 'ignored.txt', 'w', encoding='utf-8')
+
+            def test_open_for_a_moment(self):
+                import threading
+                held = open(self.folder() / 'moment.txt', 'w', encoding='utf-8')
+                closing = threading.Timer(0.3, held.close)
+                closing.start()
+        """)
+        done = self.run_suite()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('ERROR: test_left_open', done.stdout)
+        self.assertIn('fails on Windows: store.sqlite3', done.stdout)
+        self.assertIn('Ran 4 tests in 1 workers', done.stdout)
+        self.assertIn('errors=1', done.stdout)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'reads /proc; Windows fails such a test by itself')
+    def test_an_activity_store_left_open_is_found_although_an_earlier_test_had_it_open(self):
+        body = '''
+            def test_store(self):
+                import os, tempfile
+                from unittest.mock import patch
+                from imprint import agent_activity
+                folder = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors={ignore}))
+                with patch.dict(os.environ, IMPRINT_DATA_DIR=folder), agent_activity.connection():
+                    pass
+        '''
+        self.module('test_1_hides', body.format(ignore=True))
+        self.module('test_2_leaves', body.format(ignore=False))
+        done = self.run_suite('-j', '1')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('ERROR: test_store (test_2_leaves', done.stdout)
+        self.assertIn('fails on Windows: agent_activity.sqlite3', done.stdout)
+        self.assertIn('errors=1', done.stdout)
+
     def test_output_the_console_cannot_show_is_escaped_not_fatal(self):
         # On Windows the console was cp1252 and a worker's output crashed the runner (2026-12-02).
         self.module('test_arrows', "def test_prints(self):\n    print('learn: reading \u2192 1/1 \u00b7 done')\n")

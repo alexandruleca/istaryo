@@ -12,10 +12,13 @@ A worker still running after ``--timeout`` seconds prints every thread's stack
 and exits. Workers run with the Hugging Face hub offline: a test that would
 download a model fails instead of fetching it, on CI and on a machine without it.
 ONNX Runtime's telemetry, which starts as it is imported, is off in them too.
+On Linux a worker fails a test that leaves a file open in its temporary folder,
+as Windows does, which cannot delete an open file.
 
     python scripts/run-tests.py [-j N] [-v] [--record] [module ...]
 """
 import argparse
+import errno
 import json
 import os
 import statistics
@@ -57,17 +60,64 @@ def pack(modules: list[str], durations: dict[str, float], jobs: int) -> list[lis
     return [sorted(group) for group in groups if group]
 
 
+def open_files_in(folder: str) -> list[str]:
+    """The files under ``folder`` this process holds open, from Linux's /proc."""
+    root, held = os.path.realpath(folder) + os.sep, set()
+    for descriptor in os.listdir('/proc/self/fd'):
+        try:
+            path = os.readlink(f'/proc/self/fd/{descriptor}')
+        except OSError:  # closed since the listing, as the listing's own is
+            continue
+        if path.startswith(root) and not path.endswith(' (deleted)'):
+            held.add(path[len(root):])
+    return sorted(held)
+
+
+def fail_on_open_files(grace: float = 5) -> None:
+    """Make ``TemporaryDirectory.cleanup`` fail on a file still open in the folder, as it does on
+    Windows. A file a background thread has open for a moment gets ``grace`` seconds. The folder is
+    removed all the same, so a failing test leaves nothing behind."""
+    cleanup = tempfile.TemporaryDirectory.cleanup
+    now, sleep = time.monotonic, time.sleep  # a test may have put its own in the module
+
+    def checked(self):
+        if self._ignore_cleanup_errors:
+            return cleanup(self)
+        until = now() + grace
+        while (held := open_files_in(self.name)) and now() < until:
+            sleep(0.05)
+        cleanup(self)
+        if held:
+            raise PermissionError(errno.EACCES, f'still open in a temporary folder at its cleanup, which fails on Windows: '
+                                                f'{", ".join(held)}', self.name)
+
+    tempfile.TemporaryDirectory.cleanup = checked
+
+
+class Result(unittest.TextTestResult):
+    """Starts each test without the activity store an earlier one left open. While it is open, a
+    test that uses it opens nothing in its own folder, so what it leaves open would show only in a
+    worker where no earlier test had opened the store."""
+
+    def startTest(self, test):
+        if activity := sys.modules.get('imprint.agent_activity'):
+            activity.close()
+        super().startTest(test)
+
+
 def work(modules: list[str], start: Path, verbosity: int, timeout: float) -> int:
     """One worker: run ``modules`` in order and report each one's duration."""
     import faulthandler
     if timeout > 0:
         faulthandler.dump_traceback_later(timeout, exit=True)
+    if sys.platform == 'linux':
+        fail_on_open_files()
     # As `python -m unittest discover -s tests` from the repository: the start folder, then the
     # working folder, where this script's own folder would otherwise be.
     sys.path[0:1] = [str(start), os.getcwd()]
     loader = unittest.TestLoader()
     stream = unittest.runner._WritelnDecorator(sys.stderr)
-    result = unittest.TextTestResult(stream, True, verbosity)
+    result = (Result if sys.platform == 'linux' else unittest.TextTestResult)(stream, True, verbosity)
     durations: dict[str, float] = {}
     began = time.perf_counter()
     result.startTestRun()

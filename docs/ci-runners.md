@@ -95,6 +95,7 @@ The canceler run `46855531241` cancelled all seven between 09:53:32 and 09:53:36
   A worker still running after 45 minutes prints its stacks and fails, with 90 minutes allowed on Windows.
   A worker prints its output when it ends and the logs group the output of passing workers.
   The summary lists reasons for skips, including relay tests that need Go on `PATH` or `IMPRINT_TEST_RELAY`.
+  On Linux a worker fails a test that leaves a file open in its temporary folder, as Windows does ([Files a test leaves open](../CONTRIBUTING.md#files-a-test-leaves-open)).
 - In [`arm64-release.yml`](../.github/workflows/arm64-release.yml), the full Python suite runs on native Linux x64 for the exact release tag.
   Individual tests have fixed deadlines that can expire under qemu even when the worker finishes in time ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).
   The arm64 job runs Go checks and the tag's Python runtime and packaging tests with two Python workers and the usual 45-minute worker limit.
