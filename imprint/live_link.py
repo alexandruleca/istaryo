@@ -14,7 +14,8 @@ session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
 message its PIN confirms, which counts only just after it (ADR 0629). A message
 that waited on the phone names itself with a ``key``, so that sending it again
 after a lost answer does nothing twice, and how long it ``waited`` (ADR 0669). Under its grant "Let <device> start sessions
-here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
+here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542), and
+under "Let <device> use my connectors" ``connector`` (ADR 0681). It
 refuses an op it does not know, and the link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
@@ -94,6 +95,7 @@ UPLOAD_RATE = 128 << 10  # what a phone counts on sending a second at least, abo
 FILE_OPS = ('prompt', 'message')  # what may carry files to an agent, and a phone's confirmation (ADR 0629)
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
+CONNECTOR_READS = 3      # of them, through a connector: each may take a minute and a half (ADR 0681)
 STREAMS = 2              # Chat replies have their own slots
 HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
 BACKOFF = (1, 2, 5, 10, 30, 60)
@@ -455,9 +457,9 @@ def _trail_page(value) -> int | None:
     return value
 
 
-# Carried on a trail answer until ``_send_scoped`` checks it under the send lock,
-# then stripped before the frame is written (never on the wire).
-_TRAIL_WORKSPACE = '_workspace'
+# Carried on a trail's or a connector's answer until ``_send_scoped`` checks it
+# under the send lock, then stripped before the frame is written (never on the wire).
+_CHECKED_WORKSPACE = '_workspace'
 
 
 @handler('trail')
@@ -475,7 +477,7 @@ async def _trail(link: 'Link', body: dict):
     agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
         raise LinkError(NOT_SHARED)
-    return {_TRAIL_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
+    return {_CHECKED_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
 
 
 async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
@@ -829,6 +831,36 @@ def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dic
         raise LinkError(str(error)) from error
 
 
+@handler('connector')
+async def _connector(link: 'Link', body: dict):
+    """``{pair, connector, action, tool?, arguments?}``: read through a
+    connector the person signed in to here, for an agent of the other device
+    (ADR 0681)."""
+    from .connectors import paired
+    channel = link._channel
+    if link.connector_reads >= CONNECTOR_READS:
+        raise LinkError('busy')
+    link.connector_reads += 1
+    try:
+        answer = await asyncio.to_thread(paired.serve, body, lambda: _lending(link, channel, body.get('pair')),
+                                         link.plan.hostname)
+    finally:
+        link.connector_reads -= 1
+    return {_CHECKED_WORKSPACE: dict(link.scope.sends).get(body['pair']), **answer}
+
+
+def _lending(link: 'Link', channel, pair) -> str:
+    """The workspace whose connectors the other device may read through ``pair`` now."""
+    from . import sync_pairs
+    from .connectors import paired
+    theirs, scope = _scope_now(link, channel)
+    workspace = dict(scope.sends).get(pair) if _an_id(pair) else None
+    if workspace is None or pair not in theirs['receives'] or link.peer_satellite or not paired.lends(sync_pairs.get(pair)):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} use its connectors: "
+                        f"switch it on in {device_name()}'s Devices page")
+    return workspace
+
+
 def _automode_of(fingerprint: str) -> dict | None:
     """What a paired device's report says of its own automode here."""
     from . import automode
@@ -1097,6 +1129,7 @@ class Link:
         self.refusals = 0        # frames the other device would not read
         self.watched = False     # the other device watches this one
         self.push_every = PUSH_EVERY  # how often it asked for this device's report
+        self.connector_reads = 0  # under way for the other device
         self._cadence: asyncio.Event | None = None  # wakes the pusher when that changes
         self.watching: bool | None = False  # acknowledged watch; None after an ambiguous failure
         self._want = False
@@ -1449,8 +1482,10 @@ class Link:
                 if op == 'live' and reply['ok']:
                     await self._send_report(reply)
                 elif op == 'trail' and reply['ok']:
-                    workspace = reply['body'].pop(_TRAIL_WORKSPACE, None)
+                    workspace = reply['body'].pop(_CHECKED_WORKSPACE, None)
                     await self._send_scoped(reply, workspace, NOT_SHARED)
+                elif op == 'connector' and reply['ok']:
+                    await self._send_scoped(reply, reply['body'].pop(_CHECKED_WORKSPACE))
                 elif op in HOME_OPS and isinstance(body.get('workspace'), str) and body['workspace']:
                     await self._send_scoped(reply, body['workspace'])
                 else:

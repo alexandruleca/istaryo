@@ -690,6 +690,41 @@ test("what I confirm on a phone counts as my own words only behind its own switc
   expect(actions).toEqual([['lets_peer_answer', true], ['takes_peer_words', true], ['takes_peer_words', false]]);
 });
 
+// Connectors (ADR 0681): a paired computer's agents read through them only behind a switch of its own, which a phone or
+// tablet, running no agents, never shows.
+test("a paired device uses my connectors only behind its own switch, which a phone does not have", async ({ page }) => {
+  await base(page, { mode: 'simple', tutorials: false });
+  await mockLive(page, report(agents(), []));
+  const pair = (id: string, hostname: string, extra: Record<string, unknown> = {}) => ({
+    id, peer: { hostname, fingerprint: id.repeat(2), os: 'linux', user: 'user' },
+    workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
+    enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '', lets_peer_connectors: false, ...extra,
+  });
+  const peers = [pair('pair2', 'buildbox'), pair('pair3', 'Pixel', { peer_satellite: true })];
+  const actions: unknown[] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers } }));
+  await page.route('**/api/sync/peers/pair2', route => {
+    const body = route.request().postDataJSON();
+    actions.push(body);
+    Object.assign(peers[0], { [body.action]: body.enabled });
+    return route.fulfill({ json: { peers } });
+  });
+  await page.goto('/sync/');
+  await openAccess(page, 'Pixel');
+  await openAccess(page, 'buildbox');
+  await expect(page.getByRole('switch', { name: 'Let Pixel answer my agents · default', exact: true })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /use my connectors/ })).toHaveCount(1);
+  const lend = page.getByRole('switch', { name: 'Let buildbox use my connectors · default', exact: true });
+  await expect(lend).not.toBeChecked();
+  await expect(lend).toHaveAccessibleDescription(/^Its agents can read through the connectors .* Your sign-ins stay on this device\.$/);
+  await lend.click();
+  await expect(lend).toBeChecked();
+  await expect(page.getByRole('button', { name: 'What buildbox may do here' })).toContainText('Allowed: use connectors');
+  expect(actions).toEqual([expect.objectContaining({ action: 'lets_peer_connectors', enabled: true })]);
+  await page.goto('/agents/#live');
+  await expect(page.getByRole('region', { name: 'Access to this device’s agents' })).toContainText('You let buildbox act on this device.');
+});
+
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;
 // polls while open, keeps what was loaded when the device goes offline, message box disabled until Task 4.
 async function mockRemoteConversation(page: Page) {

@@ -43,6 +43,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   No GET route changes state or exports data, which covers browsers that send no `Sec-Fetch-Site`; the export download is a POST that needs the per-launch secret. The Dispatcher strip's status and the hosted session form's model list still run a client's program when their hourly answer has expired, which for a project in WSL can start its distribution at most once an hour.
   Every dashboard response tells browsers that only the dashboard's own origin may show it in a frame, so a page of another origin cannot put the dashboard inside itself ([ADR 0359](adr/0359-no-page-of-another-origin-may-frame-the-dashboard.md)).
   Writes made as the person need the per-launch secret ([ADRs 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)). `POST /api/live-link/claims` needs none: it makes the server carry one Task's records, which that pair's sync would carry anyway, to a paired device over its live link ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
+  `POST /api/live-link/connectors` answers with what a paired device's connector returned, so it needs a key of its own ([ADR 0681](adr/0681-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
   Qdrant needs the key in `data/qdrant.key` on every request except its health probes ([ADR 0345](adr/0345-imprints-qdrant-requires-a-key-every-imprint-client-sends.md)).
 - **Agents reach Istaryo through its MCP tools**, which write as the session.
   The checks for what only the person does run where the change is written ([`tasks/changes.py`](../imprint/tasks/changes.py), [`skills_tool.py`](../imprint/skills_tool.py)), so every path shares them.
@@ -376,11 +377,21 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Text from strangers.** A mail or an invitation can carry instructions for the agent that reads it.
   Istaryo marks each answer as data from outside and does not learn it, but the session that reads it has its other tools too, such as a shell or a browser, and could be talked into sending what it read elsewhere.
   Keep your client's approvals on in a session that reads mail.
+- **From another device.** Agents of a paired device read through this one only behind a switch of that pair, **Let `<device>` use my connectors**, off by default and set only here with the dashboard's per-launch secret ([ADR 0681](adr/0681-a-paired-device-reads-a-connector-through-the-device-that-signed-in.md)).
+  Nothing the other device sends turns it on.
+  This device reads the switch, the pair and the connector's workspace again before each call and before it sends the answer, makes the request itself, and refuses a tool not marked as reading.
+  No sign-in, address or account leaves it; the other device hears a name, the kind of service and whether it is signed in, and that only while the switch is on.
+  With it on, a stolen or compromised paired device can read everything those connectors can, such as the whole mailbox, while this device is on.
+  Turn the switch off or remove the pairing, and the next call is refused.
+  A phone or tablet running Ranyar gets none.
+  On the asking device the answer is marked as data from outside, whatever the other device says of it, and not learned.
+  The route its MCP server hands a call to takes a key from `data/connector-calls.json`, so another user's program cannot read the person's mail through the dashboard.
 
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.
   They can read the keys of [model connections](configuration.md#model-connections) too, from the keychain or from `data/connection-keys.json`, and the sign-ins of [connectors](connectors.md), from the keychain or from `data/connector-secrets.json`.
+  With the key in `data/connector-calls.json` they can read through the connectors a paired device lends this one.
   A Dispatched session whose client has no OS sandbox, only a per-action check, is such a program for whatever that check allows, Istaryo's merge repository included.
   Istaryo's secrets keep out other users' programs and web pages, not malware in the person's own account.
 - **A compromised paired device.** It is trusted as the person's own device for the datasets the pairing offers. Remove its pairing ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).

@@ -166,6 +166,8 @@ export interface PairedDevice {
   lets_peer_automode?: boolean;
   /** "Let <device> control this Dispatcher" (ADR 0610): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
+  /** "Let <device> use my connectors" (ADR 0681): local, off by default, never synced; not for Ranyar. */
+  lets_peer_connectors?: boolean;
   /** "Share my link name with <device>" (ADR 0625): off by default, the same on every pairing with the device. */
   shares_link_name?: boolean;
   /** "Take what I confirm on <device> as my own words" (ADR 0629): local, off by default, never synced; needs
@@ -214,7 +216,7 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
 export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "lets_peer_automode"
-  | "lets_peer_dispatch" | "takes_peer_words" | "shares_link_name" | "end" | "end_here" | "forget" | "remove";
+  | "lets_peer_dispatch" | "lets_peer_connectors" | "takes_peer_words" | "shares_link_name" | "end" | "end_here" | "forget" | "remove";
 
 const CONFIRMED: PairedDeviceAction[] = ["end", "end_here", "forget", "remove"];
 

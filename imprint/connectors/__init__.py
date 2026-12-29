@@ -7,5 +7,6 @@ client that runs Istaryo's own MCP server can then read from it with the
 
 ``catalog`` has the services Istaryo knows, ``oauth`` speaks to authorization
 servers, ``store`` keeps the list and the sign-ins, ``sign_in`` waits for the
-browser to come back, and ``calls`` lists and calls a connector's tools.
+browser to come back, ``calls`` lists and calls a connector's tools, and
+``paired`` reads through a connector signed in to on another device.
 """

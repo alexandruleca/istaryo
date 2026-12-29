@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import json
-import re
 
-from .connectors import calls, outside, store
+from .connectors import calls, outside, paired, store
 from .dispatch import stopgaps
 
 _NONE = f"This workspace has no connectors. The person adds them {store.WHERE}: Gmail, Google Calendar, or an MCP server by its address."
@@ -15,15 +14,17 @@ def answer(action: str, connector: str = "", tool: str = "", arguments: dict | N
     connectors. Raises ValueError, KeyError and PermissionError with a message for the agent."""
     stopgaps.refuse_dispatched("using a connector")
     if action == "list":
-        return "\n".join(_line(found) for found in store.visible(workspace)) or _NONE
+        return "\n".join([*map(_line, store.visible(workspace)), *map(_line_elsewhere, paired.visible(workspace))]) or _NONE
     if not connector:
         raise ValueError("Name the connector. action=\"list\" shows them")
     chosen = _find(connector, workspace)
+    elsewhere = isinstance(chosen, paired.Paired)
     if action == "call":
         if not tool:
             raise ValueError(f"Name the tool. action=\"tools\", connector=\"{connector}\" lists them")
-        return outside.wrap(chosen.name, calls.call(connector, tool, arguments))
-    listed = calls.tools(connector)
+        said = paired.call(chosen, tool, arguments) if elsewhere else calls.call(connector, tool, arguments)
+        return outside.wrap(chosen.name, said)
+    listed = paired.tools(chosen, tool) if elsewhere else calls.tools(connector)
     name = chosen.name
     if tool:
         found = next((row for row in listed if row["name"] == tool), None)
@@ -32,12 +33,12 @@ def answer(action: str, connector: str = "", tool: str = "", arguments: dict | N
         return outside.wrap(name, f"{found['name']}: {found['description']}\nArguments: {json.dumps(found['input'], ensure_ascii=False)}")
     if not listed:
         return f"{name} marks none of its tools as reading, so there is nothing to call. Connectors only read."
-    lines = "\n".join(f"- {row['name']}({', '.join(row['input'].get('properties') or {})}): {_first(row['description'])}" for row in listed)
+    lines = "\n".join(f"- {row['name']}({', '.join(row['input'].get('properties') or {})}): {calls.first_line(row['description'])}" for row in listed)
     return outside.wrap(name, lines) + f"\nFor one tool's arguments in full: action=\"tools\", connector=\"{connector}\", tool=\"…\"."
 
 
-def _find(connector: str, workspace: str) -> store.Connector:
-    found = next((found for found in store.visible(workspace) if found.id == connector), None)
+def _find(connector: str, workspace: str) -> store.Connector | paired.Paired:
+    found = store.of(workspace, connector) or paired.of(workspace, connector)
     if found is None:
         raise KeyError(f"There is no connector named {connector}")
     return found
@@ -48,8 +49,7 @@ def _line(found: store.Connector) -> str:
     return f"- {found.id}: {found.name}, {state}"
 
 
-def _first(text: str) -> str:
-    line = " ".join(text.split())
-    end = re.search(r"[.!?](?=\s|$)", line)
-    line = line[:end.end()] if end else line
-    return line if len(line) <= 200 else line[:199] + "…"
+def _line_elsewhere(found: paired.Paired) -> str:
+    state = (f"signed in on {found.device}, which must be on to answer" if found.ready else
+             f"not signed in: the person signs in {store.WHERE}, on {found.device}")
+    return f"- {found.id}: {found.name}, {state}"

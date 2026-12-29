@@ -1040,6 +1040,10 @@ export type Connectors = {
   connectors: Connector[];
   /** Those of the other workspaces, whose names are taken as well. */
   elsewhere: { name: string; workspace: string }[];
+  /** Those the open workspace's agents read through a paired device that signed in, and whether it is linked now. */
+  paired: { id: string; name: string; kind: string; ready: boolean; device: string; online: boolean }[];
+  /** The paired devices whose agents may read `connectors` through this one. */
+  lent_to: string[];
   services: { id: string; title: string; reads: string }[];
   /** One for each Google account; `used_by` has the names of its connectors, in any workspace. */
   google_clients: { id: string; used_by: string[] }[];

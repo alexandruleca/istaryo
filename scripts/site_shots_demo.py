@@ -273,7 +273,7 @@ def _peers() -> list[dict]:
                 'remote_workspace': 'default', 'relay': 'wss://sync.quentistaryo.com', 'direction': 'both', 'enabled': True, 'state': 'active',
                 'created_at': now - 40 * DAY, 'last_sync': now - ago, 'last_checked': now - ago, 'last_seen': now - 5, 'last_error': '',
                 'last_result': None, 'activity': None, 'lets_peer_answer': True, 'lets_peer_start': False, 'lets_peer_automode': False,
-                'lets_peer_dispatch': False, **over}
+                'lets_peer_dispatch': False, 'lets_peer_connectors': False, **over}
 
     return [pair('sam-workstation', SAM, 'windows', 'sam', 20, workspace='northwind', remote_workspace='northwind', lets_peer_answer=False),
             pair('alice-phone', PHONE, 'android', 'alice', 40)]

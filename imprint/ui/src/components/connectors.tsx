@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { CalendarDays, CircleAlert, CircleCheck, ExternalLink, LogIn, LogOut, Mail, Plug, Plus, Trash2 } from "lucide-react";
 import {
@@ -67,6 +68,13 @@ export function Connectors() {
               ))}
             </ul>
           )}
+        {!!data?.connectors?.length && !!data.lent_to?.length && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            Agents on {list.format(data.lent_to)} may read {data.connectors.length === 1 ? "this one" : "these"} through this device.{" "}
+            <Link href="/sync/" className="font-medium text-foreground underline underline-offset-4">Change it under Devices</Link>
+          </p>
+        )}
+        {!!data?.paired?.length && <OnOtherDevices rows={data.paired} />}
         {!!data?.elsewhere?.length && (
           <p className="text-xs wrap-anywhere text-muted-foreground">
             In other workspaces: {list.format(data.elsewhere.map((other) => `${other.name} (${other.workspace})`))}.
@@ -154,6 +162,39 @@ function Row({ connector, workspace, onOpen, onShared }: {
         <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} onClick={() => onOpen("remove")}><Trash2 /></Button>
       </div>
     </li>
+  );
+}
+
+/** What agents here read through a paired device, which alone can sign in, share or remove it. */
+function OnOtherDevices({ rows }: { rows: Listing["paired"] }) {
+  const id = useId();
+  return (
+    <section className="space-y-2 pt-2" aria-labelledby={id}>
+      <h2 id={id} className="text-sm font-semibold">On your other devices</h2>
+      <ul aria-labelledby={id} className="divide-y divide-border rounded-lg border border-border">
+        {rows.map((found) => {
+          const Icon = ICONS[found.kind] ?? Plug;
+          return (
+            <li key={found.id} className="flex items-center gap-3 px-3 py-3">
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                  <span className="wrap-anywhere">{found.name}</span>
+                  <Badge variant={found.ready && found.online ? "secondary" : "outline"}>
+                    {!found.ready ? "Not signed in" : found.online ? "Connected" : "Out of reach"}
+                  </Badge>
+                </p>
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {!found.ready ? `Sign in on ${found.device} for your agents to read it.`
+                    : found.online ? `Signed in on ${found.device}. Your agents here read it while that device is on.`
+                    : `Signed in on ${found.device}, which is not connected now. Wake it for your agents to read this.`}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

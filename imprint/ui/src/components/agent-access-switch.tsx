@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { BadgeCheck, ChevronDown, MessageSquareReply, SlidersHorizontal, SquarePlus, Zap, type LucideIcon } from "lucide-react";
+import { BadgeCheck, ChevronDown, MessageSquareReply, Plug, SlidersHorizontal, SquarePlus, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Switch } from "@/components/ui/switch";
@@ -19,6 +19,8 @@ interface Grant {
   failure: string;
   /** Only a phone or tablet running Ranyar uses it, and only beside "answer". */
   ranyar?: boolean;
+  /** Only a device whose agents could use it, so not a phone or tablet running Ranyar. */
+  agents?: boolean;
 }
 
 /** What this device can let a paired one do here. Each is a local grant on one pair, set only on this device, off by
@@ -36,6 +38,10 @@ const GRANTS: Grant[] = [
   { action: "lets_peer_dispatch", icon: SlidersHorizontal, label: (host) => `Let ${host} control this Dispatcher`, short: "control the Dispatcher",
     detail: "It can read and change the roles in that workspace, and the limits of this whole device.",
     failure: "Could not change who controls this Dispatcher" },
+  // ADR 0681
+  { action: "lets_peer_connectors", icon: Plug, label: (host) => `Let ${host} use my connectors`, short: "use connectors", agents: true,
+    detail: "Its agents can read through the connectors that agents in that workspace use here, such as your mail. Your sign-ins stay on this device.",
+    failure: "Could not change who uses your connectors" },
   // ADR 0554
   { action: "lets_peer_automode", icon: Zap, label: (host) => `Let ${host} turn on automode`, short: "turn on automode", ranyar: true,
     detail: "In automode this device allows its agents' permission requests by itself. It lasts 1, 8 or 24 hours, and can be extended up to 24 hours from now.",
@@ -46,8 +52,10 @@ const GRANTS: Grant[] = [
     failure: "Could not change what counts as your own words" },
 ];
 
-/** Whether a pair shows a grant: Ranyar's own only for a phone or tablet, or where one is still allowed. */
-const offers = (peer: PairedDevice, grant: Grant) => !grant.ranyar || !!peer.peer_satellite || peer[grant.action] === true;
+/** Whether a pair shows a grant: Ranyar's own only for a phone or tablet, one for agents only for the others, and any
+ * where it is still allowed. */
+const offers = (peer: PairedDevice, grant: Grant) => peer[grant.action] === true
+  || (peer.peer_satellite ? !grant.agents : !grant.ranyar);
 
 /** Why a grant has no effect on this pair as it stands. */
 function blockedBy(peer: PairedDevice, grant: Grant): string | undefined {

@@ -93,7 +93,7 @@ def pairs(*, public=False):
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
     return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
-             'lets_peer_dispatch': False, 'takes_peer_words': False, 'shares_link_name': False,
+             'lets_peer_dispatch': False, 'lets_peer_connectors': False, 'takes_peer_words': False, 'shares_link_name': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -316,6 +316,15 @@ def set_lets_peer_dispatch(pair_id, allowed):
     _set_grant(pair_id, 'lets_peer_dispatch', allowed)
 
 
+def set_lets_peer_connectors(pair_id, allowed):
+    """"Let <device> use my connectors" (ADR 0681): local consent, as
+    :func:`set_lets_peer_answer`, and separate from it. Not for a phone or
+    tablet, which runs no agents."""
+    if allowed is True and satellite.paired_with(get(pair_id)):
+        raise ValueError('Ranyar, the Android app, runs no agents, so it cannot use connectors')
+    _set_grant(pair_id, 'lets_peer_connectors', allowed)
+
+
 def set_takes_peer_words(pair_id, allowed):
     """"Take what I confirm on <device> as my own words" (ADR 0629): local
     consent, as :func:`set_lets_peer_answer`, which it needs beside it. Only
@@ -536,6 +545,10 @@ async def exchange(channel, pair, peer, *, provider):
     shares_link_name = pair.get('shares_link_name') is True
     if shares_link_name and pair['direction'] in ('both', 'send') and not peer_satellite:
         snapshot['link_name'] = person_link_name.told()
+    from .connectors import paired
+    lent = await asyncio.to_thread(lambda: paired.told(get(pair['id'])))  # by the switch as it is now: listing the data took a while
+    if lent is not None:
+        snapshot['connectors'] = lent
     await channel.send(snapshot)
     remote_snapshot = await channel.recv(timeout=sync_delta.WAIT)
     local_digest = snapshot['digest']
@@ -559,6 +572,10 @@ async def exchange(channel, pair, peer, *, provider):
         pair['peer_push'] = peer_push
     if pair['direction'] in ('both', 'receive'):
         person_link_name.hear(peer['fingerprint'], remote_snapshot.get('link_name'), shared_back=shares_link_name)
+        peer_connectors = [] if satellite.enabled() else paired.heard(remote_snapshot.get('connectors'))
+        if pair.get('peer_connectors', []) != peer_connectors:
+            update(pair['id'], peer_connectors=peer_connectors)
+            pair['peer_connectors'] = peer_connectors
     # A satellite takes no memories, so nothing is left to it to tag.
     peer_tags = remote_snapshot.get('tagging') is True and 'satellite' not in pair['_extras']
     if pair.get('peer_tags') is not peer_tags:

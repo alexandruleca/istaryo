@@ -16,7 +16,8 @@ const SERVICES = [
 ];
 
 /** The routes of connectors_api.py. `finish` is the browser coming back from the sign-in page. */
-async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, elsewhere = [] as { name: string; workspace: string; google_client: string }[], confirmed = true } = {}) {
+async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, elsewhere = [] as { name: string; workspace: string; google_client: string }[], confirmed = true,
+  paired = [] as Record<string, unknown>[], lent_to = [] as string[] } = {}) {
   const requests: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
   const change = (id: string, rest: Partial<Row>) => { rows = rows.map(found => (found.id === id ? { ...found, ...rest } : found)); };
   await page.context().route('https://id.example/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Allow Istaryo?</h1>' }));
@@ -46,7 +47,7 @@ async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, else
     const everything = [...rows, ...elsewhere];
     const clients = [...new Set(everything.map(found => found.google_client).filter(Boolean))];
     await route.fulfill({ json: {
-      workspace: 'default', workspaces, connectors: rows, elsewhere: elsewhere.map(({ name, workspace }) => ({ name, workspace })), services: SERVICES,
+      workspace: 'default', workspaces, connectors: rows, paired, lent_to, elsewhere: elsewhere.map(({ name, workspace }) => ({ name, workspace })), services: SERVICES,
       google_clients: clients.map(client => ({ id: client, used_by: everything.filter(found => found.google_client === client).map(found => found.name) })), ...more,
     } });
   });
@@ -229,4 +230,37 @@ test('the page fits a phone', async ({ page }) => {
   await page.goto('/connectors/');
   await expect(page.getByRole('listitem').filter({ hasText: 'A server with' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+// A connector another device signed in to (ADR 0681): agents here read it, and the page only says where it is.
+test('connectors of paired devices say where they are signed in and whether they can be read now', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await base(page, { mode: 'simple', tutorials: false });
+  const there = (id: string, name: string, rest: Record<string, unknown> = {}) => ({ id, name, kind: 'server', ready: true, device: 'Study laptop', online: true, ...rest });
+  const paired = [there('gmail@study-laptop', 'Gmail', { kind: 'gmail' }), there('notes@study-laptop', 'Notes', { ready: false }),
+    there('papers@workshop', 'Papers with quite a long name of their own', { online: false, device: 'a-device-with-a-long-name-of-its-own' })];
+  await connectors(page, { paired, lent_to: ['Workshop'] });
+  await page.goto('/connectors/');
+  const list = page.getByRole('region', { name: 'On your other devices' }).getByRole('listitem');
+  await expect(list).toHaveCount(3);
+  await expect(list.nth(0)).toContainText('Connected');
+  await expect(list.nth(0)).toContainText('Signed in on Study laptop. Your agents here read it while that device is on.');
+  await expect(list.nth(1)).toContainText('Not signed in');
+  await expect(list.nth(1)).toContainText('Sign in on Study laptop for your agents to read it.');
+  await expect(list.nth(2)).toContainText('Out of reach');
+  await expect(list.nth(2)).toContainText('which is not connected now. Wake it for your agents to read this.');
+  // Only the device that signed in can end or share it, and with nothing here there is nothing to lend.
+  await expect(list.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('No connectors yet')).toBeVisible();
+  await expect(page.getByText('through this device')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('the page names the devices whose agents may read its connectors, with the way to Devices', async ({ page }) => {
+  await base(page, { mode: 'simple', tutorials: false });
+  await connectors(page, { rows: [row({ ready: true, google_client: CLIENT })], lent_to: ['Study laptop', 'Workshop'] });
+  await page.goto('/connectors/');
+  await expect(page.getByText('Agents on Study laptop and Workshop may read this one through this device.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'On your other devices' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Change it under Devices' })).toHaveAttribute('href', '/sync/');
 });
