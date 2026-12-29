@@ -27,7 +27,7 @@ from ..device import current
 from ..page_reading import page_reading
 from ..tasks import mend as board_mend
 from ..tasks import settlements
-from . import store
+from . import store, unchecked
 
 KIND = 'waiting'
 # Each kind of row a mending looks at, with the decision that ends it when one does;
@@ -91,6 +91,8 @@ def _persons(row: dict, state: dict, events: list[dict]) -> str | None:
         return ''  # answered or assumed already, or Istaryo's own question to the person
     if settlements.assigned_by(events) == 'user':
         return 'You took this task yourself.'
+    if row['kind'] in ('assigned', 'comment') and unchecked.left(events):
+        return 'No client could run its tests, so its review is yours.'
     decision = ROWS[row['kind']]
     if decision and (why := settlements.stays(events, decision)):
         return _STAYS[why]

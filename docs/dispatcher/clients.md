@@ -131,3 +131,27 @@ The probe in `tests/test_seatbelt.py` compares a Task commit, protected paths, p
 On Windows, `istaryo tasks dispatch status` waits up to two seconds for client checks, including checks in the WSL distributions where projects live ([ADR 0307](../adr/0307-the-dispatchers-status-answers-from-what-the-device-knows.md)).
 If a location's checks are incomplete, the command names it under `Client checks incomplete` (`client_checks_pending` in JSON).
 The client list and predicted session starts use the locations whose checks finished, and role pin notices wait for a complete client list.
+
+## Git-backed tests
+
+Some tests make Git repositories in a temporary folder, push between them, rename branches or move worktrees.
+Each of these moves files from one folder to another, or writes inside a new `.git` folder, and a client's sandbox can refuse that while it allows ordinary writes.
+A review there cannot run those tests, so [the next review goes to another client](roles.md) ([ADR 0683](../adr/0683-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+
+This is what sessions and checks have shown so far.
+A client's next version can change it, so Istaryo goes by what each review reports, not by this table:
+
+| Client | Where | Git-backed tests |
+|--------|-------|------------------|
+| Grok | Linux and WSL | Refused in a session in WSL on 2026-12-25: `git push`, `git branch -m` and `git worktree move` failed with "Invalid cross-device link" |
+| Cursor CLI | macOS | Refused in sessions on 2026-12-25: `git init` failed with `.git/info/: Operation not permitted` |
+| Cursor CLI | Linux and WSL | Ran in a session and in its sandbox alone with version 2026.12.14; some later versions start no command in WSL, and the Dispatcher then leaves Cursor CLI out |
+| Codex | macOS | Ran in sessions on 2026-12-25 |
+| OpenCode | Linux and WSL | Ran in a session in Istaryo's sandbox |
+
+Nothing is recorded yet for the other clients and systems.
+"Invalid cross-device link" there does not mean a second disk.
+Landlock, the Linux kernel's sandbox, gives that answer to every move between folders when a program's rules do not grant such moves.
+Istaryo's own sandbox on Linux allows them inside the worktree and the run's temp folder.
+
+To keep a client away from such reviews from the start, pin Review to another client or untick it on the Board's strip.

@@ -226,6 +226,12 @@ FAKE_CLAUDE = textwrap.dedent('''\
             if verdict == 'return-twice':
                 # Same-status Ready move: status_at stays on the first placement (ADR 0304).
                 tasks.move(task, 'ready', actor=me)
+        elif verdict.startswith('unchecked'):  # its sandbox refused the tests (ADR 0683)
+            tasks.comment(task, '**Checks could not run here**: test_shop, git push was refused', to=['holder'], actor=me)
+            if verdict == 'unchecked-finding':
+                tasks.comment(task, 'done.txt is empty: write the word done in it', to=['holder'], actor=me)
+            if verdict != 'unchecked':  # also as an older copy of the instructions says
+                tasks.move(task, 'ready', actor=me)
         if hang:
             # Stays up so another session or the person can move the Task on before the run is recorded (ADR 0304).
             open(os.environ['FAKE_RECORD'] + '.decided', 'w').write(verdict)

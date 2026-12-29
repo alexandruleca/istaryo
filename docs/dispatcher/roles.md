@@ -13,9 +13,14 @@ never another Task's branch ([ADR 0268](../adr/0268-new-task-branches-start-from
 See [branches, base merges and worktrees](worktrees.md) for how a session starts from its base.
 
 A review passes a Task only when the tests covering the changed files ran in its own session.
-When the client's sandbox refuses them, such as tests that run `git init` or `git push` in a temporary folder, the review returns the Task to Ready with a comment that starts "checks could not run here" and names each test module and the refusal.
-A second review that cannot run the same modules gives the Task to you.
+When the client's sandbox refuses them, such as tests that run `git init` or `git push` in a temporary folder, and the review found nothing else to fix, the Task stays in Review with a comment that starts "checks could not run here" and names each test module and the refusal ([ADR 0683](../adr/0683-a-review-whose-tests-could-not-run-goes-to-another-client.md)).
+The next review goes to a client that has not failed at that Task on this device, or to another paired device with Review on, and no Work session starts for it.
+A client that failed on another device with the same operating system is tried last.
+When no client or device is left, or after `dispatch.review_rounds` such reviews, the Task is assigned to you with that reason.
+Unassign yourself to let every client try again.
+A review that also found a defect sends the Task back to Ready as usual.
 The review's prompt and instructions ask for this; Istaryo does not itself check which tests ran.
+See [which clients run Git-backed tests](clients.md#git-backed-tests).
 
 With Mend on, a due symptom starts a [mending](../tasks.md#mending) before other Dispatched session starts in the pass, except right after a mending whose claim did not reach a paired device ([ADR 0452](../adr/0452-after-a-claim-hold-the-other-kinds-of-start-go-first.md)).
 With **Decides for you** on as well, a mending may settle what waits for you but does not need you ([Deciding for you](../tasks.md#deciding-for-you), [ADR 0491](../adr/0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md)), and what has waited a while starts one, after the due symptoms ([ADR 0494](../adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).

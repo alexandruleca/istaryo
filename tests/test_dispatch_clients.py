@@ -49,6 +49,8 @@ FAKE_CODEX = textwrap.dedent('''\
         if verdict == 'pass':
             tasks.comment(task, 'Codex checked it: fine', actor=me)
             tasks.move(task, 'done', actor=me)
+        elif verdict == 'unchecked':
+            tasks.comment(task, 'checks could not run here: test_shop, git push was refused', actor=me)
         else:
             tasks.comment(task, 'Codex found a problem', to=['holder'], actor=me)
             tasks.move(task, 'ready', actor=me)

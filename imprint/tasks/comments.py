@@ -89,7 +89,7 @@ def _addresses(values, text: str) -> list[str]:
 
 
 DISPATCH_OUTCOMES = ('passed', 'returned', 'failed', 'stopped', 'deployed', 'conflict', 'handed-back', 'kept',
-                     'prepared', 'mended', 'refined')
+                     'prepared', 'mended', 'refined', 'unchecked')
 DISPATCH_ROLES = ('work', 'review', 'refine', 'land', 'deploy', 'shepherd', 'landing', 'mend')
 
 
@@ -199,6 +199,15 @@ def _dispatch_tag(tag: dict, actor: dict | None) -> dict:
                     for oid in evidence.values())):
             raise ValueError('landing evidence requires reviewed and landed Git object IDs on a Land deployment')
         kept['landing'] = evidence
+    if 'unchecked' in tag:
+        # The client whose session could not run the change's checks, and where (ADR 0683).
+        refused = tag['unchecked']
+        if (tag['role'] != 'review' or not isinstance(refused, dict) or set(refused) != {'client', 'os', 'more'}
+                or not isinstance(refused['more'], bool)
+                or any(not isinstance(refused[key], str) or not re.fullmatch(r'[a-z0-9_-]{1,64}', refused[key])
+                       for key in ('client', 'os'))):
+            raise ValueError("a review's unchecked tag requires its client, os and whether more clients there can try")
+        kept['unchecked'] = refused
     if 'conflicts' in tag:
         # The files Git stopped on when a landing session began, which Mend counts on
         # every device (ADR 0299).

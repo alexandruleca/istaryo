@@ -1,5 +1,6 @@
 """Istaryo's own sandbox: its command line, what its check says, and the real thing where bubblewrap runs."""
 
+import ctypes
 import os
 import shutil
 import subprocess
@@ -20,6 +21,43 @@ def _runs() -> bool:
     if not sys.platform.startswith('linux') or not shutil.which('bwrap'):
         return False
     return subprocess.run(['bwrap', '--unshare-pid', '--ro-bind', '/', '/', '--proc', '/proc', 'true'], capture_output=True).returncode == 0
+
+
+# What the Dispatcher's Git-backed tests do in a temporary folder: each step moves a file from one folder to another.
+GIT_STEPS = '''
+cd "$1" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git commit -q --allow-empty -m first || exit 9
+git push -q ../remote.git main; echo "push $?"
+git branch one; git branch -m one two; echo "rename $?"
+git worktree add -q ../tree two; git worktree move ../tree ../moved; echo "move $?"
+'''
+
+# Writes allowed in one folder with Landlock, moves between folders only with 'refer': the kernel refuses those with
+# EXDEV to a ruleset that doesn't grant them, whatever else it grants.
+LANDLOCK = '''
+import ctypes, os, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+def call(number, *args):
+    result = libc.syscall(number, *args)
+    if result < 0:
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+    return result
+refer, folder, argv = sys.argv[1] == 'refer', sys.argv[2], sys.argv[3:]
+READ, REFER = 1 | 4 | 8, 1 << 13
+handled = (REFER - 1) | (REFER if refer else 0)
+rules = call(444, struct.pack('=Q', handled), 8, 0)
+for path, rights in (('/', READ), ('/dev/null', 2 | 4), (folder, handled)):
+    call(445, rules, 1, struct.pack('=Qi', rights, os.open(path, os.O_PATH)), 0)
+libc.prctl(38, 1, 0, 0, 0)
+call(446, rules, 0)
+os.execvp(argv[0], argv)
+'''
+
+
+def _landlock() -> bool:
+    """Whether the kernel has Landlock's right to move files between folders (ABI 2, Linux 5.19)."""
+    if not sys.platform.startswith('linux'):
+        return False
+    return ctypes.CDLL(None).syscall(444, None, 0, 1) >= 2
 
 
 def late_reconnect(connect):
@@ -239,6 +277,31 @@ class DriveMountTests(unittest.TestCase):
             self.assertEqual((why or '').count('a Windows drive can be read'), 2, why)
 
 
+@unittest.skipUnless(_landlock() and shutil.which('git'), 'needs Landlock and git')
+class LandlockTests(unittest.TestCase):
+    """Why a client's own sandbox can refuse the Dispatcher's Git-backed tests while it lets the same folder be written (ADR 0683)."""
+
+    def steps(self, refer):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = {**{key: value for key, value in os.environ.items() if not key.startswith('GIT_')}, 'HOME': folder.name, 'LC_ALL': 'C',
+               'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CEILING_DIRECTORIES': folder.name,
+               'GIT_AUTHOR_NAME': 'T', 'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 'T', 'GIT_COMMITTER_EMAIL': 't@example.com'}
+        done = subprocess.run([sys.executable, '-c', LANDLOCK, refer, folder.name, 'sh', '-c', GIT_STEPS, 'sh', folder.name],
+                              capture_output=True, text=True, encoding='utf-8', stdin=subprocess.DEVNULL, env=env, timeout=60)
+        return done.returncode, done.stdout.split('\n'), done.stderr
+
+    def test_a_ruleset_without_moves_between_folders_refuses_push_and_rename(self):
+        code, said, errors = self.steps('no')
+        self.assertEqual(code, 0, errors)  # the commit itself passed
+        self.assertNotIn('push 0', said)
+        self.assertNotIn('rename 0', said)
+        self.assertIn('Invalid cross-device link', errors)
+
+    def test_a_ruleset_with_them_runs_every_step(self):
+        self.assertEqual(self.steps('refer')[:2], (0, ['push 0', 'rename 0', 'move 0', '']))
+
+
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
@@ -312,6 +375,10 @@ class RealSandboxTests(unittest.TestCase):
                     self.assertIn('its own folders cannot be written', sandbox.check(self.call, **around) or '')
                     self.assertEqual(probe.read_text(), 'also mine')
                     probe.unlink()
+
+    def test_git_backed_tests_run_in_the_temp_folder(self):
+        code, said = self.inside('set -- "$TMPDIR"\n' + GIT_STEPS)
+        self.assertEqual((code, said.split('\n')), (0, ['push 0', 'rename 0', 'move 0', '']), said)
 
     def test_the_work_and_its_commit_succeed_and_every_other_write_is_refused(self):
         code, said = self.inside('echo work >file && echo x >"$TMPDIR/scratch" && git add file && git commit -q -m second && echo committed')
