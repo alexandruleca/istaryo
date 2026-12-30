@@ -68,6 +68,8 @@ The browser job installs both and holds no secret, and what it builds is not wha
 - On 2026-12-29, against the live viewer: the plan read its Worker and the build gave the same bytes as the release that was published by hand that evening.
   Through `viewer/publish.py` the staging Worker was replaced, put back and replaced again, and the browser test passed on it.
   All of the public site's addresses answered as they should.
-- On the node, the script found all 34 files of that release in place and changed nothing, and it refused another command.
+- Over the new SSH key, the node's script found all 34 files of that release in place and changed nothing.
+  It refused five other requests, among them a shell and a second command after a valid one, and a release with one changed file.
+  Copying a file from the node and forwarding a port were refused too.
 - Trying it live found two faults that the tests now hold: Cloudflare answers 403 to Python's own client name, and a Worker deployed with Wrangler writes the number 12000 as `12e3`.
-- Not yet run: the workflow itself, which needs its secrets and a commit on `main`.
+- Not yet run: the workflow itself, which needs the Cloudflare token and a commit on `main`.
