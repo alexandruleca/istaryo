@@ -162,8 +162,9 @@ test('path links render only the live public card, with no visitor data in the l
     Cookie:'secret', Authorization:'secret', Referer:'https://example.com/secret',
   }}), active, load);
   assert.equal((await get(url)).status,404);
-  const named = url.replace(id, 'ada-4k7m2x/' + id);
-  for (const bad of [named+'/', named+'?title=spoof', named.replace('ada','istaryo'), named.replace('-4k7m2x',''),
+  // Not a name made of a to f: the addresses hold the release, whose commit ID could spell it.
+  const named = url.replace(id, 'zoe-4k7m2x/' + id);
+  for (const bad of [named+'/', named+'?title=spoof', named.replace('zoe','istaryo'), named.replace('-4k7m2x',''),
     url+'/', url+'?title=spoof', url+'?r=https://evil.com', url.toUpperCase(),
     url.replace(id,'sw.js'),url.replace(id,pinned+'entry.html'),url.replace(id,pinned+'viewer.js')]) {
     assert.equal((await entry(bad)).status,404,bad);
@@ -200,5 +201,5 @@ test('path links render only the live public card, with no visitor data in the l
   const before = calls.length;
   assert.match(await (await entry(named)).text(),/property="og:title" content="Plans/);
   assert.ok(calls.slice(before).some(r=>r.url===lookup.url));
-  assert.ok(calls.every(r=>!r.url.includes('ada')));
+  assert.ok(calls.every(r=>!r.url.includes('zoe')));
 });
