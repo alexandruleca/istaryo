@@ -32,7 +32,7 @@ The storage key that writes the viewer's files belongs to a storage project with
    Otherwise it puts the previous version of the Worker back and the run is red.
 
 **The credentials are apart.**
-The Cloudflare token can edit Workers scripts only. It is a secret of the `viewer` environment, which only `main` may use, and it is not on the relay's node.
+The workflow needs a Cloudflare token that can edit the account's Workers scripts, and uses no other permission. The token is a secret of the `viewer` environment, which only `main` may use, and it is not on the relay's node.
 The storage key stays in that node's Docker secrets.
 The files go there over SSH with a key whose forced command is [`viewer-publish.py`](../../docker/relay-host/viewer-publish.py): it takes the files of one release, checks them against their manifest, and adds them without ever replacing one.
 
