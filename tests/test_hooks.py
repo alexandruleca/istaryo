@@ -202,7 +202,7 @@ class HookTests(unittest.TestCase):
         self.assertNotEqual(text, unnamed['hookSpecificOutput']['additionalContext'])
 
     def test_cursor_and_grok_get_the_persons_guidelines_for_their_folder_at_session_start(self):
-        # ADR 0708: Cursor's model meets the handshake's guidelines only as text about Istaryo's tools, and its
+        # ADR 0709: Cursor's model meets the handshake's guidelines only as text about Istaryo's tools, and its
         # host's one server runs outside every project; Claude Code reads them from the handshake alone.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

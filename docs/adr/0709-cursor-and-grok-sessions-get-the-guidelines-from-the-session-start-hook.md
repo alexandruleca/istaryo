@@ -1,5 +1,5 @@
 ---
-title: ADR 0708 — Cursor and Grok sessions get the guidelines from the session-start hook too
+title: ADR 0709 — Cursor and Grok sessions get the guidelines from the session-start hook too
 description: Cursor's agent host shows the MCP handshake's instructions only as text about Istaryo's tools and computes them outside every project, so Istaryo's session-start hook adds the person's guidelines for the conversation's folder for Cursor and Grok, and for no other client.
 ---
 

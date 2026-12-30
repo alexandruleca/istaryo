@@ -21,7 +21,7 @@ REMINDER = 'Istaryo Imprint memory is available. Search prior context before exp
 # Clients whose model meets the MCP handshake's instructions only as text about Istaryo's tools: Cursor's agent
 # host flattens them into an attribute of the tool namespace, and serves every folder from one server started
 # outside them. Their session-start context carries the person's guidelines for the conversation's folder too;
-# Claude Code's and Codex's stay in the handshake alone (ADR 0708).
+# Claude Code's and Codex's stay in the handshake alone (ADR 0709).
 GUIDED_CLIENTS = frozenset({'cursor', 'grok'})
 
 
