@@ -289,6 +289,20 @@ class CursorHostTests(Fixture):
         self.assertIn('workspace="<name>"', self.call(None, 'tasks'))
         self.assertEqual(self.announcements(), [])
 
+    def test_a_file_dated_a_moment_ahead_of_the_clock_still_names_its_caller(self):
+        # Python 3.12 on Windows can date a file just written after its own time.time().
+        for ahead, said in ((0.5, 'workspace alpha'), (60, 'workspace="<name>"')):
+            with self.subTest(ahead=ahead):
+                self.approve(A, 'tasks', {})
+                os.utime(self.announcements()[0], (time.time() + ahead,) * 2)
+                self.assertIn(said, self.call(None, 'tasks'))
+                self.assertEqual(self.announcements(), [])
+                if os.name == 'nt':
+                    continue  # no shell hook there to leave a ticket
+                ticket = self.before(A, 'tasks', {})
+                os.utime(next(notices.folder().glob('client-*.call-*')), (time.time() + ahead,) * 2)
+                self.assertIn(said, self.call(None, 'tasks', **ticket))
+
     def test_only_a_call_of_istaryo_that_goes_on_is_announced_for_a_shared_host(self):
         from imprint import hook_entry, permission_prompts
         for skipped in [{'mcp_server_name': 'user-other'}, {'mcp_server_name': 'project-imprint'},
@@ -596,9 +610,10 @@ class CursorHostTests(Fixture):
         self.refused_until_named(several=True)
 
     def test_the_cursor_app_hosts_card_takes_a_message_once_its_approval_hook_names_it(self):
-        self.refused_until_named(several=True, app=True)
+        self.refused_until_named(several=True, approval=True)
 
-    def refused_until_named(self, several, app=False):
+    def refused_until_named(self, several, approval=False):
+        """``approval``: the Cursor app's hook names the calls, not preToolUse's shell script."""
         from dashboard_client import dashboard_client
         from imprint import agent_messages
         from imprint.api import app
@@ -612,7 +627,7 @@ class CursorHostTests(Fixture):
             agent_activity.record_transcript(conversation, 'cursor', str(folder), str(path))
 
         def ask(conversation):
-            if not app:
+            if not approval:
                 return self.call(conversation, 'tasks')
             self.approve(conversation, 'tasks', {})
             return self.call(None, 'tasks')

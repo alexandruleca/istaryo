@@ -21,6 +21,9 @@ from pathlib import Path
 
 ARGUMENT = '_istaryo_call'
 MAX_AGE = 30  # seconds from the hook to tool dispatch
+# How far ahead of this process's clock a file just written may be dated. Python 3.12 on Windows rounds the two
+# differently within one 15 ms tick, and a hook inside WSL has a clock of its own.
+CLOCK_SLACK = 1.0
 ANNOUNCED = 'cursor-mcp-'  # beforeMCPExecution's announcements, for every shared host server
 SERVERS = frozenset({'imprint', 'user-imprint'})  # Cursor 3.36 prefixes a user-level server
 
@@ -28,6 +31,11 @@ SERVERS = frozenset({'imprint', 'user-imprint'})  # Cursor 3.36 prefixes a user-
 def _digest(arguments: dict) -> str:
     """Check that the tool input survived the rewrite, without storing it."""
     return hashlib.sha256(json.dumps(arguments, sort_keys=True).encode()).hexdigest()
+
+
+def _recent(age: float) -> bool:
+    """Whether a file ``age`` seconds old was announced for a call made now."""
+    return -CLOCK_SLACK <= age <= MAX_AGE
 
 
 def announce(server: str, marker: str, payload: dict) -> None:
@@ -132,7 +140,7 @@ def take(key: str | None, marker: str, tool: str, arguments: dict) -> Ticket:
         data = path.read_text(encoding='utf-8')
         path.unlink()
         sent, said, digest, caller, transcript = json.loads(data)
-        if not 0 <= age <= MAX_AGE or marker != sent or said != tool or digest != _digest(arguments):
+        if not _recent(age) or marker != sent or said != tool or digest != _digest(arguments):
             return Ticket()
         return _ticket(caller, transcript)
     except (OSError, ValueError, TypeError):
@@ -159,7 +167,7 @@ def _announced(folder: Path, tool: str, arguments: dict) -> Ticket:
         except (OSError, ValueError, TypeError):
             _spend(path)  # written whole, so never readable
             continue
-        if not 0 <= age <= MAX_AGE:
+        if not _recent(age):
             _spend(path)
         elif said == tool and sent == digest:
             found.append((age, path, caller, transcript))

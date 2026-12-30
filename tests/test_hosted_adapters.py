@@ -84,6 +84,10 @@ def _wsl_listing(alias: str = '', path: tuple[str, str] | None = None, found: tu
 NVM = '/home/a/.nvm/versions/node'
 
 
+# node() looks at POSIX places only: this device where a client runs natively, or a WSL distribution.
+posix_paths = unittest.skipIf(sys.platform == 'win32', 'needs the paths and file names of a POSIX device')
+
+
 class NodeTests(unittest.TestCase):
     """Which Node an ACP adapter runs on (T-8r971): the first of 22 or later,
     nvm's default first, never stopped by an older one met before it."""
@@ -112,10 +116,12 @@ class NodeTests(unittest.TestCase):
             (self.home / '.nvm' / 'alias' / 'default').write_text(default + '\n')
         return paths
 
+    @posix_paths
     def test_the_app_s_short_path_takes_nvm_s_default_not_its_oldest_install(self):
         paths = self.install('18.20.4', '22.23.4', '25.6.1', default='22')
         self.assertEqual(adapters.node(None), (paths['22.23.4'], str(Path(paths['22.23.4']).parent / 'npx')))
 
+    @posix_paths
     def test_an_lts_default_is_followed_through_nvm_s_own_aliases(self):
         paths = self.install('18.20.4', '22.23.4', '25.6.1', default='lts/*')
         (self.home / '.nvm' / 'alias' / 'lts').mkdir()
@@ -199,6 +205,7 @@ class NodeTests(unittest.TestCase):
         with patch('imprint.dispatch.wsl.run', return_value=listing):
             self.assertEqual(adapters.node('Ubuntu'), ('/home/a/.local/bin/node', '/home/a/.local/bin/npx'))
 
+    @posix_paths
     def test_wsl_script_runs_in_a_posix_shell(self):
         look = ' '.join(f'"$HOME"/{folder}/node' for folder in adapters.runners.USER_BINS)
         script = adapters._WSL_NODES % {'hops': adapters.NVM_HOPS, 'look': look}

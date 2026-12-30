@@ -12,6 +12,8 @@ from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
+import httpx
+
 import test_live_link as live
 from connector_server import ConnectorServer, browser
 from dashboard_client import dashboard_client
@@ -115,10 +117,8 @@ class SwitchTests(ChangeCase):
         browser_said = None
         try:
             browser_said = browser(page).status_code
-        except OSError:
-            pass  # nobody listens there any more
-        except Exception as error:  # noqa: BLE001 — httpx's own kinds of the same
-            self.assertIn('Connect', type(error).__name__)
+        except httpx.TransportError:
+            pass  # nobody listens there any more: refused, or on Windows also reset while it closes
         self.assertNotEqual(browser_said, 200)
         self.assertFalse(store.get('notes').writes)
 
