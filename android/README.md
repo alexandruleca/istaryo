@@ -6,6 +6,7 @@ It began as the spike T-cx0ya, whose measurements and recommendation are in [the
 
 The app is a Kotlin shell around Istaryo's own Python sync core, embedded with [Chaquopy](https://chaquo.com/chaquopy/) 17.2 and Python 3.13.
 Gradle copies the Python files and built-in skills from `imprint/`, so the phone runs the same `sync_ws`, `sync_pairs` and `sync_delta` code as a laptop.
+It leaves out the modules in [`python-left-out.txt`](python-left-out.txt), which nothing on the phone can reach; a test proves that ([ADR 0707](../docs/adr/0707-ranyars-apk-leaves-out-python-the-phone-cannot-reach.md)).
 It downloads Node, installs the dashboard dependencies from the lock file and builds the static export.
 Only the satellite page and static bundles go into the APK.
 `app/src/main/python/istaryo_satellite.py` is the bridge Kotlin calls.

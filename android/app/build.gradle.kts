@@ -159,13 +159,20 @@ androidComponents.onVariants(androidComponents.selector().withFlavor("abi" to "a
     variant.sources.jniLibs?.addGeneratedSourceDirectory(modelEngine, ModelEngineTask::output)
 }
 
+// Python that nothing on the phone can reach, with the reasons: scripts/android_python.py (ADR 0707).
+val pythonLeftOut = rootProject.file("python-left-out.txt")
+
 // Include Python and the built-in skills, never the dashboard's Node modules, and
 // the scripts the phone adds to a deck's and a canvas's frames (ADR 0553).
 val istaryoPython = tasks.register<Sync>("syncIstaryoPython") {
+    val leftOut = pythonLeftOut.readLines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
+    inputs.file(pythonLeftOut)
     from(repoRoot.resolve("imprint")) {
         include("**/*.py", "builtin_skills/**/*.md", "artifacts/deck.js", "artifacts/canvas.js")
         exclude("ui/**", "**/__pycache__/**")
+        exclude(leftOut)
     }
+    doLast { logger.lifecycle("Left ${leftOut.size} Python modules out of the app (android/python-left-out.txt)") }
     into(layout.buildDirectory.dir("generated/istaryo-python/imprint"))
 }
 

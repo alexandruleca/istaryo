@@ -31,6 +31,15 @@ MIME = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
 WORKERS = ('sw.js', 'remote-sw.js')
 
 
+def sources():
+    """Every file a release is made of: when none of them changed, a new release would serve the same viewer."""
+    assets = {(REMOTE_SOURCE if name in REMOTE else SOURCE) / RENAMED.get(name, name)
+              for name in VIEWER + PAGE + REMOTE + ENTRY if name != 'relay.html'}
+    return sorted(path.as_posix() for path in assets | {
+        SOURCE.parent / 'relay.html', SOURCE / 'address.mjs', GATEWAY / 'gateway.mjs', GATEWAY / 'server.mjs',
+        GATEWAY / 'wrangler.toml', Path('scripts/viewer-dist.py')})
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 

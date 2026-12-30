@@ -3,10 +3,11 @@ title: ADR 0706 — Ranyar's release APK may take 58 MiB
 description: The release build accepts an APK of up to 58 MiB instead of 56, because the app's own code grew past the old budget; an installed app still refuses an update over 64 MiB.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-29
 - Scope: the release build of the Android app, Istaryo Ranyar
 - Amends: [ADR 0653](0653-ranyar-makes-echos-own-voices-on-the-device-and-androids-voice-reads-the-rest.md) — the size budget of the APK
+- Amended by: [ADR 0707](0707-ranyars-apk-leaves-out-python-the-phone-cannot-reach.md) — the APK leaves out the Python that the phone cannot reach, and is 55.3 MiB
 - Related: [ADR 0646](0646-ranyar-answers-chat-with-a-model-on-the-device-run-by-a-program-of-its-own.md) (the first raise, for the model's engine)
 
 ## Context

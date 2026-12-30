@@ -237,7 +237,11 @@ Passwords reach `apksigner` and `keytool` as `file:` arguments, never on a comma
 - `apksigner` verified the APK with scheme v3 (and v2 too if the APK installed below Android 9, which reads only v2) and lists exactly one signer;
 - that signer's certificate SHA-256 is the expected one: for a release, the fingerprint committed in [`android/release-signing-cert.sha256`](../android/release-signing-cert.sha256);
 - the package is `com.istaryo.satellite` with the release's version name and code;
-- the APK is at most 58 MiB ([ADR 0706](adr/0706-ranyars-release-apk-may-take-58-mib.md)); with the [model's engine](#the-models-engine) and [ONNX Runtime](#echos-voices) it is about 56 MiB.
+- the APK is at most 58 MiB ([ADR 0706](adr/0706-ranyars-release-apk-may-take-58-mib.md)); with the [model's engine](#the-models-engine) and [ONNX Runtime](#echos-voices) it is about 55 MiB.
+
+The APK leaves out the Python modules that no code on the phone can reach ([ADR 0707](adr/0707-ranyars-apk-leaves-out-python-the-phone-cannot-reach.md)).
+[`android/python-left-out.txt`](../android/python-left-out.txt) lists them, and `python scripts/android_python.py` shows what each saves.
+When `tests/test_android_python.py` says that Ranyar can reach one of them, take it off the list or keep the phone from that import.
 
 ### The release key
 

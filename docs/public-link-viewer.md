@@ -187,14 +187,36 @@ It does not isolate a compromised server from storage.
 The gateway checks object length, MIME and SHA-256 against its independently built manifest even on cache hits.
 A writer can still deny access.
 
-The manual viewer workflow expects a trusted isolated Linux x64 runner labelled `viewer`, with Node, Python, boto3, Wrangler, Go, OpenSSL and Chromium with Playwright available via `PLAYWRIGHT_PATH`.
-Restrict all viewer environments to main and require independent reviewers for production before enabling deployment.
-Configure `VIEWER_REGION`, `VIEWER_BUCKET` and `VIEWER_ACCOUNT` as variables.
-Scope `VIEWER_S3_ACCESS` and `VIEWER_S3_SECRET` to viewer-storage and separate `VIEWER_CF_TOKEN` values to viewer-staging and viewer-production.
-Use restricted script credentials, MFA and separate DNS administration.
-Review the release commit, attestation, checksums and staged browser smoke before approving production.
-Use the previous trusted manifest checksum when retaining a release.
-No relay workflow needs these secrets.
+### After each stable release
+
+[`viewer.yml`](../.github/workflows/viewer.yml) publishes the official viewer after a stable release that changes it ([ADR 0708](adr/0708-a-stable-release-publishes-the-public-link-viewer-when-it-changed.md)).
+It compares the released commit with the live Worker, keeps the releases that Worker still serves, tests the new one on staging in Chromium and then replaces the live one.
+When the public site does not answer as it should within eight minutes, it puts the previous version back and fails.
+Start it by hand from `main` with `gh workflow run viewer.yml --ref main`, and add `-f force=true` to publish a release of the same files.
+
+It needs, once:
+
+1. A GitHub environment named `viewer` that only the branch `main` may use, with the variable `VIEWER_ACCOUNT` (the Cloudflare account ID).
+2. In that environment, the secret `VIEWER_CF_TOKEN`: a Cloudflare API token with the one permission **Account → Workers Scripts → Edit**, for that account only.
+   It needs no access to routes or DNS.
+3. In that environment, the secret `VIEWER_PUBLISH_SSH_KEY`: a private SSH key used for nothing else.
+   `RELAY_DEPLOY_SSH_TARGET` and `RELAY_DEPLOY_KNOWN_HOSTS` name the node, as for the relay's deploy.
+4. On the node, the script behind that key and the file that says where it stores:
+
+```sh
+install -m 700 viewer-publish.py /root/stacks/
+cat > /root/stacks/viewer-publish.json <<'JSON'
+{"bucket": "<bucket>", "region": "<region>", "access_key_secret": "<Docker secret>", "secret_key_secret": "<Docker secret>"}
+JSON
+# In /root/.ssh/authorized_keys, on one line:
+# restrict,command="/root/stacks/viewer-publish.py" ssh-ed25519 <public key> viewer-publish
+```
+
+To go back by hand, run `python viewer/publish.py restore --version <version ID>` with `VIEWER_ACCOUNT` and `VIEWER_CF_TOKEN` set.
+Cloudflare lists the versions under the Worker's deployments.
+Check first that no link is live that the older viewer cannot open, as under [Names in links](#names-in-links).
+
+An operator whose bucket has a key of its own can store the files with `viewer/upload.py` instead of the node's script.
 
 ### First deployment and routes
 
