@@ -954,6 +954,23 @@ class CursorTakesPartTests(unittest.TestCase):
         self.assertFalse(pp.cursor_applies(cursor_mcp(), self.env, INTERACTIVE))
         self.assertTrue(pp.cursor_applies(cursor_shell('git push'), self.env, INTERACTIVE))
 
+    def test_a_server_cursor_3_36_prefixes_with_user_is_settled_by_its_own_rules(self):
+        # Cursor 3.36.19's beforeMCPExecution names a server of the user's mcp.json `user-<name>` beside `<name>`,
+        # and settles it by the rules for `<name>`; the hook waited 10 s on each such call (T-jsbr1).
+        prefixed = cursor_mcp(mcp_server_name='user-imprint', tool_name='search', cursor_version='3.36.19')
+        self.settings(permissions={'allow': ['Mcp(imprint:*)'], 'deny': []})
+        self.assertFalse(pp.cursor_applies(prefixed, self.env, INTERACTIVE))
+        self.assertFalse(pp.cursor_applies({**prefixed, 'mcp_server_name': 'imprint'}, self.env, INTERACTIVE))
+        self.settings(permissions={'allow': [], 'deny': ['Mcp(imprint:store)']})
+        self.assertFalse(pp.cursor_applies({**prefixed, 'tool_name': 'store'}, self.env, INTERACTIVE))  # Cursor refuses it
+        self.assertTrue(pp.cursor_applies(prefixed, self.env, INTERACTIVE))
+        self.settings(permissions={'allow': ['Mcp(user-imprint:*)'], 'deny': []})
+        self.assertFalse(pp.cursor_applies(prefixed, self.env, INTERACTIVE))
+        self.settings(permissions={'allow': ['Mcp(imprint:*)'], 'deny': []})
+        for other in ('user-other', 'user-imprinted', 'imprinted', 'project-imprint'):
+            self.assertTrue(pp.cursor_applies({**prefixed, 'mcp_server_name': other}, self.env, INTERACTIVE), other)
+        self.assertEqual(pp.cursor_describe(prefixed)['tool'], 'MCP user-imprint: search')
+
     def test_a_projects_own_lists_count_too(self):
         self.settings(permissions={'allow': [], 'deny': []})
         project = self.config / 'shop'

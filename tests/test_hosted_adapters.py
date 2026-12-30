@@ -4,10 +4,12 @@ the questions it asks as ACP elicitation forms, and a terminal conversation
 continued as a hosted one, from History or as ``istaryo rc take`` asked for it
 (ADR 0697). Sessions are driven against the fake ACP agent of ``test_hosted_sessions``."""
 import os
+import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -70,22 +72,170 @@ class StartTests(unittest.TestCase):
             clients.check_mode('ask', adapters.CODEX)
 
 
+def _wsl_listing(alias: str = '', path: tuple[str, str] | None = None, found: tuple[tuple[str, str], ...] = ()) -> str:
+    """What the distribution's one call prints (``adapters._WSL_NODES``)."""
+    lines = [f'alias\t{alias}']
+    if path:
+        lines.append(f'path\t{path[0]}\t{path[1]}')
+    lines += [f'found\t{node}\t{version}' for node, version in found]
+    return '\n'.join(lines) + '\n'
+
+
+NVM = '/home/a/.nvm/versions/node'
+
+
+# node() looks at POSIX places only: this device where a client runs natively, or a WSL distribution.
+posix_paths = unittest.skipIf(sys.platform == 'win32', 'needs the paths and file names of a POSIX device')
+
+
 class NodeTests(unittest.TestCase):
-    def test_node_older_than_22_is_refused_with_its_version(self):
-        with patch('imprint.dispatch.wsl.find', return_value='/usr/bin/node'), \
-                patch('imprint.dispatch.clients._call', return_value=(0, 'v20.11.0\n')):
+    """Which Node an ACP adapter runs on (T-8r971): the first of 22 or later,
+    nvm's default first, never stopped by an older one met before it."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(Path, 'home', return_value=self.home))
+        self.enterContext(patch.dict(os.environ, {'NVM_DIR': str(self.home / '.nvm')}))
+        self.enterContext(patch.object(adapters.shutil, 'which', return_value=None))
+        self.enterContext(patch.object(adapters.runners, 'HOMEBREW_BINS', ()))
+        self.versions: dict[str, str] = {}
+        self.enterContext(patch.object(adapters, '_local_version', side_effect=lambda path: self.versions.get(path)))
+
+    def install(self, *versions: str, default: str | None = None) -> dict[str, str]:
+        """nvm installs of ``versions`` (``22.23.4``) under the temporary home, and its default alias."""
+        paths = {}
+        for version in versions:
+            binary = self.home / '.nvm' / 'versions' / 'node' / f'v{version}' / 'bin' / 'node'
+            binary.parent.mkdir(parents=True)
+            binary.write_text('')
+            binary.chmod(0o755)
+            paths[version] = str(binary)
+            self.versions[str(binary)] = f'v{version}\n'
+        if default is not None:
+            (self.home / '.nvm' / 'alias').mkdir(parents=True, exist_ok=True)
+            (self.home / '.nvm' / 'alias' / 'default').write_text(default + '\n')
+        return paths
+
+    @posix_paths
+    def test_the_app_s_short_path_takes_nvm_s_default_not_its_oldest_install(self):
+        paths = self.install('18.20.4', '22.23.4', '25.6.1', default='22')
+        self.assertEqual(adapters.node(None), (paths['22.23.4'], str(Path(paths['22.23.4']).parent / 'npx')))
+
+    @posix_paths
+    def test_an_lts_default_is_followed_through_nvm_s_own_aliases(self):
+        paths = self.install('18.20.4', '22.23.4', '25.6.1', default='lts/*')
+        (self.home / '.nvm' / 'alias' / 'lts').mkdir()
+        (self.home / '.nvm' / 'alias' / 'lts' / '*').write_text('lts/jod\n')
+        (self.home / '.nvm' / 'alias' / 'lts' / 'jod').write_text('v22.23.4\n')
+        self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+
+    def test_without_a_default_the_newest_install_is_taken_by_version_number(self):
+        paths = self.install('9.11.2', '18.20.4', '22.23.4')
+        self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+        self.assertEqual(adapters._ordered(None, list(paths.values()), None),
+                         [paths['22.23.4'], paths['18.20.4'], paths['9.11.2']])
+
+    def test_a_default_older_than_22_gives_way_to_a_newer_install(self):
+        paths = self.install('18.20.4', '22.23.4', default='18')
+        self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+
+    def test_an_old_node_on_path_no_longer_stops_the_search(self):
+        paths = self.install('22.23.4')
+        self.versions['/usr/bin/node'] = 'v18.19.1\n'
+        with patch.object(adapters.shutil, 'which', return_value='/usr/bin/node'):
+            self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+
+    def test_a_node_22_on_path_is_used_first(self):
+        self.install('25.6.1', default='25')
+        self.versions['/usr/local/bin/node'] = 'v22.1.0\n'
+        with patch.object(adapters.shutil, 'which', return_value='/usr/local/bin/node'):
+            self.assertEqual(adapters.node(None)[0], '/usr/local/bin/node')
+
+    def test_none_new_enough_names_the_newest_found(self):
+        paths = self.install('16.20.2', '18.20.4', default='16')
+        with self.assertRaises(LookupError) as raised:
+            adapters.node(None)
+        self.assertIn('Node.js 22 or later is needed on this device', str(raised.exception))
+        self.assertIn(f'the newest found, {paths["18.20.4"]}, is v18.20.4', str(raised.exception))
+
+    def test_no_node_at_all_is_not_found(self):
+        with self.assertRaises(LookupError) as raised:
+            adapters.node(None)
+        self.assertIn('Node.js 22 or later was not found on this device', str(raised.exception))
+
+    def test_an_alias_never_reads_above_nvm_s_alias_folder(self):
+        self.assertIsNone(adapters._read_alias('../../etc/passwd'))
+        self.assertIsNone(adapters._read_alias('/etc/passwd'))
+
+    def test_a_nul_in_an_alias_is_no_alias(self):
+        paths = self.install('18.20.4', '22.23.4', default='lts/*\0x')
+        self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+
+    def test_nvm_s_installs_are_found_under_its_own_folder(self):
+        nvm = self.home / 'tools' / 'nvm'
+        binary = nvm / 'versions' / 'node' / 'v22.23.4' / 'bin' / 'node'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('')
+        binary.chmod(0o755)
+        self.versions[str(binary)] = 'v22.23.4\n'
+        (nvm / 'alias').mkdir()
+        (nvm / 'alias' / 'default').write_text('22\n')
+        self.install('18.20.4')
+        with patch.dict(os.environ, {'NVM_DIR': str(nvm)}):
+            self.assertEqual(adapters.node(None)[0], str(binary))
+
+    def test_wsl_lists_its_nodes_and_versions_in_one_call_and_takes_nvm_s_default(self):
+        listing = _wsl_listing('22', ('/usr/bin/node', 'v18.19.1'),
+                               ((f'{NVM}/v18.20.4/bin/node', 'v18.20.4'), (f'{NVM}/v22.23.4/bin/node', 'v22.23.4'),
+                                (f'{NVM}/v25.6.1/bin/node', 'v25.6.1')))
+        with patch('imprint.dispatch.wsl.run', return_value=listing) as run:
+            self.assertEqual(adapters.node('Ubuntu'), (f'{NVM}/v22.23.4/bin/node', f'{NVM}/v22.23.4/bin/npx'))
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[1][:2], ['sh', '-lc'])
+
+    def test_wsl_node_older_than_22_is_refused_with_its_version(self):
+        with patch('imprint.dispatch.wsl.run', return_value=_wsl_listing('', ('/usr/bin/node', 'v20.11.0'))):
             with self.assertRaises(LookupError) as raised:
                 adapters.node('Ubuntu')
         self.assertIn('Node.js 22 or later is needed in Ubuntu', str(raised.exception))
         self.assertIn('v20.11.0', str(raised.exception))
 
-    def test_node_22_gives_the_npx_beside_it(self):
-        with patch('imprint.dispatch.wsl.find', return_value='/home/a/.local/bin/node'), \
-                patch('imprint.dispatch.clients._call', return_value=(0, 'v22.23.5\n')):
+    def test_wsl_node_22_gives_the_npx_beside_it(self):
+        listing = _wsl_listing('', None, (('/home/a/.local/bin/node', 'v22.23.5'),))
+        with patch('imprint.dispatch.wsl.run', return_value=listing):
             self.assertEqual(adapters.node('Ubuntu'), ('/home/a/.local/bin/node', '/home/a/.local/bin/npx'))
 
+    @posix_paths
+    def test_wsl_script_runs_in_a_posix_shell(self):
+        look = ' '.join(f'"$HOME"/{folder}/node' for folder in adapters.runners.USER_BINS)
+        script = adapters._WSL_NODES % {'hops': adapters.NVM_HOPS, 'look': look}
+        home = self.home / 'wsl-home'
+        install = home / '.nvm' / 'versions' / 'node' / 'v22.23.4' / 'bin'
+        install.mkdir(parents=True)
+        (install / 'node').write_text('#!/bin/sh\necho v22.23.4\n')
+        (install / 'node').chmod(0o755)
+        (home / '.nvm' / 'alias').mkdir()
+        (home / '.nvm' / 'alias' / 'default').write_text('22\n')
+        done = subprocess.run(['sh', '-c', script], capture_output=True, text=True, check=True,
+                              env={'HOME': str(home), 'PATH': '/usr/bin:/bin'})
+        self.assertIn('alias\t22\n', done.stdout)
+        self.assertIn(f'found\t{install / "node"}\tv22.23.4\n', done.stdout)
+        (home / 'secret').write_text('v99.0.0\n')  # above the alias folder: never read
+        for above in ('../../secret', '/etc/hostname'):
+            (home / '.nvm' / 'alias' / 'default').write_text(above + '\n')
+            done = subprocess.run(['sh', '-c', script], capture_output=True, text=True, check=True,
+                                  env={'HOME': str(home), 'PATH': '/usr/bin:/bin'})
+            self.assertIn(f'alias\t{above}\n', done.stdout)
+        elsewhere = self.home / 'tools' / 'nvm' / 'versions' / 'node' / 'v22.23.4' / 'bin'
+        elsewhere.mkdir(parents=True)
+        (elsewhere / 'node').write_text('#!/bin/sh\necho v22.23.4\n')
+        (elsewhere / 'node').chmod(0o755)
+        done = subprocess.run(['sh', '-c', script], capture_output=True, text=True, check=True,
+                              env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'NVM_DIR': str(self.home / 'tools' / 'nvm')})
+        self.assertIn(f'found\t{elsewhere / "node"}\tv22.23.4\n', done.stdout)
+
     def test_no_node_is_a_reason_on_the_start_form(self):
-        with patch('imprint.dispatch.wsl.find', return_value=None):
+        with patch('imprint.dispatch.wsl.run', return_value=_wsl_listing()):
             offer = adapters.CLAUDE.offer('Ubuntu')
         self.assertIn('Node.js 22 or later was not found in Ubuntu', offer['reason'])
 

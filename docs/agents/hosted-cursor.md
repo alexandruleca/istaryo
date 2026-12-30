@@ -96,6 +96,9 @@ Both have Istaryo's tools where Istaryo is connected to them (in WSL, `istaryo w
 
 Istaryo runs each through its adapter for the Agent Client Protocol, `claude-agent-acp` and `codex-acp` from npm at pinned versions, on your own `claude` or `codex` and its sign-in, a subscription included ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 They need Node.js 22 or later where the project lives; the form says when it is missing.
+Istaryo tries every Node it finds there and runs the first that is 22 or later: the one on the login shell's PATH, then nvm's default alias, then Homebrew's folders on a Mac and the folders installers use under your home, nvm's newest install first.
+An older one met first, such as a system Node or nvm's oldest install where the Mac app's short PATH has none, no longer stops it.
+In WSL one call lists them with their versions.
 The first start fetches the adapter through `npx`, which takes some seconds.
 
 - **Claude Code** runs without a sandbox, as in your terminal, with your settings, hooks, MCP servers and permission rules, and the panel says so.

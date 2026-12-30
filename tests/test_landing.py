@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from emulation import git_budget
+from emulation import git_budget, slack
 from imprint import landing, needs_you, tasks
 from imprint.dispatch import folders, git, guards, status, store
 
@@ -455,7 +455,7 @@ class LandingNeedsYou(NeedsYouCase):
         status.set_roles('default', {'review'})  # quiet Review column
 
     def settled(self, timeout: float = 10.0) -> None:
-        end = time.time() + timeout
+        end = time.time() + slack(timeout)
         while landing._refreshing and time.time() < end:
             time.sleep(0.01)
         self.assertFalse(landing._refreshing)
@@ -653,7 +653,7 @@ class LandingRefreshCost(NeedsYouCase):
 
     def settled(self, timeout: float = 10.0) -> None:
         """Wait for the background refresh, which writes to this test's Board."""
-        end = time.time() + timeout
+        end = time.time() + slack(timeout)
         while landing._refreshing and time.time() < end:
             time.sleep(0.01)
         self.assertFalse(landing._refreshing)
@@ -831,9 +831,10 @@ class LandingFollowsItsBase(NeedsYouCase):
         self.branch = 'dev'
 
     def settled(self, timeout: float = 10.0) -> None:
-        end = time.time() + timeout
+        end = time.time() + slack(timeout)
         while landing._refreshing and time.time() < end:
             time.sleep(0.01)
+        self.assertFalse(landing._refreshing)
 
     def upstream(self) -> None:
         _git(self.root, 'init', '-q', '--bare', 'remote.git')

@@ -72,4 +72,7 @@ The browser job installs both and holds no secret, and what it builds is not wha
   It refused five other requests, among them a shell and a second command after a valid one, and a release with one changed file.
   Copying a file from the node and forwarding a port were refused too.
 - Trying it live found two faults that the tests now hold: Cloudflare answers 403 to Python's own client name, and a Worker deployed with Wrangler writes the number 12000 as `12e3`.
-- Not yet run: the workflow itself, which needs the Cloudflare token and a commit on `main`.
+- On 2026-12-30 the workflow ran from `main`, started by hand.
+  Its first run stopped before it stored anything: a test searched the addresses for a visitor's name, and the commit ID that names the release held the same three letters. The test now uses a name no commit ID can spell.
+  The second run stored the files, passed the browser test on staging and replaced the live Worker in under eight minutes. The public site then answered rightly, also from outside, and the plan for the same commit said there is nothing to publish.
+- Not yet seen: a run that starts by itself after a stable release, and a way back after a failed check on the public site, which was tried on staging only.
