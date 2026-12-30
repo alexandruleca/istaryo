@@ -13,6 +13,7 @@ from unittest.mock import patch
 from imprint import config, landing, tasks, workspace_policy
 from imprint.dispatch import deploy, dispatched, folders, git, guards, loop, mend_ask, status, store, worktrees
 
+from emulation import slack
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import DispatchCase, _git, end, landing_settled
 
@@ -1190,7 +1191,7 @@ class BlockerBaseTests(RemoteCase):
 
     def settle(self):
         """Wait for landing's background refresh."""
-        end_by = time.time() + 10
+        end_by = time.time() + slack(10)
         while landing._refreshing and time.time() < end_by:
             time.sleep(0.01)
         self.assertFalse(landing._refreshing)
@@ -1236,7 +1237,7 @@ class BlockerBaseTests(RemoteCase):
         self.assertEqual(len(self.blocker_rows()), 2)
         landing._cache['default']['at'] = 0.0
         self.blocker_rows()
-        end_by = time.time() + 10
+        end_by = time.time() + slack(10)
         while landing._refreshing and time.time() < end_by:
             time.sleep(0.01)
         self.assertEqual(self.blocker_rows(), [])

@@ -16,6 +16,7 @@ from unittest.mock import patch
 from imprint import config_schema, landing, needs_you, tasks
 from imprint.dispatch import deploy, dispatched, git, guards, pr_landing, prs, status, store
 
+from emulation import slack
 from test_adr_landing import README as ADR_README, entry, name, record, row
 from test_dispatch_deploy import DeployCase, _out
 from test_dispatch_run import _git
@@ -643,7 +644,7 @@ class StackedTests(PullRequestCase):
                      s['id'] for s in tasks.takeable(projects={'shop'}, workspace='default')]),
                  'needs_you': self.board_read(lambda: [r['reason'] for r in needs_you._task_rows('default')
                                                        if r['kind'] == 'blocker' and r['task'] == later])}
-        end_by = time.time() + 10  # landing's background refresh the read started, done before the test goes on
+        end_by = time.time() + slack(10)  # landing's background refresh the read started, done before the test goes on
         while landing._refreshing and time.time() < end_by:
             time.sleep(0.01)
         self.assertFalse(landing._refreshing)
