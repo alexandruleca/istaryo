@@ -3,6 +3,24 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.15.1
+
+### Cursor and Grok
+
+- **Fixed: your guidelines reach Cursor and Grok sessions as instructions.** Cursor showed them only as a note about Istaryo's tools, so its agents didn't follow them, and a project's own guidelines never arrived. A new conversation now starts with both ([integrations](integrations.md)).
+- **Fixed: a Cursor app conversation has its name on the Agents page** and takes messages from your other devices. Before, its card could stay unnamed and refuse them.
+- **Fixed: Istaryo's tools no longer wait 10 seconds in Cursor 3.36** when you have already allowed or refused them. That version sometimes calls Istaryo's server by another name, which Istaryo didn't match to your rule.
+
+### Sessions Istaryo starts
+
+- **Fixed: Claude Code and Codex sessions start when several versions of Node are installed.** Istaryo took the oldest one that nvm holds and then said Node 22 or later was needed. It now uses the first that is new enough, nvm's default before the others, also inside WSL ([hosted sessions](agents/hosted-cursor.md)).
+
+### Ranyar
+
+- The app is 0.8 MB smaller. It leaves out parts of Istaryo that only a computer uses ([the APK's size](building.md)).
+
+The Cursor and Grok fixes were tested against what those apps send, not yet in a live conversation or with Cursor on native Windows. The smaller Ranyar was tested on an emulator, not yet on a phone or tablet.
+
 ## v1.15.0
 
 ### Agents and your answers
