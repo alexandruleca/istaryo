@@ -66,6 +66,26 @@ class CursorHostTests(Fixture):
                                 input=json.dumps(payload, separators=(',', ':')), text=True, capture_output=True, check=True)
         return json.loads(result.stdout or '{}').get('updated_input', arguments)
 
+    def approve(self, conversation, tool, arguments, *, process=False, **extra):
+        """The Cursor app's beforeMCPExecution for a call Istaryo leaves to Cursor (ADR 0709)."""
+        payload = {'conversation_id': conversation, 'session_id': conversation, 'mcp_server_name': 'user-imprint',
+                   'tool_name': tool, 'tool_input': json.dumps(arguments), 'hook_event_name': 'beforeMCPExecution',
+                   'cursor_version': '3.36.19', 'transcript_path': f'/x/agent-transcripts/{conversation}/{conversation}.jsonl',
+                   **extra}
+        if not process:
+            from imprint import hook_entry
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': '1'}):
+                hook_entry.cursor_approval(payload, str(config.get_data_dir()))
+            return
+        entry = Path(__file__).resolve().parents[1] / 'imprint' / 'hook_entry.py'
+        result = subprocess.run([sys.executable, str(entry), 'cursor-approval', str(config.get_data_dir())],
+                                env={**os.environ, 'IMPRINT_DISPATCH_RUN': '1'}, input=json.dumps(payload), text=True,
+                                capture_output=True, timeout=slack(30), check=True)
+        self.assertEqual((result.stdout, result.stderr), ('', ''))
+
+    def announcements(self):
+        return sorted(notices.folder().glob('cursor-mcp-*'))
+
     def call(self, conversation, tool, **arguments):
         if conversation:
             arguments = self.before(conversation, tool, arguments)
@@ -226,6 +246,68 @@ class CursorHostTests(Fixture):
         path = next(notices.folder().glob('client-*.call-*'))
         os.utime(path, (time.time() - 120,) * 2)
         self.assertIn('workspace="<name>"', self.call(None, 'tasks', **stale))
+
+    def test_the_cursor_app_names_its_caller_from_the_approval_hook(self):
+        # The app's preToolUse names no server: no ticket, and no rewrite it would refuse.
+        app = {'mcp_server_name': None, 'hook_event_name': 'preToolUse'}
+        self.assertEqual(self.before(A, 'task_edit', {'action': 'name', 'name': 'Cedar'}, **app),
+                         {'action': 'name', 'name': 'Cedar'})
+        self.approve(A, 'task_edit', {'action': 'name', 'name': 'Cedar'}, process=True)
+        self.assertIn('Cedar', self.call(None, 'task_edit', action='name', name='Cedar'))
+        self.assertEqual(tasks.name_of('conversation:' + A, workspace='alpha'), 'Cedar')
+        self.approve(B, 'tasks', {}, mcp_server_name='imprint')
+        self.assertIn('workspace beta', self.call(None, 'tasks'))
+        self.assertIn('workspace="<name>"', self.call(None, 'tasks'))  # used once
+        self.assertEqual(client_session.served(), [A, B])
+        self.assertEqual(self.announcements(), [])
+
+    def test_approval_announcements_that_cannot_be_told_apart_name_nobody(self):
+        self.approve(A, 'tasks', {})
+        self.approve(B, 'tasks', {})
+        for _ in range(2):  # both spent by the first
+            self.assertIn('workspace="<name>"', self.call(None, 'tasks'))
+        self.approve(A, 'tasks', {})  # a call Cursor refused
+        self.approve(A, 'tasks', {})
+        self.assertIn('workspace alpha', self.call(None, 'tasks'))
+        self.assertIn('workspace alpha', self.call(None, 'tasks'))
+        self.approve(A, 'task_edit', {'action': 'name', 'name': 'Cedar'})
+        self.approve(B, 'task_edit', {'action': 'name', 'name': 'Elm'})
+        self.call(None, 'task_edit', action='name', name='Elm')
+        self.call(None, 'task_edit', action='name', name='Cedar')
+        self.assertEqual(tasks.name_of('conversation:' + A, workspace='alpha'), 'Cedar')
+        self.assertEqual(tasks.name_of('conversation:' + B, workspace='beta'), 'Elm')
+        for unvouched in [{'session_id': A}, {'transcript_path': False}, {'conversation_id': None}]:
+            with self.subTest(unvouched=unvouched):
+                self.approve(B, 'tasks', {}, **unvouched)
+                self.assertIn('workspace="<name>"', self.call(None, 'tasks'))
+                self.approve(B, 'tasks', {}, **unvouched)  # it still stands in the way of another's
+                self.approve(A, 'tasks', {})
+                self.assertIn('workspace="<name>"', self.call(None, 'tasks'))
+                self.assertEqual(self.announcements(), [])
+        self.approve(A, 'tasks', {})
+        os.utime(self.announcements()[0], (time.time() - 120,) * 2)
+        self.assertIn('workspace="<name>"', self.call(None, 'tasks'))
+        self.assertEqual(self.announcements(), [])
+
+    def test_only_a_call_of_istaryo_that_goes_on_is_announced_for_a_shared_host(self):
+        from imprint import hook_entry, permission_prompts
+        for skipped in [{'mcp_server_name': 'user-other'}, {'mcp_server_name': 'project-imprint'},
+                        {'hook_event_name': 'beforeShellExecution'}, {'tool_input': '{"_istaryo_call": "x"}'},
+                        {'tool_input': 'not json'}, {'tool_input': '[]'}]:
+            with self.subTest(skipped=skipped):
+                self.approve(A, 'tasks', {}, **skipped)
+                self.assertEqual(self.announcements(), [])
+        denied = {'permission': 'deny', 'user_message': 'No', 'agent_message': 'No'}
+        payload = {'conversation_id': A, 'session_id': A, 'mcp_server_name': 'user-imprint', 'tool_name': 'tasks',
+                   'tool_input': '{}', 'hook_event_name': 'beforeMCPExecution', 'cursor_version': '3.36.19'}
+        with patch.object(permission_prompts, 'cursor_applies', return_value=True), \
+                patch.object(permission_prompts, 'cursor_wait', return_value=denied), \
+                patch('sys.stdout'):
+            hook_entry.cursor_approval(payload, str(config.get_data_dir()))
+        self.assertEqual(self.announcements(), [])
+        (notices.folder() / f'client-{os.getpid()}').unlink()
+        self.approve(A, 'tasks', {})
+        self.assertEqual(self.announcements(), [])
 
     def test_a_known_subagent_acts_for_its_parent(self):
         args = self.before('child-123', 'task_edit', {'action': 'name', 'name': 'Cedar'},
@@ -513,7 +595,10 @@ class CursorHostTests(Fixture):
     def test_an_unnamed_host_of_several_conversations_refuses_a_message_until_they_are_named(self):
         self.refused_until_named(several=True)
 
-    def refused_until_named(self, several):
+    def test_the_cursor_app_hosts_card_takes_a_message_once_its_approval_hook_names_it(self):
+        self.refused_until_named(several=True, app=True)
+
+    def refused_until_named(self, several, app=False):
         from dashboard_client import dashboard_client
         from imprint import agent_messages
         from imprint.api import app
@@ -525,6 +610,12 @@ class CursorHostTests(Fixture):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({'role': 'user', 'message': {'content': [{'type': 'text', 'text': 'Go'}]}}) + '\n')
             agent_activity.record_transcript(conversation, 'cursor', str(folder), str(path))
+
+        def ask(conversation):
+            if not app:
+                return self.call(conversation, 'tasks')
+            self.approve(conversation, 'tasks', {})
+            return self.call(None, 'tasks')
 
         def cards():
             with patch.object(agents_live, '_runs', return_value=[]):
@@ -546,7 +637,7 @@ class CursorHostTests(Fixture):
         self.assertEqual(refused.status_code, 409, refused.text)
         self.assertIn('send it again once', refused.json()['error'])
         for who, workspace in ((A, 'alpha'), (B, 'beta')):
-            reply = self.call(who, 'tasks')
+            reply = ask(who)
             self.assertIn(f'workspace {workspace}', reply)
             self.assertNotIn('Too early', reply)
         tasks_tool.renew_now()
@@ -559,14 +650,14 @@ class CursorHostTests(Fixture):
         text = 'For the shop'
         sent = post(card['id'], text)
         self.assertEqual(sent.status_code, 200, sent.text)
-        self.assertNotIn(text, self.call(B, 'tasks'))
-        self.call(A, 'tasks')
+        self.assertNotIn(text, ask(B))
+        ask(A)
         self.assertFalse(notices.files('conversation:' + B).notice.exists())
         self.assertIn(text, notices.take(notices.files('conversation:' + A), 'PostToolUse'))  # A's hook tells it
         tasks_tool.renew_now()
         self.assertEqual([m['state'] for m in agent_messages.messages('conversation:' + A)], ['delivered'])
         for who in (A, B):
-            self.assertNotIn(text, self.call(who, 'tasks'))
+            self.assertNotIn(text, ask(who))
 
     def test_refusal_withdraws_prepared_text_before_the_post_hook_can_take_it(self):
         self.call(A, 'tasks')

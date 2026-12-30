@@ -78,8 +78,11 @@ Required client registration, managed rule and hook write failures exit nonzero 
 
 If Cursor's agent host or a home-folder editor shares one Istaryo server across conversations, run `istaryo connect cursor` and restart Cursor to refresh its hooks.
 `sessionStart` records the conversation folder.
-For automatic selection Cursor must forward the `updated_input` from Istaryo's `preToolUse` hook with the MCP call.
-If it does not, or if the hook is unavailable as on native Windows, pass an existing `workspace` explicitly on every workspace call.
+For automatic selection Cursor must say which conversation makes each MCP call.
+Cursor CLI forwards the `updated_input` from Istaryo's `preToolUse` hook with the call.
+The Cursor app's `preToolUse` names no server and refuses a rewritten MCP call, so Istaryo's `beforeMCPExecution` hook announces the call instead, and the server matches it by tool and arguments ([ADR 0709](adr/0709-the-cursor-apps-calls-are-named-by-the-hook-before-an-mcp-call.md)).
+Two conversations making the same call with the same arguments within 30 seconds are both left unnamed for that call.
+If neither hook names the caller, or the hooks are unavailable as on native Windows, pass an existing `workspace` explicitly on every workspace call.
 If the folder lacks a clear owner, run `istaryo workspace use <name>` in the project folder.
 See [how the server chooses a workspace](workspaces.md#shared-cursor-hosts).
 
