@@ -5,7 +5,7 @@ Cursor can refuse a call after a hook, reorder calls or omit a hook entirely.
 Where preToolUse can rewrite the call, only a request carrying the hook's
 random ticket can claim that announcement. The Cursor app's preToolUse names
 no server and refuses a rewritten MCP call, so there beforeMCPExecution
-announces the call and the server matches it by tool and arguments (ADR 0709).
+announces the call and the server matches it by tool and arguments (ADR 0710).
 """
 from __future__ import annotations
 

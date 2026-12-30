@@ -1,5 +1,5 @@
 ---
-title: ADR 0709 — The Cursor app's calls are named by the hook before an MCP call
+title: ADR 0710 — The Cursor app's calls are named by the hook before an MCP call
 description: The Cursor app's preToolUse names no MCP server and refuses a rewritten MCP call, so beforeMCPExecution announces each call of Istaryo's and a shared host's server takes the one announcement of the same tool and arguments; calls that cannot be told apart name nobody.
 ---
 

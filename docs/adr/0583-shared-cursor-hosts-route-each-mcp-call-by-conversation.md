@@ -11,7 +11,7 @@ description: On a shared Cursor server, each request carries one-use hook eviden
   - [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) — how a shared Cursor server identifies the caller and prepares notices
   - [ADR 0549](0549-live-shows-each-conversation-of-a-cursor-host-that-serves-them-all-from-one-server.md) — where the host looks up a conversation's Board name
   - [ADR 0551](0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md) — when the host can tell a conversation about a message after its folder changes workspace
-- Amended by: [ADR 0709](0709-the-cursor-apps-calls-are-named-by-the-hook-before-an-mcp-call.md) — the Cursor app's calls are named by beforeMCPExecution, matched by tool and arguments
+- Amended by: [ADR 0710](0710-the-cursor-apps-calls-are-named-by-the-hook-before-an-mcp-call.md) — the Cursor app's calls are named by beforeMCPExecution, matched by tool and arguments
 - Related: [ADR 0478](0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md) (Grok and OpenCode), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) (Cursor approval prompts), [ADR 0386](0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md) (root approval)
 
 ## Context

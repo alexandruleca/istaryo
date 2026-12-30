@@ -412,7 +412,7 @@ def cursor_approval(payload, data_dir):
     refused it there; otherwise nothing, and Cursor asks in its terminal.
     Dispatched runs, print mode, Run Everything and calls Cursor settles by
     itself leave at once. A call of Istaryo's that goes on is announced for
-    a shared Cursor host's server, after any wait (ADR 0709)."""
+    a shared Cursor host's server, after any wait (ADR 0710)."""
     from imprint import permission_prompts
     decided = None
     try:

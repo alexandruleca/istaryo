@@ -67,7 +67,7 @@ class CursorHostTests(Fixture):
         return json.loads(result.stdout or '{}').get('updated_input', arguments)
 
     def approve(self, conversation, tool, arguments, *, process=False, **extra):
-        """The Cursor app's beforeMCPExecution for a call Istaryo leaves to Cursor (ADR 0709)."""
+        """The Cursor app's beforeMCPExecution for a call Istaryo leaves to Cursor (ADR 0710)."""
         payload = {'conversation_id': conversation, 'session_id': conversation, 'mcp_server_name': 'user-imprint',
                    'tool_name': tool, 'tool_input': json.dumps(arguments), 'hook_event_name': 'beforeMCPExecution',
                    'cursor_version': '3.36.19', 'transcript_path': f'/x/agent-transcripts/{conversation}/{conversation}.jsonl',
