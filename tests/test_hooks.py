@@ -201,6 +201,42 @@ class HookTests(unittest.TestCase):
         self.assertIn('workspace', text)
         self.assertNotEqual(text, unnamed['hookSpecificOutput']['additionalContext'])
 
+    def test_cursor_and_grok_get_the_persons_guidelines_for_their_folder_at_session_start(self):
+        # ADR 0709: Cursor's model meets the handshake's guidelines only as text about Istaryo's tools, and its
+        # host's one server runs outside every project; Claude Code reads them from the handshake alone.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data, shop = root / 'data', root / 'shop'
+            shop.mkdir()
+            (shop / 'package.json').write_text('{"name": "shop"}')
+            subprocess.run([sys.executable, '-c', (
+                'from imprint import core_memories as c\n'
+                'c.add("Answer in short paragraphs", "instruction")\n'
+                'c.add("Use pnpm here", "instruction", scope="shop")\n'
+                'c.add("Use cargo here", "instruction", scope="engine")\n')],
+                env={**os.environ, 'IMPRINT_DATA_DIR': str(data), 'PYTHONPATH': str(ENTRY.parents[1])}, check=True)
+
+            def context(payload):
+                answer = self.run_hook('session-start', data, payload)
+                self.assertEqual(answer.returncode, 0, answer.stderr)
+                return json.loads(answer.stdout)['hookSpecificOutput']['additionalContext']
+
+            cursor = context(self.cursor_payload('sessionStart', workspace_roots=[str(shop)]))
+            grok = context({'hookEventName': 'SessionStart', 'hook_event_name': 'SessionStart', 'session_id': 'g1',
+                            'workspaceRoot': str(shop), 'cwd': str(shop)})
+            claude = context({'hook_event_name': 'SessionStart', 'session_id': 's1', 'cwd': str(shop),
+                              'transcript_path': str(root / '.claude' / 'projects' / 'shop' / 's1.jsonl')})
+            elsewhere = context(self.cursor_payload('sessionStart', session_id='c2', conversation_id='c2'))
+        for text in (cursor, grok):
+            self.assertIn("# The user's guidelines", text)
+            self.assertIn('- Answer in short paragraphs', text)
+            self.assertIn('- Use pnpm here (in shop)', text)
+            self.assertNotIn('cargo', text)
+            self.assertTrue(text.startswith('Istaryo Imprint memory is available.'), 'the reminder comes first')
+        self.assertNotIn('guidelines', claude, 'Claude Code gets them in the handshake, never twice')
+        self.assertIn('- Answer in short paragraphs', elsewhere, 'no folder: every project’s guidelines still apply')
+        self.assertNotIn('pnpm', elsewhere)
+
     def test_one_of_imprints_hooks_answers_each_cursor_event(self):
         with tempfile.TemporaryDirectory() as directory:
             start = self.cursor_payload('sessionStart')
