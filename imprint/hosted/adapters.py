@@ -63,7 +63,7 @@ CODEX_NOTICE = ("In Codex's own sandbox: it writes only in this project, and ask
                 'uses the network')
 _VERSION = re.compile(r'^v?(\d+)\.(\d+)\.(\d+)')
 # The version folder of a Node that nvm installed: ``~/.nvm/versions/node/v22.23.4/bin/node``.
-_NVM_INSTALL = re.compile(r'/\.nvm/versions/node/v(\d+)\.(\d+)\.(\d+)/bin/node$')
+_NVM_INSTALL = re.compile(r'/versions/node/v(\d+)\.(\d+)\.(\d+)/bin/node$')  # under any NVM_DIR
 # What nvm's ``default`` alias may name once its chain of aliases is followed: a version or its prefix
 # (``22``, ``v22.23``), or the newest install (``node``, ``stable``). Anything else picks nothing.
 _NVM_WANTED = re.compile(r'v?(\d+(?:\.\d+){0,2})')
@@ -167,18 +167,19 @@ def _read_alias(name: str) -> str | None:
         return None
     try:
         return (_nvm_dir() / 'alias' / name).read_text(encoding='utf-8', errors='replace')
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a NUL in the name an alias gave
         return None
 
 
 def _here() -> tuple[str | None, list[str], str | None]:
     """This device's candidates: PATH's node, every other executable one in
     Homebrew's folders (a Mac's app has none on PATH) and the user folders,
-    and nvm's default alias."""
+    and nvm's default alias. nvm's installs are looked for under NVM_DIR too."""
     folders = [*(runners.HOMEBREW_BINS if sys.platform == 'darwin' else ()),
-               *(str(Path.home() / folder) for folder in runners.USER_BINS)]
-    found = [path for folder in folders for path in sorted(glob.glob(os.path.join(folder, 'node')))
-             if os.path.isfile(path) and os.access(path, os.X_OK)]
+               *(str(Path.home() / folder) for folder in runners.USER_BINS),
+               str(_nvm_dir() / 'versions' / 'node' / '*' / 'bin')]
+    found = list(dict.fromkeys(path for folder in folders for path in sorted(glob.glob(os.path.join(folder, 'node')))
+                               if os.path.isfile(path) and os.access(path, os.X_OK)))
     return shutil.which('node'), found, _nvm_alias(_read_alias)
 
 
@@ -194,12 +195,14 @@ def _local_version(path: str) -> str | None:
 
 # One call lists a WSL distribution's candidates, each with its version: ``alias\t<text>``, then ``path\t<node>
 # \t<version>`` for the login shell's (a Windows program WSL puts on PATH is none of the distribution's) and
-# ``found\t<node>\t<version>`` for each in the user folders.
+# ``found\t<node>\t<version>`` for each in the user folders and NVM_DIR. As on this device, an alias never reads
+# above nvm's alias folder.
 _WSL_NODES = r'''d="${NVM_DIR:-$HOME/.nvm}"; a=$(cat "$d/alias/default" 2>/dev/null); i=0
-while [ "$i" -lt %(hops)d ] && [ -n "$a" ] && [ -f "$d/alias/$a" ]; do a=$(cat "$d/alias/$a"); i=$((i+1)); done
+while [ "$i" -lt %(hops)d ] && [ -n "$a" ]; do case "/$a/" in */../* | //*) break ;; esac
+[ -f "$d/alias/$a" ] || break; a=$(cat "$d/alias/$a"); i=$((i+1)); done
 printf 'alias\t%%s\n' "$a"
 p=$(command -v node); case $p in /mnt/[a-z]/*|'') ;; /*) printf 'path\t%%s\t%%s\n' "$p" "$("$p" --version 2>/dev/null)" ;; esac
-for f in %(look)s; do if [ -f "$f" ] && [ -x "$f" ]; then printf 'found\t%%s\t%%s\n' "$f" "$("$f" --version 2>/dev/null)"; fi; done; true'''
+for f in %(look)s "$d"/versions/node/*/bin/node; do if [ -f "$f" ] && [ -x "$f" ]; then printf 'found\t%%s\t%%s\n' "$f" "$("$f" --version 2>/dev/null)"; fi; done; true'''
 
 
 def _in_wsl(distro: str) -> tuple[str | None, list[str], str | None, dict[str, str]]:

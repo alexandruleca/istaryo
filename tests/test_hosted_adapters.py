@@ -161,6 +161,23 @@ class NodeTests(unittest.TestCase):
         self.assertIsNone(adapters._read_alias('../../etc/passwd'))
         self.assertIsNone(adapters._read_alias('/etc/passwd'))
 
+    def test_a_nul_in_an_alias_is_no_alias(self):
+        paths = self.install('18.20.4', '22.23.4', default='lts/*\0x')
+        self.assertEqual(adapters.node(None)[0], paths['22.23.4'])
+
+    def test_nvm_s_installs_are_found_under_its_own_folder(self):
+        nvm = self.home / 'tools' / 'nvm'
+        binary = nvm / 'versions' / 'node' / 'v22.23.4' / 'bin' / 'node'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('')
+        binary.chmod(0o755)
+        self.versions[str(binary)] = 'v22.23.4\n'
+        (nvm / 'alias').mkdir()
+        (nvm / 'alias' / 'default').write_text('22\n')
+        self.install('18.20.4')
+        with patch.dict(os.environ, {'NVM_DIR': str(nvm)}):
+            self.assertEqual(adapters.node(None)[0], str(binary))
+
     def test_wsl_lists_its_nodes_and_versions_in_one_call_and_takes_nvm_s_default(self):
         listing = _wsl_listing('22', ('/usr/bin/node', 'v18.19.1'),
                                ((f'{NVM}/v18.20.4/bin/node', 'v18.20.4'), (f'{NVM}/v22.23.4/bin/node', 'v22.23.4'),
@@ -196,6 +213,19 @@ class NodeTests(unittest.TestCase):
                               env={'HOME': str(home), 'PATH': '/usr/bin:/bin'})
         self.assertIn('alias\t22\n', done.stdout)
         self.assertIn(f'found\t{install / "node"}\tv22.23.4\n', done.stdout)
+        (home / 'secret').write_text('v99.0.0\n')  # above the alias folder: never read
+        for above in ('../../secret', '/etc/hostname'):
+            (home / '.nvm' / 'alias' / 'default').write_text(above + '\n')
+            done = subprocess.run(['sh', '-c', script], capture_output=True, text=True, check=True,
+                                  env={'HOME': str(home), 'PATH': '/usr/bin:/bin'})
+            self.assertIn(f'alias\t{above}\n', done.stdout)
+        elsewhere = self.home / 'tools' / 'nvm' / 'versions' / 'node' / 'v22.23.4' / 'bin'
+        elsewhere.mkdir(parents=True)
+        (elsewhere / 'node').write_text('#!/bin/sh\necho v22.23.4\n')
+        (elsewhere / 'node').chmod(0o755)
+        done = subprocess.run(['sh', '-c', script], capture_output=True, text=True, check=True,
+                              env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'NVM_DIR': str(self.home / 'tools' / 'nvm')})
+        self.assertIn(f'found\t{elsewhere / "node"}\tv22.23.4\n', done.stdout)
 
     def test_no_node_is_a_reason_on_the_start_form(self):
         with patch('imprint.dispatch.wsl.run', return_value=_wsl_listing()):
