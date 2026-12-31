@@ -19,7 +19,7 @@ function linkOf(event: Event) {
 }
 
 /** Hand a link's address to Android's share sheet, which only the app's host can open. */
-function share(address: string) {
+export function share(address: string) {
   const refused = window.prompt("share-link", address);
   if (refused !== "") toast.error(refused ?? "Sharing needs Istaryo Ranyar, the Android app.");
 }

@@ -2,14 +2,17 @@
 import asyncio
 import base64
 import contextlib
+import io
 import json
 import os
 import threading
 import time
 from unittest.mock import patch
 
-from imprint import chat, chat_replies, chat_store, config, extractors, imprint_graph, live_home, live_link, person_notes, sync_pairs
+from imprint import artifacts, chat, chat_replies, chat_store, config, extractors, imprint_graph, live_home, live_link, person_notes, sync_pairs
+from imprint.artifacts import links
 from imprint.live_link import LinkError, Refused
+from imprint.tasks import USER
 from emulation import slack, until
 from test_chat_stream import call_chunk, remote_provider, text_chunk
 from test_live_link import A, B, LinkHarness, pair, scope
@@ -261,6 +264,41 @@ class SatelliteTests(LinkHarness, SourceFixture):
             await live_link.home_request('ingest', {'text': 'Not two-way.'})
         with self.assertRaisesRegex(Refused, 'two-way'):
             await phone.request('ingest', {'text': 'Not two-way.'})
+
+    async def test_a_satellites_share_makes_one_link_in_the_shared_workspace_by_a_two_way_pair(self):
+        """ADR 0711: the laptop makes the link, by its own relay, and its log names neither the link nor its key."""
+        phone, _ = await self.satellite()
+        made = {name: artifacts.create(title=name, description='One page to look at.', files={'index.html': name},
+                                       workspace=name, actor=USER) for name in ('team', 'default')}
+        ask = {name: {'artifact': state['id'], 'version': state['latest'], 'workspace': name} for name, state in made.items()}
+        route = ('share.example', '', {'link_format': 2, 'viewer_host': 'view.example', 'relay_origin': 'https://relay.example'}, False)
+        printed = self.enterContext(contextlib.redirect_stderr(io.StringIO()))
+        with patch.object(links, 'new_route', return_value=route):
+            offer = await phone.request('artifact_share', ask['team'])
+            self.assertEqual((offer['host'], offer['title'], offer['number']), ('share.example', 'team', 1))
+            self.assertEqual(artifacts.get(made['team']['id'], 'team')['links'], [])
+            sync_pairs.update('p1', exchange_requested=None)
+            created = await phone.request('artifact_share', {**ask['team'], 'hours': 6, 'preview': {'title': 'x'}, 'named': True})
+            [link] = artifacts.get(made['team']['id'], 'team')['links']
+            self.assertEqual((link['link'], link['created_by']['kind']), (created['link'], 'user'))
+            key = links.secrets_of('team', link['link'])['key']
+            self.assertIn(key, created['url'])
+            self.assertTrue(sync_pairs.get('p1')['exchange_requested'], 'the phone lists the link without waiting a minute')
+            self.assertIn('device-a shared v1 of', printed.getvalue())
+            for text in (printed.getvalue(), (self.root / 'live-requests.jsonl').read_text(encoding='utf-8')):
+                self.assertNotIn(key, text)
+                self.assertNotIn(link['link'], text)
+            for body, why in ((ask['default'], 'not shared'), ({**ask['default'], 'workspace': 'team', 'hours': 6}, 'has not reached it'),
+                              ({**ask['team'], 'hours': 169}, 'at most 168 hours'), ({**ask['team'], 'hours': True}, 'Invalid hours')):
+                with self.subTest(body), self.assertRaisesRegex(Refused, why):
+                    await phone.request('artifact_share', body)
+            sync_pairs.save(pair('p1', A, workspace='team', direction='send'))
+            for body in (ask['team'], {**ask['team'], 'hours': 6}):
+                with self.assertRaisesRegex(Refused, 'needs an active two-way pair'):
+                    await phone.request('artifact_share', body)
+        self.assertEqual(len(artifacts.get(made['team']['id'], 'team')['links']), 1)
+        self.assertEqual(artifacts.get(made['default']['id'], 'default')['links'], [])
+        self.assertEqual(set(self.records()), {'artifact_share'})
 
     async def test_ingest_rechecks_the_two_way_pair_after_fetching(self):
         phone, home = await self.satellite()

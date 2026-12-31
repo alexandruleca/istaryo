@@ -8,21 +8,23 @@ import { Timestamp } from "@/components/timestamp";
 import { LinkedText } from "@/components/linked-text";
 import { Markdown } from "@/components/markdown";
 import { ArtifactThumb, authorName, kindOf, ProjectDot } from "@/components/artifacts/artifact-card";
-import type { ArtifactCard, ArtifactComment, ArtifactComments, ArtifactVersion } from "@/lib/api";
+import type { ArtifactCard, ArtifactComment, ArtifactComments, ArtifactLink, ArtifactVersion } from "@/lib/api";
 import { useNear } from "@/lib/use-near";
 import { cn } from "@/lib/utils";
 import { change, useLocal } from "../local";
 
 // Comments, Versions and About of the open Artifact, as the desktop's
 // panels.tsx and comments.tsx draw them, for the phone's local views: the
-// phone reads and adds Comments, and opens any Version; resolving, keeping,
-// restoring and sharing stay on the desktop.
+// phone reads and adds Comments, and opens any Version; resolving, keeping and
+// restoring stay on the desktop. Its Public links are in sharing.tsx.
 
 /** What `read/artifact` answers (satellite_http.py): the card, the file read, every Version and the Comments placed on
  * the Version read. */
 export type Opened = ArtifactCard & {
   version: string; path: string; files: string[]; type: string; image: string | null; text: string | null;
   versions: ArtifactVersion[]; discussion: ArtifactComments;
+  /** Its Public links, without their addresses. */
+  links?: ArtifactLink[];
   /** The Version asked for, when this device does not have it: the latest is shown in its place. */
   absent?: string | null;
 };

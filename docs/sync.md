@@ -674,6 +674,11 @@ The request text and reply stay out of this log.
   An offline read requires that pair to remain active, and a failed request can fall back only to an answer from the same pair.
   A pause, end, removal or replacement of that pair drops the file and discards any reply still on the way.
   Ranyar discards older files that identify only the laptop by fingerprint.
+- `artifact_share` takes an `artifact` and a `version` by their ids and makes a [Public link](artifacts.md#public-links) to it for `hours` ([ADR 0711](adr/0711-ranyar-has-a-laptop-make-a-public-link-and-takes-the-pin-for-what-the-laptop-says-it-shows.md)).
+  Without `hours` it makes nothing and answers what a link would show and through which host: `host`, `reason` when there is none, `default_hours`, `max_hours`, `viewer_mode`, `viewer_host`, `held` and, when it holds the Version, its `title` and `number`.
+  `fresh: true` has it ask its relay again.
+  It needs a pair active both ways, as `ingest` does, and checks that again right before it makes the link, which it answers with its address.
+  The phone chooses the device itself: the one in `sync.home_device`, then those heard last, until one can make the link.
 
 ### Remote control channel
 

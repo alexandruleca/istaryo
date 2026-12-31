@@ -506,6 +506,14 @@ def dispatcher_change(payload, confirmed):
     return satellite_dispatch.change(payload, confirmed)
 
 
+def artifact_share(payload, confirmed):
+    """Native-only entry point for making a Public link (ADR 0711).
+    ``confirmed``: the person's PIN counts for this payload. Without it no
+    link is made, and the answer says what to ask the PIN for."""
+    import satellite_share
+    return satellite_share.create(payload, confirmed)
+
+
 def pin_counts(milliseconds):
     """Native-only: the person chose in Settings how long a PIN counts (ADR 0693)."""
     import satellite_outbox

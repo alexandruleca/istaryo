@@ -1,5 +1,5 @@
 """The forms the dashboards read an Artifact in: its card in the library, its
-Versions and its Comments.
+Versions, its Comments and its Public links.
 
 The desktop's /api/artifacts and Ranyar's loopback server
 (android/app/src/main/python/satellite_http.py), which has no FastAPI, both
@@ -11,6 +11,8 @@ Version's files at (satellite_files.py, ADR 0553).
 """
 
 from __future__ import annotations
+
+import time
 
 from .. import config
 from . import comments as C, demos
@@ -99,6 +101,21 @@ def _presents(version: dict, workspace: str) -> dict | None:
             'number': presented['number'], 'pruned': presented['pruned']}
 
 
+def public_links(state: dict, names: dict[str, str], shown: list[dict] | None = None) -> list[dict]:
+    """An Artifact's Public links, newest first. ``shown`` are the same
+    links with their addresses, given only on the person's POST (ADR 0412)."""
+    numbers = {v['id']: v['number'] for v in state['versions']}
+    now = time.time()
+    urls = {item['link']: item.get('url') for item in shown or []}
+    return [{'link': item['link'], 'version': item['version'], 'number': numbers.get(item['version']),
+             'host': item.get('viewer_host', item['host']), 'expires_at': item['expires_at'], 'created_at': item['created_at'],
+             'created_by': who(item['created_by'], names), 'views': item['views'],
+             'ended': item['ended'] and {**item['ended'], 'by': who(item['ended']['by'], names)},
+             'live': item['ended'] is None and item['expires_at'] > now,
+             **({'url': urls.get(item['link'])} if shown is not None else {})}
+            for item in reversed(state.get('links') or [])]
+
+
 def comment(placed: dict, names: dict[str, str]) -> dict:
     """One Comment from ``comments.placed``: who wrote it, when, on which
     Version, its spot there (``pin``) and where it is on the shown one."""
@@ -122,4 +139,4 @@ def comments(state: dict, workspace: str, shown: dict, names: dict[str, str]) ->
             'comments': [comment(item, names) for item in placed]}
 
 
-__all__ = ['device_names', 'who', 'card', 'cards', 'demo_counts', 'version', 'comment', 'comments']
+__all__ = ['device_names', 'who', 'card', 'cards', 'demo_counts', 'version', 'public_links', 'comment', 'comments']

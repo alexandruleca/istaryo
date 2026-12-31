@@ -40,11 +40,15 @@ internal object AgentActions {
      * minutes to upload (ADRs 0596, 0602), while pairing, closing and unlock work queue there. */
     fun slow(op: String?, body: JSONObject?) = op == "start" || files(body) > 0
 
-    /** A change of a laptop's Dispatcher (ADR 0701). [send] hands it to Python and says whether the PIN counts for it;
-     * without one, Python asks the laptop what the change does there and sends only what turns nothing on and raises
-     * nothing. For the rest it answers with the words to ask the PIN with, and the change goes once [pin] has it. */
-    fun changeDispatcher(covered: Boolean, send: (confirmed: Boolean, answer: (String) -> Unit) -> Unit,
-                         pin: (words: String, allowed: () -> Unit, denied: () -> Unit) -> Unit, reply: (String?) -> Unit) =
+    /** What a laptop has to say before Android knows whether to take the PIN and for what, by the function of
+     * istaryo_satellite.py that asks it: a change of its Dispatcher (ADR 0701) and a new Public link (ADR 0711). */
+    val ON_LAPTOP = mapOf("dispatcher" to "dispatcher_change", "artifact-share" to "artifact_share")
+
+    /** One of [ON_LAPTOP]. [send] hands it to Python and says whether the PIN counts for it; without one, Python asks
+     * the laptop what it does there and sends only what needs none, such as switching a Dispatcher's role off. For the
+     * rest it answers with the words to ask the PIN with, and it goes once [pin] has it. */
+    fun onLaptop(covered: Boolean, send: (confirmed: Boolean, answer: (String) -> Unit) -> Unit,
+                 pin: (words: String, allowed: () -> Unit, denied: () -> Unit) -> Unit, reply: (String?) -> Unit) =
         send(covered) { answer ->
             val words = if (covered) null else pinWords(answer)
             if (words == null) reply(answer) else pin(words, { send(true, reply) }, { reply(null) })

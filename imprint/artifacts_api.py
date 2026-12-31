@@ -13,7 +13,6 @@ import io
 import json
 import logging
 import threading
-import time
 import zipfile
 from pathlib import PurePosixPath
 from urllib.parse import quote
@@ -70,25 +69,10 @@ def _version(state: dict, version: dict, workspace: str, names: dict[str, str]) 
                 view=not D.shows_itself(version['kind']))}
 
 
-def _links(state: dict, names: dict[str, str], shown: list[dict] | None = None) -> list[dict]:
-    """An Artifact's Public links, newest first. ``shown`` are the same
-    links with their addresses, given only on the person's POST (ADR 0412)."""
-    numbers = {v['id']: v['number'] for v in state['versions']}
-    now = time.time()
-    urls = {link['link']: link.get('url') for link in shown or []}
-    return [{'link': link['link'], 'version': link['version'], 'number': numbers.get(link['version']),
-             'host': link.get('viewer_host', link['host']), 'expires_at': link['expires_at'], 'created_at': link['created_at'],
-             'created_by': shapes.who(link['created_by'], names), 'views': link['views'],
-             'ended': link['ended'] and {**link['ended'], 'by': shapes.who(link['ended']['by'], names)},
-             'live': link['ended'] is None and link['expires_at'] > now,
-             **({'url': urls.get(link['link'])} if shown is not None else {})}
-            for link in reversed(state.get('links') or [])]
-
-
 def _detail(state: dict, ws: str, names: dict[str, str]) -> dict:
     return {**shapes.card(state, ws, names, len(demos.demos_of(state, ws))), 'workspace': ws,
             'versions': [_version(state, v, ws, names) for v in reversed(state['versions'])],
-            'links': _links(state, names)}
+            'links': shapes.public_links(state, names)}
 
 
 def _authors(state: dict) -> list[dict]:
@@ -508,14 +492,9 @@ async def comment_action(artifact: str, comment: str, action: str, request: Requ
 async def share_host(workspace: str = "", fresh: bool = False):
     """Whether this device can make Public links, and through which host."""
     try:
-        host, why, route, reads_names = await run_in_threadpool(L.new_route, _workspace(workspace), fresh=fresh)
+        return await run_in_threadpool(L.offer, _workspace(workspace), fresh=fresh)
     except ValueError as error:
         return _refused(error)
-    mode = config.viewer_mode()
-    return {'host': host, 'reason': why, 'default_hours': L.DEFAULT_HOURS, 'max_hours': L.MAX_HOURS,
-            'viewer_mode': mode, 'viewer_host': config.viewer_host() if mode == 'external' else host,
-            # What a link made now says before its id: the person's link name and its code (ADR 0625).
-            'link_name': route.get('link_name', ''), 'reads_names': reads_names}
 
 
 def _link_name() -> dict:
@@ -553,7 +532,7 @@ async def _linked(request: Request, workspace: str, change):
     except (LookupError, ValueError, PermissionError, L.Unavailable) as error:
         return _refused(error)
     names = shapes.device_names()
-    return {**_detail(state, ws, names), 'links': _links(state, names, shown), **made.get('answer', {})}
+    return {**_detail(state, ws, names), 'links': shapes.public_links(state, names, shown), **made.get('answer', {})}
 
 
 @router.post("/{artifact}/versions/{version}/share")

@@ -560,7 +560,7 @@ class MainActivity : ComponentActivity() {
         // The page can only make Android ask sooner by it: what the laptop takes as the person's own goes by the PIN's age.
         val words = runCatching { JSONObject(payload).getBoolean("own") }.getOrDefault(false)
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
-        if (op == "dispatcher") return changeDispatcher(payload, result)
+        AgentActions.ON_LAPTOP[op.orEmpty()]?.let { return askLaptop(it, payload, result) }
         // It says how many files go with a message (ADR 0602).
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
@@ -581,22 +581,22 @@ class MainActivity : ComponentActivity() {
         }, { deliver(replies.reply(token, null)) })
     }
 
-    /** A laptop's Dispatcher takes the PIN by what the change does there, which the page has no say in (ADR 0701). */
-    private fun changeDispatcher(payload: String, result: JsPromptResult) {
+    /** It takes the PIN by what the laptop says it does there, which the page has no say in (ADRs 0701, 0711). */
+    private fun askLaptop(function: String, payload: String, result: JsPromptResult) {
         val token = replies.ask()
         result.confirm(token)
         val asked = generation
-        AgentActions.changeDispatcher(door.covers(words = false), send = { confirmed, answer ->
+        AgentActions.onLaptop(door.covers(words = false), send = { confirmed, answer ->
             if (confirmed) replies.confirmed(token)
             // A laptop may take seconds to answer, twice; pairing and closing go on meanwhile.
             Thread({
                 val response = try {
-                    Satellite.python(this).callAttr("dispatcher_change", payload, confirmed).toString()
+                    Satellite.python(this).callAttr(function, payload, confirmed).toString()
                 } catch (_: Exception) {
-                    """{"error":"Could not reach this Dispatcher."}"""
+                    """{"error":"Could not ask the laptop. Try again."}"""
                 }
                 runOnUiThread { answer(response) }
-            }, "istaryo-dispatcher").start()
+            }, "istaryo-laptop").start()
         }, pin = { words, allowed, denied ->
             // The person may have left meanwhile, and nothing asks for the PIN over a page that is gone.
             if (asked != generation || pickerLocked) denied() else confirm(words, false, { allowed() }, denied)

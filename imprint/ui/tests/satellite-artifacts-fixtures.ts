@@ -18,7 +18,10 @@ export type FakeVersion = {
   id: string; number: number; note?: string; at?: number; files: Record<string, string>; entry?: string; kept?: boolean;
 };
 export type FakeComment = { id: string; version: string; text: string; at: number; visitor?: string; pin?: boolean; state?: 'open' | 'resolved' };
+/** A Public link as read/artifact lists it, without its address. */
+export type FakeLink = { link: string; version: string; expires_at?: number; views?: number; revoked?: boolean };
 export type FakeArtifact = {
+  links?: FakeLink[];
   id: string; title: string; description: string; kind: string; project: string; versions: FakeVersion[]; comments: FakeComment[];
 };
 
@@ -37,6 +40,14 @@ function versionShape(artifact: FakeArtifact, version: FakeVersion) {
     link: `http://127.0.0.1:8420/artifacts/?id=${artifact.id}&v=${version.id}`,
     view: `/artifact/${KEY}/${artifact.id}/${version.id}/${entryOf(artifact, version)}`,
     presents: null,
+  };
+}
+
+function linkShape(artifact: FakeArtifact, { link, version, expires_at = NOW + 86400, views = 0, revoked }: FakeLink) {
+  const by = { ...PERSON, device_name: 'Workstation' };
+  return {
+    link, version, number: artifact.versions.find((v) => v.id === version)!.number, host: 'quentistaryo.com', expires_at, created_at: NOW - 600,
+    created_by: by, views, ended: revoked ? { reason: 'revoked', at: NOW, by: PERSON } : null, live: !revoked && expires_at > NOW,
   };
 }
 
@@ -62,8 +73,8 @@ function discussion(artifact: FakeArtifact, shown: FakeVersion) {
   return { artifact: artifact.id, version: shown.id, number: shown.number, open: comments.filter((c) => c.state === 'open').length, comments };
 }
 
-/** Opens Ranyar with these Artifacts on the phone, and `more` answers by their view's name; gives the writes the page
- * sends to the local backend. */
+/** Opens Ranyar with these Artifacts on the phone, and `more` answers by their view's name, or functions of what was
+ * asked, whose error is the view's; gives the writes the page sends to the local backend. */
 export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[], more: Record<string, unknown> = {}) {
   const writes: [string, Record<string, unknown>][] = [];
   const reads: Record<string, unknown>[] = [];
@@ -100,10 +111,16 @@ export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[], more
         ...card(artifact), title: artifact.title, version: shown.id, path, files: Object.keys(shown.files), type: typeOf(path), image: null,
         text, comments: artifact.comments.filter((c) => c.version === shown.id).map((c) => c.text),
         versions: artifact.versions.map((v) => versionShape(artifact, v)), discussion: discussion(artifact, shown),
-        absent: body.version && !asked ? body.version : null,
+        absent: body.version && !asked ? body.version : null, links: (artifact.links ?? []).map((link) => linkShape(artifact, link)),
       } });
     }
-    return route.fulfill({ json: data[name] ?? {} });
+    const answer = data[name];
+    if (typeof answer !== 'function') return route.fulfill({ json: answer ?? {} });
+    try {
+      return await route.fulfill({ json: await answer(body) ?? null });
+    } catch (error) {
+      return route.fulfill({ status: 400, json: { error: (error as Error).message } });
+    }
   });
   const served: string[] = [];
   await page.route('**/artifact/**', async (route) => {

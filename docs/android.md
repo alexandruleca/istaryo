@@ -310,7 +310,15 @@ Over a PIN that Ranyar asks for in between, such as for an action on an agent, B
   On narrower screens a bar under the Artifact shows the newest open Comment and opens the Comments, Versions and About in a sheet.
   Each Comment shows who wrote it, on which Version and when, and the box at the bottom adds one to the Version you read, offline too; it syncs at the next exchange.
   Open an older Version from **Versions** or the version menu by the title.
-  Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
+  **Share**, at the top, makes a [Public link](artifacts.md#public-links) to the Version you read, for 1 hour to 7 days ([ADR 0711](adr/0711-ranyar-has-a-laptop-make-a-public-link-and-takes-the-pin-for-what-the-laptop-says-it-shows.md)).
+  A laptop makes the link and answers its visitors, so it must be online then, and it needs that Version and a relay that offers Public links.
+  Ranyar takes your [default device](#page-by-page) if it can, otherwise another laptop, and names it; when none can, it says for each laptop why and what to do.
+  Ranyar asks for its [PIN](#unlock) unless it still counts, and names the Version, how long the link lasts, the laptop and the Artifact there.
+  Then copy the address or hand it to another app.
+  The number beside **Share** counts the live links, and **Share** then opens their list, to copy, share or revoke one.
+  Revoking takes no PIN and works offline; a laptop stops serving the link once the revocation reaches it, within about a minute while both are online.
+  Links made from the phone carry no [link name](artifacts.md#your-name-in-links) and no preview text.
+  Pinning a Comment to a spot and resolving it stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
   The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 
 ### Links
