@@ -15,7 +15,7 @@ export const AGENT = { kind: 'agent', name: 'Ada', client: 'claude-code', device
 const PERSON = { kind: 'user', device: 'ph', device_name: 'Tablet' };
 
 export type FakeVersion = {
-  id: string; number: number; note?: string; at?: number; files: Record<string, string>; entry?: string; kept?: boolean;
+  id: string; number: number; note?: string; at?: number; files: Record<string, string>; entry?: string; kept?: boolean; pruned?: boolean;
 };
 export type FakeComment = { id: string; version: string; text: string; at: number; visitor?: string; pin?: boolean; state?: 'open' | 'resolved' };
 /** A Public link as read/artifact lists it, without its address. */
@@ -35,7 +35,7 @@ function versionShape(artifact: FakeArtifact, version: FakeVersion) {
   return {
     id: version.id, number: version.number, note: version.note ?? '', at: version.at ?? NOW - 3600 * (10 - version.number), by: AGENT,
     task: null, kind: artifact.kind, entry: entryOf(artifact, version), parent: null, restored_from: null, kept: !!version.kept,
-    pruned: false, thumbnail: false, shared: 0, concurrent: false,
+    pruned: !!version.pruned, thumbnail: false, shared: 0, concurrent: false,
     files: files.map(([path, text]) => ({ path, size: text.length, type: typeOf(path) })), size: files.reduce((n, [, text]) => n + text.length, 0),
     link: `http://127.0.0.1:8420/artifacts/?id=${artifact.id}&v=${version.id}`,
     view: `/artifact/${KEY}/${artifact.id}/${version.id}/${entryOf(artifact, version)}`,

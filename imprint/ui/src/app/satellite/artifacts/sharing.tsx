@@ -32,32 +32,36 @@ function shareSource(id: string, version: string): LocalApi {
 /** Share in the viewer's header, with how many links are live: it opens their list, or a new link to the Version shown
  * when there is none. */
 export function Sharing({ opened, shown, now, reload }: { opened: Opened; shown: ArtifactVersion; now: Date; reload: () => void }) {
-  const [open, setOpen] = useState<"new" | "links" | null>(null);
+  // The Version a new link is for: a sync may bring a later one to the viewer while the laptop or the PIN's screen is awaited.
+  const [sharing, setSharing] = useState<ArtifactVersion>();
+  const [listed, setListed] = useState(false);
   // The link made last: its record comes with the next exchange, and until then the list says so.
   const [made, setMade] = useState<{ link: string; number: number; device: string }>();
-  const api = useMemo(() => shareSource(opened.id, shown.id), [opened.id, shown.id]);
+  const version = sharing ?? shown;
+  const api = useMemo(() => shareSource(opened.id, version.id), [opened.id, version.id]);
   const phone = useMemo<OnPhone>(() => ({
     address: async ({ link }) => (await readView<{ url: string }>("artifact-link", { id: opened.id, link })).url, share,
   }), [opened.id]);
   const artifact = { ...opened, workspace: "", links: opened.links ?? [] } satisfies ArtifactDetail;
   const live = artifact.links.filter((link) => standing(link, now) === "live").length;
-  const close = () => setOpen(null);
+  const create = () => { setListed(false); setSharing(shown); };
+  const list = () => { setSharing(undefined); setListed(true); };
   const awaited = made && !artifact.links.some(({ link }) => link === made.link)
     ? `The link to v${made.number} you just made shows here once this device has synced with ${made.device}.` : undefined;
   return (
     <PhoneSource api={api}>
       <Button variant="ghost" className="h-11 rounded-full px-3 max-md:min-w-11 max-md:px-0" aria-label={live ? `Share, ${live} live` : "Share"}
-        disabled={shown.pruned && !artifact.links.length} onClick={() => setOpen(live || awaited ? "links" : "new")}>
+        disabled={shown.pruned && !artifact.links.length} onClick={live || awaited || shown.pruned ? list : create}>
         <Globe className="size-5" /><span className="max-md:hidden">Share</span>
         {!!live && <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{live}</span>}
       </Button>
-      {open === "new" && (
-        <ShareDialog key={shown.id} artifact={artifact} version={shown} now={now} phone={phone} onShowLinks={() => setOpen("links")} onClose={close}
+      {sharing && (
+        <ShareDialog artifact={artifact} version={sharing} now={now} phone={phone} onShowLinks={list} onClose={() => setSharing(undefined)}
           onAnswer={({ created, device }: ArtifactShared) => { setMade({ ...created, device: device ?? "your laptop" }); reload(); }} />
       )}
-      {open === "links" && (
-        <LinksDialog artifact={artifact} now={now} phone={phone} note={awaited} onAnswer={reload} onClose={close}
-          onCreate={shown.pruned ? undefined : { label: `New link to v${shown.number}`, open: () => setOpen("new") }} />
+      {listed && (
+        <LinksDialog artifact={artifact} now={now} phone={phone} note={awaited} onAnswer={reload} onClose={() => setListed(false)}
+          onCreate={shown.pruned ? undefined : { label: `New link to v${shown.number}`, open: create }} />
       )}
     </PhoneSource>
   );

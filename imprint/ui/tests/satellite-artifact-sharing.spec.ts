@@ -21,13 +21,15 @@ const roadmap = (links: FakeLink[] = []): FakeArtifact => ({
 });
 
 /** Opens the Artifact. `host` answers what the laptops can do and `reply` a share, as Android gives it: null for a PIN
- * that was not entered. `asked` holds every request about links with its body, `made` and `sent` what Android got. */
+ * that was not entered. `asked` holds every request about links with its body, `made` and `sent` what Android got;
+ * `sync` finishes an exchange, after which the page reads the Artifact again. */
 async function open(page: Page, size: keyof typeof SIZES, artifact: FakeArtifact, options: {
   host?: (body: Record<string, unknown>) => object; reply?: (payload: NativePayload) => unknown;
 } = {}) {
   await page.setViewportSize(SIZES[size]);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const asked: [string, Record<string, unknown>][] = [], made: NativePayload[] = [], sent: string[] = [];
+  let last = NOW - 120;
   page.on('dialog', async (dialog) => {
     if (dialog.message() === 'share-link') sent.push(dialog.defaultValue());
     if (dialog.message() !== 'agent') return dialog.accept('');
@@ -39,6 +41,7 @@ async function open(page: Page, size: keyof typeof SIZES, artifact: FakeArtifact
     });
   });
   const { writes } = await phoneArtifacts(page, [artifact], {
+    status: () => ({ pairs: [{ name: 'Studio PC', workspace: 'team', last, error: '', active: false }], pairing: {}, push: null }),
     'artifact-share': (body: Record<string, unknown>) => { asked.push(['share', body]); return options.host ? options.host(body) : LAPTOP; },
     'artifact-link': (body: Record<string, string>) => {
       asked.push(['link', body]);
@@ -48,7 +51,7 @@ async function open(page: Page, size: keyof typeof SIZES, artifact: FakeArtifact
     'artifact-unshare': (body: Record<string, string>) => { artifact.links!.find(({ link }) => link === body.link)!.revoked = true; },
   });
   await openArtifact(page, artifact.title);
-  return { asked, made, sent, writes, share: page.getByRole('button', { name: /^Share/ }), dialog: page.getByRole('dialog', { name: /Share v|is shared|Public links/ }) };
+  return { asked, made, sent, writes, sync: () => { last += 60; }, share: page.getByRole('button', { name: /^Share/ }), dialog: page.getByRole('dialog', { name: /Share v|is shared|Public links/ }) };
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -105,6 +108,45 @@ test('without the PIN nothing is made and nothing is said, and a lost answer say
   await create.click();
   await expect(dialog).toContainText('Could not share it: Studio PC did not answer, so the link may or may not have been made.');
   await expect(create).toBeEnabled();
+});
+
+test('a Version that arrives while the PIN is entered changes neither what is shared nor what is said about it', async ({ page }) => {
+  const artifact = roadmap();
+  let entered = () => {};
+  const { made, sync, share, dialog } = await open(page, 'phone', artifact, {
+    reply: ({ body }) => new Promise((resolve) => {
+      entered = () => resolve({ device: 'Studio PC', created: { link: 'new1', url: address('new1'), version: body.version, number: 2, expires_at: NOW + 86400 } });
+    }),
+  });
+  await share.click();
+  await dialog.getByRole('button', { name: 'Create the link' }).click();
+  await expect.poll(() => made.length).toBe(1);
+  artifact.versions.unshift({ id: 'vpage00003x', number: 3, files: { 'index.html': '<!DOCTYPE html><body><h1>January</h1></body>' } });
+  sync();
+  await expect(page.locator('[data-artifact-viewer] header')).toContainText('v3');
+  await expect(dialog).toContainText('Share v2 of “Q1 roadmap”');
+  entered();
+  await expect(dialog).toContainText('v2 is shared');
+  await expect(dialog.getByRole('textbox', { name: 'Public link' })).toHaveValue(address('new1'));
+  expect(made.map(({ body }) => body.version)).toEqual(['vpage00002x']);
+  await dialog.getByRole('button', { name: 'Public links' }).click();
+  await expect(dialog.getByRole('button', { name: 'New link to v3' }), 'the next one is for what is shown now').toBeVisible();
+});
+
+test('a Version whose files go while it is open shows its old links and offers no new one', async ({ page }) => {
+  const artifact = roadmap([{ link: 'old', version: 'vpage00001x', revoked: true }]);
+  const { asked, sync, share, dialog } = await open(page, 'phone', artifact);
+  await page.getByRole('combobox', { name: /Version 2.*choose another/ }).click();
+  await page.getByRole('option', { name: /First draft/ }).click();
+  await expect(page.locator('[data-artifact-viewer] header')).toContainText('v1');
+  artifact.versions[1].pruned = true;
+  sync();
+  await expect(page.getByText('v1 was pruned')).toBeVisible();
+  await share.click();
+  await expect(dialog).toContainText('Public links of “Q1 roadmap”');
+  await expect(dialog.getByRole('listitem', { name: 'Link to v1, revoked' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^New link/ })).toHaveCount(0);
+  expect(asked).toEqual([]);
 });
 
 test('when no laptop can make a link, each says why on a line of its own, and Check again has them ask their relay', async ({ page }) => {
