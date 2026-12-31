@@ -314,7 +314,7 @@ A **Public link** shows one Version to people without Istaryo, for a time you ch
   **Revoke** stops this device from serving the link at once.
   Your other devices stop when the revocation reaches them through [Artifact sync](#sync) or the link expires.
   People keep any copies they saved.
-- Only you share, from the dashboard.
+- Only you share, from the dashboard or from [Ranyar](android.md), where a laptop makes the link once you entered the PIN ([ADR 0711](adr/0711-ranyar-has-a-laptop-make-a-public-link-and-takes-the-pin-for-what-the-laptop-says-it-shows.md)).
   Agents cannot: the MCP tools and `istaryo artifacts show` only say that a Version is shared and until when, and never give its address.
 
 New links open directly on the [independent viewer](public-link-viewer.md).

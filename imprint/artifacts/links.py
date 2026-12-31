@@ -17,6 +17,7 @@ import http.client
 import json
 import logging
 import re
+import sys
 import threading
 import time
 import urllib.request
@@ -88,7 +89,7 @@ class Unavailable(RuntimeError):
 def _person(actor: dict | None) -> dict:
     actor = _actor(actor)
     if actor['kind'] != 'user':
-        raise PermissionError('Only the person shares a Version, from the dashboard')
+        raise PermissionError('Only the person shares a Version, from the dashboard or Ranyar')
     return actor
 
 
@@ -364,6 +365,17 @@ def new_route(workspace: str | None = None, *, fresh: bool = False) -> tuple[str
     return host, '', route, False
 
 
+def offer(workspace: str | None = None, *, fresh: bool = False) -> dict:
+    """What the person reads before sharing: the share host links made now go
+    through, or why there is none, how long they last, and who can read their keys."""
+    host, why, route, reads_names = new_route(workspace, fresh=fresh)
+    mode = config.viewer_mode()
+    return {'host': host, 'reason': why, 'default_hours': DEFAULT_HOURS, 'max_hours': MAX_HOURS,
+            'viewer_mode': mode, 'viewer_host': config.viewer_host() if mode == 'external' else host,
+            # What a link made now says before its id: the person's link name and its code (ADR 0625).
+            'link_name': route.get('link_name', ''), 'reads_names': reads_names}
+
+
 # ── The person's links ──
 
 def address(host: str, link: str, key: str, *, link_format: int = 1, relay_origin: str = '',
@@ -443,9 +455,11 @@ def _end(artifact: str, link: str, reason: str, who: dict, workspace: str | None
 
 def _wake_provider() -> None:
     """The share provider (ADR 0412) announces or withdraws the link now,
-    not at its next reading."""
-    from . import share_provider
-    share_provider.wake()
+    not at its next reading. It runs only in a process that has loaded it,
+    and never on a phone, whose build leaves it out (ADR 0707)."""
+    wake = getattr(sys.modules.get(f'{__package__}.share_provider'), 'wake', None)
+    if wake is not None:
+        wake()
 
 
 def revoke(artifact: str, link: str, *, actor: dict | None = USER, workspace: str | None = None) -> dict:
@@ -584,6 +598,6 @@ def secrets_of(workspace: str, link: str) -> dict | None:
     return None
 
 
-__all__ = ['DEFAULT_HOURS', 'MAX_HOURS', 'Unavailable', 'share_relay', 'new_route', 'share_host', 'health_url', 'answerable',
-           'record_views', 'address', 'create', 'revoke', 'end_expired', 'live',
-           'shared_until',            'addresses', 'secrets_of']
+__all__ = ['DEFAULT_HOURS', 'MAX_HOURS', 'Unavailable', 'share_relay', 'new_route', 'share_host', 'offer', 'health_url',
+           'answerable', 'record_views', 'address', 'create', 'revoke', 'end_expired', 'live', 'shared_until', 'addresses',
+           'secrets_of']

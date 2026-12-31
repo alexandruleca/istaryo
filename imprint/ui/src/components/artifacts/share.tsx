@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, Link2Off, Presentation, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, Copy, Link2Off, Presentation, RefreshCw, Share2, TriangleAlert } from "lucide-react";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -17,9 +17,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Timestamp, absoluteTime } from "@/components/timestamp";
 import { copyText } from "@/components/agents/board/links";
 import {
-  getArtifactLinkAddresses, getShareHost, revokeArtifactLink, shareArtifactVersion,
+  ApiError,
   type ArtifactDetail, type ArtifactLink, type ArtifactLinks, type ArtifactShared, type ArtifactShareHost, type ArtifactVersion,
 } from "@/lib/api";
+import { useApi, type Api } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { authorName } from "./artifact-card";
 import { NamedAddress } from "./link-name";
@@ -27,6 +28,17 @@ import { NamedAddress } from "./link-name";
 // Public links (ADR 0412). A link's address holds its key, so it lives only in
 // this page's memory: it comes from the answers to the person's POSTs and goes
 // to the clipboard, never into the page's address, a GET, a log or storage.
+//
+// Ranyar shows the same dialogs over the phone's data (ADR 0711): a laptop
+// makes and serves its links, so they have neither a preview nor a name there.
+
+/** What the dialogs do otherwise in Ranyar. */
+export type OnPhone = {
+  /** One link's address, read only when the person copies or shares it. */
+  address: (link: ArtifactLink) => Promise<string>;
+  /** Hands an address to Android's share sheet. */
+  share: (url: string) => void;
+};
 
 /** How long a link lasts: from an hour to the 7 days the API allows. */
 const EXPIRIES = [
@@ -38,12 +50,13 @@ const EXPIRIES = [
 ];
 
 const REVOCATION_DETAILS = "Your other devices stop when the revocation reaches them or the link expires. People keep any copies they saved.";
+const REVOCATION_ON_PHONE = "Your laptops stop serving it when the revocation reaches them or the link expires. People keep any copies they saved.";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The relay's answer, or why it could not be asked, as an unavailable host. */
-function askShareHost(workspace?: string, fresh = false): Promise<ArtifactShareHost> {
-  return getShareHost(workspace, fresh).catch((error) => ({
+function askShareHost(api: Api, workspace?: string, fresh = false): Promise<ArtifactShareHost> {
+  return api.getShareHost(workspace, fresh).catch((error) => ({
     host: null, reason: `Could not ask whether Public links work here: ${message(error)}`, default_hours: 24, max_hours: 168,
   }));
 }
@@ -57,12 +70,26 @@ export function untilLabel(seconds: number, now: Date): string {
   return hours < 48 ? `in ${hours} h` : `in ${Math.round(left / 86400)} d`;
 }
 
+/** A link's address, or how to read it once it is needed. */
+type Address = string | (() => Promise<string>);
+
+/** Reads an address, or says why there is none. */
+async function read(url: Address): Promise<string | undefined> {
+  try {
+    return typeof url === "string" ? url : await url();
+  } catch (e) {
+    toast.error("Could not read the link", { description: message(e) });
+  }
+}
+
 /** Copy a Public link, with a tick for a moment once it is on the clipboard. */
-function CopyLink({ url, size = "sm" }: { url: string; size?: "xs" | "sm" }) {
+function CopyLink({ url, size = "sm" }: { url: Address; size?: "xs" | "sm" }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
+    const address = await read(url);
+    if (!address) return;
     try {
-      await copyText(url);
+      await copyText(address);
     } catch {
       toast.error("Could not copy the link", { description: "Select it and copy it instead." });
       return;
@@ -78,15 +105,23 @@ function CopyLink({ url, size = "sm" }: { url: string; size?: "xs" | "sm" }) {
   );
 }
 
+/** Hands a Public link to another app on the phone. */
+function SendLink({ url, share, size = "sm" }: { url: Address; share: OnPhone["share"]; size?: "xs" | "sm" }) {
+  return (
+    <Button size={size} variant="outline" onClick={() => void read(url).then((address) => { if (address) share(address); })}><Share2 /> Share</Button>
+  );
+}
+
 /** The address of a link just made, ready to copy, and when it ends. */
-function MadeLink({ created, now }: { created: ArtifactShared["created"]; now: Date }) {
+function MadeLink({ created, now, phone }: { created: ArtifactShared["created"]; now: Date; phone?: OnPhone }) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
         {/* Takes the focus from "Create the link", which this replaces, and selects the link. */}
         <Input readOnly value={created.url} aria-label="Public link" className="font-mono text-xs" autoFocus
           onFocus={(e) => e.currentTarget.select()} />
         <CopyLink url={created.url} />
+        {phone && <SendLink url={created.url} share={phone.share} />}
       </div>
       <p className="text-xs text-muted-foreground">
         Expires <Timestamp seconds={created.expires_at} now={now} text={untilLabel(created.expires_at, now)} />, on {absoluteTime(created.expires_at)}.
@@ -98,14 +133,16 @@ function MadeLink({ created, now }: { created: ArtifactShared["created"]; now: D
 
 /** Share one Version through a Public link: how long it lasts, a warning
  * that anyone holding it can open it, then the link to copy. Says why when
- * the relay this device syncs through offers no Public links. */
-export function ShareDialog({ artifact, version, workspace, now, onAnswer, onShowLinks, onClose }: {
-  artifact: ArtifactDetail; version: ArtifactVersion; workspace?: string; now: Date;
-  onAnswer: (answer: ArtifactLinks) => void; onShowLinks: () => void; onClose: () => void;
+ * the relay this device syncs through offers no Public links, and in Ranyar
+ * (`phone`) why each laptop cannot make one. */
+export function ShareDialog({ artifact, version, workspace, now, phone, onAnswer, onShowLinks, onClose }: {
+  artifact: ArtifactDetail; version: ArtifactVersion; workspace?: string; now: Date; phone?: OnPhone;
+  onAnswer: (answer: ArtifactShared) => void; onShowLinks: () => void; onClose: () => void;
 }) {
+  const api = useApi();
   const [host, setHost] = useState<ArtifactShareHost | null>(null);
   const [asking, setAsking] = useState(true);
-  const [publishPreview, setPublishPreview] = useState(true);
+  const [publishPreview, setPublishPreview] = useState(!phone);
   const [named, setNamed] = useState(true);
   const [title, setTitle] = useState(() => Array.from(artifact.title.replace(/\s+/g, " ").trim()).slice(0, 100).join(""));
   const [description, setDescription] = useState(() => Array.from(
@@ -118,14 +155,14 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
 
   useEffect(() => {
     let live = true;
-    void askShareHost(workspace).then((answer) => { if (live) { setHost(answer); setAsking(false); } });
+    void askShareHost(api, workspace).then((answer) => { if (live) { setHost(answer); setAsking(false); } });
     return () => { live = false; };
-  }, [workspace]);
+  }, [api, workspace]);
 
   function askAgain() {
     setAsking(true);
     setError(null);
-    void askShareHost(workspace, true).then((answer) => { setHost(answer); setAsking(false); });
+    void askShareHost(api, workspace, true).then((answer) => { setHost(answer); setAsking(false); });
   }
 
   const choices = EXPIRIES.filter((choice) => choice.hours <= (host?.max_hours ?? 168));
@@ -136,14 +173,15 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
     setCreating(true);
     setError(null);
     try {
-      const answer = await shareArtifactVersion(artifact.id, version.id, chosen, workspace,
+      const answer = await api.shareArtifactVersion(artifact.id, version.id, chosen, workspace,
         publishPreview ? { title: title.trim(), description: description.trim() } : undefined, named);
       setCreated(answer.created);
       onAnswer(answer);
     } catch (e) {
+      if (e instanceof ApiError && e.body.canceled) return;  // no PIN on the phone, so nothing was asked of a laptop
       setError(message(e));
       // A relay that stopped serving links shows as unavailable, with its reason.
-      void askShareHost(workspace).then(setHost);
+      void askShareHost(api, workspace).then(setHost);
     } finally {
       setCreating(false);
     }
@@ -161,15 +199,15 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
               : "A Public link shows this Version to people without Istaryo, served from one of your devices that is online and holds it."}
           </DialogDescription>
         </DialogHeader>
-        {created ? <MadeLink created={created} now={now} /> : (
+        {created ? <MadeLink created={created} now={now} phone={phone} /> : (
           <div className="space-y-4">
-            {asking && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Asking your relay…</p>}
+            {asking && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> {phone ? "Asking your laptops…" : "Asking your relay…"}</p>}
             {unavailable && (
               <Alert>
                 <Link2Off />
                 <AlertTitle>Public links are not available</AlertTitle>
                 <AlertDescription>
-                  <span className="block">{host?.reason || "Your relay serves no Public links."}</span>
+                  <span className="block whitespace-pre-line">{host?.reason || "Your relay serves no Public links."}</span>
                   <Button size="xs" variant="outline" className="mt-2" onClick={askAgain}><RefreshCw /> Check again</Button>
                 </AlertDescription>
               </Alert>
@@ -183,7 +221,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
                     No sign-in is asked. Send it only to people who may see v{version.number}, and revoke it when they are done.
                   </AlertDescription>
                 </Alert>
-                <div className="space-y-2">
+                {!phone && <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
                     <Checkbox checked={publishPreview} onCheckedChange={setPublishPreview} disabled={creating} />
                     Publish a link preview
@@ -199,7 +237,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
                         disabled={creating} onChange={(e) => setDescription(e.target.value)} />
                     </>
                   ) : <p className="text-xs text-muted-foreground">Chats will show a generic Istaryo card.</p>}
-                </div>
+                </div>}
                 {host.link_name && (
                   <div className="space-y-1.5">
                     <label className="flex items-center gap-2 text-sm font-medium">
@@ -224,6 +262,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
                     ? `Viewer at ${host.viewer_host} can read this link’s key.`
                     : `The relay serving ${host.host} can read this link’s key.`}</p>
                 </div>
+                {phone && <p className="text-xs text-muted-foreground">{host.device} makes the link. Ranyar may ask for your PIN first. Chats will show a generic Istaryo card.</p>}
               </>
             )}
             {error && <p role="alert" className="text-sm text-destructive">Could not share it: {error}</p>}
@@ -261,8 +300,8 @@ const expiredAt = (link: ArtifactLink) => Math.min(link.ended?.at ?? link.expire
 
 const viewsLabel = (views: number) => (views === 0 ? "No views yet" : views === 1 ? "1 view" : `${views} views`);
 
-function LinkRow({ link, url, reading, now, onRevoke, onPresent }: {
-  link: ArtifactLink; url: string | null | undefined; reading: boolean; now: Date; onRevoke: () => void; onPresent?: () => void;
+function LinkRow({ link, url, reading, now, phone, onRevoke, onPresent }: {
+  link: ArtifactLink; url: Address | null | undefined; reading: boolean; now: Date; phone?: OnPhone; onRevoke: () => void; onPresent?: () => void;
 }) {
   const stands = standing(link, now);
   const live = stands === "live";
@@ -289,6 +328,7 @@ function LinkRow({ link, url, reading, now, onRevoke, onPresent }: {
         <div className="flex flex-wrap gap-1">
           {url ? <CopyLink url={url} size="xs" />
             : <Button size="xs" variant="outline" disabled title={reading ? "Reading the link…" : "This device does not hold its key"}><Copy /> Copy</Button>}
+          {url && phone && <SendLink url={url} share={phone.share} size="xs" />}
           {onPresent && (
             <Button size="xs" variant="outline" onClick={onPresent} title="Everyone with this link follows you in the page">
               <Presentation /> Present
@@ -302,14 +342,20 @@ function LinkRow({ link, url, reading, now, onRevoke, onPresent }: {
 }
 
 /** Every Public link of an Artifact: its Version, expiry and views, with
- * Copy and Revoke while it is live. Reads the addresses as it opens. */
-export function LinksDialog({ artifact, urls, workspace, now, onAnswer, onClose, onPresent }: {
-  artifact: ArtifactDetail; urls: Record<string, string>; workspace?: string; now: Date;
+ * Copy and Revoke while it is live. Reads the addresses as it opens; in
+ * Ranyar (`phone`) each only when it is copied or shared. */
+export function LinksDialog({ artifact, urls = {}, workspace, now, phone, note, onAnswer, onClose, onPresent, onCreate }: {
+  artifact: ArtifactDetail; urls?: Record<string, string>; workspace?: string; now: Date; phone?: OnPhone;
+  /** Said above the list, such as a link that is not in it yet. */
+  note?: string;
   onAnswer: (answer: ArtifactLinks) => void; onClose: () => void;
   /** Present a live link (ADR 0418); absent while one is presented. */
   onPresent?: (link: ArtifactLink) => void;
+  /** Make another link, from here where no panel beside it offers one. */
+  onCreate?: { label: string; open: () => void };
 }) {
-  const [reading, setReading] = useState(true);
+  const api = useApi();
+  const [reading, setReading] = useState(!phone);
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ArtifactLink | null>(null);
   const [ending, setEnding] = useState(false);
@@ -320,21 +366,23 @@ export function LinksDialog({ artifact, urls, workspace, now, onAnswer, onClose,
   const revoked = useRef(false);
 
   // Once as it opens: the detail is fetched again on every change, without addresses.
+  const readsAll = !phone;
   useEffect(() => {
+    if (!readsAll) return;
     let live = true;
-    getArtifactLinkAddresses(artifact.id, workspace)
+    api.getArtifactLinkAddresses(artifact.id, workspace)
       .then((answer) => { if (live) took(answer); })
       .catch((e) => { if (live) setError(message(e)); })
       .finally(() => { if (live) setReading(false); });
     return () => { live = false; };
-  }, [artifact.id, workspace]);
+  }, [api, artifact.id, workspace, readsAll]);
 
   async function revoke(link: ArtifactLink) {
     setEnding(true);
     try {
-      onAnswer(await revokeArtifactLink(artifact.id, link.link, workspace));
-      toast.success(`This device has stopped serving the link to v${link.number ?? "?"}`, {
-        description: REVOCATION_DETAILS,
+      onAnswer(await api.revokeArtifactLink(artifact.id, link.link, workspace));
+      toast.success(phone ? `Revoked the link to v${link.number ?? "?"}` : `This device has stopped serving the link to v${link.number ?? "?"}`, {
+        description: phone ? REVOCATION_ON_PHONE : REVOCATION_DETAILS,
       });
       revoked.current = true;
       setRevoking(null);
@@ -356,18 +404,20 @@ export function LinksDialog({ artifact, urls, workspace, now, onAnswer, onClose,
           </DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">Could not read the links: {error}</p>}
+        {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
         {links.length
           ? (
             <ul aria-label="Public links" className="min-h-0 flex-1 space-y-2 overflow-auto">
               {links.map((link) => (
-                <LinkRow key={link.link} link={link} url={urls[link.link]} reading={reading} now={now}
+                <LinkRow key={link.link} link={link} url={phone ? () => phone.address(link) : urls[link.link]} reading={reading} now={now} phone={phone}
                   onRevoke={() => { revoked.current = false; setRevoking(link); }}
                   onPresent={onPresent && (() => onPresent(link))} />
               ))}
             </ul>
           )
-          : <p className="text-sm text-muted-foreground">No Version of it has been shared yet.</p>}
+          : !note && <p className="text-sm text-muted-foreground">No Version of it has been shared yet.</p>}
         <DialogFooter>
+          {onCreate && <Button variant="outline" onClick={onCreate.open}>{onCreate.label}</Button>}
           <Button ref={done} onClick={onClose}>Done</Button>
         </DialogFooter>
         <AlertDialog open={!!revoking} onOpenChange={(open) => { if (!open) setRevoking(null); }}>
@@ -375,7 +425,7 @@ export function LinksDialog({ artifact, urls, workspace, now, onAnswer, onClose,
             <AlertDialogHeader>
               <AlertDialogTitle>Revoke the link to v{revoking?.number ?? "?"}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This device stops serving the link now. {REVOCATION_DETAILS} You can’t undo this, but you can create a new link.
+                {phone ? REVOCATION_ON_PHONE : `This device stops serving the link now. ${REVOCATION_DETAILS}`} You can’t undo this, but you can create a new link.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

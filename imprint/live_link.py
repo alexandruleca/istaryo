@@ -4,7 +4,7 @@ The dashboard server keeps one encrypted relay room open with each paired
 device it both sends to and receives from. Over it a device pushes its Live
 report every 3 seconds while the other one watches, and answers requests
 (``live``, ``watch``, ``trail`` for an agent's conversation, ``claim`` for a
-Dispatched session's claim, and the work of a satellite in ADR 0512).
+Dispatched session's claim, and the work of a satellite in ADRs 0512 and 0711).
 Nothing of a report is stored: links, reports and their state live in this process.
 
 Under the person's grant (ADR 0252) a device also answers ``answer``,
@@ -98,7 +98,8 @@ HELLO_WAIT = 30.0        # for the other device's live hello, once the key excha
 AT_ONCE = 8              # requests from one device handled at the same time
 CONNECTOR_READS = 3      # of them, through a connector: each may take a minute and a half (ADR 0685)
 STREAMS = 2              # Chat replies have their own slots
-HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
+HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory',
+            'artifact_share')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
@@ -549,22 +550,34 @@ async def _summary(link: 'Link', body: dict):
     return await asyncio.to_thread(live_home.summary, body)
 
 
-@handler('ingest')
-async def _ingest(link: 'Link', body: dict):
-    from . import live_home
-    channel, workspace = link._channel, body['workspace']
+def _two_way(link: 'Link', workspace: str, what: str) -> Callable[[], str]:
+    """A check for a request that writes here: the id of a pair of ``link`` for
+    ``workspace`` that is active both ways, as a claim needs one, or LinkError
+    once there is none."""
+    channel = link._channel
 
     def check():
         # A link can send and receive through two different one-way pairs.
-        # A write needs one pair still active both ways, as a claim does.
         for pair, here in link.scope.sends:
             if here == workspace and any(p == pair for p, _ in link.scope.receives):
                 record = _claim_pair(link, pair)
                 if record and record['workspace'] == workspace and link.online and link._channel is channel:
-                    return
-        raise LinkError('Ingest needs an active two-way pair for this workspace')
+                    return pair
+        raise LinkError(f'{what} needs an active two-way pair for this workspace')
+    return check
 
-    return await asyncio.to_thread(live_home.ingest, body, check)
+
+@handler('ingest')
+async def _ingest(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.ingest, body, _two_way(link, body['workspace'], 'Ingest'))
+
+
+@handler('artifact_share')
+async def _artifact_share(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.artifact_share, body, _two_way(link, body['workspace'], 'A Public link'),
+                                   link.plan.hostname)
 
 
 @handler('chat')
@@ -1936,6 +1949,20 @@ def dispatch_access(fingerprint: str, pair_id: str) -> str:
     if pair_id not in theirs['sends']:
         return 'paused'
     return 'ready' if pair_id in theirs['dispatches'] else 'refused'
+
+
+def home_access(op: str, fingerprint: str, pair_id: str) -> str:
+    """Whether that device does the home op ``op`` for this satellite by that
+    pair now: ``ready``, ``outdated`` when its release does not know the op,
+    ``paused`` when it does not both send and receive by the pair, or
+    ``offline``; from any thread."""
+    link = _links.get(fingerprint)
+    theirs = link.theirs if link is not None and link.online else None
+    if theirs is None:
+        return 'offline'
+    if op not in link.serves:
+        return 'outdated'
+    return 'ready' if pair_id in theirs['sends'] and pair_id in theirs['receives'] else 'paused'
 
 
 def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:

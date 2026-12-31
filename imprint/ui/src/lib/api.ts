@@ -2856,11 +2856,15 @@ export type ArtifactShareHost = { viewer_mode?: "external" | "embedded"; viewer_
   /** What a link made now says before its id: the link name and its code, or "" (ADR 0625). */
   link_name?: string;
   /** Whether a link made now can carry a name at all: the relay says that its viewer reads one. */
-  reads_names?: boolean };
+  reads_names?: boolean;
+  /** In Ranyar, the laptop that would make the link (ADR 0711): its name, and which pairing asks it. */
+  device?: string; fingerprint?: string; pair?: string };
 /** An Artifact with every link's address. */
 export type ArtifactLinks = ArtifactDetail & { links: (ArtifactLink & { url: string | null })[] };
 /** The link a share made, and the Artifact after it. */
 export type ArtifactShared = ArtifactLinks & {
+  /** In Ranyar, the laptop that made it; the answer there is only this and `created` (ADR 0711). */
+  device?: string;
   created: { link: string; url: string; version: string; number: number; expires_at: number; artifact: string };
 };
 

@@ -58,7 +58,7 @@ class AgentActionsTest {
         val replies = mutableListOf<String?>()
 
         init {
-            AgentActions.changeDispatcher(covered, { confirmed, answer -> sent += confirmed; answer(python(confirmed)) },
+            AgentActions.onLaptop(covered, { confirmed, answer -> sent += confirmed; answer(python(confirmed)) },
                 { words, allowed, denied -> asked += words; if (entered) allowed() else denied() }, { replies += it })
         }
     }
@@ -84,5 +84,23 @@ class AgentActionsTest {
             assertEquals(listOf<String?>(answer), off.replies)
         }
         assertNull(AgentActions.title("dispatcher", body("""{"pair":"p1","change":{"roles":[]}}""")))
+    }
+
+    /** satellite_share.create answers so (tests/test_android_satellite_share.py): it makes no link without the PIN. */
+    @Test fun aPublicLinkIsMadeOnlyOnceThePinCounts() {
+        val words = "Make v3 public for 24 hours from Studio PC? “Roadmap”"
+        val share = { confirmed: Boolean -> if (confirmed) """{"created":{},"device":"Studio PC"}""" else """{"ask":"$words"}""" }
+        val entered = Changed(covered = false, share, entered = true)
+        assertEquals(listOf(false, true) to listOf(words), entered.sent to entered.asked)
+        assertEquals(listOf<String?>("""{"created":{},"device":"Studio PC"}"""), entered.replies)
+        val canceled = Changed(covered = false, share, entered = false)
+        assertEquals(listOf(false) to listOf<String?>(null), canceled.sent to canceled.replies)
+        val counts = Changed(covered = true, share, entered = false)
+        assertEquals(listOf(true) to emptyList<String>(), counts.sent to counts.asked)
+
+        // Only the function that asks for the PIN sends it, never the one that sends any action once confirmed.
+        assertEquals("artifact_share", AgentActions.ON_LAPTOP["artifact-share"])
+        assertNull(AgentActions.title("artifact-share", body("""{"pair":"p1","artifact":"A-1","version":"v","hours":24}""")))
+        assertNull(AgentActions.ON_LAPTOP["message"])
     }
 }

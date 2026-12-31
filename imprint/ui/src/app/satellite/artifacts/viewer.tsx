@@ -19,6 +19,7 @@ import { useWidth } from "../shell";
 import {
   AboutList, CodeView, CommentBox, CommentsList, DocumentView, Peek, StageNote, useEscape, VersionsList, type Opened,
 } from "./details";
+import { Sharing } from "./sharing";
 
 // Ranyar's Artifact viewer (T-x3qvx), the mix the owner chose from T-crd1q's
 // prototypes (A-zkqe5): the desktop's own deck and canvas stages (A) with a
@@ -152,6 +153,7 @@ export function ArtifactViewer({ id, initial, close, back = "All Artifacts" }: {
         <Button variant="ghost" className="h-11 rounded-full max-md:w-11 max-md:px-0" aria-label="Comment" onClick={comment}>
           <MessageSquarePlus className="size-5" /><span className="max-md:hidden">Comment</span>
         </Button>
+        <Sharing opened={opened} shown={shown} now={now} reload={local.reload} />
         <Button variant="ghost" className="h-11 rounded-full max-lg:w-11 max-lg:px-0" aria-label="Full screen" onClick={fullscreen.enter}>
           <Maximize className="size-5" /><span className="max-lg:hidden">Full screen</span>
         </Button>

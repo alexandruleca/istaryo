@@ -31,6 +31,7 @@ import satellite_files
 import satellite_echo
 import satellite_home
 import satellite_outbox
+import satellite_share
 import satellite_staged
 
 # What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
@@ -99,8 +100,9 @@ def recording(recording_id):
 
 def artifact(body, files=None):
     """One file of a Version, as the page has read it from the start, with
-    the Artifact's card, its Versions newest first and its Comments placed on
-    the Version read (``discussion``, the desktop's ArtifactComments). Each
+    the Artifact's card, its Versions newest first, its Public links without
+    their addresses and its Comments placed on the Version read
+    (``discussion``, the desktop's ArtifactComments). Each
     Version's ``view`` is where this server shows its files to the page's
     frames, under the unlock's ``files`` secret (satellite_files); None
     without one or when the Version was pruned. A link can name a Version
@@ -135,6 +137,7 @@ def artifact(body, files=None):
             'versions': [{**shapes.version(state, v, workspace, names),
                           'view': satellite_files.address(files, state['id'], v) if files else None}
                          for v in reversed(state['versions'])],
+            'links': shapes.public_links(state, names),
             'discussion': shapes.comments(state, workspace, version, names), 'absent': absent}
 
 
@@ -425,6 +428,8 @@ def read(view, body, pairing, files=None):
         return shapes.cards(listed, listed, workspace_name(None), shapes.device_names())
     if view == 'artifact':
         return artifact(body, files)
+    if view == 'artifact-link':
+        return satellite_share.address(body)
     if view == 'artifact-thumbnail':
         return artifact_thumbnail(body['id'], body.get('version'))
     if view == 'core':
@@ -489,6 +494,8 @@ def change(action, body, pairing):
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
+    elif action == 'artifact-unshare':
+        satellite_share.revoke(body)
     elif action in ('save-core', 'resolve-core'):
         answer = change_core(action, body)
     elif action == 'save-skill':
@@ -841,6 +848,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read' and route[2] == 'dispatcher':
                 # Asks that laptop; a change of it is native-only (ADR 0701).
                 value = satellite_dispatch.view(body)
+            elif route[1] == 'read' and route[2] == 'artifact-share':
+                # Asks the laptops which of them can make a Public link; making one is native-only (ADR 0711).
+                value = satellite_share.options(body)
             elif route[1] == 'read' and route[2] == 'summary':
                 # Asks the home laptop, or serves the last answer kept here (ADR 0557).
                 value = satellite_home.summary()

@@ -13,6 +13,8 @@ import json
 import mimetypes
 import re
 import secrets
+import sqlite3
+import sys
 import threading
 import time
 from typing import Callable, Iterator
@@ -290,6 +292,51 @@ def ingest(body: dict, check: Callable[[], None]) -> dict:
     if status not in ('stored', 'skipped-unchanged'):
         raise LinkError('Nothing stored: ' + redact(status)[:180])
     return {'status': status, 'chunks': count, 'source': source, 'project': project, 'workspace': workspace}
+
+
+def artifact_share(body: dict, check: Callable[[], str], asker: str) -> dict:
+    """Make a Public link to one Version for the person at the satellite
+    ``asker``, whose app took their PIN for it (ADR 0711): its address and
+    expiry. Without ``hours`` nothing is made, and the answer says what a link
+    would show and through which host, or with no host why this device cannot
+    make one; ``held`` tells the reason of a Version it does not have apart."""
+    from . import artifacts, sync_pairs
+    from .artifacts import links
+    from .artifacts.store import has_file
+    check()
+    workspace, hours = body['workspace'], body.get('hours')
+    if hours is not None and type(hours) not in (int, float):
+        raise LinkError('Invalid hours')
+    try:
+        state = artifacts.get(_text(body, 'artifact', NODE_ID), workspace)
+    except LookupError:
+        state = {'versions': []}
+    # By its id alone: the latest, or a number, may be another one once the PIN is entered.
+    wanted = _text(body, 'version', NODE_ID)
+    version = next((v for v in state['versions'] if v['id'] == wanted), None)
+    # A visitor is answered only by a device that holds every file (``links.answerable``).
+    held = (version is not None and not version['pruned']
+            and all(has_file(workspace, item['sha256']) for item in version['files']))
+    if not held:
+        why = 'This Version has not reached it. Let the two devices sync, then check again.'
+        if hours is not None:
+            raise LinkError(why)
+        return {'host': None, 'reason': why, 'held': False}
+    if hours is None:
+        offer = links.offer(workspace, fresh=body.get('fresh') is True)
+        return {**{key: offer[key] for key in ('host', 'reason', 'default_hours', 'max_hours', 'viewer_mode', 'viewer_host')},
+                'held': True, 'title': state['title'], 'number': version['number']}
+    pair = check()
+    try:
+        made = links.create(state['id'], version['id'], hours, workspace=workspace, named=False)
+    except (LookupError, ValueError, PermissionError, links.Unavailable) as error:
+        raise LinkError(str(error)) from error
+    # The phone asks for an exchange too; without this one it would wait for this device's next minute.
+    with contextlib.suppress(sqlite3.Error):
+        sync_pairs.request_exchange([pair])
+    print(f"[imprint] {asker} shared v{made['number']} of {made['artifact']} in {workspace} for {hours:g} h",
+          file=sys.stderr, flush=True)
+    return made
 
 
 HISTORY = 200  # earlier messages a phone may send with one turn
