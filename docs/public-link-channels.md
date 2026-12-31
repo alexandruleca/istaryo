@@ -120,7 +120,7 @@ The replica plays behind the copy while the visitor follows there, so the Exact 
 - **The replica is scaled** from the person's window to the visitor's frame, whole and centred, with the person's pointer labelled with their name.
   It starts about 400 ms behind the newest event of the key batch it starts from, so later batches play at their pace.
   It shows when the visitor chooses the Exact view, kept for the tab, or when their copy cannot show the person's page.
-- **Follow off** shows the visitor's own copy, which stays live behind the replica, and a chip saying where the person is (the latest `where`).
+- **Follow off** shows the visitor's own copy, which stays live behind the replica, and the dock under it says where the person is (the latest `where`).
   The replica keeps playing behind it, so Follow on shows the current view at once.
 - **A broken channel asks for a fresh key batch.**
   When a piece is missing or does not open, the viewer drops the replica and reconnects, and the relay asks the device for a key batch.
@@ -396,7 +396,7 @@ A visitor's `where` and `touch` go to the dashboard alone, never to other visito
 - **Movement** is smoothed between updates over at most 100 ms. A ping shows as a ripple for 3 seconds.
 - **Others' pointers can be switched off** by anyone, the person included; pings still show.
   A visitor never draws their own pointer from the device's events: its `id` is their `welcome`.
-- **Follow requests.** `follow` shows every visitor who does not follow a banner with a one-click Follow; it never turns Follow on by itself.
+- **Follow requests.** `follow` shows every visitor who does not follow a notice with a one-click Follow; it never turns Follow on by itself.
 
 ### The dashboard's additions
 

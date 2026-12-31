@@ -243,9 +243,21 @@
     }
     if (typeof header.expires_at === 'number' && Number.isFinite(header.expires_at)) {
       const when = new Date(header.expires_at * 1000);
-      expiry.textContent = '· Available until ' +
+      expiry.textContent = 'Available until ' +
         when.toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
     }
+  }
+
+  // placeComments puts the Comment buttons (comment.js) in the top line, or in
+  // the dock beside the other controls while someone presents. A button that
+  // has the keyboard's focus keeps it: moving an element takes it away.
+  function placeComments(presenting) {
+    const buttons = document.querySelector('.ic-actions');
+    const place = document.getElementById(presenting ? 'comment-dock' : 'comment-top');
+    if (!buttons || buttons.parentNode === place) return;
+    const focused = buttons.contains(document.activeElement) ? document.activeElement : null;
+    place.append(buttons);
+    focused?.focus({preventScroll: true});
   }
 
   // Only the trusted bootstrap visits the ordinary page origin. It expires
@@ -349,6 +361,7 @@
 
     function show() {
       nav.hidden = covered || !ids.length;
+      document.body.toggleAttribute('data-slides', !nav.hidden);
       if (nav.hidden) return;
       const target = following && ids.includes(following);
       if (target && ids[index] !== following) send({type: 'go', id: following});
@@ -403,7 +416,7 @@
   // the link's page origin, which replays the person's window exactly with
   // the visitor's own copy of the files: the Exact view, shown on the
   // visitor's choice or when their copy cannot show the person's page. Follow
-  // off shows the copy alone, with a chip saying where the person is.
+  // off shows the copy alone, with the person's place in the dock.
   const ENDED = {
     stopped: (who) => `${who} stopped presenting.`,
     'link-ended': () => 'The presentation ended with the link.',
@@ -505,7 +518,7 @@
     const bar = document.getElementById('present');
     const whoText = document.getElementById('present-who');
     const chapterText = document.getElementById('present-chapter');
-    const whereChip = document.getElementById('present-where');
+    const whereText = document.getElementById('present-where');
     const followButton = document.getElementById('present-follow');
     const exactButton = document.getElementById('present-exact');
     const exactNote = document.getElementById('present-exact-note');
@@ -720,8 +733,10 @@
       page.inert = showReplica;
       bar.hidden = !presenting;
       strip.hidden = !presenting;
+      document.body.toggleAttribute('data-presenting', presenting);
+      placeComments(presenting);
       if (!presenting) {
-        list.hidden = true;
+        showList(false);
         askFollow.hidden = true;
         return;
       }
@@ -729,8 +744,10 @@
       const joining = !known && (replica !== null || following);
       whoText.textContent = catching ? `Catching up with ${someone()}…` : joining ? 'Joining the presentation…' : `${someone()} is presenting`;
       chapterText.textContent = chapter ? `Chapter: ${chapter}` : '';
-      whereChip.hidden = following || !where;
-      whereChip.textContent = where ? `${someone()} is at ${where}` : '';
+      // In the place of who presents, so the dock keeps its height and the page stays where the visitor reads.
+      whereText.hidden = following || catching || !where;
+      whereText.textContent = whereText.title = where ? `${someone()} is at ${where}` : '';
+      whoText.hidden = !whereText.hidden;
       followButton.setAttribute('aria-pressed', String(following));
       followButton.textContent = following ? 'Following' : 'Follow';
       if (following) askFollow.hidden = true;
@@ -764,12 +781,18 @@
         : `Your name and pointer are visible to ${someone()} and everyone watching.`;
       said.textContent = shown ? `${shown} ${seen}` : seen;
       ask.hidden = choices.asked;
+      document.body.toggleAttribute('data-asking', !choices.asked);
       renameButton.hidden = !choices.asked;
       hideBox.checked = choices.hidden;
       othersBox.checked = choices.others;
       const count = inRoster().length;
       peopleButton.textContent = count ? `People (${count})` : 'People';
       renderList();
+    }
+
+    function showList(shown) {
+      list.hidden = !shown;
+      peopleButton.setAttribute('aria-expanded', String(shown));
     }
 
     // inRoster is who the device lists, without this tab's former numbers.
@@ -1856,9 +1879,12 @@
       askFollow.hidden = true;
     });
     pingButton.addEventListener('click', () => setArmed(!armed));
-    peopleButton.addEventListener('click', () => {
-      list.hidden = !list.hidden;
-      peopleButton.setAttribute('aria-expanded', String(!list.hidden));
+    peopleButton.addEventListener('click', () => showList(list.hidden));
+    // The list lies over the page, so Escape closes it too.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || list.hidden) return;
+      showList(false);
+      peopleButton.focus({preventScroll: true});
     });
 
     const answer = (chosen) => {

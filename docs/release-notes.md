@@ -3,6 +3,18 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.16.0
+
+### Public links
+
+- **A new look for the page your visitors open.** What you share now stands in a frame of Istaryo's own, so visitors can tell Istaryo's words from yours. A quiet line above the page replaces the orange strip. It still says that an Istaryo user shared the page, asks visitors not to enter passwords or personal details, and shows until when the link works. **Comment** is beside it ([what visitors see](artifacts.md#what-visitors-see)).
+- **One dock for everything during a Presentation.** Under the page, visitors find who presents and the Chapter, a deck's slide controls, **Follow**, **Exact view**, **Ping**, **People** and **Comment**. It replaces the strips above the page, and leaves the page more room on a phone.
+- **People** opens as a list over the page, and Escape closes it.
+- While a visitor looks around on their own, the dock says where you are, and their page no longer moves when that line changes.
+- The errors a visitor can meet, a canvas's toolbar and the panel for writing a Comment have the same new look, in light and dark.
+
+Visitors get this by themselves on links that use the official viewer. If you run your own relay, update it. The new page was tested in Chromium at desktop, tablet and phone sizes, not yet in Safari or Firefox or on a real phone.
+
 ## v1.15.1
 
 ### Cursor and Grok

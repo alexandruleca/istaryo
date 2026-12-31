@@ -17,125 +17,361 @@
 <meta name="twitter:description" content="Open a shared Artifact in your browser with Istaryo.">
 <link rel="icon" href="data:,">
 <style>
+/* The page stands in a frame of Istaryo's: the top line says who shared it and
+   warns, and the dock under the page holds what a visitor can do during a
+   Presentation and a deck's slide controls. The page's own frame fills the rest
+   and cannot draw over either. The script says on <body> what is there:
+   data-comments, data-presenting, data-asking and data-slides. */
 :root {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --border: #e5e5e5;
-  --ink: #0a0a0a;
-  --muted: #525252;
-  --warn-bg: #fff7ed;
-  --warn-ink: #7c2d12;
-  --warn-line: #fdba74;
+  --matte: #ececec; --card: #ffffff; --ink: #0a0a0a; --soft: #525252;
+  --line: #e5e5e5; --edge: #d4d4d4; --hover: #f5f5f5; --press: #e8e8e8;
+  --solid: #171717; --solid-hover: #363636; --solid-press: #000000; --solid-ink: #fafafa;
+  --accent: #2563eb; --accent-ink: #1d4ed8; --accent-wash: #eef3ff; --accent-edge: #bfd2fd; --on-accent: #ffffff;
+  --bad: #b42318; --bad-wash: #fef3f2;
+  --field: #ffffff; --off: #8a8a8a;
+  --rim: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 3px rgb(0 0 0 / .08);
+  --lift: 0 1px 2px rgb(0 0 0 / .05);
+  --float: 0 0 0 1px rgb(0 0 0 / .07), 0 2px 6px rgb(0 0 0 / .06), 0 14px 36px -8px rgb(0 0 0 / .2);
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Icons, drawn in the text's colour by a mask. */
+  --i-comment: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4.5H4A1.5 1.5 0 0 0 2.5 6v10A1.5 1.5 0 0 0 4 17.5h3.5V21.5l5-4H20a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 20 4.5Z'/%3E%3C/svg%3E");
+  --i-mine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4.5H4A1.5 1.5 0 0 0 2.5 6v10A1.5 1.5 0 0 0 4 17.5h3.5V21.5l5-4H20a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 20 4.5ZM7 9h10M7 13h6'/%3E%3C/svg%3E");
+  --i-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E");
+  --i-follow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3.5 19.5 10l-6 2.5L11 19Z'/%3E%3C/svg%3E");
+  --i-exact: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8V5.5A1.5 1.5 0 0 1 4.5 4H7M17 4h2.5A1.5 1.5 0 0 1 21 5.5V8M21 16v2.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H4.5A1.5 1.5 0 0 1 3 18.5V16M8 9h8v6H8Z'/%3E%3C/svg%3E");
+  --i-ping: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Ccircle cx='12' cy='12' r='.8' fill='%23000'/%3E%3C/svg%3E");
+  --i-people: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 19.5c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.400M18 14.5c2 .8 3.2 2.5 3.5 5'/%3E%3C/svg%3E");
+  --i-care: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19ZM12 10v4.5M12 17.2v.1'/%3E%3C/svg%3E");
+  --i-prev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14.5 5.5-6.5 6.5 6.5 6.5'/%3E%3C/svg%3E");
+  --i-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
+  --i-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E");
+  --i-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M8 5.5v13l10.5-6.5Z'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0a0a0a;
-    --surface: #141414;
-    --border: #262626;
-    --ink: #ffffff;
-    --muted: #a3a3a3;
-    --warn-bg: #2a1608;
-    --warn-ink: #fed7aa;
-    --warn-line: #9a3412;
+    --matte: #0a0a0a; --card: #1a1a1a; --ink: #f4f4f4; --soft: #a8a8a8;
+    --line: #2e2e2e; --edge: #3a3a3a; --hover: #202020; --press: #2c2c2c;
+    --solid: #ededed; --solid-hover: #ffffff; --solid-press: #d0d0d0; --solid-ink: #121212;
+    --accent: #6d9bff; --accent-ink: #a3c0ff; --accent-wash: #16213a; --accent-edge: #2b437a; --on-accent: #0a0a0a;
+    --bad: #ffb4a8; --bad-wash: #2c1512;
+    --field: #0c0c0c; --off: #7a7a7a;
+    --rim: 0 0 0 1px rgb(255 255 255 / .1);
+    --lift: none;
+    --float: 0 0 0 1px rgb(255 255 255 / .1), 0 16px 40px -8px rgb(0 0 0 / .8);
   }
 }
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
-/* The banner takes the lines it needs; the frame fills the rest and cannot
-   draw over it. */
 body {
-  display: flex; flex-direction: column; overflow: hidden;
-  background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans);
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+  background: var(--matte); color: var(--ink); font: .8125rem/1.25rem var(--sans);
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
-.banner {
-  flex: none; padding: 0.5rem 1rem;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem;
-  background: var(--warn-bg); color: var(--warn-ink); border-bottom: 1px solid var(--warn-line);
-  font-size: 0.875rem;
+strong { font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The page */
+main {
+  flex: 1; min-height: 0; overflow: auto; position: relative; margin: 0 .625rem .625rem;
+  border-radius: .75rem; background: var(--card); box-shadow: var(--rim);
 }
-.banner strong { font-weight: 600; }
-.banner .expiry:empty { display: none; }
-main { flex: 1; min-height: 0; overflow: auto; position: relative; }
+:is([data-presenting], [data-slides]) main { margin-bottom: 0; }
 iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 /* A Presentation (ADR 0418): in the Exact view the replica lies over the
    visitor's own copy, which stays live and laid out behind it; otherwise the
    copy is followed at the visitor's own size, the replica behind it (ADR 0426). */
 iframe.replica { position: absolute; inset: 0; background: #e5e5e5; }
 iframe.behind { visibility: hidden; }
-.present, .notice, .comment {
-  flex: none; padding: 0.375rem 1rem;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem;
-  background: var(--surface); border-bottom: 1px solid var(--border); font-size: 0.875rem;
+.state { max-width: 32rem; margin: clamp(2rem, 14vh, 8rem) auto; padding: 0 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
+.state h1 { margin: 0 0 .375rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -.01em; }
+.state p { margin: 0; color: var(--soft); }
+progress { width: 100%; margin-top: 1rem; accent-color: var(--accent); }
+
+/* Buttons */
+button {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 2rem; margin: 0; padding: 0 .75rem; border: 1px solid var(--edge); border-radius: .5rem;
+  background: var(--card); color: var(--ink); box-shadow: var(--lift);
+  font: 500 .8125rem/1 var(--sans); white-space: nowrap; cursor: pointer;
+  transition: background-color .12s, border-color .12s, color .12s;
 }
-.present[hidden], .notice[hidden], .comment[hidden], .chip[hidden], .chapter:empty { display: none; }
-.present .live { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #dc2626; }
-.present .who { font-weight: 600; }
-.present .chapter { color: var(--muted); }
-.chip { padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
-.slides {
-  display: flex; flex: none; align-items: center; justify-content: center; gap: .75rem;
-  padding: .5rem; border-top: 1px solid var(--border); background: var(--surface);
+button:hover { background: var(--hover); }
+button:active { background: var(--press); }
+button:disabled { color: var(--off); cursor: default; box-shadow: none; background: transparent; border-color: var(--line); }
+button::before, .care::before {
+  content: none; flex: none; width: 1rem; height: 1rem; background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat;
 }
-.slides[hidden] { display: none; }
-.slides output { min-width: 5rem; text-align: center; font-variant-numeric: tabular-nums; }
-.slides button { min-height: 2.75rem; }
-.slides button:disabled { opacity: .5; cursor: default; }
-.slides button:not(:disabled):hover { border-color: var(--muted); }
-.present button, .notice button, .comment button, .slides button {
-  font: inherit; color: inherit; cursor: pointer; padding: 0.125rem 0.75rem;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--bg);
+#ic-comment { --i: var(--i-comment); }
+#ic-mine { --i: var(--i-mine); }
+#present-follow { --i: var(--i-follow); }
+#present-follow[aria-pressed="true"] { --i: var(--i-check); }
+#present-exact { --i: var(--i-exact); }
+#present-ping { --i: var(--i-ping); }
+#present-people { --i: var(--i-people); }
+#slide-prev { --i: var(--i-prev); }
+#slide-next { --i: var(--i-next); }
+#ic-comment::before, .dock button::before { content: ""; }
+.ic-primary, #presence-join, #comment-top #ic-comment { font-weight: 600; }
+.ic-primary, #presence-join, #comment-top #ic-comment:not([aria-pressed="true"]) { background: var(--solid); border-color: var(--solid); color: var(--solid-ink); }
+:is(.ic-primary, #presence-join, #comment-top #ic-comment:not([aria-pressed="true"])):hover { background: var(--solid-hover); border-color: var(--solid-hover); }
+:is(.ic-primary, #presence-join, #comment-top #ic-comment:not([aria-pressed="true"])):active { background: var(--solid-press); border-color: var(--solid-press); }
+#ic-comment[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent-edge); color: var(--accent-ink); }
+.ic-primary:disabled { opacity: .5; background: var(--solid); color: var(--solid-ink); }
+
+/* The top line */
+.banner { flex: none; display: flex; align-items: center; gap: .625rem; min-height: 2.25rem; padding: 0 .75rem 0 1rem; font-size: .75rem; line-height: 1rem; }
+[data-comments]:not([data-presenting]) .banner { min-height: 2.75rem; }
+.mark { flex: none; display: block; width: 1.0625rem; height: 1.0625rem; }
+.words { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; }
+.words strong { white-space: nowrap; }
+.care { --i: var(--i-care); display: flex; align-items: center; gap: .3125rem; }
+.care::before { content: ""; width: .875rem; height: .875rem; }
+.expiry { color: var(--soft); }
+.expiry:empty, .slot:empty { display: none; }
+
+/* The visitor's Comment buttons (comment.js): the count of their own is a badge. */
+.ic-actions { display: flex; align-items: center; gap: .375rem; }
+.ic-n {
+  min-width: 1.125rem; padding: 0 .3125rem; border-radius: 1rem; background: var(--press); color: var(--ink);
+  font-size: .6875rem; line-height: 1.125rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums;
 }
-.present .actions { display: contents; }
-.present .follow { margin-left: auto; }
-.present .follow[aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.ic-short { display: none; }
+
+/* Messages between the top line and the page */
+.notice, .comment {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; margin: 0 .625rem .5rem; padding: .375rem .375rem .375rem .875rem;
+  border-radius: .75rem; background: var(--card); box-shadow: var(--rim);
+}
+.notice > span, .comment .by { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.comment { max-height: 40%; overflow: auto; }
 .comment .by { font-weight: 600; }
-.comment .text { flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Presence (ADR 0425): what the visitor shares, who else is here, and their
-   pointers and pings, drawn here above the frames, never inside them. */
-.presence, .people {
-  flex: none; padding: 0.375rem 1rem;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem;
-  background: var(--surface); border-bottom: 1px solid var(--border); font-size: 0.8125rem;
+.comment .text { flex-basis: 100%; padding: 0 .5rem .25rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The dock */
+.foot { display: none; flex: none; position: relative; flex-direction: column; align-items: center; padding: .5rem .625rem .375rem; }
+:is([data-presenting], [data-slides]) .foot { display: flex; }
+.dock { display: flex; align-items: center; gap: .25rem; max-width: 100%; padding: .25rem; border-radius: 1rem; background: var(--card); box-shadow: var(--float); }
+.present { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .625rem; min-width: 0; max-width: 24rem; padding: 0 1rem 0 .875rem; line-height: 1.125rem; }
+.live { position: relative; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+.live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: live 2.4s ease-out infinite; }
+@keyframes live { from { transform: scale(1); opacity: .5; } 70%, to { transform: scale(2.6); opacity: 0; } }
+.present > :not(.live) { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.present :is(.who, .where) { font-weight: 600; }
+.chapter, .note { color: var(--soft); font-size: .75rem; }
+.chapter:empty { display: none; }
+.note { padding: 0 .75rem; line-height: 1rem; }
+
+/* A dock key: the icon over its word. */
+.tools, .tools .actions, .tools .ic-actions { display: flex; align-items: center; gap: .125rem; }
+body:not([data-presenting]) .tools { display: none; }
+.dock button {
+  position: relative; flex-direction: column; gap: .1875rem; min-width: 4.25rem; min-height: 2.875rem; padding: .1875rem .5rem;
+  border-color: transparent; border-radius: .75rem; background: none; color: var(--ink); box-shadow: none; font-size: .6875rem; line-height: .875rem;
 }
-.presence[hidden], .people[hidden], .presence .ask[hidden], .present button[hidden], .presence button[hidden] { display: none; }
-.presence .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-.presence input[type="text"] {
-  font: inherit; width: 12rem; padding: 0.125rem 0.5rem; border-radius: 0.375rem;
-  border: 1px solid var(--border); background: var(--bg); color: var(--ink);
+.dock button::before { width: 1.125rem; height: 1.125rem; }
+.dock button:hover { background: var(--hover); border-color: transparent; }
+.dock button:active { background: var(--press); border-color: transparent; }
+.dock button:disabled { background: none; color: var(--off); }
+/* Follow invites while it is off and says so quietly while it is on. */
+.dock #present-follow { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.dock #present-follow:hover { background: var(--accent-ink); }
+.dock #present-follow[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent-edge); color: var(--accent-ink); }
+.dock #present-follow[aria-pressed="true"]:hover { border-color: var(--accent); }
+.dock :is(#present-exact[aria-pressed="true"], #present-ping[aria-pressed="true"], #present-people[aria-expanded="true"]) { background: var(--solid); color: var(--solid-ink); }
+.dock .slot { margin-left: .0625rem; padding-left: .1875rem; border-left: 1px solid var(--line); }
+.dock .ic-n {
+  position: absolute; top: .0625rem; left: calc(50% + .1875rem); min-width: 1rem; padding: 0 .25rem; line-height: 1rem; font-size: .625rem;
+  background: var(--solid); color: var(--solid-ink); box-shadow: 0 0 0 2px var(--card);
 }
-.presence button {
-  font: inherit; color: inherit; cursor: pointer; padding: 0.125rem 0.75rem;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--bg);
+
+/* Slide controls */
+.slides { display: flex; align-items: center; }
+[data-presenting] .slides { margin-right: .1875rem; padding: 0 .25rem; border: solid var(--line); border-width: 0 1px; }
+.slides button { min-width: 0; width: 2.25rem; padding: 0; }
+.slides output { min-width: 3rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* What the visitor shares (ADR 0425) */
+.presence { display: flex; align-items: center; justify-content: center; gap: .25rem .5rem; min-height: 2.25rem; margin-top: .125rem; color: var(--soft); font-size: .75rem; line-height: 1rem; }
+[data-asking] .presence { min-height: 2.5rem; margin-top: .25rem; }
+.presence .said { overflow-wrap: anywhere; }
+#presence-rename {
+  min-height: 2rem; padding: 0 .375rem; border: 0; background: none; box-shadow: none; font-size: .75rem;
+  text-decoration: underline; text-decoration-color: var(--off); text-underline-offset: .2rem;
 }
-.presence .said { color: var(--muted); }
-.presence label.switch { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }
-.present .ping[aria-pressed="true"], .present .exact[aria-pressed="true"] {
-  background: var(--ink); border-color: var(--ink); color: var(--surface);
+#presence-rename:hover { text-decoration-color: currentColor; }
+.ask { display: flex; align-items: center; gap: .375rem; min-width: 0; width: 20rem; }
+.field {
+  display: flex; align-items: center; gap: .5rem; flex: 1 1 8rem; min-width: 0; height: 2rem; padding: 0 .625rem;
+  border: 1px solid var(--off); border-radius: .5rem; background: var(--field); color: var(--soft); cursor: text;
 }
-/* On phones, wrap the warning beside the expiry in landscape and keep the
-   presenter controls together below the chapter in portrait. */
+.field:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field label { flex: none; white-space: nowrap; }
+.field input { flex: 1; width: 8rem; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 1rem/1.5rem var(--sans); }
+.switches { display: flex; gap: 1.125rem; margin-left: .75rem; }
+.switch { display: inline-flex; align-items: center; gap: .4375rem; min-height: 2rem; white-space: nowrap; color: var(--ink); cursor: pointer; }
+.switch input {
+  appearance: none; flex: none; position: relative; width: 1.75rem; height: 1rem; margin: 0; border-radius: 1rem;
+  background: var(--off); cursor: pointer; transition: background-color .15s;
+}
+.switch input::after {
+  content: ""; position: absolute; left: .125rem; top: .125rem; width: .75rem; height: .75rem; border-radius: 50%;
+  background: #fff; transition: transform .15s;
+}
+.switch input:checked { background: var(--solid); }
+.switch input:checked::after { transform: translateX(.75rem); background: var(--solid-ink); }
+
+/* People: opened over the page by its button, which closes it again, as Escape does. */
+.people {
+  position: absolute; z-index: 8; bottom: calc(100% + .25rem); left: 50%; width: min(18rem, calc(100% - 1rem)); max-height: min(15rem, 50vh); overflow: auto;
+  margin: 0; padding: .375rem; list-style: none; border-radius: .75rem; background: var(--card); box-shadow: var(--float);
+}
+.people li { display: flex; align-items: center; gap: .625rem; padding: .4375rem .625rem; }
+.people .dot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); }
+.people .name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.people .doing { color: var(--soft); font-size: .75rem; }
+
+/* The Comment panel (comment.js) */
+.ic-panel {
+  position: absolute; z-index: 10; top: 3.375rem; right: 1.25rem; width: 24rem; max-width: calc(100% - 1.5rem); max-height: calc(100% - 5rem); overflow: auto;
+  padding: 1rem; border-radius: .875rem; background: var(--card); box-shadow: var(--float);
+}
+[data-presenting] .ic-panel { top: auto; right: 1.375rem; bottom: 7rem; max-height: calc(100% - 9rem); }
+.ic-panel h2 { margin: 0 2.25rem .125rem 0; font-size: .9375rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -.005em; }
+.ic-panel p { margin: 0 0 .75rem; color: var(--soft); overflow-wrap: anywhere; }
+.ic-close { --i: var(--i-close); position: absolute; top: .75rem; right: .75rem; width: 2rem; padding: 0; border: 0; background: none; box-shadow: none; color: var(--soft); }
+.ic-close::before { content: ""; }
+.ic-panel :is(input, textarea) {
+  display: block; width: 100%; padding: .5rem .625rem; border: 1px solid var(--off); border-radius: .5rem;
+  background: var(--field); color: var(--ink); font: .875rem/1.375rem var(--sans);
+}
+.ic-panel textarea { min-height: 6.5rem; resize: vertical; }
+.ic-panel :is(input, textarea):focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.ic-row { display: flex; align-items: center; gap: .375rem; margin-top: .75rem; }
+.ic-spacer { flex: 1; }
+.ic-count { color: var(--soft); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.ic-status { margin-top: .75rem; }
+.ic-status:empty { display: none; }
+.ic-status[data-kind="error"] { padding: .5rem .625rem; border-radius: .5rem; background: var(--bad-wash); color: var(--bad); }
+.ic-link {
+  min-height: 0; padding: 0; border: 0; border-radius: .25rem; background: none; box-shadow: none; font: inherit;
+  text-decoration: underline; text-decoration-color: var(--off); text-underline-offset: .2rem;
+}
+.ic-link:hover { background: none; text-decoration-color: currentColor; }
+.ic-list { list-style: none; margin: 0; padding: 0; }
+.ic-item { margin: 0 -.5rem; padding: .75rem .5rem; border-top: 1px solid var(--line); }
+.ic-item.ic-focus { background: var(--hover); }
+.ic-label { display: inline-block; min-width: 1.25rem; margin-right: .5rem; padding: 0 .3125rem; border-radius: 1rem; background: #7c3aed; color: #fff; font-size: .6875rem; line-height: 1.25rem; font-weight: 600; text-align: center; }
+.ic-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ic-meta { margin-top: .25rem; color: var(--soft); font-size: .75rem; }
+
+/* A canvas (canvas-view.js) */
+.canvas-view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--card); color: var(--ink); }
+.canvas-actions { flex: none; display: flex; align-items: center; gap: .375rem; padding: .375rem; border-bottom: 1px solid var(--line); }
+.canvas-actions strong { min-width: 0; margin-left: .375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-actions select {
+  appearance: none; min-width: 0; width: 15rem; min-height: 2rem; padding: 0 2rem 0 .75rem; border: 1px solid var(--edge); border-radius: .5rem;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E") right .5rem center / 1rem no-repeat;
+  color: var(--ink); font: 500 .8125rem/1.25rem var(--sans); cursor: pointer; text-overflow: ellipsis;
+}
+/* − and + stand together. */
+.canvas-actions select ~ button:not(.play) { min-width: 2.25rem; padding: 0 .625rem; }
+.canvas-actions select + button { margin: 0 -.4375rem 0 .25rem; border-radius: .5rem 0 0 .5rem; }
+.canvas-actions select + button + button { border-radius: 0 .5rem .5rem 0; }
+.canvas-actions .play { --i: var(--i-play); }
+.canvas-actions .play::before { content: ""; width: .875rem; height: .875rem; }
+.canvas-area { flex: 1; position: relative; overflow: hidden; touch-action: none; user-select: none; cursor: grab; background: radial-gradient(var(--edge) 1px, transparent 1px) 0 0 / 24px 24px; }
+.canvas-area:focus-visible { outline-offset: -2px; }
+.canvas-world { position: absolute; transform-origin: 0 0; }
+.canvas-screen { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .1); }
+.canvas-screen span { position: absolute; bottom: 100%; width: 100%; padding-bottom: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; line-height: 28px; color: var(--soft); }
+.canvas-note { position: absolute; width: 300px; padding: 16px; background: #fff1b8; color: #3b2f05; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 22px; line-height: 1.4; }
+.canvas-alone { flex: 1; overflow: auto; display: flex; background: var(--matte); }
+.canvas-alone iframe { flex: none; margin: auto; }
+
+/* A window of a tablet's width or less */
 @media (max-width: 60rem) {
-  .banner, .present, .presence {
-    padding: 0.25rem 0.625rem; gap: 0.25rem 0.375rem;
-    font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere;
-  }
-  .banner .warning { flex: 1 1 17rem; text-wrap: balance; }
-  .banner .expiry { flex: 1 1 13rem; }
-  .banner .ic-button, .present button, .presence button { min-height: 2rem; padding-inline: 0.375rem; }
-  .present .actions { display: flex; flex: auto; flex-wrap: wrap; align-items: center; gap: inherit; }
-  .present button { flex: auto; }
-  .presence .ask { flex: auto; }
-  .presence .ask button { min-width: 2.75rem; }
-  .presence input[type="text"] { flex: 1 1 6rem; min-width: 0; min-height: 2rem; font-size: 1rem; }
-  /* Once the visitor answers, fit Change name beside the notice. */
-  .presence .ask[hidden] + .said { flex: 1 1 13rem; text-wrap: balance; }
-  .presence label.switch { min-height: 2rem; }
+  #comment-top .ic-long { display: none; }
+  #comment-top #ic-mine::before { content: ""; }
+  .foot { padding-top: .375rem; padding-bottom: .125rem; }
+  .present { padding: 0 .625rem; }
+  .dock button { min-width: 3.375rem; min-height: 2.625rem; }
+  .dock .ic-long { display: none; }
+  .dock .ic-short { display: inline; }
+  .presence { flex-wrap: wrap; }
+  .presence .said { flex: 1; text-wrap: pretty; }
+  .switches { gap: .875rem; margin-left: 0; }
+  [data-asking] .presence .said { flex: 1 0 100%; text-align: center; }
+  .ask { flex: 1; width: auto; }
 }
-.people { max-height: 6.5rem; overflow: auto; list-style: none; margin: 0; }
-.people li { display: inline-flex; align-items: center; gap: 0.3rem; }
-.people .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--c); }
-.people .doing { color: var(--muted); }
+@media (min-width: 37.51rem) and (max-width: 60rem) {
+  .banner { gap: .5rem; min-height: 1.75rem; padding: .125rem .625rem; }
+  .words { column-gap: .5rem; }
+}
+/* A deck's slide controls share a narrow dock with everything else. */
+@media (min-width: 37.51rem) and (max-width: 47rem) {
+  [data-slides] .tools button { min-width: 2.75rem; padding-inline: .125rem; }
+  [data-slides] .slides output { min-width: 2.5rem; }
+}
+/* A phone upright: the frame's sides go, and the dock is a sheet of its own. */
+@media (max-width: 37.5rem) {
+  .banner {
+    display: grid; grid-template-columns: 1.0625rem minmax(0, 1fr) auto; align-items: center; gap: 0 .5rem;
+    padding: .4375rem .625rem .4375rem .75rem;
+  }
+  [data-comments]:not([data-presenting]) .banner { padding-top: .3125rem; }
+  .words { display: contents; }
+  .words strong { grid-area: 1 / 2; white-space: normal; }
+  .banner .slot { grid-area: 1 / 3; }
+  .care { grid-area: 2 / 1 / 3 / 4; gap: .5rem; }
+  .care::before { width: 1.0625rem; }
+  .expiry { grid-area: 3 / 2 / 4 / 4; }
+  #comment-top button { padding: 0 .5625rem; }
+  #comment-top #ic-comment::before { content: none; }
+  main { margin: 0; border-radius: .875rem .875rem 0 0; }
+  .foot { align-items: stretch; padding: 0 .75rem; border-top: 1px solid var(--line); background: var(--card); }
+  .dock { flex-wrap: wrap; gap: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  body:not([data-presenting]) .dock { justify-content: center; padding: .125rem 0; }
+  .present { flex: 1 1 50%; max-width: none; grid-template-columns: 1.0625rem fit-content(65%) minmax(0, 1fr); column-gap: .5rem; padding: .4375rem 0 .25rem; line-height: 1rem; }
+  .live { justify-self: center; }
+  .present > :not(.live) { grid-column: 2 / -1; }
+  body:not([data-slides]) .present :is(.who, .where) { grid-area: 1 / 2; }
+  body:not([data-slides]) .present .chapter { grid-area: 1 / 3; }
+  .note { flex: 1 0 100%; padding: 0 0 .25rem; }
+  .tools { flex: 1 0 100%; margin: 0 -.375rem; }
+  .tools .actions { flex: 4; }
+  .tools .slot { flex: 2; }
+  .tools .ic-actions { width: 100%; }
+  .tools button { flex: 1; min-width: 0; padding-inline: 0; }
+  [data-presenting] .slides { margin: .125rem -.25rem 0 0; padding: 0; border: 0; }
+  .slides button { min-height: 2.25rem; }
+  .slides output { min-width: 2.5rem; }
+  .presence { justify-content: flex-start; margin: .1875rem 0 0; padding: .125rem 0; border-top: 1px solid var(--line); }
+  [data-asking] .presence { margin-top: .1875rem; }
+  [data-asking] .presence .said { padding-top: .25rem; text-align: left; }
+  .ask, .switches { flex: 1 0 100%; }
+  .switches { gap: 1.25rem; }
+  .people { left: auto; right: .5rem; }
+  /* The Comment panel is a sheet at the bottom. */
+  .ic-panel, [data-presenting] .ic-panel { inset: auto 0 0; width: auto; max-width: none; max-height: calc(100% - 5rem); padding: 1rem 1rem 1.25rem; border-radius: 1rem 1rem 0 0; }
+  .ic-panel :is(input, textarea) { font-size: 1rem; }
+  /* Links in a sentence stay a line high to the eye and 32 px to the thumb. */
+  .ic-link { min-height: 2rem; margin: -.5rem -.25rem; padding-inline: .25rem; }
+  .canvas-actions { padding-inline: .75rem; }
+  .canvas-actions select { flex: 1; width: 0; }
+}
+/* A phone on its side: every row gives a little. */
+@media (max-height: 26rem) and (min-width: 37.51rem) {
+  .foot { padding-top: .25rem; padding-bottom: 0; }
+  .dock { padding: .125rem; border-radius: .875rem; box-shadow: var(--rim); }
+  .dock button { min-height: 2.25rem; padding-block: .125rem; gap: .0625rem; }
+  .dock button::before { width: 1rem; height: 1rem; }
+  .presence { min-height: 2rem; }
+  [data-asking] .presence { min-height: 2rem; margin-top: .125rem; padding-bottom: .1875rem; row-gap: .125rem; }
+}
+
+/* Everyone's pointers and pings, drawn here above the frames, never inside them (ADR 0425). */
 .presence-layer { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
 .presence-layer > * { position: absolute; left: 0; top: 0; pointer-events: none; }
 .presence-layer .pointer { transition: transform 100ms linear; will-change: transform; }
@@ -181,7 +417,7 @@ iframe.behind { visibility: hidden; }
 .presence-layer svg.arrow line { stroke: #dc2626; stroke-width: 3; stroke-linecap: round; }
 .presence-layer svg.arrow path { fill: #dc2626; }
 .presence-layer .note-pin {
-  box-sizing: border-box; min-width: 22px; height: 22px; margin: -22px 0 0 -2px; padding: 0 6px;
+  display: block; min-width: 22px; min-height: 0; height: 22px; margin: -22px 0 0 -2px; padding: 0 6px;
   border-radius: 11px 11px 11px 2px; border: 2px solid #fff; background: #d97706; color: #fff; cursor: pointer;
   font: 600 12px/18px var(--sans); text-align: center; pointer-events: auto; box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
 }
@@ -189,61 +425,25 @@ iframe.behind { visibility: hidden; }
 .presence-layer .note-pin:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
 @keyframes presence-ping { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .presence-layer .pointer { transition: none; }
-  .presence-layer .ping .ring { animation: none; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
-.state { max-width: 34rem; margin: 4rem auto; padding: 0 1.25rem; }
-.state h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
-.state p { margin: 0; color: var(--muted); }
-progress { width: 100%; margin-top: 1rem; }
-.canvas-view { position:absolute; inset:0; display:flex; flex-direction:column; background:#eef1f5; color:#152538; }
-.canvas-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; background:white; padding:7px; border-bottom:1px solid #d5dbe2; }
-.canvas-actions button, .canvas-actions select { border:1px solid #c5cdd7; border-radius:8px; background:white; color:#132338; min-height:36px; padding:4px 10px; cursor:pointer; font:inherit; }
-.canvas-actions select { min-width:85px; max-width:210px; flex:1; }
-.canvas-actions button:disabled { opacity:.5; cursor:default; }
-.canvas-actions .play { color:white; background:#075b9c; }
-.canvas-area { flex:1; position:relative; overflow:hidden; touch-action:none; user-select:none; cursor:grab; background:radial-gradient(#bac7d7 1px, transparent 1px) 0 0/24px 24px; }
-.canvas-world { position:absolute; transform-origin:0 0; }
-.canvas-screen { position:absolute; background:white; box-shadow:0 4px 24px #19263426; }
-.canvas-screen span { position:absolute; bottom:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:18px; width:100%; }
-.canvas-note { position:absolute; width:300px; padding:16px; background:#fff1b8; white-space:pre-wrap; overflow-wrap:anywhere; font-size:22px; }
-.canvas-alone { flex:1; overflow:auto; display:flex; }
-.canvas-alone iframe { flex:none; margin:auto; }
+@media (forced-colors: active) {
+  button::before, .care::before { background: ButtonText; }
+  .switch input { border: 1px solid ButtonText; }
+  .switch input:checked { background: Highlight; }
+}
 </style>
 </head>
 <body>
 <header class="banner" role="note">
-  <span class="warning"><strong>Shared by an Istaryo user</strong> · Don't enter passwords or personal details here</span>
-  <span class="expiry" id="expiry"></span>
-</header>
-<div class="present" id="present" role="status" hidden>
-  <span class="live" aria-hidden="true"></span>
-  <span class="who" id="present-who"></span>
-  <span class="chapter" id="present-chapter"></span>
-  <span class="chip" id="present-where" hidden></span>
-  <div class="actions">
-    <button type="button" class="follow" id="present-follow" aria-pressed="true">Follow</button>
-    <button type="button" class="exact" id="present-exact" aria-pressed="false" hidden
-      title="Show the page exactly as the person sees it, scaled to your window">Exact view</button>
-    <span class="chip" id="present-exact-note" hidden></span>
-    <button type="button" class="ping" id="present-ping" aria-pressed="false" hidden
-      title="Then click a spot of the page to show it to everyone">Ping</button>
-    <button type="button" id="present-people" aria-expanded="false" aria-controls="present-list">People</button>
+  <svg class="mark" viewBox="2.48 4.75 59.04 54.85" role="img" aria-label="Istaryo"><path d="M6.08 56V34.27A25.92 25.92 0 0 1 57.92 34.27V38M19.04 47V34.27A12.96 12.96 0 0 1 44.96 34.27V56M32 48.09V56" fill="none" stroke="currentColor" stroke-width="7.2" stroke-linecap="round"/><circle cx="32" cy="35.13" r="4.46" fill="currentColor"/></svg>
+  <div class="words">
+    <strong>Shared by an Istaryo user</strong>
+    <span class="care">Don't enter passwords or personal details here</span>
+    <span class="expiry" id="expiry"></span>
   </div>
-</div>
-<div class="presence" id="presence" role="region" aria-label="What you share" hidden>
-  <span class="ask" id="presence-ask" hidden>
-    <label for="presence-name">Your name</label>
-    <input type="text" id="presence-name" maxlength="60" autocomplete="nickname">
-    <button type="button" id="presence-join">Join</button>
-    <button type="button" id="presence-skip">Skip</button>
-  </span>
-  <span class="said" id="presence-said"></span>
-  <button type="button" id="presence-rename" hidden>Change name</button>
-  <label class="switch"><input type="checkbox" id="presence-hide"> Hide my pointer</label>
-  <label class="switch"><input type="checkbox" id="presence-others" checked> Show others' pointers</label>
-</div>
-<ul class="people" id="present-list" aria-label="People here" hidden></ul>
+  <div class="slot" id="comment-top"></div>
+</header>
 <div class="notice" id="present-ask" role="status" hidden>
   <span id="present-ask-text"></span>
   <button type="button" id="present-ask-follow">Follow</button>
@@ -264,11 +464,47 @@ progress { width: 100%; margin-top: 1rem; }
     <p>It is decrypted here, in your browser.</p>
   </div>
 </main>
-<nav class="slides" aria-label="Slides" id="slides" hidden>
-  <button type="button" aria-label="Previous slide" id="slide-prev">← Previous</button>
-  <output id="slide-count" aria-live="polite"></output>
-  <button type="button" aria-label="Next slide" id="slide-next">Next →</button>
-</nav>
+<footer class="foot">
+  <div class="dock">
+    <div class="present" id="present" role="status" hidden>
+      <span class="live" aria-hidden="true"></span>
+      <span class="who" id="present-who"></span>
+      <span class="where" id="present-where" hidden></span>
+      <span class="chapter" id="present-chapter"></span>
+    </div>
+    <nav class="slides" aria-label="Slides" id="slides" hidden>
+      <button type="button" aria-label="Previous slide" title="Previous slide" id="slide-prev"></button>
+      <output id="slide-count" aria-live="polite"></output>
+      <button type="button" aria-label="Next slide" title="Next slide" id="slide-next"></button>
+    </nav>
+    <div class="tools">
+      <div class="actions">
+        <button type="button" id="present-follow" aria-pressed="true">Follow</button>
+        <button type="button" id="present-exact" aria-pressed="false" hidden
+          title="Show the page exactly as the person sees it, scaled to your window">Exact view</button>
+        <button type="button" id="present-ping" aria-pressed="false" hidden
+          title="Then click a spot of the page to show it to everyone">Ping</button>
+        <button type="button" id="present-people" aria-expanded="false" aria-controls="present-list">People</button>
+      </div>
+      <div class="slot" id="comment-dock"></div>
+    </div>
+    <span class="note" id="present-exact-note" hidden></span>
+  </div>
+  <div class="presence" id="presence" role="region" aria-label="What you share" hidden>
+    <span class="said" id="presence-said"></span>
+    <button type="button" id="presence-rename" hidden>Change name</button>
+    <span class="ask" id="presence-ask" hidden>
+      <span class="field"><label for="presence-name">Your name</label><input type="text" id="presence-name" maxlength="60" autocomplete="nickname"></span>
+      <button type="button" id="presence-join">Join</button>
+      <button type="button" id="presence-skip">Skip</button>
+    </span>
+    <span class="switches">
+      <label class="switch"><input type="checkbox" id="presence-hide"> Hide my pointer</label>
+      <label class="switch"><input type="checkbox" id="presence-others" checked> Show others' pointers</label>
+    </span>
+  </div>
+  <ul class="people" id="present-list" aria-label="People here" hidden></ul>
+</footer>
 <script src="/present.js"></script>
 <script src="/comment.js"></script>
 <script src="/canvas-view.js"></script>

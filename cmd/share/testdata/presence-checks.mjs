@@ -233,16 +233,20 @@ export async function checkPresence({browser, port, host, check, waitFor, out, s
       const items = await listOf(ana);
       return items.some((i) => i.text.startsWith('alex (visitor)')) ? items : null;
     }, 10000).catch(async () => listOf(ana));
-    // One line of people: nothing of the viewer's own page styles (its
-    // .state error box) may stretch the list.
+    // A line for each: nothing of the viewer's own page styles (its .state
+    // error box) may stretch the list.
     const listBox = await ana.page.$eval('#present-list', (list) => ({
       list: Math.round(list.getBoundingClientRect().height),
       items: Array.from(list.children, (item) => Math.round(item.getBoundingClientRect().height))}));
-    check('the People list shows everyone\'s name and that they follow, the visitor marked as themselves, on one line',
+    check('the People list shows everyone\'s name and that they follow, the visitor marked as themselves, a line for each',
       anaList.some((i) => i.visitor === anaId && i.text === 'Ana Quill (you) following') &&
       anaList.some((i) => i.visitor === bobId && i.text === 'alex (visitor) following') &&
       (await ana.page.textContent('#present-people')) === 'People (2)' &&
-      listBox.list <= 40 && listBox.items.every((h) => h <= 28), `${JSON.stringify(anaList)} ${JSON.stringify(listBox)}`);
+      listBox.list <= 90 && listBox.items.every((h) => h <= 36), `${JSON.stringify(anaList)} ${JSON.stringify(listBox)}`);
+    await ana.page.screenshot({path: join(out, 'presence-people.png')});
+    await ana.page.keyboard.press('Escape');
+    check('Escape closes the People list and returns to its button', !(await ana.page.isVisible('#present-list')) &&
+      await ana.page.evaluate(() => document.activeElement.id === 'present-people' && document.activeElement.ariaExpanded === 'false'));
 
     // 2. While following, a pointer goes as a spot of the replayed page and
     // the person's CSS pixels, and is drawn by the view for those who follow.

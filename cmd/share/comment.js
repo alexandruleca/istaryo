@@ -1,6 +1,6 @@
 'use strict';
 // The Comment tool of a Public link's viewer (ADR 0417). Once the viewer
-// frames the page (its 'imprint-page' event), a Comment button in the banner
+// frames the page (its 'imprint-page' event), a Comment button in the top line
 // lets the visitor pin a Comment to a spot of the page, or to the whole page,
 // and send it to the person who shared it. The pin tool (pin.js, which the
 // bootstrap adds to the page's entry) takes the spot in the frame and draws
@@ -89,42 +89,6 @@
   }
 
   // ── Building the panel ──
-
-  const STYLE = `
-.ic-actions { margin-left: auto; display: flex; gap: 0.5rem; }
-.ic-button { font: inherit; font-size: 0.8125rem; padding: 0.2rem 0.7rem; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--warn-line); background: var(--surface); color: var(--ink); }
-.ic-button[aria-pressed="true"], .ic-primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.ic-button:disabled { opacity: 0.6; cursor: default; }
-.ic-button[hidden] { display: none; }
-.ic-panel { position: fixed; right: 1rem; bottom: 1rem; z-index: 10; width: min(23rem, calc(100% - 2rem));
-  max-height: calc(100% - 6rem); overflow: auto; padding: 1rem; border-radius: 0.75rem;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18); font-size: 0.875rem; }
-.ic-panel[hidden] { display: none; }
-.ic-panel h2 { font-size: 0.9375rem; margin: 0 0 0.5rem; padding-right: 1.5rem; }
-.ic-panel p { margin: 0 0 0.5rem; color: var(--muted); }
-.ic-close { position: absolute; top: 0.5rem; right: 0.5rem; border: 0; background: none; color: var(--muted);
-  font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 0.25rem; }
-.ic-panel input, .ic-panel textarea { width: 100%; font: inherit; padding: 0.45rem 0.55rem; border-radius: 0.4rem;
-  border: 1px solid var(--border); background: var(--bg); color: var(--ink); }
-.ic-panel textarea { min-height: 6.5rem; resize: vertical; }
-.ic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
-.ic-spacer { flex: 1; }
-.ic-count { color: var(--muted); font-size: 0.75rem; }
-.ic-status { margin-top: 0.6rem; }
-.ic-status:empty { display: none; }
-.ic-status[data-kind="error"] { color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-line);
-  border-radius: 0.4rem; padding: 0.4rem 0.55rem; }
-.ic-link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
-.ic-list { list-style: none; margin: 0.25rem 0 0; padding: 0; }
-.ic-item { border-top: 1px solid var(--border); padding: 0.5rem 0.25rem; }
-.ic-item.ic-focus { background: var(--bg); }
-.ic-label { display: inline-block; min-width: 1.4rem; margin-right: 0.35rem; padding: 0 0.35rem; border-radius: 0.6rem;
-  background: #7c3aed; color: #fff; font-size: 0.75rem; text-align: center; }
-.ic-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ic-meta { color: var(--muted); font-size: 0.75rem; margin-top: 0.2rem; }
-`;
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -232,18 +196,23 @@
       tell({type: 'pins', pins: pins.slice(-500)});
     }
 
-    const commentButton = el('button', {type: 'button', class: 'ic-button', id: 'ic-comment', 'aria-pressed': 'false',
+    const commentButton = el('button', {type: 'button', id: 'ic-comment', 'aria-pressed': 'false',
       text: 'Comment', onclick: () => (picking ? closePanel() : begin())});
-    const listButton = el('button', {type: 'button', class: 'ic-button', id: 'ic-mine', onclick: () => showList()});
+    const listButton = el('button', {type: 'button', id: 'ic-mine', onclick: () => showList()});
     const panel = el('section', {class: 'ic-panel', id: 'ic-panel', role: 'dialog', 'aria-label': 'Comments', hidden: ''});
     const status = el('div', {class: 'ic-status', id: 'ic-status', role: 'status', 'aria-live': 'polite'});
-    document.head.append(el('style', {text: STYLE}));
-    (document.querySelector('.banner') || document.body).append(el('span', {class: 'ic-actions'}, commentButton, listButton));
+    // The viewer's page styles them, and moves the buttons to its dock while someone presents (viewer.js placeComments).
+    document.getElementById('comment-top').append(el('span', {class: 'ic-actions'}, commentButton, listButton));
+    document.body.toggleAttribute('data-comments', true);
     document.body.append(panel);
 
     function countMine() {
       const n = mine().length;
-      listButton.textContent = `Your Comments (${n})`;
+      // Shown as "Your Comments" or, where room is short, "Yours", and the count as a badge.
+      listButton.replaceChildren(el('span', {class: 'ic-long', text: 'Your Comments'}),
+        el('span', {class: 'ic-short', text: 'Yours'}), el('span', {class: 'ic-n', text: String(n)}));
+      listButton.setAttribute('aria-label', `Your Comments (${n})`);
+      listButton.title = 'Your Comments';
       listButton.hidden = n === 0;
     }
 
@@ -254,7 +223,7 @@
     }
 
     function show(title, ...body) {
-      const close = el('button', {type: 'button', class: 'ic-close', 'aria-label': 'Close', text: '×', onclick: closePanel});
+      const close = el('button', {type: 'button', class: 'ic-close', 'aria-label': 'Close', title: 'Close', onclick: closePanel});
       panel.replaceChildren(close, el('h2', {text: title}), ...body, status);
       panel.hidden = false;
     }
@@ -322,7 +291,7 @@
           'It is not checked: anyone can give any name.'}),
         input,
         el('div', {class: 'ic-row'}, el('span', {class: 'ic-spacer'}),
-          el('button', {type: 'button', class: 'ic-button ic-primary', id: 'ic-name-save', text: 'Continue', onclick: go})));
+          el('button', {type: 'button', class: 'ic-primary', id: 'ic-name-save', text: 'Continue', onclick: go})));
       input.focus();
     }
 
@@ -334,10 +303,10 @@
       show('New Comment',
         el('p', {text: `${how} to pin your Comment there. Press Escape to stop.`}),
         el('div', {class: 'ic-row'},
-          el('button', {type: 'button', class: 'ic-button', id: 'ic-whole', text: 'On the whole page',
+          el('button', {type: 'button', id: 'ic-whole', text: 'On the whole page',
             onclick: () => { stopPicking(); write(null); }}),
           el('span', {class: 'ic-spacer'}),
-          el('button', {type: 'button', class: 'ic-button', text: 'Cancel', onclick: closePanel})));
+          el('button', {type: 'button', text: 'Cancel', onclick: closePanel})));
     }
 
     function stopPicking() {
@@ -357,7 +326,7 @@
       };
       text.addEventListener('input', counted);
       counted();
-      const send = el('button', {type: 'button', class: 'ic-button ic-primary', id: 'ic-send', text: 'Send',
+      const send = el('button', {type: 'button', class: 'ic-primary', id: 'ic-send', text: 'Send',
         onclick: () => submit(text, send, pin)});
       say('');
       show('New Comment',
@@ -366,7 +335,7 @@
             onclick: () => { keepDraft(text.value, pin); askName(() => write(pin)); }})),
         text,
         el('div', {class: 'ic-row'}, count, el('span', {class: 'ic-spacer'}),
-          el('button', {type: 'button', class: 'ic-button', id: 'ic-cancel', text: 'Cancel', onclick: cancel}), send));
+          el('button', {type: 'button', id: 'ic-cancel', text: 'Cancel', onclick: cancel}), send));
       text.focus();
     }
 

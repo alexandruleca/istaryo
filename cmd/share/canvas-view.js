@@ -108,13 +108,16 @@ window.ImprintCanvas = function (origin, files) {
     world.replaceChildren(...cards);
     fit();
   }
-  function back() {
+  function showBoard() {
     frame = null;
     history = [];
     root.replaceChildren(bar, area);
     bar.replaceChildren(choose, button('−', () => zoom(0.8)), button('+', () => zoom(1.25)),
       button('Fit', () => { picked = null; choose.value = ''; fit(); }),
       button('Play', () => open(picked || first, true), 'play'));
+  }
+  function back() {
+    showBoard();
     area.focus({preventScroll: true});
   }
   function open(s, play) {
@@ -191,7 +194,7 @@ window.ImprintCanvas = function (origin, files) {
     mount(stage, fallback) {
       fallback.style.display = 'none';
       stage.append(root);
-      back();
+      showBoard();
       drawPage();
       new ResizeObserver(() => {
         if (held) follow(held);

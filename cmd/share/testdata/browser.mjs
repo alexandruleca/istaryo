@@ -530,7 +530,7 @@ try {
       check('the viewer still connects to its own origin alone',
         /(^|; )connect-src 'self'(;|$)/.test(response.headers()['content-security-policy']));
       await pinTool(frame);
-      check('the Comment tool is in the banner', await page.isVisible('.banner #ic-comment'));
+      check('the Comment tool is in the top line', await page.isVisible('.banner #ic-comment'));
       // While picking, a spot from anywhere but the page's frame is ignored.
       await page.click('#ic-comment');
       await page.fill('#ic-name', 'Eek');
@@ -583,8 +583,8 @@ try {
       await pinTool(again);
       await again.waitForFunction(() => document.querySelector('[data-imprint-pins]'), null, {timeout: 10000});
       check('a reload lists the visitor\'s own Comments and draws their pins',
-        (await page.textContent('#ic-mine')) === 'Your Comments (2)' && JSON.stringify(await pins(again)) === '["1"]',
-        `${await page.textContent('#ic-mine')}, pins ${JSON.stringify(await pins(again))}`);
+        await page.getByRole('button', {name: 'Your Comments (2)', exact: true}).isVisible() && JSON.stringify(await pins(again)) === '["1"]',
+        `${await page.getAttribute('#ic-mine', 'aria-label')}, pins ${JSON.stringify(await pins(again))}`);
       await page.click('#ic-comment');
       check('the name is not asked again', !(await page.isVisible('#ic-name')) && await page.isVisible('#ic-whole'));
       await page.close();
