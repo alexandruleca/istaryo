@@ -3,6 +3,20 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.17.0
+
+### Ranyar
+
+- **Share an Artifact from your phone or tablet.** **Share**, at the top of an Artifact, makes a Public link to the Version you read, for 1 hour to 7 days. One of your laptops makes the link and answers its visitors, so it must be online. Ranyar takes your default device when it can, and names the one it uses. If none can make a link, it says why for each and what to do ([Artifacts in Ranyar](android.md#page-by-page)).
+- **Ranyar asks for your PIN first,** unless it still counts, and shows which Version you are about to make public, for how long and from which laptop.
+- **See, copy, send on or revoke your links there too.** The number beside **Share** counts the live ones. Revoking takes no PIN and works offline; a laptop stops serving the link within about a minute while both are online.
+
+Update Istaryo on your laptops as well as Ranyar: an earlier version cannot make links for the phone, and Ranyar says so. Links made from the phone show chats a generic Istaryo card and carry no link name. This was tested on an emulator with a relay of our own, not yet on a real phone or through the public relay.
+
+### Security
+
+- Updated three packages with published flaws: node-tar, js-yaml and minimatch. Istaryo uses them only to build and check itself, on its own files ([security scanning](security-scanning.md)).
+
 ## v1.16.0
 
 ### Public links
