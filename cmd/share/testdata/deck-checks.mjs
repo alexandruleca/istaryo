@@ -51,6 +51,21 @@ export async function checkDeckFollow({browser, port, host, check, waitFor, stat
     await device.send([chapter]);
     await frame.waitForSelector('#two[data-imprint-slide="on"]');
     check('another slide with the same title follows by id', await current() === 'two');
+    // Comment stands with the other controls while someone presents, and in the
+    // top line otherwise. It keeps the keyboard's focus when it moves.
+    const comment = (place) => page.waitForFunction((id) => document.activeElement.id === 'ic-comment' &&
+      document.activeElement.closest('.slot').id === id && document.activeElement.checkVisibility(), place, {timeout: 10000})
+      .then(() => true, () => false);
+    await page.focus('#ic-comment');
+    const during = await comment('comment-dock');
+    device.stop();
+    const after = await comment('comment-top');
+    check('the slide controls stay when the Presentation ends', await page.isVisible('#slide-next') && !await page.isVisible('#present'));
+    device.present();
+    await key();
+    const again = await comment('comment-dock');
+    check('Comment moves to the dock while someone presents and back, with the focus on it', during && after && again,
+      JSON.stringify({during, after, again}));
   } finally {
     device.stop();
     device.socket.close();

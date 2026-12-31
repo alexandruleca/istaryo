@@ -356,7 +356,8 @@ Istaryo has no accounts, so someone else can pick the same name: six random char
 
 How a visitor's page reaches them:
 
-1. The chosen viewer host (the relay for embedded links) serves a small viewer on the link's address, with a banner saying an Istaryo user shared it and asking visitors not to enter passwords.
+1. The chosen viewer host (the relay for embedded links) serves a small viewer on the link's address.
+   It shows the page inside a frame of Istaryo's own, whose top line says that an Istaryo user shared it, asks visitors not to enter passwords or personal details, and gives the expiry.
 2. The viewer asks the relay for the Version; the relay forwards the request to one of your paired devices that holds it and whose dashboard server runs (a home server or the Docker image counts), and streams back the device's answer.
 3. The relay forwards the encrypted answer without storing it.
    The browser omits the address's `#` part from requests.
@@ -404,7 +405,7 @@ Agents never resolve or delete a Comment: only you do, from the dashboard.
 
 Visitors of a [Public link](#public-links) comment too, without Istaryo or an account.
 
-- **Comment** in the link's banner asks for a name the first time, then works as yours does: a spot on the page, a point on a picture, a passage of a document or code, or **On the whole page**.
+- **Comment** above the page, or under it during a Presentation, asks for a name the first time, then works as yours does: a spot on the page, a point on a picture, a passage of a document or code, or **On the whole page**.
   The name and a random visitor id stay in that browser, with the visitor's own Comments, listed under **Your Comments**.
   A visitor sees only the Comments their own browser made.
 - The viewer encrypts the Comment with a key derived from the link's key, and the relay passes it to one of your devices that answers for the link, as it passes the page, without being able to read it or keeping it.
@@ -450,9 +451,9 @@ Visitors who join later get the page as it is now, not from the start.
 ### What visitors see
 
 A visitor who follows sees their own copy of the page, laid out for their window as when no one presents, on a phone too ([ADR 0426](adr/0426-presentation-followers-see-their-own-copy-at-the-persons-place.md)).
-On a phone, the full warning stays visible with the expiry and **Comment**.
-In portrait the controls sit together below the presenter's name and Chapter, and the name field narrows to keep **Join** and **Skip** beside it.
-After either choice, the notice about who sees the visitor's name and pointer wraps beside **Change name**, with both pointer switches still in view.
+Everything they can do is in a dock under the page: who presents and the Chapter, a deck's slide controls, **Follow**, **Exact view**, **Ping**, **People** and their Comment buttons.
+Below it stand the question for their name, the notice about who sees their name and pointer, and both pointer switches.
+The top line keeps the whole warning and the expiry in view, on a phone too, and nothing lies over the page but what the visitor opens: the list of people, which Escape closes, or a Comment they write.
 
 - **Your place.** Their copy stays on the page you show, scrolled so that what is at the top of your view is at the top of theirs, and moves as you scroll.
   They can scroll away to look around; your next move brings them back.
@@ -464,7 +465,7 @@ After either choice, the notice about who sees the visitor's name and pointer wr
   It keeps Follow on, and their choice stays for the tab.
   A page their copy cannot show, such as a Version other than the link's, is shown in the Exact view, with a note.
 
-A visitor can switch **Follow** off to look around their own copy, and sees which heading you are at.
+A visitor can switch **Follow** off to look around their own copy, and the dock then says which heading you are at.
 When you follow a link to another page of the Version, visitors follow you there, with that page's Annotations; the bar names the page.
 Comments are pinned to the page the Version opens on, so they show, and Comment mode works, only there.
 A site outside the Version that you open in the frame is not presented, nor is a file of the Version that is no page or another Artifact's page: the bar says so, the frame's page gets none of your Annotations or Comment pins, and visitors keep seeing the last page of the Version you showed until you come back.
@@ -478,7 +479,7 @@ The address your dashboard shows the Version at, which holds the Artifact origin
 While you present, you see everyone at the Presentation, and they see each other ([ADR 0425](adr/0425-presentation-visitors-share-their-pointers-and-pings-through-the-persons-device.md)).
 
 - **Names.** When a visitor joins, their viewer asks for the name to show, offering the one they gave for Comments; one who skips it is "Visitor 3".
-  A strip tells them that you and everyone watching see their name and pointer, beside **Hide my pointer**.
+  A line under the dock tells them that you and everyone watching see their name and pointer, beside **Hide my pointer**.
 - **Pointers.** Visitors' pointers show over your page with their names, each in a colour of its own, and yours shows to them with a **presenting** badge.
   A visitor pointing at a spot above or below what you show is a name tag at that edge.
   **Visitors' pointers** in your Visitors list hides theirs from you, and each visitor can hide everyone else's; pings still show.
@@ -486,7 +487,7 @@ While you present, you see everyone at the Presentation, and they see each other
   A ripple shows there for 3 seconds, and a notice offers **Go to**.
 - **Visitors** in the bar lists who is there, whether each follows, hid their pointer or uses a touch screen, and for those looking around on their own, the page and heading they are at.
   **Go to** opens their page of the Version and scrolls their spot into view.
-- **Ask everyone to follow** shows the visitors who switched Follow off a banner with a one-click **Follow**.
+- **Ask everyone to follow** shows the visitors who switched Follow off a notice with a one-click **Follow**.
   It never turns Follow on for them, and you can ask again after 5 seconds.
 
 Names, pointers and pings are drawn above the page by your dashboard and the visitors' viewers, never inside it, so the Artifact's own scripts cannot read who is there, and a Demo saved from the Presentation holds none of it.
@@ -621,7 +622,7 @@ When an agent on such a device edits the deck, the new Version is an ordinary pa
 ### Sharing a deck
 
 Visitors open a [Public link](#public-links) without installing Istaryo.
-They can use **Previous**, **Next**, the arrow keys or a swipe to turn slides.
+They can use the two arrows beside the slide number under the page, the arrow keys or a swipe to turn slides.
 A Comment pinned to an element names the slide it belongs to.
 
 During a [Presentation](#presentations), visitors start on the slide you show.
