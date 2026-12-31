@@ -34,7 +34,7 @@ The same minimatch advisory sits in the desktop build, where no electron-builder
 
 A recheck the same day cleared the two low `DS-0026` findings (no `HEALTHCHECK`) in `Dockerfile.base` and the CI runner image, `.github/runners/Dockerfile.ci-runner`. Neither runs a service a probe could check. The base is only the parent of `Dockerfile.imprint`, which declares its own API probe, and a child's `HEALTHCHECK` replaces the parent's. Each runner container takes one job and is removed by `docker run --rm`, which does nothing with health status. Both images now state `HEALTHCHECK NONE`. Neither upstream parent image (Python slim, `myoung34/github-runner`) declares a healthcheck, so the containers behave as before. Changing `Dockerfile.base` gives the base image a new tag, which the next `main` build creates. Only the unfixed diskcache finding remains.
 
-On 2026-12-02 the scan failed on the critical cross-spawn CVE-2026-137199 (7.0.6) in the dashboard and Electron locks, and on sixteen high node-tar advisories (tar 7.5.22) in the Electron lock. Every copy belongs to build tooling. cross-spawn 7.1.2 is inside every range that asks for it, so both locks take it. tar's fixes exist only in tar 8, which electron-builder and node-gyp do not require yet, so `ui-electron/package.json` overrides only the copies below the fix (`tar@>=7.0.0 <8.0.2`). The toolsets electron-builder extracts and the Linux app it builds are identical with tar 7 and tar 8 ([ADR 0338](adr/0338-electron-builder-extracts-its-toolsets-with-tar-8.md)).
+On 2026-12-02 the scan failed on the critical cross-spawn CVE-2026-137199 (7.0.6) in the dashboard and Electron locks, and on sixteen high node-tar advisories (tar 7.5.22) in the Electron lock. Every copy belongs to build tooling. cross-spawn 7.1.2 is inside every range that asks for it, so both locks take it. tar's fixes exist only in tar 8, which electron-builder and node-gyp do not require yet, so `ui-electron/package.json` overrode only the copies below the fix (`tar@>=7.0.0 <8.0.2`, raised on 2026-12-31 as below). The toolsets electron-builder extracts and the Linux app it builds are identical with tar 7 and tar 8 ([ADR 0338](adr/0338-electron-builder-extracts-its-toolsets-with-tar-8.md)).
 
 On 2026-12-28 the Security tab listed 78 open findings, none high or critical. All were in third-party packages, and filelock alone made up 60 of them: 30 advisories, counted in two Python locks. The updates below leave three:
 
@@ -52,6 +52,16 @@ The three that remain have no fix upstream, and Istaryo does not reach either fl
 
 - **Pillow 13.0.0, CVE-2026-137940:** a crafted image can crash a program that divides pixels with `ImageMath`. Neither Istaryo nor a package it installs calls `ImageMath`.
 - **diskcache 5.6.3, CVE-2025-69872, in both llama.cpp locks:** as above, the disk cache is off. diskcache 5.6.4 came out on 2026-12-15 and differs from 5.6.3 only in its version number, so taking it would close the finding without fixing the flaw. The locks stay on 5.6.3 until a release changes how the cache is read.
+
+On 2026-12-30 and 2026-12-31 the scan failed again, on three high findings in build and lint tools. The updates below clear them and every medium and low finding that has a fix, so only the three without one, listed above, remain:
+
+| Package | Update | Did it reach Istaryo? |
+|---------|--------|-----------------------|
+| tar | 8.1.0 to 8.2.3 (desktop build) | electron-builder unpacks its own checksummed tools with it. CVE-2026-162048 stops a program that unpacks a cut gzip archive. CVE-2026-162092 concerns reading an entry's bytes from memory, which electron-builder does not do. |
+| js-yaml | 4.3.2 to 4.3.3 (desktop build, dashboard, website) | CVE-2026-162278 needs a crafted YAML file. These builds read only our own. |
+| minimatch and its helper packages | 11.0.10 to 11.0.31 (dashboard) | Only in the lint tools. |
+
+The desktop build's override is now `tar@>=7.0.0 <8.2.1`, since 8.2.1 is the first release without a known finding. The Linux toolsets that electron-builder unpacks came out identical with 8.1.0 and 8.2.3, and so did the app it builds, apart from the override in its `package.json` ([ADR 0338](adr/0338-electron-builder-extracts-its-toolsets-with-tar-8.md)).
 
 ## Reproduction and maintenance
 
